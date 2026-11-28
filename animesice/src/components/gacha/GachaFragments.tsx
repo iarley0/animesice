@@ -17,6 +17,7 @@ import { useAuth } from "@/lib/auth-context";
 import { GachaInventorySubnav } from "@/components/gacha/GachaInventorySubnav";
 import { GachaPageSkeleton } from "@/components/gacha/GachaPageSkeleton";
 import { GachaStoneForge } from "@/components/gacha/GachaStoneForge";
+import { GachaGemForge } from "@/components/gacha/GachaGemForge";
 import {
   GachaFoilExtractor,
   type PendingFoilExtractRetry,
@@ -90,6 +91,15 @@ export function GachaFragments() {
   const [gemCard, setGemCard] = useState<GachaPull | null>(null);
   const [gemStatus, setGemStatus] = useState("");
   const [gemError, setGemError] = useState("");
+  const [gemForge, setGemForge] = useState<{
+    foil: GachaFoil;
+    label: string;
+    image: string;
+    fragments: number;
+    remainingShards: number;
+    totalGems: number;
+    from: HTMLElement | null;
+  } | null>(null);
 
   // Estado de fragmentos de pedras
   const [selectedKind, setSelectedKind] = useState<StoneKind>("TITANITA");
@@ -214,6 +224,7 @@ export function GachaFragments() {
       setPendingExtractRetry(null);
       setPendingInventoryOperation(false);
       setForge(null);
+      setGemForge(null);
       setBusy("");
       busyRef.current = false;
       setReconcileNeeded(false);
@@ -244,6 +255,7 @@ export function GachaFragments() {
     setPendingExtractRetry(null);
     setPendingInventoryOperation(false);
     setForge(null);
+    setGemForge(null);
     setBusy("");
     busyRef.current = false;
     setReconcileNeeded(false);
@@ -393,7 +405,10 @@ export function GachaFragments() {
     currentCardsRequestKey,
   ]);
 
-  async function handleCraftGem(entry: (typeof FOIL_FRAGMENTS)[number]) {
+  async function handleCraftGem(
+    entry: (typeof FOIL_FRAGMENTS)[number],
+    from: HTMLElement | null,
+  ) {
     const key = `gem-craft:${entry.foil}`;
     if (
       !user ||
@@ -413,6 +428,7 @@ export function GachaFragments() {
     );
     setGemError("");
     setGemStatus("");
+    let revealStarted = false;
     try {
       const updated = await api.gachaEconomyCraftGem({
         foil: entry.foil,
@@ -420,9 +436,17 @@ export function GachaFragments() {
       });
       clearOperationId(pendingOperations.current, user.id, key, storageKey);
       setInventory(updated);
-      setGemStatus(
-        `Gema ${entry.label} fabricada. Restam ${updated[entry.shards]} fragmentos e você tem ${updated[entry.gems]} ${updated[entry.gems] === 1 ? "gema" : "gemas"}.`,
-      );
+      setGemStatus("");
+      setGemForge({
+        foil: entry.foil,
+        label: entry.label,
+        image: entry.image,
+        fragments: FOIL_GEM_COST,
+        remainingShards: updated[entry.shards],
+        totalGems: updated[entry.gems],
+        from,
+      });
+      revealStarted = true;
     } catch (cause) {
       if (
         cause instanceof ApiError &&
@@ -437,8 +461,27 @@ export function GachaFragments() {
           : "Não foi possível fabricar a gema.",
       );
     } finally {
-      endBusy();
+      if (!revealStarted) endBusy();
     }
+  }
+
+  function finishGemForge(played: boolean) {
+    const result = gemForge;
+    setGemForge(null);
+    setGemStatus(
+      result
+        ? `Gema ${result.label} fabricada. Restam ${result.remainingShards} fragmentos e você tem ${result.totalGems} ${result.totalGems === 1 ? "gema" : "gemas"}.${played ? "" : " A animação não pôde ser exibida."}`
+        : "Gema fabricada.",
+    );
+    endBusy();
+    requestAnimationFrame(() => {
+      const target = result?.from;
+      if (target?.isConnected && !target.matches(":disabled")) {
+        target.focus();
+      } else {
+        document.getElementById("foil-gems-heading")?.focus();
+      }
+    });
   }
 
   async function handleApplyGem() {
@@ -936,6 +979,7 @@ export function GachaFragments() {
                   </p>
                   <h2
                     id="foil-gems-heading"
+                    tabIndex={-1}
                     className="mt-1 font-display text-2xl text-snow"
                   >
                     Fragmentos e gemas de foil
@@ -1054,7 +1098,9 @@ export function GachaFragments() {
 
                         <button
                           type="button"
-                          onClick={() => void handleCraftGem(entry)}
+                          onClick={(event) =>
+                            void handleCraftGem(entry, event.currentTarget)
+                          }
                           disabled={
                             !!busy ||
                             shards < FOIL_GEM_COST ||
@@ -1815,6 +1861,12 @@ export function GachaFragments() {
                 onUpgradeComplete={refreshAll}
               />
             </section>
+          )}
+          {gemForge && (
+            <GachaGemForge
+              {...gemForge}
+              onComplete={finishGemForge}
+            />
           )}
           {busy.startsWith("craft:") && (
             <GachaStoneForge
