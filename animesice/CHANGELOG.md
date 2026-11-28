@@ -1,3 +1,9 @@
+# [1.20.0](https://github.com/1arley/animesice/compare/v1.19.0...v1.20.0) (2026-11-28)
+
+### Features
+
+* **gacha:** add gem forge reveal animation ([5aef9c0](https://github.com/1arley/animesice/commit/5aef9c07c9b3e831f8d6143dacebe5202fed6283))
+
 # [1.19.0](https://github.com/1arley/animesice/compare/v1.18.0...v1.19.0) (2026-11-28)
 
 ### Bug Fixes
