@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { CrystalMotion } from "@/components/animesice/CrystalMotion";
 
 /** Só roda uma vez por sessão (guardrail da identidade: abertura de
@@ -27,12 +28,24 @@ const LEAVE_MS = 250;
  * nunca aconteça (primeira visita em mobile não interage).
  */
 export function CrystalSplash() {
+  const pathname = usePathname();
   // Começa "gone" para nunca flashar a abertura em quem já a viu na sessão
   // (o SSR não conhece sessionStorage); a exibição só acontece pós-hidratação.
   const [phase, setPhase] = useState<"show" | "leaving" | "gone">("gone");
   const dismissed = useRef(false);
 
   useEffect(() => {
+    if (pathname === "/" || dismissed.current) {
+      dismissed.current = true;
+      try {
+        sessionStorage.setItem(SESSION_KEY, "1");
+      } catch {
+        /* storage indisponível: segue sem exibir a abertura */
+      }
+      setPhase("gone");
+      return;
+    }
+
     let seen = false;
     try {
       seen = sessionStorage.getItem(SESSION_KEY) === "1";
@@ -77,7 +90,7 @@ export function CrystalSplash() {
       window.removeEventListener("pointerdown", dismiss);
       window.removeEventListener("touchstart", dismiss);
     };
-  }, []);
+  }, [pathname]);
 
   if (phase === "gone") return null;
 

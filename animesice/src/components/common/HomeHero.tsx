@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AnimatePresence } from "motion/react";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, useInView } from "motion/react";
 import type { Anime } from "@/types";
 import { useIsMobile } from "@/lib/use-is-mobile";
 import { isBloodWarAnime } from "@/lib/event-theme";
@@ -18,7 +18,9 @@ function highlightLabelForHour(hour: number): string {
   return "Pra ver antes de dormir";
 }
 
-export function HomeHero({ animes }: { animes: Anime[] }) {
+export function HomeHero({ animes, belowFold = false }: { animes: Anime[]; belowFold?: boolean }) {
+  const section = useRef<HTMLElement>(null);
+  const visible = useInView(section);
   const count = animes.length;
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -41,16 +43,17 @@ export function HomeHero({ animes }: { animes: Anime[] }) {
   }, []);
 
   useEffect(() => {
-    if (paused || hovered || focused || reduceMotion || count < 2) return;
+    if (!visible || paused || hovered || focused || reduceMotion || count < 2) return;
     const t = setInterval(() => setIndex((i) => (i + 1) % count), ROTATE_MS);
     return () => clearInterval(t);
-  }, [paused, hovered, focused, reduceMotion, count, index]);
+  }, [visible, paused, hovered, focused, reduceMotion, count, index]);
 
   if (count === 0) return null;
   const current = animes[Math.min(index, count - 1)]!;
 
   return (
     <section
+      ref={section}
       className="-mx-4 sm:mx-0"
       aria-labelledby="hero-title"
       aria-roledescription="carrossel"
@@ -72,7 +75,9 @@ export function HomeHero({ animes }: { animes: Anime[] }) {
               key={current.id}
               anime={current}
               label={label}
-              priority={index === 0}
+              priority={index === 0 && !belowFold}
+              ambient={visible && !reduceMotion}
+              reducedMotion={reduceMotion}
               isMobile={isMobile}
               bloodWar={isBloodWarAnime(current)}
             />

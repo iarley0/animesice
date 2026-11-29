@@ -17,6 +17,8 @@ interface HeroSlideProps {
   anime: Anime;
   label: string;
   priority: boolean;
+  ambient: boolean;
+  reducedMotion: boolean;
   isMobile: boolean;
   bloodWar?: boolean;
 }
@@ -66,7 +68,7 @@ export const slideVariantsMobile = {
   },
 };
 
-export function HeroSlide({ anime, label, priority, isMobile, bloodWar = false }: HeroSlideProps) {
+export function HeroSlide({ anime, label, priority, ambient, reducedMotion, isMobile, bloodWar = false }: HeroSlideProps) {
   const containerRef = useRef<HTMLElement>(null);
   const parallax = useHeroParallax(containerRef);
 
@@ -85,27 +87,29 @@ export function HeroSlide({ anime, label, priority, isMobile, bloodWar = false }
     <LazyMotion features={domAnimation}>
       <m.section
         ref={containerRef}
-        variants={isMobile ? slideVariantsMobile : slideVariants}
-        initial={isFirst ? false : "enter"}
+        variants={reducedMotion ? undefined : isMobile ? slideVariantsMobile : slideVariants}
+        initial={isFirst || reducedMotion ? false : "enter"}
         animate="center"
         exit="exit"
         className="absolute inset-0 overflow-hidden"
         aria-roledescription="slide"
       >
         {/* z-0: Atmosphere */}
-        <HeroAtmosphere
-          ambientColor={bloodWar ? "#2A0A0E" : "#1C2534"}
-          bloodWar={bloodWar}
-          mouseX={parallax.mouseX}
-          mouseY={parallax.mouseY}
-          isMobile={isMobile}
-        />
+        {ambient && (
+          <HeroAtmosphere
+            ambientColor={bloodWar ? "#2A0A0E" : "#1C2534"}
+            bloodWar={bloodWar}
+            mouseX={parallax.mouseX}
+            mouseY={parallax.mouseY}
+            isMobile={isMobile}
+          />
+        )}
 
         {/* z-1: Environment (blurred midground). No mobile a camada afiada do
             HeroCharacter já cobre o box inteiro — a duplicata borrada só somaria
             um download do mesmo arte e paint caro; usa o degradê estático. */}
         <HeroEnvironment
-          src={isMobile ? undefined : art}
+          src={isMobile || !ambient ? undefined : art}
           scrollY={parallax.scrollY}
           envX={parallax.envX}
           envY={parallax.envY}
@@ -129,7 +133,7 @@ export function HeroSlide({ anime, label, priority, isMobile, bloodWar = false }
         )}
 
         {/* z-3: Particles (CSS dust) */}
-        <HeroParticles isMobile={isMobile} bloodWar={bloodWar} />
+        {ambient && <HeroParticles isMobile={isMobile} bloodWar={bloodWar} />}
 
         {/* z-4: UI overlay */}
         <HeroUI anime={anime} label={label} isMobile={isMobile} bloodWar={bloodWar} />

@@ -23,9 +23,9 @@ function RevealLabel({ text }: { text: string }) {
       initial="hidden"
       animate="visible"
       variants={{ visible: { transition: { staggerChildren: 0.045, delayChildren: 0.2 } } }}
-      aria-label={text}
       className="inline-block"
     >
+      <span className="sr-only motion-reduce:not-sr-only">{text}</span>
       {text.split("").map((ch, i) => (
         <m.span
           key={i}
@@ -39,12 +39,12 @@ function RevealLabel({ text }: { text: string }) {
               transition: { ease: [0.16, 1, 0.3, 1], duration: 0.45 },
             },
           }}
-          className="inline-block whitespace-pre"
+          className="inline-block whitespace-pre motion-reduce:hidden"
         >
           {ch}
-</m.span>
-        ))}
-      </m.span>
+        </m.span>
+      ))}
+    </m.span>
   );
 }
 
