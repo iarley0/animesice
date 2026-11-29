@@ -197,8 +197,15 @@ describe('GachaConfigService', () => {
 
   it('accepts 0% and 100% spin shard chances', async () => {
     await service.update('spin_shard_chance', 0, 'admin', 'disable bonus');
-    await service.update('spin_shard_chance', 100, 'admin', 'guarantee bonus');
-    expect(db.gachaConfig.upsert).toHaveBeenCalledTimes(2);
+    await service.updateMany(
+      [
+        { key: 'spin_shard_chance', value: 100 },
+        { key: 'roulette_spin_drop_chance', value: 0 },
+      ],
+      'admin',
+      'guarantee bonus',
+    );
+    expect(db.gachaConfig.upsert).toHaveBeenCalledTimes(3);
   });
 
   it('publishes a spin chance edit without changing the active economy snapshot', async () => {
