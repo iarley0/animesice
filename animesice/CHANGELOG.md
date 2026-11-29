@@ -1,3 +1,9 @@
+## [1.20.1](https://github.com/1arley/animesice/compare/v1.20.0...v1.20.1) (2026-11-29)
+
+### Bug Fixes
+
+* **gacha:** prevent roulette spin from stalling ([77209f8](https://github.com/1arley/animesice/commit/77209f84eebcdac8cd644ee4a76aca45a990a74e))
+
 # [1.20.0](https://github.com/1arley/animesice/compare/v1.19.0...v1.20.0) (2026-11-28)
 
 ### Features
