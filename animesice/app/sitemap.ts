@@ -8,6 +8,7 @@ import { blogService } from "@/features/blog/server";
 const STATIC_ROUTES: { path: string; priority: number }[] = [
   { path: "", priority: 1.0 },
   { path: "/animes", priority: 0.9 },
+  { path: "/inicio", priority: 0.8 },
   { path: "/calendario", priority: 0.8 },
   { path: "/lancamentos", priority: 0.8 },
   { path: "/top", priority: 0.7 },

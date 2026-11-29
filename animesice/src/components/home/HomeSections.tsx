@@ -74,9 +74,17 @@ function Shelf({
 
 /* ───────────── sections ───────────── */
 
-export async function TrendingHeroSection() {
-  const trending = (await getTrending()) ?? [];
-  return trending.length ? <DeferredHomeHero animes={trending.slice(0, 6)} /> : null;
+export async function TrendingHeroSection({
+  belowFold = false,
+  emptyState,
+}: {
+  belowFold?: boolean;
+  emptyState?: { empty: ReactNode; unavailable: ReactNode };
+}) {
+  const trending = await getTrending();
+  if (trending === null) return emptyState?.unavailable ?? null;
+  if (trending.length === 0) return emptyState?.empty ?? null;
+  return <DeferredHomeHero animes={trending.slice(0, 6)} belowFold={belowFold} />;
 }
 
 export async function CatalogSections() {

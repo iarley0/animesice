@@ -132,7 +132,7 @@ export default function RootLayout({
                   url: SITE_URL,
                   name: "AnimesIce",
                   description:
-                    "Assistir animes online em HD, legendados e dublados.",
+                    "Descubra animes, acompanhe episódios, colecione cartas e compartilhe sua paixão.",
                   inLanguage: "pt-BR",
                   publisher: { "@id": `${SITE_URL}/#organization` },
                   potentialAction: {
