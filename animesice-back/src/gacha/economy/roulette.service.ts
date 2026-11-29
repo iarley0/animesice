@@ -773,30 +773,23 @@ export class RouletteService {
         ? body.reason.trim()
         : 'Atualização da roleta de prêmios';
 
+    const updates: Array<{ key: string; value: Prisma.InputJsonValue }> = [];
     if (body.enabled !== undefined) {
-      await this.gachaConfig.update(
-        'roulette_enabled',
-        body.enabled,
-        adminId,
-        reason,
-      );
+      updates.push({ key: 'roulette_enabled', value: body.enabled });
     }
     if (body.spinDropChance !== undefined) {
-      await this.gachaConfig.update(
-        'roulette_spin_drop_chance',
-        body.spinDropChance,
-        adminId,
-        reason,
-      );
+      updates.push({
+        key: 'roulette_spin_drop_chance',
+        value: body.spinDropChance,
+      });
     }
     if (body.prizes !== undefined) {
-      await this.gachaConfig.update(
-        'roulette_prizes',
-        body.prizes as unknown as Prisma.InputJsonValue,
-        adminId,
-        reason,
-      );
+      updates.push({
+        key: 'roulette_prizes',
+        value: body.prizes as unknown as Prisma.InputJsonValue,
+      });
     }
+    await this.gachaConfig.updateMany(updates, adminId, reason);
 
     return {
       enabled: this.gachaConfig.rouletteEnabled,

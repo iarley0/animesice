@@ -75,6 +75,20 @@ function assertChancePercent(key: string, value: Prisma.InputJsonValue): void {
   }
 }
 
+function assertBonusChanceTotal(candidate: Record<string, unknown>): void {
+  const shardChance = isChancePercent(candidate.spin_shard_chance)
+    ? candidate.spin_shard_chance
+    : DEFAULT_SPIN_SHARD_CHANCE;
+  const rouletteChance = isChancePercent(candidate.roulette_spin_drop_chance)
+    ? candidate.roulette_spin_drop_chance
+    : DEFAULT_ROULETTE_SPIN_DROP_CHANCE;
+  if (shardChance + rouletteChance > 100) {
+    throw new BadRequestException(
+      'A soma de spin_shard_chance e roulette_spin_drop_chance não pode exceder 100%.',
+    );
+  }
+}
+
 function assertFoilExtractFragments(value: Prisma.InputJsonValue): void {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new BadRequestException('foil_extract_fragments deve ser um objeto.');
@@ -125,6 +139,13 @@ function isValidRoulettePrize(item: unknown): item is RoulettePrizeConfig {
     row.itemId !== undefined &&
     row.itemId !== null &&
     typeof row.itemId !== 'string'
+  ) {
+    return false;
+  }
+  if (
+    row.category === 'ESSENCE' &&
+    typeof row.itemId === 'string' &&
+    !(ESSENCE_KINDS as readonly string[]).includes(row.itemId)
   ) {
     return false;
   }
@@ -192,16 +213,6 @@ function assertRoulettePrizes(value: Prisma.InputJsonValue): void {
     ) {
       throw new BadRequestException(
         `itemId inválido para FOIL_GEM em "${entry.id}".`,
-      );
-    }
-    if (
-      entry.category === 'ESSENCE' &&
-      entry.itemId &&
-      entry.itemId !== 'ESSENCIA_CODIGO' &&
-      !(ESSENCE_KINDS as readonly string[]).includes(entry.itemId)
-    ) {
-      throw new BadRequestException(
-        `itemId inválido para ESSENCE em "${entry.id}".`,
       );
     }
     seen.add(entry.id);
@@ -300,32 +311,58 @@ export class GachaConfigService implements OnModuleInit {
     authorId: string,
     reason: string,
   ) {
+    const [updated] = await this.updateMany([{ key, value }], authorId, reason);
+    return updated!;
+  }
+
+  async updateMany(
+    updates: Array<{ key: string; value: Prisma.InputJsonValue }>,
+    authorId: string,
+    reason: string,
+  ) {
+    if (updates.length === 0) return [];
+
     const updated = await this.prisma.$transaction(async (tx) => {
       const current = await tx.gachaConfig.findMany();
       const candidate = {
         ...Object.fromEntries(current.map((item) => [item.key, item.value])),
-        [key]: value,
+        ...Object.fromEntries(updates.map(({ key, value }) => [key, value])),
       };
-      if (key === 'claim_event') assertClaimEvent(value);
-      if (key === 'market_age_exemption') assertMarketAgeExemption(value);
-      if (key === 'spin_shard_chance') assertChancePercent(key, value);
-      if (key === 'foil_extract_fragments') assertFoilExtractFragments(value);
-      if (key === 'ampulheta_drop_chance') assertChancePercent(key, value);
-      if (key === 'ampulheta_enabled') assertBooleanConfig(key, value);
-      if (key === 'roulette_enabled') assertBooleanConfig(key, value);
-      if (key === 'roulette_spin_drop_chance') assertChancePercent(key, value);
-      if (key === 'roulette_prizes') assertRoulettePrizes(value);
+      const keys = new Set(updates.map(({ key }) => key));
+      for (const { key, value } of updates) {
+        if (key === 'claim_event') assertClaimEvent(value);
+        if (key === 'market_age_exemption') assertMarketAgeExemption(value);
+        if (key === 'spin_shard_chance') assertChancePercent(key, value);
+        if (key === 'foil_extract_fragments') assertFoilExtractFragments(value);
+        if (key === 'ampulheta_drop_chance') assertChancePercent(key, value);
+        if (key === 'ampulheta_enabled') assertBooleanConfig(key, value);
+        if (key === 'roulette_enabled') assertBooleanConfig(key, value);
+        if (key === 'roulette_spin_drop_chance')
+          assertChancePercent(key, value);
+        if (key === 'roulette_prizes') assertRoulettePrizes(value);
+      }
+      if (
+        keys.has('spin_shard_chance') ||
+        keys.has('roulette_spin_drop_chance')
+      ) {
+        assertBonusChanceTotal(candidate);
+      }
       assertItemShopSources(candidate);
 
-      const row = await tx.gachaConfig.upsert({
-        where: { key },
-        create: { key, value, label: key, group: 'gacha' },
-        update: { value },
-      });
+      const rows = [];
+      for (const { key, value } of updates) {
+        rows.push(
+          await tx.gachaConfig.upsert({
+            where: { key },
+            create: { key, value, label: key, group: 'gacha' },
+            update: { value },
+          }),
+        );
+      }
       const [config, latest, activeVersion] = await Promise.all([
         tx.gachaConfig.findMany(),
         tx.gachaEconomyVersion.aggregate({ _max: { version: true } }),
-        STANDALONE_ECONOMY_KEYS.has(key)
+        updates.some(({ key }) => STANDALONE_ECONOMY_KEYS.has(key))
           ? tx.gachaEconomyVersion.findFirst({
               where: { activeFrom: { lte: new Date() } },
               orderBy: [{ activeFrom: 'desc' }, { version: 'desc' }],
@@ -338,11 +375,18 @@ export class GachaConfigService implements OnModuleInit {
       );
       const activeSnapshot = activeVersion?.snapshot;
       const snapshot =
-        STANDALONE_ECONOMY_KEYS.has(key) &&
+        updates.some(({ key }) => STANDALONE_ECONOMY_KEYS.has(key)) &&
         activeSnapshot !== null &&
         typeof activeSnapshot === 'object' &&
         !Array.isArray(activeSnapshot)
-          ? { ...activeSnapshot, [key]: value }
+          ? {
+              ...activeSnapshot,
+              ...Object.fromEntries(
+                updates
+                  .filter(({ key }) => STANDALONE_ECONOMY_KEYS.has(key))
+                  .map(({ key, value }) => [key, value]),
+              ),
+            }
           : liveSnapshot;
       assertItemShopSources(snapshot);
       await tx.gachaEconomyVersion.create({
@@ -353,7 +397,7 @@ export class GachaConfigService implements OnModuleInit {
           reason,
         },
       });
-      return row;
+      return rows;
     });
     await this.refresh();
     return updated;

@@ -415,9 +415,9 @@ export const DEFAULT_ROULETTE_PRIZES: RoulettePrizeConfig[] = [
   },
   {
     id: 'code_essence',
-    label: 'Essência Exclusiva de Código',
+    label: 'Essência aleatória',
     category: 'ESSENCE',
-    itemId: 'ESSENCIA_CODIGO',
+    itemId: null,
     quantity: 1,
     weight: 1.2,
     enabled: true,
