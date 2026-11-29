@@ -35,6 +35,7 @@ test.describe("Central de Recompensas e Roleta de Prêmios", () => {
 
     const spinButton = page.getByRole("button", { name: /Girar Roleta/i });
     await expect(spinButton).toBeEnabled();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await clickCentered(spinButton);
 
     await expect(page.getByText("Prêmio confirmado")).toBeVisible({

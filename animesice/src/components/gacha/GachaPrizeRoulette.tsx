@@ -144,12 +144,14 @@ function useRouletteAudio() {
     [ensureCtx],
   );
 
-  return { playTick, playWinChime, closeAudio: () => {
+  const closeAudio = useCallback(() => {
     if (ctxRef.current) {
       void ctxRef.current.close().catch(() => {});
       ctxRef.current = null;
     }
-  } };
+  }, []);
+
+  return { playTick, playWinChime, closeAudio };
 }
 
 export function GachaPrizeRoulette({
