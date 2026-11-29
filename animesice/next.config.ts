@@ -14,6 +14,8 @@ import type { NextConfig } from "next";
  * passa por compilação antes de gravar. Sem isso, o recurso não funciona em prod.
  */
 const isDev = process.env.NODE_ENV !== "production";
+const impeccableLiveDev =
+  process.env.NODE_ENV === "development" ? " http://localhost:8400" : "";
 const localApiPort = process.env.MOCK_BACKEND_PORT || "3001";
 const localConnect =
   isDev || process.env.INCLUDE_LOCAL_API === "1"
@@ -22,12 +24,12 @@ const localConnect =
 
 const cspHeader = `
   default-src 'self';
-  script-src 'self' 'unsafe-inline' 'unsafe-eval' https: https://static.cloudflareinsights.com https://challenges.cloudflare.com https://www.googletagmanager.com https://www.google-analytics.com;
+  script-src 'self' 'unsafe-inline' 'unsafe-eval' https: https://static.cloudflareinsights.com https://challenges.cloudflare.com https://www.googletagmanager.com https://www.google-analytics.com${impeccableLiveDev};
   style-src 'self' 'unsafe-inline' data: https: https://fonts.googleapis.com;
   img-src 'self' blob: data: https: https://cdn.myanimelist.net https://*.myanimelist.net https://meusanimes.blog https://*.meusanimes.blog https://svuaszdqsgztnetefcex.supabase.co https://*.anilist.co https://*.pinimg.com https://*.media-amazon.com https://*.ssl-images-amazon.com https://*.fliptru.com.br https://*.imgur.com;
   font-src 'self' data: https: https://fonts.gstatic.com;
   media-src 'self' blob: data: https://api.animesice.app https://api.dev.animesice.app https://cdn-sv01.maximaimg.online https://*.maximaimg.online${localConnect};
-  connect-src 'self' https: https://api.animesice.app wss://api.animesice.app https://static.cloudflareinsights.com https://challenges.cloudflare.com https://www.google-analytics.com https://www.googletagmanager.com${localConnect};
+  connect-src 'self' https: https://api.animesice.app wss://api.animesice.app https://static.cloudflareinsights.com https://challenges.cloudflare.com https://www.google-analytics.com https://www.googletagmanager.com${localConnect}${impeccableLiveDev};
   frame-src 'self' https: https://www.youtube.com https://www.youtube-nocookie.com https://challenges.cloudflare.com${localConnect};
   object-src 'none';
   base-uri 'self';

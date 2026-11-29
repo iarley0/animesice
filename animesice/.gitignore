@@ -32,7 +32,12 @@ __pycache__/
 graphify-out/
 .claude/
 .codex/
-.impeccable/
+/.impeccable/config.local.json
+/.impeccable/live/
+/.impeccable/questions/
+/.impeccable/mocks/
+/.impeccable/review/
+/.impeccable/critique/snapshots/
 .opencode/
 .volibear/
 .github/agents/
