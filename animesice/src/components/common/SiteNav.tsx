@@ -96,7 +96,7 @@ export function SiteNav() {
     {
       title: "Animes",
       links: [
-        { href: "/", title: "Início", icon: "home" },
+        { href: "/inicio", title: "Início", icon: "home" },
         { href: "/top", title: "Top", icon: "top" },
         { href: "/lancamentos", title: "Lançamentos", icon: "lancamentos" },
         { href: "/calendario", title: "Agenda", icon: "calendario" },
@@ -400,8 +400,8 @@ export function SiteNav() {
                   <div className="grid grid-cols-2 gap-2">
                     {group.links.map((link) => {
                       const isActive =
-                        link.href === "/"
-                          ? pathname === "/"
+                        link.href === "/inicio"
+                          ? pathname === "/inicio"
                           : pathname.startsWith(link.href.split("?")[0]);
                       const className = `flex flex-col items-center gap-1.5 rounded-md border p-3 transition-[border-color,background-color,color] duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice ${
                         isActive

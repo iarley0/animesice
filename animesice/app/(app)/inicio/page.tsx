@@ -3,7 +3,6 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { DeferredPersonalizedRails } from "@/components/common/DeferredPersonalizedRails";
-import { HomeBackdrop } from "@/components/common/crystal/HomeBackdrop";
 import { CatalogSections, LatestSection, RecentSection, SectionFallback, TrendingHeroSection, TrendingSection } from "@/components/home/HomeSections";
 import { isBloodWarActive } from "@/lib/event-theme";
 
@@ -22,7 +21,6 @@ export const metadata: Metadata = {
 
 export default function HomePage() {
   return <>
-    <HomeBackdrop />
     <div className="mx-auto max-w-shelf px-4 pb-6 pt-6 sm:pt-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <div>

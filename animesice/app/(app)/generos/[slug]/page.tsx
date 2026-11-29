@@ -110,7 +110,7 @@ export default async function GenrePage({
 
       <nav className="mb-4 text-caption text-mist" aria-label="Breadcrumb">
         <ol className="flex items-center gap-1">
-          <li><Link href="/" className="hover:text-ice">Início</Link></li>
+          <li><Link href="/inicio" className="hover:text-ice">Início</Link></li>
           <li aria-hidden="true">/</li>
           <li><Link href="/generos" className="hover:text-ice">Gêneros</Link></li>
           <li aria-hidden="true">/</li>

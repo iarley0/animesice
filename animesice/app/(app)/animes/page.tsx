@@ -95,7 +95,7 @@ export default async function AnimesPage({
       <nav className="mb-4 text-caption text-mist" aria-label="Breadcrumb">
         <ol className="flex items-center gap-1">
           <li>
-            <Link href="/" className="hover:text-ice">
+            <Link href="/inicio" className="hover:text-ice">
               Início
             </Link>
           </li>

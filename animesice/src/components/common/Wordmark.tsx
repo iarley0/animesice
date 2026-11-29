@@ -14,7 +14,7 @@ import { GradientText } from "@/components/core/GradientText";
  * A pulso usa a Web Animations API (WAAPI), que não força reflow síncrono
  * (o antigo `void el.offsetWidth` era lido em todo toque no wordmark).
  */
-export function Wordmark({ className = "" }: { className?: string }) {
+export function Wordmark({ className = "", href = "/" }: { className?: string; href?: string }) {
   const microRef = useRef<HTMLSpanElement>(null);
 
   function firePulse() {
@@ -34,7 +34,7 @@ export function Wordmark({ className = "" }: { className?: string }) {
 
   return (
     <Link
-      href="/"
+      href={href}
       aria-label="AnimesIce — home"
       onPointerDown={firePulse}
       onMouseEnter={firePulse}

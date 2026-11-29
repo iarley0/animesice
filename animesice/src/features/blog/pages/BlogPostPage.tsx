@@ -49,7 +49,7 @@ export async function BlogPostContent({ slug }: { slug: string }) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       <nav className="mb-4 text-caption text-mist" aria-label="Breadcrumb">
         <ol className="flex flex-wrap items-center gap-1">
-          <li><Link href="/" className="hover:text-ice">Início</Link></li>
+          <li><Link href="/inicio" className="hover:text-ice">Início</Link></li>
           <li aria-hidden="true">/</li>
           <li><Link href="/blog" className="hover:text-ice">Blog</Link></li>
           <li aria-hidden="true">/</li>

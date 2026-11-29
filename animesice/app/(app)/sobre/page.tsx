@@ -33,7 +33,7 @@ export default function SobrePage() {
 
       <nav className="mb-5 text-caption text-mist" aria-label="Breadcrumb">
         <ol className="flex items-center gap-1">
-          <li><Link href="/" className="hover:text-ice">Início</Link></li>
+          <li><Link href="/inicio" className="hover:text-ice">Início</Link></li>
           <li aria-hidden="true">/</li>
           <li aria-current="page" className="text-ice">Sobre</li>
         </ol>

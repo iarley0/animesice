@@ -98,6 +98,16 @@ test.describe("Homepage & Shelf Navigation", () => {
     await expect(page.locator("body")).toBeVisible();
   });
 
+  test("app Início tab returns to /inicio and stays active", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/calendario");
+
+    const homeTab = page.getByRole("navigation", { name: "Navegação inferior" }).getByRole("link", { name: "INÍCIO" });
+    await homeTab.click();
+    await expect(page).toHaveURL(/\/inicio$/);
+    await expect(homeTab).toHaveAttribute("aria-current", "page");
+  });
+
   test("carousel selection is accessible and respects reduced motion", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
     await page.goto("/inicio");

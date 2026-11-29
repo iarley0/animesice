@@ -28,9 +28,9 @@ export function MobileTabBar() {
 
   const tabs = [
     {
-      href: "/",
+      href: "/inicio",
       label: "Início",
-      match: (p: string) => p === "/",
+      match: (p: string) => p === "/inicio",
       icon: (active: boolean) => (
         <Glyph active={active} d="M4 11.5 12 4l8 7.5M6 10v9a1 1 0 0 0 1 1h3v-5h4v5h3a1 1 0 0 0 1-1v-9" />
       ),

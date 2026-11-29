@@ -135,7 +135,7 @@ export function Header() {
       } ${isScrolled ? "shadow-md shadow-black/40" : ""}`}
     >
       <div className="mx-auto flex max-w-shelf items-center justify-between gap-1 px-4 py-3 sm:gap-4">
-        <Wordmark className="text-xl" />
+        <Wordmark href="/inicio" className="text-xl" />
 
         {/* Desktop search */}
         <form

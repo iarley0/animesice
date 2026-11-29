@@ -278,7 +278,7 @@ export default function RoomPage({
     setDeleting(true);
     try {
       await api.deleteRoom(slug);
-      router.push("/");
+      router.push("/inicio");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Erro ao deletar sala.");
       setConfirmDelete(false);
@@ -322,7 +322,7 @@ export default function RoomPage({
         <p className="mb-3 text-body-sm text-signal">
           {error ?? "Sala não encontrada."}
         </p>
-        <Link href="/" className="btn-ghost">
+        <Link href="/inicio" className="btn-ghost">
           Voltar ao inicio
         </Link>
       </div>

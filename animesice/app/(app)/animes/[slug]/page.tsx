@@ -102,7 +102,7 @@ export default async function AnimeDetailPage({
     <article className="mx-auto max-w-shelf px-4 py-6">
       <nav className="mb-4 text-caption text-mist" aria-label="Breadcrumb">
         <ol className="flex items-center gap-1">
-          <li><Link href="/" className="hover:text-ice">Início</Link></li>
+          <li><Link href="/inicio" className="hover:text-ice">Início</Link></li>
           <li aria-hidden="true">/</li>
           <li><Link href="/animes" className="hover:text-ice">Animes</Link></li>
           <li aria-hidden="true">/</li>
