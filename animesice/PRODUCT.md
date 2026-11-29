@@ -8,94 +8,57 @@ web
 
 ## Users
 
-Primary: Brazilian anime viewers. They come to discover titles, stream
-episodes (dubbed or subtitled), and rate what they watch. The core loop is
-discover → watch → rate. Secondary audiences (community members who feed,
-follow, and comment; staff who curate shelves and moderate) orbit the same
-viewer job.
+Primary: Brazilian anime viewers who want to discover a title, follow its release schedule, watch dubbed or subtitled episodes, and rate what they watch. The core experience is discover → watch → rate and discuss.
+
+Secondary: community members who publish in the feed, follow viewers, comment, and rate; collectors who reveal and organize anime cards; and staff who curate the catalog and shelves, manage the gacha, and moderate the community.
 
 ## Product Purpose
 
-AnimesIce exists to make watching anime online feel like tuning into a
-broadcast schedule rather than hunting a pirate portal. Success means a
-viewer lands, sees what is on air and what is coming, and starts watching
-with low friction — then stays to rate and discuss.
+AnimesIce helps viewers decide what to watch and follow anime releases through a schedule-led catalog, then watch with low friction and participate through ratings and community features. A complementary gacha loop lets viewers reveal and collect anime cards and use related collection features.
+
+Success means viewers can see what is airing and what is coming, start an episode, and return to rate, discuss, or collect. Quantitative success metrics have not been defined.
 
 ## Positioning
 
-The aggregator that feels like a transmission/EPG shelf ("prateleira de
-transmissão"). Neighbors copy catalogs; they do not copy the broadcast
-feel: the live "No ar" signal, the calendar/agenda, editorial shelves
-("Escolhas da semana"), and the time-of-day hero ("Destaque da madrugada").
-That schedule-first posture is the claim a neighboring product could not
-truthfully copy.
+An anime aggregator organized as a transmission schedule: a live “No ar” signal, a calendar, and editorial shelves connect the catalog to what viewers can watch now and next.
 
 ## Operating Context
 
-- Locale is Portuguese (pt-BR); all copy, dates, and UX stay pt-BR.
-- Dark, cinematic, studio-grade interface meant for evening/night viewing
-  ("sinal da madrugada"). The product reads best in low light.
-- Funding is ads (Monetag) + donations (LivePix). No paywall, no subscriptions.
-  The ad loader is gated to post-load + first interaction to protect LCP/CLS.
-- Backend is a separate service (see AUTH_BACKEND_CONTRACT.md); the frontend
-  talks to it over a typed API and a `role` cookie for sessions.
-- Deploy target is Vercel (Vercel project + Speed Insights present).
+- Locale is Portuguese (pt-BR); copy, dates, and UX stay pt-BR.
+- Viewers often use the product in the evening or at night; legibility in low-light conditions matters.
+- Funding comes from ads and donations. There is no paywall or subscription.
+- The frontend uses a separate backend service for catalog, account, community, and gacha features.
 
 ## Capabilities and Constraints
 
-- Catalog with anime detail pages, episode pages, and a sync video player
-  (HLS.js) supporting watch-together rooms.
-- Home: trending hero, personalized rails, "No ar agora", ranked shelves,
-  broadcast/editorial shelves, latest episodes, recent additions.
-- Calendar/agenda, search, blog/CMS, profile + library, notifications.
-- Community: social feed, comments, ratings (stars), following.
-- Admin panel: moderation, users, catalog CRUD, episodes, feedback, orders,
-  watchtower, notifications, audit log.
-- Hard constraint: aggregator model — never host video, only embed/link
-  third-party, non-affiliated sources. DMCA posture depends on this.
-- Accessibility: focus-visible rings, sr-only skip link, reduced-motion
-  guards on every animated layer (CSS + JS/WebGL). No product-specific
-  compliance standard confirmed yet.
+- Anime catalog, detail and episode pages, dubbed and subtitled playback, and synchronized watch-together rooms.
+- Discovery through airing and editorial shelves, calendar, search, trending titles, latest episodes, and recent additions.
+- Profiles, library, notifications, blog, ratings, comments, following, and community feed.
+- Gacha: timed spins and card claims, collection and inventory, card upgrades and trade-up, market, crystals, cosmetics, and rewards. These are product features, not claims of monetary value or return.
+- Staff tools for catalog management, moderation, users, episodes, orders, notifications, feedback, watchtower, and audit.
+- Aggregator constraint: AnimesIce does not host video; it embeds or links to third-party, non-affiliated sources.
+- Accessibility baseline includes keyboard focus indicators, a skip link, and reduced-motion support. No product-specific compliance standard has been confirmed.
 
 ## Brand Commitments
 
-- Name "AnimesIce" is fixed.
-- The crystal/ice mascot is a fixed brand asset (the visual treatment may
-  evolve — e.g. the current palette retarget — but the mascot and name stay).
-- Voice is editorial/broadcast: "prateleira", "sinal", "no ar", "destaque".
-  Mono type (IBM Plex Mono) carries telemetry/data; display (Barlow
-  Condensed) carries the editorial voice; Plex Sans carries reading.
+- The name “AnimesIce” is fixed.
+- The crystal/ice mascot is a fixed brand asset; its treatment may evolve, but the mascot and name stay.
+- Voice is editorial and broadcast-oriented, using terms such as “prateleira”, “sinal”, “no ar”, and “destaque”.
 
 ## Evidence on Hand
 
-- Incumbent visual implementation in app/ and src/components/ (authority for
-  refinement; not yet recorded in a DESIGN.md).
-- tailwind.config.ts holds the token system (colors, type ramp, shadows,
-  radii, motion keyframes).
-- app/globals.css holds the component layer (.btn-ice, .edge-tag, .shelf-label,
-  crystal motion, cinema mode, mobile nav sheet).
-- Real assets: mascot SVG (/images/animesice-mascot.svg), background shards
-  (/assets/bg-drift-loop.svg, background.svg), favicon set (/icons/).
-- No fabricated testimonials, customers, benchmarks, or pricing — none exist.
-  Future work must not invent them.
+- Working product routes and components for anime discovery, playback, community, and gacha are present in `app/` and `src/components/`.
+- Current brand assets include `public/images/animesice-mascot.svg`, the logo files in `public/images/`, and the favicon set in `public/icons/`.
+- No testimonials, customer stories, benchmarks, or quantitative success metrics have been confirmed. Future work must not fabricate them.
 
 ## Product Principles
 
-1. Schedule first. Every surface should reinforce the broadcast/EPG feel,
-   not a generic grid of posters.
-2. Aggregator honesty. Never imply we host video; the "provido de terceiros
-   não afiliados" line is product truth, not fine print.
-3. Earn the night. The dark cinematic identity is for low-light viewing;
-   performance and legibility on cheap phones at night outrank daylight demos.
-4. Motion is signal, not decoration. The crystal/wipe motion identity carries
-   brand meaning; generic AI tells (neon glows, gradient text, hover zooms)
-   are anti-reference.
-5. pt-BR throughout. The product is for Brazilian viewers; do not silently
-   internationalize copy or date formats.
+1. Schedule first: help viewers understand what is airing and what is coming, not just browse an undifferentiated catalog.
+2. Reduce friction: make it easy to choose an episode and start watching.
+3. Be clear about the aggregator model: never imply AnimesIce hosts video.
+4. Treat collecting as a complementary loop to discovering and watching anime; do not imply monetary value or returns.
+5. Keep the product in pt-BR, including copy and date formats.
 
 ## Accessibility & Inclusion
 
-No product-specific compliance standard confirmed. Baseline practiced today:
-keyboard focus rings, skip link, reduced-motion guards, legible type floor
-(being raised to 11px in current work). Future work should keep and extend
-these rather than treat accessibility as optional.
+No product-specific compliance standard is confirmed. Preserve and extend keyboard operation, visible focus, skip navigation, reduced-motion support, and readable content. Consider low-light viewing and mobile performance when making product decisions.
