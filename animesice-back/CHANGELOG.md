@@ -1,3 +1,10 @@
+## [1.79.1](https://github.com/1arley/animesice-back/compare/v1.79.0...v1.79.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **gacha:** batch roulette config updates and allow random essence prizes ([0427049](https://github.com/1arley/animesice-back/commit/04270494666f3206ea21649d1ba0048efdd823eb))
+
 # [1.79.0](https://github.com/1arley/animesice-back/compare/v1.78.0...v1.79.0) (2026-11-28)
 
 
