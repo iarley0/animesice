@@ -80,6 +80,31 @@ describe('AniListClient', () => {
     });
   });
 
+  describe('mediaRelations', () => {
+    it('retorna as edges de relação sem buscar dados adicionais', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        json: jest.fn().mockResolvedValue({
+          data: {
+            Media: {
+              relations: {
+                edges: [
+                  {
+                    relationType: 'SIDE_STORY',
+                    node: { id: 22, type: 'ANIME' },
+                  },
+                ],
+              },
+            },
+          },
+        }),
+      });
+
+      await expect(client.mediaRelations(11)).resolves.toEqual([
+        { relationType: 'SIDE_STORY', node: { id: 22, type: 'ANIME' } },
+      ]);
+    });
+  });
+
   describe('airingSchedule', () => {
     it('retorna lista de episódios com airingAt', async () => {
       (global.fetch as jest.Mock).mockResolvedValue({

@@ -68,6 +68,11 @@ export interface AniListMediaSummary {
   } | null;
 }
 
+export interface AniListMediaRelationEdge {
+  relationType: string;
+  node: { id: number; type?: string | null };
+}
+
 export interface AniListCharacterSummary {
   id: number;
   name: { full?: string | null };
@@ -113,7 +118,23 @@ export class AniListClient {
     return data.Media;
   }
 
-  /** AiringSchedule: lista episódios previstos com airingAt (unix). */
+  async mediaRelations(id: number): Promise<AniListMediaRelationEdge[]> {
+    const query = `
+      query ($id: Int) {
+        Media(id: $id) {
+          relations {
+            edges { relationType node { id type } }
+          }
+        }
+      }`;
+    const data = await this.request<{
+      Media: {
+        relations?: { edges?: AniListMediaRelationEdge[] | null } | null;
+      };
+    }>(JSON.stringify({ query, variables: { id } }));
+    return data.Media.relations?.edges ?? [];
+  }
+
   async airingSchedule(mediaId: number): Promise<AiringEpisode[]> {
     const query = `
       query ($id: Int, $notYetAired: Boolean) {
