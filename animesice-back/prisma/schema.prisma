@@ -174,7 +174,7 @@ model User {
   watchHistories            WatchHistory[]
   watchRewards              WatchReward[]
   notifications             Notification[]
-  adminNotifications        AdminNotification[]         @relation("AdminNotifications")
+  adminNotifications        AdminNotification[]        @relation("AdminNotifications")
   commentLikes              CommentLike[]
   rooms                     Room[]
   roomMessages              RoomMessage[]
@@ -359,17 +359,17 @@ model PasswordResetToken {
 }
 
 model Anime {
-  id                      String             @id @default(uuid())
-  slug                    String             @unique
+  id                      String                        @id @default(uuid())
+  slug                    String                        @unique
   title                   String
   synopsis                String?
   coverImage              String?
   bannerImage             String?
-  rating                  Float?             @default(0)
-  ageRating               String?            @default("A14")
-  status                  String             @default("LANCAMENTO")
-  audio                   AudioType          @default(LEGENDADO)
-  format                  AnimeFormat?       @default(TV)
+  rating                  Float?                        @default(0)
+  ageRating               String?                       @default("A14")
+  status                  String                        @default("LANCAMENTO")
+  audio                   AudioType                     @default(LEGENDADO)
+  format                  AnimeFormat?                  @default(TV)
   year                    Int?
   season                  AnimeSeason?
   studios                 String[]
@@ -380,14 +380,14 @@ model Anime {
   releaseDate             DateTime?
   endDate                 DateTime?
   episodeCount            Int?
-  anilistId               Int?               @unique
-  malId                   Int?               @unique
+  anilistId               Int?                          @unique
+  malId                   Int?                          @unique
   externalUrl             String?
   externalSource          String?
-  published               Boolean            @default(true)
-  catalogAbsentChecks     Int                @default(0)
+  published               Boolean                       @default(true)
+  catalogAbsentChecks     Int                           @default(0)
   catalogAbsenceCheckedAt DateTime?
-  catalogUnpublished      Boolean            @default(false)
+  catalogUnpublished      Boolean                       @default(false)
   editorialSynopsis       String?
   editorialWhereToWatch   String?
   editorialDubbingInfo    String?
@@ -402,9 +402,13 @@ model Anime {
   animeList               UserAnimeList[]
   posts                   Post[]
   cards                   Card[]
+  cardAppearances         CardAnimeAppearance[]
+  gachaSetAnime           GachaSetAnime[]
+  gachaRelationSources    GachaAnimeRelationCandidate[] @relation("GachaRelationSource")
+  gachaRelationTargets    GachaAnimeRelationCandidate[] @relation("GachaRelationTarget")
   gachaSetWishlists       GachaSetWishlist[]
-  createdAt               DateTime           @default(now())
-  updatedAt               DateTime           @updatedAt
+  createdAt               DateTime                      @default(now())
+  updatedAt               DateTime                      @updatedAt
 
   @@index([slug])
   @@index([rating])
@@ -621,21 +625,21 @@ model WatchHistory {
 }
 
 model Notification {
-  id                  String                       @id @default(uuid())
+  id                  String                     @id @default(uuid())
   userId              String
-  user                User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user                User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
   type                String
   title               String
   body                String?
   linkUrl             String?
-  read                Boolean                      @default(false)
-  claimed             Boolean                      @default(false)
-  createdAt           DateTime                     @default(now())
+  read                Boolean                    @default(false)
+  claimed             Boolean                    @default(false)
+  createdAt           DateTime                   @default(now())
   actorId             String?
   targetId            String?
   /// Comunicado administrativo que originou esta notificação (quando houver).
   adminNotificationId String?
-  adminNotification   AdminNotification?           @relation(fields: [adminNotificationId], references: [id], onDelete: SetNull)
+  adminNotification   AdminNotification?         @relation(fields: [adminNotificationId], references: [id], onDelete: SetNull)
   /// Categoria do comunicado, copiada para exibição sem depender do join.
   adminCategory       AdminNotificationCategory?
 
@@ -997,34 +1001,97 @@ model PostShare {
 
 /// Personagem cacheado do MAL — o "card" do gacha (qualquer personagem,
 /// não só mulheres; raridade vem dos favorites do MAL).
+model GachaCatalogSet {
+  id            String             @id @default(uuid())
+  legacyKey     String             @unique
+  title         String
+  cards         Card[]
+  animeMappings GachaSetAnime[]
+  wishlists     GachaSetWishlist[]
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([title])
+}
+
+model GachaSetAnime {
+  animeId    String          @id
+  gachaSetId String
+  source     String          @default("LEGACY")
+  anime      Anime           @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  gachaSet   GachaCatalogSet @relation(fields: [gachaSetId], references: [id], onDelete: Cascade)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@index([gachaSetId])
+}
+
+model CardAnimeAppearance {
+  cardId     String
+  animeId    String
+  source     String   @default("MAL")
+  role       String?
+  observedAt DateTime @default(now())
+  card       Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  anime      Anime    @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, animeId])
+  @@index([animeId])
+}
+
+model GachaAnimeRelationCandidate {
+  id               String    @id @default(uuid())
+  provider         String
+  sourceExternalId Int
+  targetExternalId Int
+  sourceAnimeId    String?
+  targetAnimeId    String?
+  relationType     String
+  state            String    @default("PENDING")
+  sourceAnime      Anime?    @relation("GachaRelationSource", fields: [sourceAnimeId], references: [id], onDelete: SetNull)
+  targetAnime      Anime?    @relation("GachaRelationTarget", fields: [targetAnimeId], references: [id], onDelete: SetNull)
+  observedAt       DateTime  @default(now())
+  reviewedAt       DateTime?
+
+  @@unique([provider, sourceExternalId, targetExternalId, relationType])
+  @@index([state, provider])
+  @@index([sourceAnimeId])
+  @@index([targetAnimeId])
+}
+
 model Card {
-  id                String                  @id @default(uuid())
-  malCharacterId    Int                     @unique
-  name              String
-  image             String?
-  imageHidden       Boolean                 @default(false)
-  favourites        Int                     @default(0)
-  rarity            String                  @default("COMUM")
-  animeId           String?
-  anime             Anime?                  @relation(fields: [animeId], references: [id], onDelete: SetNull)
-  animeTitle        String?
-  status            CardStatus              @default(ACTIVE)
-  source            CardSource              @default(MAL)
-  variantName       String?
-  variantType       String                  @default("STANDARD")
-  owners            UserCard[]
-  collectionMembers GachaCollectionMember[]
-  discoveries       GachaCardDiscovery[]
-  wishlistEntries   GachaCardWishlist[]
-  spins             GachaSpin[]
-  skins             GachaSkin[]
-  buyOrders         GachaBuyOrder[]
-  offers            GachaOfficialOffer[]
-  editionCounter    Int                     @default(0)
-  createdAt         DateTime                @default(now())
-  updatedAt         DateTime                @updatedAt
+  id                       String                  @id @default(uuid())
+  malCharacterId           Int                     @unique
+  name                     String
+  image                    String?
+  imageHidden              Boolean                 @default(false)
+  favourites               Int                     @default(0)
+  rarity                   String                  @default("COMUM")
+  gachaSetId               String?
+  gachaSet                 GachaCatalogSet?        @relation(fields: [gachaSetId], references: [id], onDelete: Restrict)
+  gachaSetAssignmentSource String                  @default("LEGACY")
+  animeId                  String?
+  anime                    Anime?                  @relation(fields: [animeId], references: [id], onDelete: SetNull)
+  animeTitle               String?
+  status                   CardStatus              @default(ACTIVE)
+  source                   CardSource              @default(MAL)
+  variantName              String?
+  variantType              String                  @default("STANDARD")
+  owners                   UserCard[]
+  collectionMembers        GachaCollectionMember[]
+  discoveries              GachaCardDiscovery[]
+  wishlistEntries          GachaCardWishlist[]
+  appearances              CardAnimeAppearance[]
+  spins                    GachaSpin[]
+  skins                    GachaSkin[]
+  buyOrders                GachaBuyOrder[]
+  offers                   GachaOfficialOffer[]
+  editionCounter           Int                     @default(0)
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
 
   @@index([rarity])
+  @@index([gachaSetId])
   @@index([animeId])
   @@index([status, rarity])
 }
@@ -1091,14 +1158,17 @@ model GachaSetWishlist {
   id         String           @id @default(uuid())
   userId     String
   animeId    String?
+  gachaSetId String?
   animeTitle String?
   priority   WishlistPriority @default(NORMAL)
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
   user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   anime      Anime?           @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  gachaSet   GachaCatalogSet? @relation(fields: [gachaSetId], references: [id], onDelete: SetNull)
 
   @@unique([userId, animeId])
+  @@unique([userId, gachaSetId])
   @@unique([userId, animeTitle])
   @@index([animeId, priority])
   @@index([animeTitle, priority])
@@ -1362,9 +1432,9 @@ model GachaTrade {
   /// Crystals que o requestedUser reserva enquanto a troca está PENDING.
   crystalsRequested   Int              @default(0)
   /// Itens do inventário que o offeredUser reserva enquanto a troca está PENDING.
-  itemsOffered       Json             @default("[]")
+  itemsOffered        Json             @default("[]")
   /// Itens do inventário que o requestedUser reserva enquanto a troca está PENDING.
-  itemsRequested     Json             @default("[]")
+  itemsRequested      Json             @default("[]")
   /// Rodada da cadeia de contrapropostas (1 = proposta original).
   round               Int              @default(1)
   /// Raiz da cadeia de contrapropostas (achatada — aponta sempre para a

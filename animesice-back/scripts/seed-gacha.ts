@@ -11,6 +11,7 @@
  * /characters/{id} com num_favorites → top por favorites → upsert.
  *
  * Uso: ts-node scripts/seed-gacha.ts [--limit N] [--dry]
+ * Atualizações preservam a atribuição canônica e registram aparições N:M.
  * Env: DATABASE_URL, MAL_CLIENT_ID
  */
 import 'dotenv/config';
@@ -173,15 +174,13 @@ async function main(): Promise<void> {
     const rarity = rarityFor(favourites);
     rarityCount[rarity] = (rarityCount[rarity] ?? 0) + 1;
     if (dry) return;
-    await prisma.card.upsert({
+    const card = await prisma.card.upsert({
       where: { malCharacterId: detail.id },
       update: {
         name,
         image: imageOf(detail),
         favourites,
         rarity,
-        animeId: anime.id,
-        animeTitle: anime.title,
       },
       create: {
         malCharacterId: detail.id,
@@ -191,7 +190,25 @@ async function main(): Promise<void> {
         rarity,
         animeId: anime.id,
         animeTitle: anime.title,
+        gachaSet: {
+          connectOrCreate: {
+            where: { legacyKey: `anime:${anime.id}` },
+            create: {
+              legacyKey: `anime:${anime.id}`,
+              title: anime.title,
+            },
+          },
+        },
+        appearances: {
+          create: { animeId: anime.id, source: 'MAL', role },
+        },
       },
+      select: { id: true },
+    });
+    await prisma.cardAnimeAppearance.upsert({
+      where: { cardId_animeId: { cardId: card.id, animeId: anime.id } },
+      update: { source: 'MAL', role },
+      create: { cardId: card.id, animeId: anime.id, source: 'MAL', role },
     });
   };
 
