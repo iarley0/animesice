@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Prisma, AnimeFormat, AnimeSeason, AudioType } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
@@ -23,6 +24,36 @@ const FUZZY_THRESHOLD = Number(process.env.SEARCH_FUZZY_THRESHOLD ?? 0.35);
 const FUZZY_MIN_QUERY_LENGTH = 3;
 /** Teto de candidatos retornados pelo ranking fuzzy. */
 const FUZZY_MAX_CANDIDATES = 500;
+const CALENDAR_DAYS = [
+  'Domingo',
+  'Segunda',
+  'Terça',
+  'Quarta',
+  'Quinta',
+  'Sexta',
+  'Sábado',
+];
+const MAL_WEEKDAYS = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+];
+
+type MyAnimeListCalendarEntry = {
+  id: number;
+  title: string;
+  coverImage: string | null;
+  url: string;
+  time: string | null;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
 
 /**
  * Colunas que os CARDS do frontend consomem (mapeado em src/components/common/
@@ -659,5 +690,122 @@ export class AnimeService {
       ],
       unscheduled,
     };
+  }
+
+  async findMyAnimeListCalendar(season?: string, year?: string) {
+    const now = new Date();
+    const month = now.getUTCMonth();
+    const currentSeason =
+      month < 2 || month === 11
+        ? 'WINTER'
+        : month < 5
+          ? 'SPRING'
+          : month < 8
+            ? 'SUMMER'
+            : 'FALL';
+    const seasons = ['WINTER', 'SPRING', 'SUMMER', 'FALL'] as const;
+    const selectedSeason = season?.toUpperCase() ?? currentSeason;
+    const malSeason = seasons.find((candidate) => candidate === selectedSeason);
+    if (!malSeason) throw new BadRequestException('Temporada inválida.');
+
+    if (year && !/^\d{4}$/.test(year)) {
+      throw new BadRequestException('Ano inválido.');
+    }
+    const selectedYear = year ? Number(year) : now.getUTCFullYear();
+    if (selectedYear < 1900 || selectedYear > now.getUTCFullYear() + 1) {
+      throw new BadRequestException('Ano inválido.');
+    }
+
+    const clientId = process.env.MAL_CLIENT_ID;
+    if (!clientId) {
+      throw new ServiceUnavailableException(
+        'Calendário do MyAnimeList indisponível.',
+      );
+    }
+
+    const url = new URL(
+      `/v2/anime/season/${selectedYear}/${malSeason.toLowerCase()}`,
+      'https://api.myanimelist.net',
+    );
+    // shortcut: one request covers up to 500 titles; paginate if a season grows beyond that.
+    url.searchParams.set('limit', '500');
+    url.searchParams.set('fields', 'broadcast,main_picture');
+
+    let payload: unknown;
+    try {
+      const response = await fetch(url, {
+        headers: { 'X-MAL-CLIENT-ID': clientId },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) throw new Error('MyAnimeList request failed.');
+      payload = await response.json();
+    } catch {
+      throw new ServiceUnavailableException(
+        'Não foi possível carregar o calendário do MyAnimeList.',
+      );
+    }
+
+    if (!isRecord(payload) || !Array.isArray(payload.data)) {
+      throw new ServiceUnavailableException(
+        'Resposta inválida do MyAnimeList.',
+      );
+    }
+
+    const byDay = CALENDAR_DAYS.map((label, day) => ({
+      day,
+      label,
+      animes: [] as MyAnimeListCalendarEntry[],
+    }));
+
+    for (const item of payload.data) {
+      if (!isRecord(item) || !isRecord(item.node)) continue;
+      const node = item.node;
+      const id = node.id;
+      const title = node.title;
+      const broadcast = node.broadcast;
+      if (
+        typeof id !== 'number' ||
+        !Number.isSafeInteger(id) ||
+        id < 1 ||
+        typeof title !== 'string' ||
+        !isRecord(broadcast)
+      ) {
+        continue;
+      }
+
+      const day =
+        typeof broadcast.day_of_the_week === 'string'
+          ? MAL_WEEKDAYS.indexOf(broadcast.day_of_the_week.toLowerCase())
+          : -1;
+      if (day < 0) continue;
+
+      const picture = isRecord(node.main_picture) ? node.main_picture : null;
+      const coverImage =
+        picture && typeof picture.large === 'string'
+          ? picture.large
+          : picture && typeof picture.medium === 'string'
+            ? picture.medium
+            : null;
+      const time =
+        typeof broadcast.start_time === 'string' &&
+        /^\d{2}:\d{2}$/.test(broadcast.start_time)
+          ? broadcast.start_time
+          : null;
+      byDay[day]!.animes.push({
+        id,
+        title,
+        coverImage,
+        url: `https://myanimelist.net/anime/${id}`,
+        time,
+      });
+    }
+
+    for (const day of byDay) {
+      day.animes.sort((a, b) =>
+        (a.time ?? '99:99').localeCompare(b.time ?? '99:99'),
+      );
+    }
+
+    return { season: malSeason, year: selectedYear, byDay };
   }
 }

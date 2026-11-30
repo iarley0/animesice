@@ -445,3 +445,170 @@ describe('AnimeService (busca/filtros/paginação)', () => {
     expect(arg.where.year).toBe(2024);
   });
 });
+
+describe('AnimeService (MyAnimeList calendar)', () => {
+  const originalClientId = process.env.MAL_CLIENT_ID;
+  const originalFetch = global.fetch;
+
+  afterEach(() => {
+    process.env.MAL_CLIENT_ID = originalClientId;
+    global.fetch = originalFetch;
+    jest.restoreAllMocks();
+  });
+
+  function build() {
+    const prisma = makePrisma();
+    const svc = new AnimeService(prisma as any);
+    return { svc, prisma };
+  }
+
+  it('throws ServiceUnavailable when MAL_CLIENT_ID missing', async () => {
+    delete process.env.MAL_CLIENT_ID;
+    const { svc } = build();
+    await expect(svc.findMyAnimeListCalendar()).rejects.toThrow();
+  });
+
+  it('throws BadRequest for invalid season', async () => {
+    process.env.MAL_CLIENT_ID = 'id';
+    const { svc } = build();
+    await expect(svc.findMyAnimeListCalendar('INVALID')).rejects.toThrow();
+  });
+
+  it('throws BadRequest for invalid year format/range', async () => {
+    process.env.MAL_CLIENT_ID = 'id';
+    const { svc } = build();
+    await expect(
+      svc.findMyAnimeListCalendar('WINTER', 'abc'),
+    ).rejects.toThrow();
+    await expect(
+      svc.findMyAnimeListCalendar('WINTER', '1800'),
+    ).rejects.toThrow();
+    await expect(
+      svc.findMyAnimeListCalendar('WINTER', '2099'),
+    ).rejects.toThrow();
+  });
+
+  it('throws ServiceUnavailable on fetch throw', async () => {
+    process.env.MAL_CLIENT_ID = 'id';
+    global.fetch = jest.fn(async () => {
+      throw new Error('net');
+    }) as any;
+    const { svc } = build();
+    await expect(svc.findMyAnimeListCalendar()).rejects.toThrow();
+  });
+
+  it('throws ServiceUnavailable on non-ok response', async () => {
+    process.env.MAL_CLIENT_ID = 'id';
+    global.fetch = jest.fn(async () => ({
+      ok: false,
+      json: async () => ({}),
+    })) as any;
+    const { svc } = build();
+    await expect(svc.findMyAnimeListCalendar()).rejects.toThrow();
+  });
+
+  it('throws ServiceUnavailable on invalid payload', async () => {
+    process.env.MAL_CLIENT_ID = 'id';
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({}),
+    })) as any;
+    const { svc } = build();
+    await expect(svc.findMyAnimeListCalendar()).rejects.toThrow();
+  });
+
+  it('parses entries by day with cover/time and skips invalid', async () => {
+    process.env.MAL_CLIENT_ID = 'id';
+    const payload = {
+      data: [
+        {
+          node: {
+            id: 1,
+            title: 'A',
+            broadcast: { day_of_the_week: 'monday', start_time: '10:00' },
+            main_picture: { large: 'L', medium: 'M' },
+          },
+        },
+        {
+          node: {
+            id: 2,
+            title: 'B',
+            broadcast: { day_of_the_week: 'tuesday', start_time: 'bad' },
+            main_picture: { medium: 'M2' },
+          },
+        },
+        {
+          node: { id: 3, title: 'C', broadcast: { day_of_the_week: 'sunday' } },
+        },
+        {
+          node: {
+            id: 'x',
+            title: 'D',
+            broadcast: { day_of_the_week: 'monday' },
+          },
+        },
+        { foo: 'bar' },
+        {
+          node: { id: 5, title: 'E', broadcast: { day_of_the_week: 'funday' } },
+        },
+      ],
+    };
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => payload,
+    })) as any;
+    const { svc } = build();
+    const res = await svc.findMyAnimeListCalendar('WINTER', '2024');
+    expect(res.season).toBe('WINTER');
+    expect(res.year).toBe(2024);
+    expect(res.byDay[1]!.animes[0]!).toMatchObject({
+      id: 1,
+      title: 'A',
+      coverImage: 'L',
+      time: '10:00',
+    });
+    expect(res.byDay[2]!.animes[0]!).toMatchObject({
+      id: 2,
+      coverImage: 'M2',
+      time: null,
+    });
+  });
+
+  it('uses current season/year defaults', async () => {
+    process.env.MAL_CLIENT_ID = 'id';
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({ data: [] }),
+    })) as any;
+    const { svc } = build();
+    const res = await svc.findMyAnimeListCalendar();
+    expect(res.byDay).toHaveLength(7);
+  });
+
+  it('covers currentSeason branches via Date mock', async () => {
+    process.env.MAL_CLIENT_ID = 'id';
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({ data: [] }),
+    })) as any;
+    for (const month of [0, 3, 6, 9]) {
+      const RealDate = Date;
+      jest.spyOn(global, 'Date').mockImplementation(() => {
+        const d = new RealDate('2024-01-01T00:00:00Z');
+        // override getUTCMonth
+        (d as any).getUTCMonth = () => month;
+        (d as any).getUTCFullYear = () => 2024;
+        return d;
+      }) as any;
+      const { svc } = build();
+      await svc.findMyAnimeListCalendar();
+      jest.restoreAllMocks();
+      // restore fetch
+      global.fetch = jest.fn(async () => ({
+        ok: true,
+        json: async () => ({ data: [] }),
+      })) as any;
+      process.env.MAL_CLIENT_ID = 'id';
+    }
+  });
+});

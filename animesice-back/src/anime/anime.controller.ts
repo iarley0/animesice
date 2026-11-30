@@ -138,6 +138,20 @@ export class AnimeController {
     return this.animeService.findCalendar(season, year);
   }
 
+  @Get('calendar/myanimelist')
+  @UseInterceptors(CatalogCacheInterceptor)
+  @Header('Cache-Control', CATALOG_CACHE_HEADER)
+  @ApiOperation({ summary: 'Calendário de temporada do MyAnimeList' })
+  @ApiQuery({ name: 'season', required: false, type: String })
+  @ApiQuery({ name: 'year', required: false, type: Number })
+  @ApiResponse({ status: 200, description: 'Calendário do MyAnimeList' })
+  findMyAnimeListCalendar(
+    @Query('season') season?: string,
+    @Query('year') year?: string,
+  ) {
+    return this.animeService.findMyAnimeListCalendar(season, year);
+  }
+
   @Get(':slug')
   @UseInterceptors(CatalogCacheInterceptor)
   @Header('Cache-Control', CATALOG_CACHE_HEADER)
