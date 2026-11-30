@@ -144,6 +144,8 @@ function GachaPageContent() {
   const [preview, setPreview] = useState<GachaPull | null>(null);
   const [spins, setSpins] = useState<GachaSpinPreview[]>([]);
   const [spinResets, setSpinResets] = useState(0);
+  const [spinResetConfirmOpen, setSpinResetConfirmOpen] = useState(false);
+  const [spinResetPending, setSpinResetPending] = useState(false);
   const [selectedSpinId, setSelectedSpinId] = useState<string | null>(null);
   const [spinning, setSpinning] = useState(false);
   const [spinResult, setSpinResult] = useState<GachaSpinPreview | null>(null);
@@ -448,14 +450,23 @@ function GachaPageContent() {
   }
 
   async function handleSpinReset() {
-    if (spinResets < 1 || (status?.spinsLeft ?? 5) > 0) return;
+    if (
+      spinResets < 1 ||
+      (status?.spinsLeft ?? 5) > 0 ||
+      spinResetPending
+    )
+      return;
+    setSpinResetPending(true);
     setError("");
     try {
       await api.gachaEconomyUseReset();
+      setSpinResetConfirmOpen(false);
       toast("Reset usado. Mais 5 previews liberados.", "success");
       await refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Erro ao usar reset.");
+    } finally {
+      setSpinResetPending(false);
     }
   }
 
@@ -1114,6 +1125,21 @@ function GachaPageContent() {
         </ConfirmDialog>
       )}
       <ConfirmDialog
+        open={spinResetConfirmOpen}
+        title="Usar Reset de giro?"
+        confirmLabel="Usar reset"
+        busyLabel="Ativando…"
+        busy={spinResetPending}
+        onCancel={() => {
+          if (!spinResetPending) setSpinResetConfirmOpen(false);
+        }}
+        onConfirm={() => void handleSpinReset()}
+      >
+        <p className="text-body-sm text-mist">
+          1 reset será consumido e mais 5 previews de giro serão liberados.
+        </p>
+      </ConfirmDialog>
+      <ConfirmDialog
         open={ampulhetaConfirmOpen}
         title="Usar Ampulheta do Éter?"
         confirmLabel="Usar ampulheta"
@@ -1307,8 +1333,8 @@ function GachaPageContent() {
                   {spinResets > 0 && (
                     <button
                       type="button"
-                      onClick={() => void handleSpinReset()}
-                      disabled={(status?.spinsLeft ?? 5) > 0}
+                      onClick={() => setSpinResetConfirmOpen(true)}
+                      disabled={(status?.spinsLeft ?? 5) > 0 || spinResetPending}
                       title="Libera mais 5 previews depois que os 5 giros atuais acabam"
                       className="btn-ghost w-fit px-5 py-4 disabled:cursor-not-allowed disabled:opacity-50"
                     >
