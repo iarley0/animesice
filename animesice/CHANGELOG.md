@@ -1,3 +1,9 @@
+# [1.25.0](https://github.com/1arley/animesice/compare/v1.24.0...v1.25.0) (2026-11-30)
+
+### Features
+
+* **gacha:** add confirmation dialog before using spin reset ([e3dd200](https://github.com/1arley/animesice/commit/e3dd2005d10d4de6f0948890a916ee4342aafcb2))
+
 # [1.24.0](https://github.com/1arley/animesice/compare/v1.23.0...v1.24.0) (2026-11-30)
 
 ### Features
