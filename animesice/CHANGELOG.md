@@ -1,3 +1,9 @@
+# [1.23.0](https://github.com/1arley/animesice/compare/v1.22.0...v1.23.0) (2026-11-30)
+
+### Features
+
+* **landing:** add interactive WebGL Aeliana hero scene ([d031a4f](https://github.com/1arley/animesice/commit/d031a4f20427ab58cd94249d07e2f54dca20df03))
+
 # [1.22.0](https://github.com/1arley/animesice/compare/v1.21.0...v1.22.0) (2026-11-30)
 
 ### Features
