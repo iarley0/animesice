@@ -1,3 +1,10 @@
+# [1.22.0](https://github.com/1arley/animesice/compare/v1.21.0...v1.22.0) (2026-11-30)
+
+### Features
+
+* **calendario:** usar calendário MyAnimeList com links externos ([47369c4](https://github.com/1arley/animesice/commit/47369c47fb0366a3b7ec44fc718a06b2ec5d88ff))
+* **landing:** novo hero Aeliana e ajustes de composição ([b19212d](https://github.com/1arley/animesice/commit/b19212df71f3f1953abc13166cc0af3637b13b21))
+
 # [1.21.0](https://github.com/1arley/animesice/compare/v1.20.1...v1.21.0) (2026-11-30)
 
 ### Bug Fixes
