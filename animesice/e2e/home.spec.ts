@@ -259,7 +259,7 @@ test.describe("Homepage & Shelf Navigation", () => {
       await expect(cover).toHaveCSS("animation-name", "none");
       await expect(page.locator(".landing-hero__copy")).toHaveCSS("animation-name", "none");
       expect(await cover.locator("img").evaluate((img) => (img as HTMLImageElement).currentSrc)).toContain(
-        width <= 700 ? "aeliana-glacial-mobile." : "aeliana-glacial.",
+        "aeliana-hero.",
       );
     }
   });

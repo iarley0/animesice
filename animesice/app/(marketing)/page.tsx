@@ -4,8 +4,7 @@ import type { Metadata } from "next";
 import { Wordmark } from "@/components/common/Wordmark";
 import { DISCORD_INVITE_URL } from "@/components/common/DiscordIcon";
 import { CollectionPreview } from "./CollectionPreview";
-import panorama from "./art/aeliana-glacial.webp";
-import portrait from "./art/aeliana-glacial-mobile.webp";
+import aeliana from "./art/aeliana-hero.webp";
 import "./landing.css";
 import { TrendingHeroSection } from "@/components/home/HomeSections";
 
@@ -88,13 +87,11 @@ export default function LandingPage() {
         <section className="landing-hero" aria-labelledby="landing-title">
           <div className="landing-cover">
             <picture className="landing-cover__image">
-              <source media="(max-width: 700px)" srcSet={portrait.src} />
-              {/* Art-directed crops are already compressed at their display sizes. */}
               <img
-                src={panorama.src}
-                width={panorama.width}
-                height={panorama.height}
-                alt=""
+                src={aeliana.src}
+                width={aeliana.width}
+                height={aeliana.height}
+                alt="Aeliana, personagem do AnimesIce, com cabelos azul-claros e traje glacial"
                 fetchPriority="high"
                 decoding="async"
               />
@@ -119,9 +116,6 @@ export default function LandingPage() {
                   </Link>
                 </div>
               </div>
-              <p className="landing-credit">
-                <strong>Aeliana</strong>Guardiã glacial
-              </p>
             </div>
           </div>
           <nav

@@ -113,17 +113,25 @@
   overflow: clip;
   background: #102333;
 }
-.landing-cover__image,
-.landing-cover__image img,
 .landing-cover::after {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
+.landing-cover__image {
+  position: absolute;
+  right: max(var(--gutter), calc((100% - 1440px) / 2));
+  bottom: 0;
+  width: 44%;
+  height: 92%;
+  mask-image: linear-gradient(0deg, transparent, #000 14%);
+}
 .landing-cover__image img {
-  object-fit: cover;
-  object-position: 72% 33%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: 50% 100%;
 }
 .landing-cover::after {
   content: "";
@@ -141,9 +149,8 @@
   padding-block: 4rem 8rem;
 }
 .landing-hero__copy {
-  max-width: 62%;
+  max-width: 56%;
 }
-.landing-credit,
 .landing-finishes legend,
 .landing-specimen small,
 .landing-specimen figcaption span {
@@ -217,22 +224,6 @@
 }
 .landing-text-link span {
   text-decoration: none;
-}
-.landing-credit {
-  position: absolute;
-  bottom: 2rem;
-  right: 0;
-  color: #e5eeeb;
-  text-align: right;
-  line-height: 1.6;
-  text-shadow: 0 1px 5px #04090f;
-}
-.landing-credit strong {
-  display: block;
-  font:
-    600 1.8rem var(--font-display), sans-serif;
-  text-transform: none;
-  letter-spacing: -0.02em;
 }
 .landing-index {
   position: relative;
@@ -814,10 +805,15 @@
     display: inline;
   }
   .landing-cover__image {
-    height: clamp(285px, 85vw, 440px);
+    top: 0;
+    right: 0;
+    bottom: auto;
+    width: 100%;
+    height: clamp(340px, 108vw, 520px);
+    mask-image: linear-gradient(0deg, transparent, #000 30%);
   }
   .landing-cover__image img {
-    object-position: center 27%;
+    object-position: center bottom;
   }
   .landing-cover {
     background: var(--night);
@@ -833,16 +829,13 @@
   }
   .landing-hero__inner {
     min-height: 0;
-    padding: clamp(210px, 59vw, 320px) 0 2.1rem;
+    padding: clamp(290px, 92vw, 445px) 0 2.1rem;
   }
   .landing-hero__copy {
     max-width: none;
   }
   .landing-hero h1 {
     font-size: clamp(4.4rem, 18vw, 7.75rem);
-  }
-  .landing-credit {
-    display: none;
   }
   .landing-hero__summary {
     max-width: 35ch;
