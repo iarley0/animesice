@@ -1,3 +1,15 @@
+# [1.21.0](https://github.com/1arley/animesice/compare/v1.20.1...v1.21.0) (2026-11-30)
+
+### Bug Fixes
+
+* **home:** reduce hero motion work and improve accessibility ([c283108](https://github.com/1arley/animesice/commit/c28310899e8ddf00e355d0f84630bc8f8a18883c))
+
+### Features
+
+* **intro:** replace CrystalSplash with pixel-art SiteIntro animation ([8aaa93d](https://github.com/1arley/animesice/commit/8aaa93d355e558932ec872de3107ae78b7133db8))
+* **landing:** destacar calendário e lançamentos na home ([f1207c3](https://github.com/1arley/animesice/commit/f1207c3eb247a163608f66e9d6c6b4a4a398ee50))
+* **landing:** destacar calendário e lançamentos na home ([32a4da1](https://github.com/1arley/animesice/commit/32a4da1b812f5aac64b7b779010287cd9da4adf9))
+
 ## [1.20.1](https://github.com/1arley/animesice/compare/v1.20.0...v1.20.1) (2026-11-29)
 
 ### Bug Fixes
