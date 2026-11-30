@@ -375,14 +375,20 @@ test("gerencia fragmentos de pedras, melhora carta na oficina, filtra categorias
   await expect(page.getByRole("button", { name: /^Titanita Sombria/ })).toBeVisible();
 
   await page.getByRole("button", { name: /^Magnetita 14/ }).click();
+  await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole("button", { name: "Fabricar pedra" }).click();
   const forgeDialog = page.locator("dialog[open]");
   await expect(forgeDialog.getByRole("heading", { name: "Forja de pedras" })).toBeVisible();
+  const forgeBounds = await forgeDialog.boundingBox();
+  expect(forgeBounds?.width).toBe(1280);
+  expect(forgeBounds?.height).toBe(800);
   await expect(forgeDialog.getByText("1 Magnetita fabricada.")).toBeVisible();
   await forgeDialog.getByRole("button", { name: "Continuar" }).click();
   await expect(forgeDialog).toHaveCount(0);
   await expect(page.getByText(/Fabricação concluída: \+1 pedra\(s\) de Magnetita/)).toBeVisible();
-  await page.getByRole("button", { name: "Converter", exact: true }).click();
+  await page.getByRole("button", { name: "Converter para Crystals" }).click();
+  const convertDialog = page.getByRole("dialog", { name: "Confirmar conversão para Crystals" });
+  await convertDialog.getByRole("button", { name: "Converter para Crystals" }).click();
   await expect(page.getByText("Fragmentos convertidos em cristais.")).toBeVisible();
 
   await page.getByRole("link", { name: /Usar Magnetita em uma carta/ }).click();

@@ -102,7 +102,7 @@ export function GachaStoneForge({
         event.preventDefault();
         if (result && complete && canDismiss) onDismiss();
       }}
-      className="fixed inset-0 z-[100] m-0 grid max-h-none max-w-none place-items-center overflow-y-auto border-0 bg-[#050a0d]/95 p-0 text-snow backdrop:bg-transparent backdrop:backdrop-blur-sm"
+      className="fixed inset-0 z-[100] m-0 grid h-dvh w-screen max-h-none max-w-none place-items-center overflow-y-auto border-0 bg-[#050a0d]/95 p-0 text-snow backdrop:bg-transparent backdrop:backdrop-blur-sm"
       aria-labelledby="stone-forge-title"
       aria-describedby="stone-forge-status"
     >

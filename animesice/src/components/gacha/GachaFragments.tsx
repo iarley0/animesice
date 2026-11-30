@@ -16,6 +16,7 @@ import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { GachaInventorySubnav } from "@/components/gacha/GachaInventorySubnav";
 import { GachaPageSkeleton } from "@/components/gacha/GachaPageSkeleton";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { GachaStoneForge } from "@/components/gacha/GachaStoneForge";
 import { GachaGemForge } from "@/components/gacha/GachaGemForge";
 import {
@@ -106,6 +107,7 @@ export function GachaFragments() {
   const [quantity, setQuantity] = useState(1);
   const [stoneStatus, setStoneStatus] = useState("");
   const [stoneError, setStoneError] = useState("");
+  const [confirmConvertOpen, setConfirmConvertOpen] = useState(false);
   const [reconcileNeeded, setReconcileNeeded] = useState(false);
   const [pendingInventoryOperation, setPendingInventoryOperation] =
     useState(false);
@@ -1695,7 +1697,7 @@ export function GachaFragments() {
                       <div>
                         <button
                           type="button"
-                          onClick={() => void runStoneOperation("convert")}
+                          onClick={() => setConfirmConvertOpen(true)}
                           disabled={
                             !validQuantity ||
                             !!busy ||
@@ -1708,7 +1710,7 @@ export function GachaFragments() {
                           }
                           className="btn-ghost gacha-fragment-action min-h-11 w-full px-3 disabled:opacity-50"
                         >
-                          Converter
+                          Converter para Crystals
                         </button>
                         <p className="mt-1 min-h-10 text-xs text-mist">
                           {convertReason ||
@@ -1862,6 +1864,23 @@ export function GachaFragments() {
               />
             </section>
           )}
+          <ConfirmDialog
+            open={confirmConvertOpen}
+            title="Confirmar conversão para Crystals"
+            confirmLabel="Converter para Crystals"
+            onCancel={() => setConfirmConvertOpen(false)}
+            onConfirm={() => {
+              setConfirmConvertOpen(false);
+              void runStoneOperation("convert");
+            }}
+          >
+            <p className="text-body-sm text-mist">
+              Serão consumidos {quantity.toLocaleString("pt-BR")} fragmentos de{" "}
+              {stone.label} e você receberá{" "}
+              {(convertValue * quantity).toLocaleString("pt-BR")} Crystals. Essa
+              conversão não pode ser desfeita.
+            </p>
+          </ConfirmDialog>
           {gemForge && (
             <GachaGemForge
               {...gemForge}
