@@ -1,3 +1,11 @@
+# [1.81.0](https://github.com/1arley/animesice-back/compare/v1.80.0...v1.81.0) (2026-11-30)
+
+
+### Features
+
+* **anilist:** add mediaRelations method to AniListClient ([0d7a611](https://github.com/1arley/animesice-back/commit/0d7a61153868717c315ad53f2fd609c416f47f3c))
+* **gacha:** add catalog sets, appearances and relation candidates ([3a61424](https://github.com/1arley/animesice-back/commit/3a614240f9862765a8e77e22653554608dc7022e))
+
 # [1.80.0](https://github.com/1arley/animesice-back/compare/v1.79.1...v1.80.0) (2026-11-30)
 
 
