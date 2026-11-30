@@ -1,3 +1,9 @@
+# [1.24.0](https://github.com/1arley/animesice/compare/v1.23.0...v1.24.0) (2026-11-30)
+
+### Features
+
+* **gacha:** add conversion confirmation dialog and fix forge dialog sizing ([598889e](https://github.com/1arley/animesice/commit/598889e113279bd032313be910d411493016b625))
+
 # [1.23.0](https://github.com/1arley/animesice/compare/v1.22.0...v1.23.0) (2026-11-30)
 
 ### Features
