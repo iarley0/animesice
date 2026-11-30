@@ -1,7 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { Metadata } from "next";
-import type { Anime, CalendarResponse } from "@/types";
 import { serverFetchJson } from "@/lib/api-server";
 import { safeImageSrc } from "@/lib/url";
 import { blur } from "@/lib/blur";
@@ -19,6 +18,20 @@ export const metadata: Metadata = {
   },
 };
 
+type CalendarAnime = {
+  id: number;
+  title: string;
+  coverImage: string | null;
+  url: string;
+  time: string | null;
+};
+
+type CalendarData = {
+  season: string;
+  year: number;
+  byDay: Array<{ day: number; label: string; animes: CalendarAnime[] }>;
+};
+
 export default async function CalendarioPage({
   searchParams,
 }: {
@@ -32,12 +45,14 @@ export default async function CalendarioPage({
   if (season) query.set("season", season);
   if (year) query.set("year", year);
 
-  const data = await serverFetchJson<CalendarResponse>(
-    `/anime/calendar?${query.toString()}`,
+  const data = await serverFetchJson<CalendarData>(
+    `/anime/calendar/myanimelist?${query.toString()}`,
     { cache: "force-cache", next: { revalidate: 300, tags: ["calendario"] } },
   );
 
   const byDay = data?.byDay ?? [];
+  const selectedSeason = season || data?.season || "";
+  const selectedYear = year || (data ? String(data.year) : "");
 
   return (
     <div className="mx-auto max-w-shelf px-4 py-6">
@@ -60,8 +75,8 @@ export default async function CalendarioPage({
         {(["WINTER", "SPRING", "SUMMER", "FALL"] as const).map((s) => (
           <Link
             key={s}
-            href={`/calendario?season=${s}${year ? `&year=${year}` : ""}`}
-            className={`btn-ghost ${season === s ? "border-ice text-ice" : ""}`}
+            href={`/calendario?season=${s}${selectedYear ? `&year=${selectedYear}` : ""}`}
+            className={`btn-ghost ${selectedSeason === s ? "border-ice text-ice" : ""}`}
           >
             {s === "WINTER" ? "Inverno" : s === "SPRING" ? "Primavera" : s === "SUMMER" ? "Verão" : "Outono"}
           </Link>
@@ -71,9 +86,19 @@ export default async function CalendarioPage({
           <span className="font-mono text-caption uppercase tracking-wider text-mist">
             Ano
           </span>
-          <YearFilter season={season} year={year} />
+          <YearFilter season={selectedSeason} year={selectedYear} />
         </span>
       </div>
+
+      <p className="mb-4 text-caption text-mist">
+        Horários em JST (horário do Japão), conforme o MyAnimeList.
+      </p>
+
+      {!data && (
+        <p role="status" className="mb-4 text-body-sm text-mist">
+          Não foi possível carregar o calendário do MyAnimeList agora.
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {byDay.map((day) => (
@@ -86,12 +111,13 @@ export default async function CalendarioPage({
               <p className="px-3 py-2 text-body-sm text-mist">—</p>
             ) : (
               <ul className="divide-y divide-hairline">
-                {day.animes.map((anime) => {
-                  const schedule = anime.animeSchedules?.find((s) => s.dayOfWeek === day.day);
-                  return (
+                {day.animes.map((anime) => (
                   <li key={anime.id}>
-                    <Link
-                      href={`/animes/${anime.slug}`}
+                    <a
+                      href={anime.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Abrir ${anime.title} no MyAnimeList (abre em nova aba)`}
                       className="flex items-center gap-2 px-3 py-2 transition-colors hover:bg-ink"
                     >
                       <PosterThumb anime={anime} />
@@ -99,15 +125,15 @@ export default async function CalendarioPage({
                         <p className="line-clamp-1 font-sans text-body-sm font-medium text-mist transition-colors hover:text-ice">
                           {anime.title}
                         </p>
-                        {schedule?.time && (
+                        {anime.time && (
                           <p className="font-mono text-caption text-mist tabular-nums">
-                            {schedule.time}
+                            {anime.time}
                           </p>
                         )}
                       </div>
-                    </Link>
+                    </a>
                   </li>
-                )})}
+                ))}
               </ul>
             )}
           </section>
@@ -118,8 +144,10 @@ export default async function CalendarioPage({
 }
 
 /** Miniatura 2:3 do calendário (next/image, lazy, dimensões fixas — zero CLS). */
-function PosterThumb({ anime }: { anime: Anime }) {
-  const cover = safeImageSrc(anime.coverImage, anime.slug);
+function PosterThumb({ anime }: {
+  anime: Pick<CalendarAnime, "id" | "title" | "coverImage">;
+}) {
+  const cover = safeImageSrc(anime.coverImage, String(anime.id));
   return cover ? (
     <div className="h-12 w-8 shrink-0 overflow-hidden bg-hairline">
       <Image
