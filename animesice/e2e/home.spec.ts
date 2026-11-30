@@ -255,20 +255,24 @@ test.describe("Homepage & Shelf Navigation", () => {
       const index = page.locator(".landing-index a").last();
       const indexBounds = await index.boundingBox();
       expect(indexBounds!.x + indexBounds!.width).toBeLessThanOrEqual(width);
-      const cover = page.locator(".landing-cover__image");
-      await expect(cover).toHaveCSS("animation-name", "none");
+      const stage = page.locator(".landing-stage");
+      await expect(stage).toHaveAttribute("data-live", "false");
+      await expect(stage.locator(".landing-stage__toggle")).toHaveCount(0);
+      await expect(stage.locator(".landing-character img")).toHaveCSS("animation-name", "none");
       await expect(page.locator(".landing-hero__copy")).toHaveCSS("animation-name", "none");
-      expect(await cover.locator("img").evaluate((img) => (img as HTMLImageElement).currentSrc)).toContain(
-        "aeliana-hero.",
-      );
+      await expect.poll(() => stage.locator("img").evaluate((img) => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     }
   });
 
   test("landing entrance keeps actions available and respects reduced motion", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/");
+    const stage = page.locator(".landing-stage");
+    await expect(stage).toHaveAttribute("data-live", "true");
+    await page.getByRole("button", { name: "Pausar animação" }).click();
+    await expect(page.getByRole("button", { name: "Retomar animação" })).toBeVisible();
     const title = page.locator(".landing-title-line").first();
-    const art = page.locator(".landing-cover__image img");
+    const art = stage.locator(".landing-character img");
     await expect(title).toHaveCSS("animation-name", "landing-intro");
     await expect(art).toHaveCSS("animation-name", "landing-scene");
 

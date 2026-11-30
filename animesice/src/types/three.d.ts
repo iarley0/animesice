@@ -52,6 +52,7 @@ declare module "three" {
     b: number;
     constructor(rOrColor?: string | number, g?: number, b?: number);
     set(color: string | number): this;
+    setHex(hex: number): this;
     copy(color: Color): this;
     clone(): Color;
     multiplyScalar(s: number): this;
@@ -103,6 +104,9 @@ declare module "three" {
     minFilter: number;
     magFilter: number;
     generateMipmaps: boolean;
+    premultiplyAlpha: boolean;
+    needsUpdate: boolean;
+    constructor(image?: HTMLImageElement);
     dispose(): void;
   }
 
@@ -147,6 +151,7 @@ declare module "three" {
     toneMappingExposure: number;
     clippingPlanes: Plane[];
     constructor(parameters?: {
+      canvas?: HTMLCanvasElement;
       antialias?: boolean;
       alpha?: boolean;
       powerPreference?: string;
@@ -165,6 +170,7 @@ declare module "three" {
     readonly array: ArrayLike<number>;
     needsUpdate: boolean;
     constructor(array: ArrayLike<number>, itemSize: number);
+    setXYZ(index: number, x: number, y: number, z: number): this;
   }
 
   export class Float32BufferAttribute extends BufferAttribute {
@@ -245,6 +251,7 @@ declare module "three" {
       uniforms?: Record<string, IUniform>;
       transparent?: boolean;
       depthWrite?: boolean;
+      premultipliedAlpha?: boolean;
       side?: number;
       blending?: number;
       clipping?: boolean;
@@ -260,6 +267,7 @@ declare module "three" {
       opacity?: number;
       depthWrite?: boolean;
       colorWrite?: boolean;
+      vertexColors?: boolean;
       side?: number;
       blending?: number;
       polygonOffset?: boolean;
@@ -334,6 +342,36 @@ declare module "three" {
   }
 
   export class Points<
+    TGeometry extends BufferGeometry = BufferGeometry,
+    TMaterial extends Material = Material,
+  > extends Object3D {
+    geometry: TGeometry;
+    material: TMaterial;
+    constructor(geometry?: TGeometry, material?: TMaterial);
+  }
+
+  export class PointsMaterial extends Material {
+    size: number;
+    map: Texture | null;
+    constructor(parameters?: {
+      size?: number;
+      map?: Texture | null;
+      transparent?: boolean;
+      opacity?: number;
+      depthWrite?: boolean;
+    });
+  }
+
+  export class LineBasicMaterial extends Material {
+    constructor(parameters?: {
+      color?: number | string | Color;
+      transparent?: boolean;
+      opacity?: number;
+      depthWrite?: boolean;
+    });
+  }
+
+  export class LineSegments<
     TGeometry extends BufferGeometry = BufferGeometry,
     TMaterial extends Material = Material,
   > extends Object3D {

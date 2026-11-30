@@ -114,35 +114,82 @@
   background: #102333;
 }
 .landing-cover::after {
+  content: "";
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
+  background:
+    radial-gradient(ellipse 45% 70% at 74% 52%, #2a5f7a80, transparent 70%),
+    linear-gradient(0deg, var(--night), transparent 24%);
+  pointer-events: none;
 }
-.landing-cover__image {
+.landing-stage {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  pointer-events: none;
+}
+.landing-character {
   position: absolute;
   right: max(var(--gutter), calc((100% - 1440px) / 2));
   bottom: 0;
   width: 44%;
   height: 92%;
-  mask-image: linear-gradient(0deg, transparent, #000 14%);
 }
-.landing-cover__image img {
+.landing-character img {
   width: 100%;
   height: 100%;
   object-fit: contain;
   object-position: 50% 100%;
 }
-.landing-cover::after {
-  content: "";
-  background:
-    linear-gradient(90deg, #080f1af5, #080f1a70 42%, transparent 72%),
-    linear-gradient(0deg, var(--night), transparent 24%);
-  pointer-events: none;
+.landing-stage__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+}
+.landing-stage[data-live="true"] .landing-stage__canvas {
+  opacity: 1;
+}
+.landing-stage[data-live="true"] .landing-character img {
+  opacity: 0;
+}
+.landing-character,
+.landing-stage__canvas {
+  mask-image: linear-gradient(0deg, transparent, #000 14%);
+}
+.landing-stage__toggle {
+  position: absolute;
+  right: var(--gutter);
+  bottom: 0.75rem;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+  cursor: pointer;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: #080f1acc;
+  color: var(--muted);
+}
+.landing-stage__toggle [data-icon="pause"] {
+  width: 10px;
+  height: 12px;
+  border-inline: 3px solid currentColor;
+}
+.landing-stage__toggle [data-icon="play"] {
+  border-block: 6px solid transparent;
+  border-left: 10px solid currentColor;
+}
+.landing-stage__toggle:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 .landing-hero__inner {
   position: relative;
-  z-index: 1;
+  z-index: 2;
+  pointer-events: none;
   display: flex;
   align-items: center;
   min-height: clamp(620px, calc(100svh - 80px), 1000px);
@@ -150,6 +197,7 @@
 }
 .landing-hero__copy {
   max-width: 56%;
+  pointer-events: auto;
 }
 .landing-finishes legend,
 .landing-specimen small,
@@ -658,7 +706,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .landing-cover__image img {
+  .landing-character img {
     animation: landing-scene 1000ms var(--landing-ease) both;
   }
   .landing-title-line,
@@ -773,7 +821,7 @@
         transform: translateX(-24%) rotate(-20deg);
       }
     }
-    .landing-cover__image {
+    .landing-stage {
       animation: landing-cover-depth linear both;
       animation-timeline: var(--landing-timeline);
       animation-range: exit 0% exit 100%;
@@ -783,6 +831,16 @@
         transform: translateY(16%);
       }
     }
+  }
+}
+@media (min-width: 701px) and (max-width: 1000px) {
+  .landing-character {
+    right: 0;
+    width: 44%;
+    height: 72%;
+  }
+  .landing-hero__summary {
+    max-width: 20rem;
   }
 }
 @media (max-width: 850px) {
@@ -804,28 +862,27 @@
   .landing-header__cta-short {
     display: inline;
   }
-  .landing-cover__image {
+  .landing-stage {
     top: 0;
-    right: 0;
     bottom: auto;
-    width: 100%;
     height: clamp(340px, 108vw, 520px);
+  }
+  .landing-character {
+    right: 0;
+    width: 100%;
+    height: 96%;
+  }
+  .landing-character,
+  .landing-stage__canvas {
     mask-image: linear-gradient(0deg, transparent, #000 30%);
   }
-  .landing-cover__image img {
-    object-position: center bottom;
-  }
-  .landing-cover {
-    background: var(--night);
-  }
   .landing-cover::after {
-    height: clamp(286px, 85.2vw, 442px);
-    background: linear-gradient(
-      0deg,
-      var(--night) 1%,
-      #090f1750 36%,
-      transparent 65%
-    );
+    background: radial-gradient(ellipse 80% 35% at 50% 24%, #2a5f7a80, transparent 75%);
+  }
+  .landing-stage__toggle {
+    top: 0.5rem;
+    right: 0.5rem;
+    bottom: auto;
   }
   .landing-hero__inner {
     min-height: 0;

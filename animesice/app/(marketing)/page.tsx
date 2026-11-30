@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { Wordmark } from "@/components/common/Wordmark";
 import { DISCORD_INVITE_URL } from "@/components/common/DiscordIcon";
 import { CollectionPreview } from "./CollectionPreview";
-import aeliana from "./art/aeliana-hero.webp";
+import { AelianaHero } from "./AelianaHero";
 import "./landing.css";
 import { TrendingHeroSection } from "@/components/home/HomeSections";
 
@@ -86,16 +86,7 @@ export default function LandingPage() {
       <main id="landing-content" tabIndex={-1}>
         <section className="landing-hero" aria-labelledby="landing-title">
           <div className="landing-cover">
-            <picture className="landing-cover__image">
-              <img
-                src={aeliana.src}
-                width={aeliana.width}
-                height={aeliana.height}
-                alt="Aeliana, personagem do AnimesIce, com cabelos azul-claros e traje glacial"
-                fetchPriority="high"
-                decoding="async"
-              />
-            </picture>
+            <AelianaHero />
             <div className="landing-hero__inner landing-wrap">
               <div className="landing-hero__copy">
                 <h1 id="landing-title">
