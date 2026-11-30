@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 /**
  * O cristal é servido em duas fontes: WebM (VP9, principal) e MP4 (H.264,

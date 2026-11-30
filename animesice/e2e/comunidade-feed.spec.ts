@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { blockAds, mockGeneric, loginAs, clickCentered, VIEWER } from "./helpers";
 
 /** Escopa mocks ao backend mockado (porta 3001), nunca à navegação do Next (3000). */

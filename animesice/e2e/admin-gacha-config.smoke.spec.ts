@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { blockAds } from "./helpers";
 
 const BASE = "http://localhost:3000";

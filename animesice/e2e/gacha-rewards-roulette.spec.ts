@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { blockAds, clickCentered, loginAs } from "./helpers";
 
 test.describe("Central de Recompensas e Roleta de Prêmios", () => {

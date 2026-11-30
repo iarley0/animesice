@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { blockAds, loginAs, VIEWER } from "./helpers";
 
 const key = "mark-of-sacrifice";
@@ -362,9 +362,9 @@ test("abrir caixa mostra a recompensa em modal mesmo com a página rolada", asyn
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("+640", { exact: true })).toBeVisible();
   await expect(dialog.locator(".box-reveal-name")).toHaveText("Cristais");
-  await expect(
-    dialog.getByText("Cristais já entram no seu saldo disponível."),
-  ).toBeVisible();
+  await expect(dialog.locator(".common-reward-status")).toContainText(
+    "Cristais já entram no seu saldo disponível.",
+  );
   await page.screenshot({ path: testInfo.outputPath("caixa-premio.png") });
   await dialog.getByRole("button", { name: "Continuar" }).click();
   await expect(dialog).toHaveCount(0);

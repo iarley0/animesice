@@ -16,10 +16,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.PLAYWRIGHT_TEST_BASE_URL || localBaseUrl,
     trace: "on-first-retry",
-    // O site anima entrada da página (CrystalSplash/CrystalTransition/motion)
-    // e o splash cobre a tela por ~1s no primeiro acesso da sessão. Respeitar
-    // prefers-reduced-motion renderiza tudo estático — testes estáveis e o
-    // splash nunca bloqueia cliques.
+    // Respeitar prefers-reduced-motion mantém os testes estáveis; a abertura
+    // e as transições de página mantêm seus caminhos reduzidos.
     contextOptions: {
       reducedMotion: "reduce",
     },

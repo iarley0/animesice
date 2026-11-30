@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page } from "./fixtures";
 import { blockAds, loginAs } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
@@ -294,7 +294,9 @@ test("ignora refresh atrasado de uma abertura anterior", async ({ page }) => {
   });
 
   await page.goto("/gacha/loja");
-  await openButton(page, "Comum").click();
+  const open = openButton(page, "Comum");
+  await open.evaluate((element) => element.scrollIntoView({ block: "center" }));
+  await open.click();
   const dialog = page.getByRole("dialog");
   const liveStatus = dialog.locator("#box-status");
   await expect(liveStatus).toHaveAttribute("aria-live", "polite");

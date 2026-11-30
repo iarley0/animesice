@@ -7,7 +7,7 @@ import { ToastProvider } from "@/components/common/ToastProvider";
 import { SITE_URL } from "@/lib/site";
 import { ADSENSE_CLIENT } from "@/lib/adsense";
 import { escapeJsonLd } from "@/lib/url";
-import { CrystalSplash } from "@/components/animesice/CrystalSplash";
+import { SiteIntro } from "@/components/animesice/SiteIntro";
 import { chunkRecoveryScript } from "@/lib/chunk-recovery-script";
 import { CompensationModal } from "@/components/common/CompensationModal";
 
@@ -93,6 +93,24 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+const introBootstrapScript = `(() => {
+  const key = "animesice:splash-seen";
+  let seen = false;
+  try { seen = sessionStorage.getItem(key) === "1"; } catch {}
+
+  if (window.location.pathname === "/") {
+    try { sessionStorage.setItem(key, "1"); } catch {}
+    return;
+  }
+  if (seen) return;
+
+  try { sessionStorage.setItem(key, "1"); } catch {}
+  document.documentElement.dataset.introPending = "true";
+  window.setTimeout(() => {
+    document.documentElement.removeAttribute("data-intro-pending");
+  }, 15000);
+})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -101,6 +119,7 @@ export default function RootLayout({
   return (
     <html lang="pt-BR">
       <head>
+        <script dangerouslySetInnerHTML={{ __html: introBootstrapScript }} />
         <Script
           id="monetag-loader"
           src="https://al5sm.com/tag.min.js"
@@ -162,13 +181,12 @@ export default function RootLayout({
       <body
         className={`${fontDisplay.variable} ${fontPlexSans.variable} ${fontPlexMono.variable} antialiased`}
       >
+        <div id="intro" aria-hidden="true" />
+        <SiteIntro />
         <AuthProvider>
           <ToastProvider>{children}</ToastProvider>
           <CompensationModal />
         </AuthProvider>
-        {/* Abertura da identidade de motion: cristal em foco puxado, uma vez
-            por sessão, dispensável a qualquer toque/tecla. Nunca bloqueia. */}
-        <CrystalSplash />
       </body>
     </html>
   );

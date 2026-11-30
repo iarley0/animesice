@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { blockAds, loginAs } from "./helpers";
 
 test("paginação, filtros e histórico preservam estado; falha permite tentar novamente", async ({ page }) => {

@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("stream endpoint rejects invalid episode identifiers", async ({ request }) => {
   const response = await request.get("/api/stream-source?anime=../segredo&episode=0");

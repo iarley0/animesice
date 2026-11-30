@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { blockAds, mockGeneric, loginAs, VIEWER } from "./helpers";
 
 const A = (path: string) => new RegExp(`//localhost:3001/(?:api/)?${path}`);

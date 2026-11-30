@@ -430,6 +430,6 @@ Several components are client-heavy with significant logic:
 
 10. **Design System** — The Tailwind config defines a complete token system (colors, typography, spacing, shadows, radii, keyframes) with clear brand identity ("cinematographic premium" aesthetic).
 
-11. **Deferred Loading** — `DeferredPersonalizedRails` and `DeferredCrystalSplash` use IntersectionObserver to lazy-load below-the-fold content, improving initial page load.
+11. **Deferred Loading** — `DeferredPersonalizedRails` uses IntersectionObserver to lazy-load below-the-fold content, improving initial page load.
 
 12. **Comment Deletion Confirmation** — The double-click-to-confirm pattern in `CommentSection` is a thoughtful UX decision that prevents accidental deletion without a modal.

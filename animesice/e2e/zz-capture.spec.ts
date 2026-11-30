@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { blockAds, mockGeneric, loginAs } from "./helpers";
 
 // Captura neutra: nao depende de nenhum contrato de DOM especifico, so do fluxo.

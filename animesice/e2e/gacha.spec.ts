@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { blockAds, mockGeneric, loginAs } from "./helpers";
 import { GACHA_RARITY_COLORS } from "../src/lib/gacha-rarity-colors";
 

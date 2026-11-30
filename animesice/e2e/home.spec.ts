@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect } from "./fixtures";
 import { blockAds } from "./helpers";
 
 test.describe("Homepage & Shelf Navigation", () => {
@@ -204,7 +204,7 @@ test.describe("Homepage & Shelf Navigation", () => {
     await expect(page.getByRole("link", { name: "Entrar no gacha" })).toHaveAttribute("href", "/gacha");
     await expect(page.getByRole("heading", { name: "Descubra o que vem a seguir." })).toBeVisible();
     await expect(page.locator(".landing-finale .landing-button")).toHaveAttribute("href", "/calendario");
-    await expect(page.locator(".crystal-splash")).toHaveCount(0);
+    await expect(page.locator("html")).not.toHaveAttribute("data-intro-pending");
     await expect(page.locator(".landing-cover img")).toHaveAttribute("fetchpriority", "high");
     await expect(page.locator('.landing-showcase img[fetchpriority="high"]')).toHaveCount(0);
     await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /Descubra, assista e colecione/);

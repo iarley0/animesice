@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { blockAds, loginAs } from "./helpers";
 
 const ART_SVG_A = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 640"><defs><linearGradient id="ga" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#071821"/><stop offset="55%" stop-color="#0f5362"/><stop offset="100%" stop-color="#09101c"/></linearGradient><radialGradient id="ra" cx="50%" cy="38%" r="45%"><stop offset="0%" stop-color="#a5f3fc" stop-opacity="0.9"/><stop offset="100%" stop-color="#38e8da" stop-opacity="0"/></radialGradient></defs><rect width="480" height="640" fill="url(#ga)"/><circle cx="240" cy="245" r="185" fill="url(#ra)"/><path d="M240 85 320 250 240 430 160 250Z" fill="#e0f2fe" fill-opacity="0.86"/><path d="M240 140 284 250 240 365 196 250Z" fill="#38e8da"/><path d="M0 495 480 390v250H0Z" fill="#040a10" fill-opacity="0.72"/></svg>`;

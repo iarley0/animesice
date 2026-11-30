@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { blockAds } from "./helpers";
 
 /**
@@ -50,7 +50,7 @@ async function openEditor(page: Page, svg: string) {
   await page.route(/\/\/localhost:3001\/(?:api\/)?user\/me$/, route => route.fulfill({ json: VIEWER }));
   await page.route("**/gacha/admin/card-backs", route => route.fulfill({ json: [] }));
   await page.goto("/admin/gacha/cosmeticos/capas");
-  await page.getByLabel("SVG da capa").fill(svg);
+  await page.getByLabel("SVG de capas").fill(svg);
   return page.getByRole("region", { name: "Padrão do cosmético" });
 }
 
@@ -127,7 +127,7 @@ test("editar uma camada preserva ordem, metadados da raiz e atributos nao modela
   // Edita a unica camada editavel do arquivo: o plano de fundo.
   await page.getByLabel("X").fill("12");
 
-  const out = await page.getByLabel("SVG da capa").inputValue();
+  const out = await page.getByLabel("SVG de capas").inputValue();
 
   // 1. Ordem visual: o rect inicial continua antes do defs e do grupo.
   expect(out.indexOf("<rect")).toBeLessThan(out.indexOf("<defs"));

@@ -31,7 +31,7 @@ export function CrystalTransition() {
     return () => window.clearTimeout(t);
   }, [pathname, reduce]);
 
-  // Não anima no primeiro carregamento — a abertura (CrystalSplash) cobre isso.
+  // Não anima no primeiro carregamento — a abertura cobre a chegada inicial.
   if (reduce || !active) return null;
 
   return (

@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { blockAds, clickCentered } from './helpers';
 
 const userId = 'test-user-1';

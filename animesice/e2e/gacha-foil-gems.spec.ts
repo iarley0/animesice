@@ -1,4 +1,4 @@
-import { test, expect, type Page, type Route } from "@playwright/test";
+import { test, expect, type Page, type Route } from "./fixtures";
 import { blockAds, loginAs } from "./helpers";
 
 const emptyEconomy = {
@@ -64,6 +64,7 @@ test("crafta gema pelo retorno atualizado do inventário", async ({ page }) => {
   await page.goto("/gacha/inventario/fragmentos");
   const button = page.getByRole("button", { name: "Fabricar gema · 20 fragmentos" }).first();
   await button.click();
+  await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Gema Holo fabricada. Restam 0 fragmentos e você tem 1 gema." })).toBeVisible();
   await expect(page.getByText("Fragmentos:").first()).toBeVisible();
   expect(requests).toHaveLength(1);
@@ -84,6 +85,7 @@ test("retries gem craft with the same operation id after a lost response", async
   await button.click();
   await expect(page.locator('p[role="alert"]')).toBeVisible();
   await button.click();
+  await page.getByRole("button", { name: "Continuar" }).click();
   await expect(page.locator('p[role="status"]').filter({ hasText: "Gema Holo fabricada" })).toBeVisible();
   expect(bodies).toHaveLength(2);
   expect(bodies[0]).toEqual(bodies[1]);

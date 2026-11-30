@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 
 test("missing Next chunks are never cached as immutable", async ({ request }) => {
   const response = await request.get(

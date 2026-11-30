@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./fixtures";
 import { blockAds } from "./helpers";
 
 // Slug com fonte mp4 no mock (o headless não toca HLS e o erro de mídia

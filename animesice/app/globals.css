@@ -1957,29 +1957,24 @@
   }
 }
 
-/* --- Splash de abertura: o cristal em "foco puxado" sobre o void. --- */
-.crystal-splash {
-  animation: crystal-splash-fade 300ms ease both;
+/* A cobertura nasce no SSR; o bootstrap só a exibe na primeira visita da sessão. */
+#intro {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  overflow: hidden;
+  background: #080c12;
+  touch-action: none;
 }
-.crystal-splash.is-leaving {
-  animation: crystal-splash-out 250ms ease both;
+html[data-intro-pending="true"] #intro {
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
 }
-
-@keyframes crystal-splash-fade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@keyframes crystal-splash-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
+#intro canvas {
+  display: block;
+  image-rendering: pixelated;
 }
 
 /* --- Wipe de transição entre rotas: fade curto, não bloqueia navegação. --- */
@@ -2356,6 +2351,12 @@
   color: #f1f5f9;
   border-color: rgba(56, 232, 218, 0.25);
   background: rgba(56, 232, 218, 0.06);
+}
+
+@media (max-height: 420px) {
+  nav[aria-label="Seções da loja"] {
+    position: static;
+  }
 }
 
 .gacha-market-eligibility,
