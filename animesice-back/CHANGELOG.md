@@ -1,3 +1,10 @@
+# [1.80.0](https://github.com/1arley/animesice-back/compare/v1.79.1...v1.80.0) (2026-11-30)
+
+
+### Features
+
+* **anime:** add MyAnimeList season calendar endpoint ([154d1f4](https://github.com/1arley/animesice-back/commit/154d1f4488761ad8f7469cd7df0c3fd481f5c73d))
+
 ## [1.79.1](https://github.com/1arley/animesice-back/compare/v1.79.0...v1.79.1) (2026-11-29)
 
 
