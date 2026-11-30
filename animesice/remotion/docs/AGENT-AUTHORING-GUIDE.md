@@ -8,7 +8,7 @@ Este guia orienta agentes e desenvolvedores a criar novas composições (`GACHA`
 
 1. **Crie o bundle oficial pelo scaffold**:
    ```bash
-   npm run video:new -- --category PROMO --collection eventos --slug natal-2026 --format PROMO_720P --duration-sec 5
+   bun run video:new -- --category PROMO --collection eventos --slug natal-2026 --format PROMO_720P --duration-sec 5
    ```
    Gera `remotion/videos/promos/eventos/natal-2026/{meta.ts,composition.tsx}` e atualiza `src/registry.generated.ts` automaticamente.
 
@@ -21,21 +21,21 @@ Este guia orienta agentes e desenvolvedores a criar novas composições (`GACHA`
    - Nunca use `Math.random()` em componentes Remotion — use `createRng(seed)` de `src/react.ts` (determinístico entre workers).
    - Nunca hardcode offsets de cena soltos — use `createTimeline(fps, [...])` e `<Sequence from={...} durationInFrames={...}>`.
    - Use `loopProgress(frame, durationInFrames)` e `pulseWave(...)` em animações de loop contínuo.
-   - Exporte `schema = z.object(...)` em `composition.tsx` para permitir edição visual no `npm run video:studio`.
+   - Exporte `schema = z.object(...)` em `composition.tsx` para permitir edição visual no `bun run video:studio`.
 
 4. **Renderize e inspecione visualmente**:
    ```bash
-   npm run video:render -- --slug natal-2026 --contact-sheet
+   bun run video:render -- --slug natal-2026 --contact-sheet
    ```
-   Abra `remotion/output/<categoria>/<colecao>/<slug>/previews/contact-sheet.png` (ou rode `npm run video:preview`) para validar abertura, momento focal e encerramento.
+   Abra `remotion/output/<categoria>/<colecao>/<slug>/previews/contact-sheet.png` (ou rode `bun run video:preview`) para validar abertura, momento focal e encerramento.
 
 5. **Audite antes de publicar ou entregar**:
    ```bash
-   npm run video:typecheck
-   npm run video:test
-   npm run video:audit
+   bun run video:typecheck
+   bun run video:test
+   bun run video:audit
    ```
-   Só publique em `public/` (`--publish` ou `npm run video:publish`) após aprovação na auditoria (`ffprobe`).
+   Só publique em `public/` (`--publish` ou `bun run video:publish`) após aprovação na auditoria (`ffprobe`).
 
 ---
 

@@ -4,11 +4,11 @@ Framework independente versionado dentro do repositório frontend (`animesice/re
 
 ## Capacidades
 
-- **Arquitetura em Bundles + Registro Automático**: cada vídeo vive em `videos/<categoria>/<colecao>/<slug>/` com `meta.ts` (`defineVideo`) e `composition.tsx`, sincronizados automaticamente em `src/registry.generated.ts` via `npm run video:sync`.
+- **Arquitetura em Bundles + Registro Automático**: cada vídeo vive em `videos/<categoria>/<colecao>/<slug>/` com `meta.ts` (`defineVideo`) e `composition.tsx`, sincronizados automaticamente em `src/registry.generated.ts` via `bun run video:sync`.
 - **Contratos & Presets de Formato**: presets explícitos (`GACHA_SQUARE`, `CARD_PORTRAIT`, `PROMO_16_9`, `PROMO_720P`, `VERTICAL_9_16`, `SOCIAL_1_1`, `BANNER_WIDE`) e perfis de codec web (`web-h264`, `web-h264-hq`, `web-vp9-alpha`, `web-vp8-alpha`).
 - **Tokens & Primitivos Reutilizáveis**: paleta oficial AnimesIce, temas por raridade sincronizados com `src/lib/gacha-rarity-colors.ts`, matemática determinística de easing/PRNG (`src/motion/`), planejador declarativo `createTimeline()` e primitivos React/SVG (`Stage`, `Backdrop`, `Starfield`, `EnergyRings`, `FoilSweep`, `CrystalGeometry`, `TitleCard`, `CardFrame`).
 - **Pipeline Programático & Auditoria `ffprobe`**: renderização via `@remotion/bundler` + `@remotion/renderer`, extração automática de poster `.webp`, contact sheets em grade (`previews/contact-sheet.png`), auditoria de codec/resolução/duração/silêncio/tamanho e publicação segura em `animesice/public/`.
-- **Video Studio Web & Remotion Studio**: preview web local com suporte a HTTP `Range`, métricas `ffprobe` e contact sheet (`npm run video:preview`), além do editor visual Remotion Studio (`npm run video:studio`).
+- **Video Studio Web & Remotion Studio**: preview web local com suporte a HTTP `Range`, métricas `ffprobe` e contact sheet (`bun run video:preview`), além do editor visual Remotion Studio (`bun run video:studio`).
 
 ## Quickstart
 
@@ -16,29 +16,29 @@ A partir da raiz do frontend (`animesice/`):
 
 ```bash
 # 1. Instalar dependências isoladas de remotion/ (apenas autoria offline)
-npm run video:install
+bun run video:install
 
 # 2. Sincronizar registro, checar tipos e rodar suíte de testes
-npm run video:sync
-npm run video:typecheck
-npm run video:test
+bun run video:sync
+bun run video:typecheck
+bun run video:test
 
 # 3. Listar composições e auditar contratos
-npm run video:list -- --include-examples
-npm run video:audit
+bun run video:list -- --include-examples
+bun run video:audit
 
 # 4. Criar novo vídeo em remotion/videos/<categoria>/<colecao>/<slug>/
-npm run video:new -- --category PROMO --collection eventos --slug natal-2026 --format PROMO_720P
+bun run video:new -- --category PROMO --collection eventos --slug natal-2026 --format PROMO_720P
 
 # 5. Renderizar em remotion/output/ com poster WebP + contact-sheet para inspeção visual
-npm run video:render -- --slug gacha-crystal --variant comum --contact-sheet
+bun run video:render -- --slug gacha-crystal --variant comum --contact-sheet
 
 # 6. Publicar assets auditados em public/gacha/ (ou usar atalho legado)
-npm run render:gacha
+bun run render:gacha
 
 # 7. Abrir Video Studio web (http://127.0.0.1:4174) ou Remotion Studio
-npm run video:preview
-npm run video:studio
+bun run video:preview
+bun run video:studio
 ```
 
 ## Estrutura

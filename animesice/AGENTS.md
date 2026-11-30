@@ -12,13 +12,13 @@ Inspect `git status`, existing diffs, route structure, and installed dependencie
 - `src/components/`: reusable React UI, including `gacha/` card and preview components.
 - `src/lib/`, `src/types/`: API client, auth, utilities, and contracts.
 - `e2e/`: Playwright journeys; `scripts/`: build checks.
-- `tools/`: standalone programmatic 2D art & cosmetic authoring framework (`tools/README.md`, `tools/docs/AGENT-AUTHORING-GUIDE.md`) with isolated `tools/package.json` (`paper-jsdom`, `@svgdotjs/svg.js`, `gsap`, `svgo`, WebGL2 shaders); excluded from Next.js/ESLint/Docker runtime builds and invoked via `npm run cosmetics:*` or inside `tools/`.
-- `remotion/`: standalone programmatic video & motion production framework (`remotion/README.md`, `remotion/docs/AGENT-AUTHORING-GUIDE.md`) with isolated `remotion/package.json` (`remotion`, `@remotion/bundler`, `@remotion/renderer`, `@remotion/transitions`, `@remotion/shapes`, `zod`); excluded from Next.js/ESLint/Docker runtime builds and invoked via `npm run video:*`, `npm run render:gacha`, or inside `remotion/`.
+- `tools/`: standalone programmatic 2D art & cosmetic authoring framework (`tools/README.md`, `tools/docs/AGENT-AUTHORING-GUIDE.md`) with isolated `tools/package.json` (`paper-jsdom`, `@svgdotjs/svg.js`, `gsap`, `svgo`, WebGL2 shaders); excluded from Next.js/ESLint/Docker runtime builds and invoked via `bun run cosmetics:*` or inside `tools/`.
+- `remotion/`: standalone programmatic video & motion production framework (`remotion/README.md`, `remotion/docs/AGENT-AUTHORING-GUIDE.md`) with isolated `remotion/package.json` (`remotion`, `@remotion/bundler`, `@remotion/renderer`, `@remotion/transitions`, `@remotion/shapes`, `zod`); excluded from Next.js/ESLint/Docker runtime builds and invoked via `bun run video:*`, `bun run render:gacha`, or inside `remotion/`.
 - `../animesice-back/`: NestJS + Prisma API; migrations in `prisma/migrations/`.
 
 ## Commands
 
-Frontend: `npm run dev`, `npm run typecheck`, `npm run lint`, `npm run build`, `npm run test:e2e`.
+Frontend: `bun run dev`, `bun run typecheck`, `bun run lint`, `bun run build`, `bun run test:e2e`.
 
 Backend: `npm run build`, `npx prisma generate`, `npx prisma validate`, and targeted Jest commands from backend `package.json`. Never apply migrations to remote databases automatically.
 

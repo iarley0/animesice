@@ -9,8 +9,8 @@ e revelar a carta; o burst aplica a saturação depois de conhecer a raridade.
 Para regenerar os assets do cristal a partir da raiz do projeto:
 
 ```bash
-npm run video:install
-npm run render:gacha
+bun run video:install
+bun run render:gacha
 ```
 
 O script delega ao framework isolado em `remotion/` (Remotion 4.0.534 + FFmpeg local). Esses utilitários

@@ -7,18 +7,18 @@ import { ... } from "../src/index.ts";
 
 ---
 
-## 1. CLI (`npm run cli -- <comando>` dentro de `tools/` ou `npm run cosmetics:*` em `animesice/`)
+## 1. CLI (`bun run cli -- <comando>` dentro de `tools/` ou `bun run cosmetics:*` em `animesice/`)
 
 | Comando em `tools/` | Atalho em `animesice/` | Descrição | Flags principais |
 |---|---|---|---|
-| `npm run new -- --slug ...` | `npm run cosmetics:new -- --slug ...` | Cria molde `defineCosmetic` em `cosmetics/<tipo>/<colecao>/<slug>.ts`. | `--type`, `--collection`, `--slug`, `--name`, `--rarity`, `--price` |
-| `npm run build` | `npm run cosmetics:build` | Compila módulos de `cosmetics/` para `output/<tipo>/<colecao>/<slug>/` e atualiza `catalog.json`. | `--type`, `--collection`, `--slug`, `--key`, `--include-examples`, `--render` |
-| `npm run build:examples` | `npm run cosmetics:examples` | Compila todos os exemplos de `examples/` em estrutura escalável + `catalog.json`. | `--render`, `--type`, `--collection`, `--slug` |
-| `npm run catalog` | `npm run cosmetics:catalog` | Reindexa `output/catalog.json` e detecta `key` duplicada. | `--root <dir>` |
-| `npm run audit` | `npm run cosmetics:audit` | Audita um SVG, um bundle (`--slug`) ou **todo o catálogo** se sem argumentos. | `<file.svg>`, `--slug <slug\|key>`, `--type` |
-| `npm run render` | `npm run cosmetics:render` | Renderiza PNGs co-localizados em `<bundle>/previews/` (`standalone.png`, `context.png`, `frames.png`, `reduced.png`) ou em diretório custom. | `<file.svg>`, `--slug <slug\|key>`, `--all`, `--context`, `--frames N`, `--duration <seg>`, `--reduced-motion`, `--video`, `--out <dir>` |
-| `npm run shader -- <preset>` | `npm run cosmetics:shader -- <preset>` | Renderiza textura GLSL WebGL2 headless em `output/shaders/<preset>.png`. | `--out <png>`, `--width N`, `--height N`, `--time <seg>`, `--seed N` |
-| `npm run preview` | `npm run cosmetics:preview` | Sobe o **AnimesIce Art Studio** (`http://127.0.0.1:4173`) com busca, filtros, auditoria e cópia SVG/JSON. | `--dir <pasta>`, `--port <porta>` |
+| `bun run new -- --slug ...` | `bun run cosmetics:new -- --slug ...` | Cria molde `defineCosmetic` em `cosmetics/<tipo>/<colecao>/<slug>.ts`. | `--type`, `--collection`, `--slug`, `--name`, `--rarity`, `--price` |
+| `bun run build` | `bun run cosmetics:build` | Compila módulos de `cosmetics/` para `output/<tipo>/<colecao>/<slug>/` e atualiza `catalog.json`. | `--type`, `--collection`, `--slug`, `--key`, `--include-examples`, `--render` |
+| `bun run build:examples` | `bun run cosmetics:examples` | Compila todos os exemplos de `examples/` em estrutura escalável + `catalog.json`. | `--render`, `--type`, `--collection`, `--slug` |
+| `bun run catalog` | `bun run cosmetics:catalog` | Reindexa `output/catalog.json` e detecta `key` duplicada. | `--root <dir>` |
+| `bun run audit` | `bun run cosmetics:audit` | Audita um SVG, um bundle (`--slug`) ou **todo o catálogo** se sem argumentos. | `<file.svg>`, `--slug <slug\|key>`, `--type` |
+| `bun run render` | `bun run cosmetics:render` | Renderiza PNGs co-localizados em `<bundle>/previews/` (`standalone.png`, `context.png`, `frames.png`, `reduced.png`) ou em diretório custom. | `<file.svg>`, `--slug <slug\|key>`, `--all`, `--context`, `--frames N`, `--duration <seg>`, `--reduced-motion`, `--video`, `--out <dir>` |
+| `bun run shader -- <preset>` | `bun run cosmetics:shader -- <preset>` | Renderiza textura GLSL WebGL2 headless em `output/shaders/<preset>.png`. | `--out <png>`, `--width N`, `--height N`, `--time <seg>`, `--seed N` |
+| `bun run preview` | `bun run cosmetics:preview` | Sobe o **AnimesIce Art Studio** (`http://127.0.0.1:4173`) com busca, filtros, auditoria e cópia SVG/JSON. | `--dir <pasta>`, `--port <porta>` |
 
 ---
 

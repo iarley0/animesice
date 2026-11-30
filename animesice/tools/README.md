@@ -5,7 +5,7 @@ Framework independente versionado dentro do repositório frontend (`animesice/to
 ## Capacidades
 
 - **Arquitetura Escalável por Bundle & Catálogo**: cada cosmético é compilado em `output/<tipo>/<colecao>/<slug>/` com `cosmetic.svg`, `meta.json`, `assets/` e `previews/` co-localizados, indexados automaticamente em `output/catalog.json` com detecção de colisões de `key`.
-- **Workspace de Produção (`cosmetics/`) + API `defineCosmetic`**: autores e agentes criam novos itens com `npm run cosmetics:new`, compilam seletivamente por `--type`, `--collection` ou `--slug` e gerenciam centenas de peças sem arquivos soltos.
+- **Workspace de Produção (`cosmetics/`) + API `defineCosmetic`**: autores e agentes criam novos itens com `bun run cosmetics:new`, compilam seletivamente por `--type`, `--collection` ou `--slug` e gerenciam centenas de peças sem arquivos soltos.
 - **Geometria Vetorial & Booleanas (Paper.js `paper-jsdom`)**: curvas Bézier cúbicas, espelhamento simétrico, fitas com espessura variável, booleanas 2D (`unite`/`subtract`/`intersect`/`exclude`) e amostragem por tangente/normal.
 - **Compositor em Camadas (SVG.js + `svgdom`)**: camadas ordenadas, `<defs>`, `<clipPath>`, `<mask>`, `<symbol>/<use>`, incorporação de imagens base64 e verificação automática de contratos.
 - **Ornamentos Comerciais**: estrelas de 4 pontas côncavas, crescentes lunares, coroas com vazados, borboletas detalhadas, tranças ao longo de curvas, cantoneiras (`baroque`, `crystal`, `celestial`, `gothic`, `art-deco`) e selos arcanos.
@@ -19,30 +19,30 @@ A partir da raiz do frontend (`animesice/`):
 
 ```bash
 # 1. Instalar dependências isoladas de tools/ (apenas autoria offline)
-npm run cosmetics:install
+bun run cosmetics:install
 
 # 2. Verificar tipos e suíte de testes
-npm run cosmetics:typecheck
-npm run cosmetics:test
+bun run cosmetics:typecheck
+bun run cosmetics:test
 
 # 3. Gerar e renderizar os 4 exemplos em output/<tipo>/<colecao>/<slug>/
-npm run cosmetics:examples -- --render
+bun run cosmetics:examples -- --render
 
 # 4. Criar novo cosmético em tools/cosmetics/<tipo>/<colecao>/<slug>.ts
-npm run cosmetics:new -- --type BACK --collection natal --slug aurora-boreal --rarity LEGENDARY
+bun run cosmetics:new -- --type BACK --collection natal --slug aurora-boreal --rarity LEGENDARY
 
 # 5. Compilar produção (com filtro opcional) e renderizar previews co-localizados
-npm run cosmetics:build -- --slug aurora-boreal --render
+bun run cosmetics:build -- --slug aurora-boreal --render
 
 # 6. Auditar todo o catálogo e conferir duplicidades de key
-npm run cosmetics:audit
-npm run cosmetics:catalog
+bun run cosmetics:audit
+bun run cosmetics:catalog
 
 # 7. Abrir Art Studio interativo em http://127.0.0.1:4173
-npm run cosmetics:preview
+bun run cosmetics:preview
 ```
 
-> Nota: `npm --prefix tools` executa com diretório corrente em `tools/`, então caminhos relativos como `--root` ou `--dir` resolvem dentro de `tools/`.
+> Nota: `bun --cwd=tools` executa com diretório corrente em `tools/`, então caminhos relativos como `--root` ou `--dir` resolvem dentro de `tools/`.
 
 ## Estrutura
 

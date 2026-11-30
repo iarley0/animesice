@@ -54,14 +54,14 @@ try {
   } else {
     const branch = run('git', ['branch', '--show-current']);
     if (branch && branch !== 'main') throw new Error(`Releases are only allowed from main, got: ${branch}`);
-    if (run('git', ['status', '--porcelain', '--', 'package.json', 'package-lock.json', 'CHANGELOG.md'])) {
-      throw new Error('Commit package.json, package-lock.json, and CHANGELOG.md changes before releasing.');
+    if (run('git', ['status', '--porcelain', '--', 'package.json', 'bun.lock', 'CHANGELOG.md'])) {
+      throw new Error('Commit package.json, bun.lock, and CHANGELOG.md changes before releasing.');
     }
 
     run('gh', ['auth', 'setup-git']);
-    run('npm', ['version', bump, '--no-git-tag-version', '--ignore-scripts']);
+    writeFileSync(join(root, 'package.json'), `${JSON.stringify({ ...currentPackage, version: nextVersion }, null, 2)}\n`);
     writeFileSync(join(root, 'CHANGELOG.md'), `${notes}\n\n${readFileSync(join(root, 'CHANGELOG.md'), 'utf8')}`);
-    run('git', ['add', 'package.json', 'package-lock.json', 'CHANGELOG.md']);
+    run('git', ['add', 'package.json', 'bun.lock', 'CHANGELOG.md']);
     run('git', ['commit', '-m', `chore(release): ${nextVersion} [skip ci]`, '-m', notes]);
     run('git', ['tag', '-a', tag, '-m', `Release ${tag}`]);
     run('git', ['push', '--atomic', 'origin', 'HEAD:refs/heads/main', `refs/tags/${tag}`]);

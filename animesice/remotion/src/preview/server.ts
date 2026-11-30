@@ -222,7 +222,7 @@ function filtered() {
 function renderList() {
   const items = filtered();
   if (items.length === 0) {
-    listEl.innerHTML = '<p style="color: var(--mist); font-size: 13px;">Nenhum vídeo encontrado. Rode <code>npm run video:render</code>.</p>';
+    listEl.innerHTML = '<p style="color: var(--mist); font-size: 13px;">Nenhum vídeo encontrado. Rode <code>bun run video:render</code>.</p>';
     return;
   }
   listEl.innerHTML = items.map((e) => {
@@ -252,7 +252,7 @@ function renderViewer() {
       "</div>";
   }
   if (!entry) {
-    viewerEl.innerHTML = dupBanner + '<p style="color: var(--mist)">Nenhum vídeo renderizado em output/. Rode <code>npm run video:render -- --slug gacha-crystal --variant comum --contact-sheet</code>.</p>';
+    viewerEl.innerHTML = dupBanner + '<p style="color: var(--mist)">Nenhum vídeo renderizado em output/. Rode <code>bun run video:render -- --slug gacha-crystal --variant comum --contact-sheet</code>.</p>';
     return;
   }
   const files = entry.files || [];
@@ -285,7 +285,7 @@ function renderViewer() {
 
   const jsxSnippet = file && entry.publishDir
     ? '<video src="/' + entry.publishDir + '/' + file.stem + '.mp4" poster="/' + entry.publishDir + '/' + file.stem + '.webp" autoPlay loop muted playsInline />'
-    : 'npm run video:render -- --slug ' + entry.slug + ' --contact-sheet';
+    : 'bun run video:render -- --slug ' + entry.slug + ' --contact-sheet';
 
   viewerEl.innerHTML = dupBanner +
     '<div><h2 style="margin:0">' + esc(entry.title) + '</h2><p style="color:var(--mist); margin:6px 0 0">' + esc(entry.description) + '</p></div>' +

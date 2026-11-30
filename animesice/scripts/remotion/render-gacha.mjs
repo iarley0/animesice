@@ -25,7 +25,7 @@ for (const rarity of rarities) {
 const remotionNodeModules = path.resolve("remotion/node_modules");
 if (!fs.existsSync(remotionNodeModules)) {
   console.error(
-    "Dependências do estúdio de vídeo não instaladas. Execute primeiro: npm run video:install",
+    "Dependências do estúdio de vídeo não instaladas. Execute primeiro: bun run video:install",
   );
   process.exit(1);
 }

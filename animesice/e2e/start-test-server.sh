@@ -58,7 +58,7 @@ MOCK_BACKEND_PORT="$MOCK_BACKEND_PORT" \
 INCLUDE_LOCAL_API=1 \
 NEXT_PUBLIC_API_URL="http://localhost:${MOCK_BACKEND_PORT}" \
 NEXT_PUBLIC_ADSENSE_SLOT=0000000001 \
-npm run build >"/tmp/next-build-${E2E_APP_PORT}.log" 2>&1
+bun run build >"/tmp/next-build-${E2E_APP_PORT}.log" 2>&1
 
 mkdir -p .next/standalone/.next/static .next/standalone/public
 cp -R .next/static/. .next/standalone/.next/static/
