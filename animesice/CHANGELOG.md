@@ -1,3 +1,9 @@
+## [1.25.1](https://github.com/1arley/animesice/compare/v1.25.0...v1.25.1) (2026-11-30)
+
+### Bug Fixes
+
+* **gacha:** stabilize roll stage action button position ([d86b544](https://github.com/1arley/animesice/commit/d86b544e1c88d22a38a61021c313bf54bab55160))
+
 # [1.25.0](https://github.com/1arley/animesice/compare/v1.24.0...v1.25.0) (2026-11-30)
 
 ### Features
