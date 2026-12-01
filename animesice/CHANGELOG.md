@@ -1,3 +1,5 @@
+## [1.27.1](https://github.com/1arley/animesice/compare/v1.27.0...v1.27.1) (2026-12-01)
+
 # [1.27.0](https://github.com/1arley/animesice/compare/v1.26.0...v1.27.0) (2026-12-01)
 
 ### Features
