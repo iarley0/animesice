@@ -1,14 +1,30 @@
-export const GACHA_TIERS = [
-  "COMUM",
-  "INCOMUM",
-  "RARA",
-  "EPICA",
-  "LENDARIA",
-  "MITICA",
-  "GALACTICA",
+export const GACHA_RARITIES = [
+  { id: "COMUM", label: "COMUM", name: "Comum", color: "#38E8DA" },
+  { id: "INCOMUM", label: "INCOMUM", name: "Incomum", color: "#34D399" },
+  { id: "RARA", label: "RARA", name: "Rara", color: "#38BDF8" },
+  { id: "EPICA", label: "ÉPICA", name: "Épica", color: "#A78BFA" },
+  { id: "LENDARIA", label: "LENDÁRIA", name: "Lendária", color: "#FCD34D" },
+  { id: "MITICA", label: "MÍTICA", name: "Mítica", color: "#FB7185" },
+  { id: "GALACTICA", label: "GALÁCTICA", name: "Galáctica", color: "#C084FC" },
 ] as const;
 
-export type GachaTier = (typeof GACHA_TIERS)[number];
+export type GachaTier = (typeof GACHA_RARITIES)[number]["id"];
+
+export const GACHA_TIERS: readonly GachaTier[] = GACHA_RARITIES.map(
+  ({ id }) => id,
+);
+
+export const GACHA_RARITY_COLORS = Object.fromEntries(
+  GACHA_RARITIES.map(({ id, color }) => [id, color]),
+) as Record<GachaTier, string>;
+
+export const GACHA_RARITY_LABELS = Object.fromEntries(
+  GACHA_RARITIES.map(({ id, label }) => [id, label]),
+) as Record<GachaTier, string>;
+
+export const GACHA_RARITY_NAMES = Object.fromEntries(
+  GACHA_RARITIES.map(({ id, name }) => [id, name]),
+) as Record<GachaTier, string>;
 
 export const CARD_TRADE_UP_COUNT = 4;
 export const SKIN_TRADE_UP_COUNT = 3;

@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/components/common/ToastProvider";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
-import { GachaTradeUpForgeStage } from "./GachaTradeUpForgeStage";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PaginationControls } from "@/components/ui/PaginationControls";
 import { GachaCardGridSkeleton } from "@/components/gacha/GachaPageSkeleton";
@@ -35,13 +35,29 @@ import {
 import type {
   GachaPull,
   GachaOwnedSkinCopy,
+  GachaTradeUpCardsResponse,
   GachaTradeUpCardResult,
   GachaTradeUpSkinResult,
   GachaWishlistCard,
-  SocialUser,
 } from "@/types";
 
 type TradeUpMode = "cards" | "skins";
+
+const GachaTradeUpThreeStage = dynamic(
+  () =>
+    import("./GachaTradeUpThreeStage").then(
+      (module) => module.GachaTradeUpThreeStage,
+    ),
+  { ssr: false },
+);
+
+const GachaTradeUpSkinStage = dynamic(
+  () =>
+    import("./GachaTradeUpSkinStage").then(
+      (module) => module.GachaTradeUpSkinStage,
+    ),
+  { ssr: false },
+);
 
 export function GachaTradeUp() {
   const { user, loading: authLoading } = useAuth();
@@ -74,6 +90,7 @@ export function GachaTradeUp() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const submittingRef = useRef(false);
 
   // --- Resultado e Forja Extravagante ---
   const [cardResult, setCardResult] = useState<GachaTradeUpCardResult | null>(null);
@@ -81,6 +98,9 @@ export function GachaTradeUp() {
   const [forgeActive, setForgeActive] = useState(false);
   const [forgingCards, setForgingCards] = useState<GachaPull[]>([]);
   const [forgingSkins, setForgingSkins] = useState<GachaOwnedSkinCopy[]>([]);
+  const [cardTradeUpRequest, setCardTradeUpRequest] =
+    useState<Promise<GachaTradeUpCardsResponse> | null>(null);
+  const forgeTriggerRef = useRef<HTMLButtonElement>(null);
 
   // ID acessível para mensagens de status
   const statusMessageId = useId();
@@ -321,6 +341,7 @@ export function GachaTradeUp() {
     setForgeActive(false);
     setCardResult(null);
     setSkinResult(null);
+    setCardTradeUpRequest(null);
     setSubmitError("");
   }, []);
 
@@ -328,13 +349,15 @@ export function GachaTradeUp() {
     setForgeActive(false);
     setCardResult(null);
     setSkinResult(null);
+    setCardTradeUpRequest(null);
     setSubmitError("");
     setSelectedCards([]);
     setSelectedSkins([]);
   }, []);
 
   const handleExecuteTradeUp = async () => {
-    if (submitting) return;
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setSubmitting(true);
     setSubmitError("");
 
@@ -350,7 +373,9 @@ export function GachaTradeUp() {
     try {
       if (mode === "cards") {
         const copyIds = cardsSnapshot.map((c) => c.id);
-        const res = await api.gachaEconomyTradeUpCards(copyIds);
+        const request = api.gachaEconomyTradeUpCards(copyIds);
+        setCardTradeUpRequest(request);
+        const res = await request;
 
         // Sucesso: limpar seleção e guardar resultado
         setSelectedCards([]);
@@ -360,6 +385,7 @@ export function GachaTradeUp() {
         // Atualizar inventário pelo mecanismo existente
         await fetchCards();
       } else {
+        setCardTradeUpRequest(null);
         const copyIds = skinsSnapshot.map((s) => s.id);
         const res = await api.gachaEconomyTradeUpSkins(copyIds);
 
@@ -380,6 +406,7 @@ export function GachaTradeUp() {
       setSubmitError(friendlyMessage);
       toast(friendlyMessage, "error");
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -441,6 +468,7 @@ export function GachaTradeUp() {
           className="flex rounded border border-hairline bg-panel/70 p-1"
         >
           <button
+            ref={forgeTriggerRef}
             type="button"
             role="tab"
             aria-selected={mode === "cards"}
@@ -1319,15 +1347,23 @@ export function GachaTradeUp() {
       {/* ========================================================= */}
       {/* PALCO DE FORJAMENTO EXTRAVAGANTE (TRADE-UP FORGE STAGE)   */}
       {/* ========================================================= */}
-      {forgeActive && (
-        <GachaTradeUpForgeStage
-          mode={mode}
+      {forgeActive && mode === "cards" && cardTradeUpRequest && (
+        <GachaTradeUpThreeStage
           sourceCards={forgingCards}
-          sourceSkins={forgingSkins}
           cardResult={cardResult}
-          skinResult={skinResult}
+          request={cardTradeUpRequest}
           error={submitError}
           currentUser={user}
+          onClose={handleCloseForge}
+          onReset={handleResetForge}
+          returnFocusRef={forgeTriggerRef}
+        />
+      )}
+      {forgeActive && mode === "skins" && (
+        <GachaTradeUpSkinStage
+          sourceSkins={forgingSkins}
+          skinResult={skinResult}
+          error={submitError}
           onClose={handleCloseForge}
           onReset={handleResetForge}
         />

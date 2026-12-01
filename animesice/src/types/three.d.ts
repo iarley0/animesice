@@ -103,6 +103,7 @@ declare module "three" {
     colorSpace: string;
     minFilter: number;
     magFilter: number;
+    anisotropy: number;
     generateMipmaps: boolean;
     premultiplyAlpha: boolean;
     needsUpdate: boolean;
@@ -168,9 +169,11 @@ declare module "three" {
 
   export class BufferAttribute {
     readonly array: ArrayLike<number>;
+    readonly count: number;
     needsUpdate: boolean;
     constructor(array: ArrayLike<number>, itemSize: number);
     setXYZ(index: number, x: number, y: number, z: number): this;
+    getX(index: number): number;
   }
 
   export class Float32BufferAttribute extends BufferAttribute {
@@ -181,6 +184,7 @@ declare module "three" {
     index: { array: ArrayLike<number> } | null;
     groups: Array<{ start: number; count: number; materialIndex?: number }>;
     attributes: Record<string, BufferAttribute>;
+    getAttribute(name: string): BufferAttribute;
     translate(x: number, y: number, z: number): this;
     scale(x: number, y: number, z: number): this;
     rotateX(angle: number): this;
@@ -198,6 +202,24 @@ declare module "three" {
 
   export class PlaneGeometry extends BufferGeometry {
     constructor(width?: number, height?: number);
+  }
+
+  export class SphereGeometry extends BufferGeometry {
+    constructor(
+      radius?: number,
+      widthSegments?: number,
+      heightSegments?: number,
+    );
+  }
+
+  export class TorusGeometry extends BufferGeometry {
+    constructor(
+      radius?: number,
+      tube?: number,
+      radialSegments?: number,
+      tubularSegments?: number,
+      arc?: number,
+    );
   }
 
   export class CylinderGeometry extends BufferGeometry {
@@ -234,6 +256,7 @@ declare module "three" {
   export class Material {
     transparent: boolean;
     opacity: number;
+    needsUpdate: boolean;
     depthWrite: boolean;
     depthFunc: number;
     side: number;
@@ -251,6 +274,7 @@ declare module "three" {
       uniforms?: Record<string, IUniform>;
       transparent?: boolean;
       depthWrite?: boolean;
+      depthTest?: boolean;
       premultipliedAlpha?: boolean;
       side?: number;
       blending?: number;
@@ -351,14 +375,18 @@ declare module "three" {
   }
 
   export class PointsMaterial extends Material {
+    color: Color;
     size: number;
     map: Texture | null;
     constructor(parameters?: {
+      color?: number | string | Color;
       size?: number;
       map?: Texture | null;
       transparent?: boolean;
       opacity?: number;
       depthWrite?: boolean;
+      blending?: number;
+      sizeAttenuation?: boolean;
     });
   }
 
@@ -410,6 +438,7 @@ declare module "three/addons/postprocessing/EffectComposer.js" {
     setSize?: (width: number, height: number) => void;
   }
   export class EffectComposer {
+    passes: PostProcessingPass[];
     constructor(renderer: WebGLRenderer, renderTarget?: WebGLRenderTarget);
     setPixelRatio(pixelRatio: number): void;
     setSize(width: number, height: number): void;
