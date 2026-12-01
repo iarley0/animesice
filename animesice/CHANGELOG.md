@@ -1,3 +1,13 @@
+# [1.26.0](https://github.com/1arley/animesice/compare/v1.25.1...v1.26.0) (2026-12-01)
+
+### Bug Fixes
+
+* **trade-up:** clear rejected request promise and unify three.js typings ([cf133f4](https://github.com/1arley/animesice/commit/cf133f4a2141bc8ded1ad0788ca05cc1175c2761))
+
+### Features
+
+* **gacha:** rework trade-up forge stages ([51cb3a3](https://github.com/1arley/animesice/commit/51cb3a37c81267b23def16ffc6363a73555f8e47))
+
 ## [1.25.1](https://github.com/1arley/animesice/compare/v1.25.0...v1.25.1) (2026-11-30)
 
 ### Bug Fixes
