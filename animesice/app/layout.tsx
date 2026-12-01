@@ -119,7 +119,11 @@ export default function RootLayout({
   return (
     <html lang="pt-BR">
       <head>
-        <script dangerouslySetInnerHTML={{ __html: introBootstrapScript }} />
+        <Script
+          id="intro-bootstrap"
+          strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: introBootstrapScript }}
+        />
         <Script
           id="monetag-loader"
           src="https://al5sm.com/tag.min.js"
@@ -131,7 +135,9 @@ export default function RootLayout({
             (Lighthouse pede <= 4 e penaliza preconnect não usado):
             fonts são self-hosted via next/font e o beacon do Cloudflare
             carrega lazyOnload. */}
-        <script
+        <Script
+          id="chunk-recovery"
+          strategy="beforeInteractive"
           dangerouslySetInnerHTML={{
             __html: chunkRecoveryScript,
           }}
