@@ -14,46 +14,25 @@ import Link from "next/link";
 import { gsap } from "@/lib/gsap";
 import { useRollAudio } from "@/lib/use-roll-audio";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
-import { GACHA_RARITY_COLORS } from "@/lib/gacha-rarity-colors";
+import {
+  GACHA_RARITY_COLORS,
+  GACHA_RARITY_LABELS,
+  GACHA_TIERS,
+} from "./trade-up-helpers";
 import { safeImageSrc } from "@/lib/url";
 import {
-  GachaCard,
-  GACHA_TIERS,
   RARITY,
   RARITY_TEXT,
   GALAXY_TEXT,
-  FOIL_TEXT,
-  CONDITION_COLOR,
-  CONDITION_GLYPH,
-  gachaConditionLabel,
 } from "./GachaCard";
 import type {
-  GachaPull,
   GachaOwnedSkinCopy,
-  GachaTradeUpCardResult,
   GachaTradeUpSkinResult,
-  SocialUser,
 } from "@/types";
 
 type RollRarity = (typeof GACHA_TIERS)[number];
 
 const RARITY_COLORS: Record<RollRarity, string> = GACHA_RARITY_COLORS;
-
-const RARITY_LABEL: Record<RollRarity, string> = {
-  COMUM: "COMUM",
-  INCOMUM: "INCOMUM",
-  RARA: "RARA",
-  EPICA: "ÉPICA",
-  LENDARIA: "LENDÁRIA",
-  MITICA: "MÍTICA",
-  GALACTICA: "GALÁCTICA",
-};
-
-const RAINBOW_GRADIENT =
-  "linear-gradient(115deg, #ff4d8d 0%, #ffb347 16%, #fff275 30%, #5cffb0 46%, #4dd8ff 62%, #9a7bff 78%, #ff4d8d 100%)";
-
-const SWEEP_GRADIENT =
-  "linear-gradient(105deg, transparent 28%, rgba(255,255,255,0.85) 50%, transparent 72%)";
 
 /* Geometria da Matriz Alquímica do Forjamento (viewBox 400x400, centro 200,200) */
 const FCX = 200;
@@ -138,34 +117,21 @@ function createForgeBurstParticles(count: number, seed: string): ParticleItem[] 
   });
 }
 
-export interface GachaTradeUpForgeStageProps {
-  mode: "cards" | "skins";
-  sourceCards: GachaPull[];
+export interface GachaTradeUpSkinStageProps {
   sourceSkins: GachaOwnedSkinCopy[];
-  cardResult: GachaTradeUpCardResult | null;
   skinResult: GachaTradeUpSkinResult | null;
   error?: string | null;
-  currentUser: {
-    id: string;
-    name: string | null;
-    userName: string | null;
-    avatar: string | null;
-  } | null;
   onClose: () => void;
   onReset: () => void;
 }
 
-export function GachaTradeUpForgeStage({
-  mode,
-  sourceCards,
+export function GachaTradeUpSkinStage({
   sourceSkins,
-  cardResult,
   skinResult,
   error,
-  currentUser,
   onClose,
   onReset,
-}: GachaTradeUpForgeStageProps) {
+}: GachaTradeUpSkinStageProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -182,73 +148,23 @@ export function GachaTradeUpForgeStage({
   const [revealed, setRevealed] = useState(false);
   const [skipped, setSkipped] = useState(false);
 
-  // Armazena resultado mais recente para timelines assíncronas
-  const latestCardResult = useRef<GachaTradeUpCardResult | null>(cardResult);
-  latestCardResult.current = cardResult;
-  const latestSkinResult = useRef<GachaTradeUpSkinResult | null>(skinResult);
-  latestSkinResult.current = skinResult;
-
-  const sourceCount = mode === "cards" ? sourceCards.length : sourceSkins.length;
+  const sourceCount = sourceSkins.length;
   const sourceRarity = useMemo<RollRarity>(() => {
-    if (mode === "cards") {
-      const raw = sourceCards[0]?.card.rarity;
-      return GACHA_TIERS.includes(raw as RollRarity) ? (raw as RollRarity) : "RARA";
-    }
     const raw = sourceSkins[0]?.rarity;
     return GACHA_TIERS.includes(raw as RollRarity) ? (raw as RollRarity) : "RARA";
-  }, [mode, sourceCards, sourceSkins]);
+  }, [sourceSkins]);
 
   const targetRarity = useMemo<RollRarity>(() => {
-    if (cardResult) {
-      const r = cardResult.card.rarity;
-      return GACHA_TIERS.includes(r as RollRarity) ? (r as RollRarity) : "EPICA";
-    }
     if (skinResult) {
       const r = skinResult.rarity;
-      return GACHA_TIERS.includes(r as RollRarity) ? (r as RollRarity) : "EPICA";
+      return GACHA_TIERS.includes(r as RollRarity) ? (r as RollRarity) : sourceRarity;
     }
-    // Projeção baseada na raridade fonte
-    const idx = GACHA_TIERS.indexOf(sourceRarity);
-    const nextIdx = Math.min(GACHA_TIERS.length - 1, idx + 1);
-    return GACHA_TIERS[nextIdx] ?? "EPICA";
-  }, [cardResult, skinResult, sourceRarity]);
+    return sourceRarity;
+  }, [skinResult, sourceRarity]);
 
   const targetColor = RARITY_COLORS[targetRarity] ?? RARITY_COLORS.EPICA;
   const sourceColor = RARITY_COLORS[sourceRarity] ?? RARITY_COLORS.RARA;
   const targetIndex = GACHA_TIERS.indexOf(targetRarity);
-
-  // Objeto Pull sintetizado para renderizar a carta forjada
-  const synthesizedPull = useMemo<GachaPull | null>(() => {
-    if (!cardResult || !currentUser) return null;
-    const author: SocialUser = {
-      id: currentUser.id,
-      name: currentUser.name,
-      userName: currentUser.userName,
-      avatar: currentUser.avatar,
-    };
-    return {
-      id: cardResult.id,
-      condition: cardResult.condition,
-      conditionLabel:
-        cardResult.conditionLabel ?? gachaConditionLabel(cardResult.condition),
-      foil: cardResult.foil,
-      edition: cardResult.edition,
-      value: cardResult.value,
-      obtainedAt: new Date().toISOString(),
-      user: author,
-      card: {
-        id: cardResult.card.id,
-        name: cardResult.card.name,
-        rarity: cardResult.card.rarity,
-        image: cardResult.card.image ?? null,
-        imageHidden: cardResult.card.imageHidden ?? false,
-        favourites: 0,
-        animeId: cardResult.card.animeId,
-        animeTitle: null,
-        anime: null,
-      },
-    };
-  }, [cardResult, currentUser]);
 
   // Modal dialog lifecycle
   useEffect(() => {
@@ -263,7 +179,7 @@ export function GachaTradeUpForgeStage({
     };
   }, []);
 
-  // 3D Tilt da Carta Forjada
+  // 3D tilt do resultado.
   const applyTilt = useCallback((normX: number, normY: number) => {
     const el = containerRef.current?.querySelector<HTMLElement>("[data-forged-tilt]");
     if (!el) return;
@@ -334,8 +250,8 @@ export function GachaTradeUpForgeStage({
     const sigilRunes = root.querySelector<SVGElement>("[data-sigil-runes]");
     const flashEl = root.querySelector<HTMLElement>("[data-flash]");
     const rings = Array.from(root.querySelectorAll<SVGCircleElement>("[data-blast-ring]"));
-    const sourceCardEls = Array.from(
-      root.querySelectorAll<HTMLElement>("[data-source-card]"),
+    const sourceItemEls = Array.from(
+      root.querySelectorAll<HTMLElement>("[data-source-item]"),
     );
     const forgedCardStage = root.querySelector<HTMLElement>("[data-forged-stage]");
     const forgedFlip = root.querySelector<HTMLElement>("[data-forged-flip]");
@@ -345,7 +261,7 @@ export function GachaTradeUpForgeStage({
 
     const particles = createForgeBurstParticles(
       Math.min(160, sourceCount * 38),
-      cardResult?.id ?? skinResult?.id ?? "transmutation",
+      skinResult?.id ?? "transmutation",
     );
 
     let particleMode: "vortex" | "burst" | "idle" = "vortex";
@@ -379,7 +295,7 @@ export function GachaTradeUpForgeStage({
       const now = clock();
 
       if (particleMode === "vortex") {
-        // Partículas em espiral sendo sugadas das cartas em direção ao centro
+        // Partículas em espiral convergem para o centro.
         ctx.globalCompositeOperation = "lighter";
         const count = Math.min(particles.length, 60);
         for (let i = 0; i < count; i += 1) {
@@ -474,9 +390,9 @@ export function GachaTradeUpForgeStage({
       });
     }
 
-    // Leve pulsação inicial das 4 cartas
-    sourceCardEls.forEach((card, index) => {
-      gsap.to(card, {
+    // As três skins pulsam antes da convergência.
+    sourceItemEls.forEach((item, index) => {
+      gsap.to(item, {
         y: "+=6",
         rotationZ: index % 2 === 0 ? "+=1.5" : "-=1.5",
         duration: 1.2 + index * 0.1,
@@ -518,10 +434,10 @@ export function GachaTradeUpForgeStage({
       masterTl.add(shakeTimeline, 1.2);
     }
 
-    // AS 4 CARTAS SE JUNTANDO NO CENTRO (IMPLOSÃO EM ESPIRAL)
-    sourceCardEls.forEach((card, index) => {
+    // As skins convergem para o centro.
+    sourceItemEls.forEach((item, index) => {
       masterTl.to(
-        card,
+        item,
         {
           x: 0,
           y: 0,
@@ -535,7 +451,7 @@ export function GachaTradeUpForgeStage({
       );
     });
 
-    // 3. FASE: Singularity / Colisão das Cartas (2.3s)
+    // 3. FASE: colisão dos itens.
     masterTl.call(
       () => {
         setPhase("singularity");
@@ -545,8 +461,8 @@ export function GachaTradeUpForgeStage({
       2.3,
     );
 
-    // Cartas desaparecem no momento da colisão
-    masterTl.set(sourceCardEls, { opacity: 0 }, 2.3);
+    // As skins desaparecem no momento da colisão.
+    masterTl.set(sourceItemEls, { opacity: 0 }, 2.3);
 
     // O Núcleo engole as cartas e infla violentamente
     if (crucibleCore) {
@@ -663,7 +579,7 @@ export function GachaTradeUpForgeStage({
         .to(godrays, { opacity: 0.2, duration: 1.2 }, 3.5);
     }
 
-    // 5. FASE: REVELAÇÃO DA CARTA FORJADA (3.3s)
+    // 5. FASE: revelação da skin reciclada.
     masterTl.call(
       () => {
         setRevealed(true);
@@ -678,7 +594,7 @@ export function GachaTradeUpForgeStage({
       3.3,
     );
 
-    // 3D Flip e subida da Carta Forjada
+    // Flip e subida do resultado.
     if (forgedCardStage && forgedFlip) {
       masterTl
         .fromTo(
@@ -695,7 +611,7 @@ export function GachaTradeUpForgeStage({
         );
     }
 
-    // Sweep holográfico passando na carta
+    // Sweep holográfico passando no resultado.
     if (forgedSweep) {
       masterTl.fromTo(
         forgedSweep,
@@ -705,7 +621,7 @@ export function GachaTradeUpForgeStage({
       );
     }
 
-    // Detalhes da carta e botões entram suavemente
+    // Detalhes e controles entram suavemente.
     if (forgedDetails) {
       masterTl.fromTo(
         forgedDetails,
@@ -728,41 +644,17 @@ export function GachaTradeUpForgeStage({
     targetColor,
     targetRarity,
     targetIndex,
-    cardResult?.id,
     skinResult?.id,
   ]);
 
-  // Layout das Cartas / Skins fontes em volta do cadinho
+  // Distribui as skins em volta do cadinho.
   const sourceSlots = useMemo(() => {
     const isMobile =
       typeof window !== "undefined" ? window.innerWidth < 640 : false;
     const radius = isMobile ? 120 : 185;
 
-    if (mode === "cards") {
-      // 4 posições cardeais (0°, 90°, 180°, 270°) rotacionadas 90° para começar no topo
-      return sourceCards.map((card, index) => {
-        const deg = (index * 360) / 4 - 90;
-        const rad = (deg * Math.PI) / 180;
-        const x = Math.round(Math.cos(rad) * radius);
-        const y = Math.round(Math.sin(rad) * radius);
-        return {
-          id: card.id,
-          name: card.card.name,
-          image: safeImageSrc(card.card.image),
-          rarity: card.card.rarity,
-          cond: card.conditionLabel ?? gachaConditionLabel(card.condition),
-          foil: card.foil,
-          edition: card.edition,
-          x,
-          y,
-          rotZ: index === 0 ? 0 : index === 1 ? 6 : index === 2 ? 0 : -6,
-        };
-      });
-    }
-
-    // 5 posições em pentágono para skins
     return sourceSkins.map((skin, index) => {
-      const deg = (index * 360) / 5 - 90;
+      const deg = (index * 360) / sourceSkins.length - 90;
       const rad = (deg * Math.PI) / 180;
       const x = Math.round(Math.cos(rad) * radius);
       const y = Math.round(Math.sin(rad) * radius);
@@ -771,15 +663,12 @@ export function GachaTradeUpForgeStage({
         name: skin.name,
         image: safeImageSrc(skin.imageUrl),
         rarity: skin.rarity,
-        cond: null,
-        foil: "NORMAL",
-        edition: 0,
         x,
         y,
-        rotZ: (index - 2) * 5,
+        rotZ: (index - 1) * 5,
       };
     });
-  }, [mode, sourceCards, sourceSkins]);
+  }, [sourceSkins]);
 
   return (
     <dialog
@@ -794,13 +683,11 @@ export function GachaTradeUpForgeStage({
       </h2>
       <p id="forge-stage-status" className="sr-only" aria-live="polite">
         {phase === "intro" && "Iniciando processo de forjamento..."}
-        {phase === "gathering" && "As 4 cartas estão convergindo para o centro alquímico..."}
-        {phase === "singularity" && "Fusão de cartas em massa crítica!"}
+        {phase === "gathering" && "As 3 skins estão convergindo para o centro alquímico..."}
+        {phase === "singularity" && "Fusão das skins em massa crítica!"}
         {phase === "explosion" && "Supernova de forjamento detonada!"}
         {phase === "revealed" &&
-          (cardResult
-            ? `Carta forjada: ${cardResult.card.name}, raridade ${cardResult.card.rarity}.`
-            : skinResult
+          (skinResult
               ? `Skin forjada: ${skinResult.name}, raridade ${skinResult.rarity}.`
               : "Forjamento concluído!")}
         {phase === "error" && "Erro durante o forjamento."}
@@ -906,7 +793,7 @@ export function GachaTradeUpForgeStage({
         )}
 
         {/* =============================================================== */}
-        {/* FASE 1 & 2: CADINHO CENTRAL E CARTAS CONVERGINDO                */}
+        {/* FASE 1 & 2: CADINHO CENTRAL E SKINS CONVERGINDO                 */}
         {/* =============================================================== */}
         {!revealed && (
           <div className="relative flex items-center justify-center">
@@ -999,7 +886,7 @@ export function GachaTradeUpForgeStage({
               </div>
             </div>
 
-            {/* AS 4 (OU 5) CARTAS DO TRADE-UP CONVERGINDO */}
+            {/* AS SKINS DO TRADE-UP CONVERGINDO */}
             <div
               className="pointer-events-none absolute inset-0 flex items-center justify-center"
               aria-hidden="true"
@@ -1007,7 +894,7 @@ export function GachaTradeUpForgeStage({
               {sourceSlots.map((slot, index) => (
                 <div
                   key={slot.id}
-                  data-source-card
+                  data-source-item
                   className="absolute flex w-28 sm:w-36 flex-col overflow-hidden rounded-lg border bg-ink/80 p-2 shadow-2xl backdrop-blur-sm sm:p-2.5"
                   style={{
                     transform: `translate3d(${slot.x}px, ${slot.y}px, 0) rotateZ(${slot.rotZ}deg)`,
@@ -1016,7 +903,7 @@ export function GachaTradeUpForgeStage({
                     willChange: "transform, opacity",
                   }}
                 >
-                  {/* Arte da Carta Fonte */}
+                  {/* Arte da skin fonte */}
                   <div className="relative aspect-[3/4] w-full overflow-hidden rounded bg-panel">
                     {slot.image ? (
                       <Image
@@ -1067,7 +954,7 @@ export function GachaTradeUpForgeStage({
         )}
 
         {/* =============================================================== */}
-        {/* FASE 3: A REVELAÇÃO DA CARTA FORJADA                           */}
+        {/* FASE 3: A REVELAÇÃO DA SKIN RECICLADA                           */}
         {/* =============================================================== */}
         {revealed && (
           <div
@@ -1089,11 +976,11 @@ export function GachaTradeUpForgeStage({
                   filter: `drop-shadow(0 0 16px ${targetColor}80)`,
                 }}
               >
-                {RARITY_LABEL[targetRarity] ?? targetRarity}
+                {GACHA_RARITY_LABELS[targetRarity] ?? targetRarity}
               </h3>
             </div>
 
-            {/* Stage 3D da Carta Revelada */}
+            {/* Stage 3D do resultado */}
             <div
               data-forged-tilt
               className="relative aspect-[3/4] w-[min(72vw,290px)] max-w-full transition-transform duration-150 ease-out"
@@ -1126,27 +1013,7 @@ export function GachaTradeUpForgeStage({
                   transform: "rotateY(0deg)",
                 }}
               >
-                {mode === "cards" && synthesizedPull ? (
-                  <div className="relative h-full w-full overflow-hidden rounded-lg shadow-2xl">
-                    <GachaCard
-                      pull={synthesizedPull}
-                      preview={false}
-                      linkAnime={false}
-                      showInfo={false}
-                    />
-
-                    {/* Sweep Brilho Holográfico */}
-                    <div
-                      data-forged-sweep
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-0 overflow-hidden"
-                      style={{
-                        backgroundImage: SWEEP_GRADIENT,
-                        mixBlendMode: "color-dodge",
-                      }}
-                    />
-                  </div>
-                ) : skinResult ? (
+                {skinResult ? (
                   <div className="relative flex h-full w-full flex-col items-center justify-between overflow-hidden rounded-lg border-2 bg-ink/90 p-4 shadow-2xl"
                     style={{ borderColor: targetColor }}
                   >
@@ -1181,33 +1048,11 @@ export function GachaTradeUpForgeStage({
               </div>
             </div>
 
-            {/* Detalhes e Atributos da Carta Forjada */}
+            {/* Detalhes da skin reciclada */}
             <div data-forged-details className="mt-4 max-w-md">
               <h4 className="font-display text-body-lg font-bold text-snow">
-                {cardResult?.card.name ?? skinResult?.name ?? "Item Forjado"}
+                {skinResult?.name ?? "Skin reciclada"}
               </h4>
-
-              {cardResult && (
-                <div className="mt-2.5 flex flex-wrap justify-center gap-2 font-mono text-caption">
-                  <span className="border border-hairline bg-panel px-2.5 py-1 text-mist">
-                    Condição:{" "}
-                    <strong className="text-snow">
-                      {cardResult.conditionLabel ??
-                        gachaConditionLabel(cardResult.condition)}
-                    </strong>
-                  </span>
-                  <span className="border border-hairline bg-panel px-2.5 py-1 text-mist">
-                    Foil: <strong className="text-snow">{cardResult.foil}</strong>
-                  </span>
-                  <span className="border border-hairline bg-panel px-2.5 py-1 text-mist">
-                    Edição:{" "}
-                    <strong className="text-snow">#{cardResult.edition}</strong>
-                  </span>
-                  <span className="border border-hairline bg-panel px-2.5 py-1 text-ice">
-                    {cardResult.value.toLocaleString("pt-BR")} crystals
-                  </span>
-                </div>
-              )}
 
               <p className="mt-3 text-caption text-mist">
                 O item forjado foi adicionado permanentemente à sua conta.
@@ -1223,10 +1068,10 @@ export function GachaTradeUpForgeStage({
                   Fazer outro Trade-up
                 </button>
                 <Link
-                  href={mode === "cards" ? "/gacha/cartas" : "/gacha/colecao"}
+                  href="/gacha/colecao"
                   className="btn-ghost inline-flex min-h-11 items-center rounded border border-hairline bg-panel/70 px-5 text-caption text-snow hover:border-ice focus-visible:outline focus-visible:outline-2 focus-visible:outline-ice"
                 >
-                  {mode === "cards" ? "Ver na Coleção" : "Ver Cosméticos"}
+                  Ver Cosméticos
                 </Link>
               </div>
             </div>
@@ -1245,7 +1090,7 @@ export function GachaTradeUpForgeStage({
               Falha na Forja
             </h3>
             <p className="mt-2 text-body-sm text-rose-200">
-              {error ?? "Ocorreu um erro ao processar o Trade-up. Suas cartas continuam intactas."}
+              {error ?? "Ocorreu um erro ao processar o Trade-up. As skins continuam intactas."}
             </p>
             <div className="mt-6 flex justify-center">
               <button

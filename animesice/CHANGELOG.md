@@ -1,3 +1,25 @@
+# [1.26.0](https://github.com/1arley/animesice/compare/v1.25.1...v1.26.0) (2026-12-01)
+
+### Bug Fixes
+
+* **trade-up:** clear rejected request promise and unify three.js typings ([cf133f4](https://github.com/1arley/animesice/commit/cf133f4a2141bc8ded1ad0788ca05cc1175c2761))
+
+### Features
+
+* **gacha:** rework trade-up forge stages ([51cb3a3](https://github.com/1arley/animesice/commit/51cb3a37c81267b23def16ffc6363a73555f8e47))
+
+## [1.25.1](https://github.com/1arley/animesice/compare/v1.25.0...v1.25.1) (2026-11-30)
+
+### Bug Fixes
+
+* **gacha:** stabilize roll stage action button position ([d86b544](https://github.com/1arley/animesice/commit/d86b544e1c88d22a38a61021c313bf54bab55160))
+
+# [1.25.0](https://github.com/1arley/animesice/compare/v1.24.0...v1.25.0) (2026-11-30)
+
+### Features
+
+* **gacha:** add confirmation dialog before using spin reset ([e3dd200](https://github.com/1arley/animesice/commit/e3dd2005d10d4de6f0948890a916ee4342aafcb2))
+
 # [1.24.0](https://github.com/1arley/animesice/compare/v1.23.0...v1.24.0) (2026-11-30)
 
 ### Features

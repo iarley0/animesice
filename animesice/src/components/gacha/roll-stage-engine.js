@@ -1184,8 +1184,11 @@ class RollStageEngine {
       this.el.title.style.left = '0';
       this.el.title.style.right = '0';
       const infoTop = bottom + 16;
-      setTop(this.el.info, this.el.info.hidden ? infoTop : Math.min(infoTop, h - this.el.info.getBoundingClientRect().height - 74));
-      const infoBottom = Number.parseFloat(this.el.info.style.top) + this.el.info.getBoundingClientRect().height;
+      const infoH = this.el.info.hidden
+        ? 148
+        : this.el.info.getBoundingClientRect().height;
+      setTop(this.el.info, this.el.info.hidden ? infoTop : Math.min(infoTop, h - infoH - 74));
+      const infoBottom = Number.parseFloat(this.el.info.style.top) + infoH;
       setTop(this.el.actions, Math.min(h - 60, Math.max(bottom + 24, infoBottom + 12)));
     }
     const n = Math.max(6, (this.pull ? TIER_LABEL[TIERS[this.pull.tier]] : 'GALÁCTICA').length);

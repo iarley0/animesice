@@ -8,6 +8,7 @@ import { BonusShardIcon } from "@/components/gacha/BonusShardIcon";
 import { cosmeticTypeOf } from "@/lib/cosmetic-svg";
 import { HoloTilt } from "@/components/core/HoloTilt";
 import { gachaConditionLabel } from "@/lib/gacha-inventory";
+import { GACHA_TIERS } from "./trade-up-helpers";
 import type { GachaPull } from "@/types";
 
 export { gachaConditionLabel };
@@ -18,15 +19,7 @@ interface RarityStyle {
   glow?: string;
 }
 
-export const GACHA_TIERS = [
-  "COMUM",
-  "INCOMUM",
-  "RARA",
-  "EPICA",
-  "LENDARIA",
-  "MITICA",
-  "GALACTICA",
-] as const;
+export { GACHA_TIERS };
 
 // Escala visual: cinza > verde > azul > roxo > dourado > vermelho > galáctico.
 // Raridade manda na moldura; foil é só o badge. Glow estático, nunca cor sozinha

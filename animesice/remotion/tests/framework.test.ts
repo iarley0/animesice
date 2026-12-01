@@ -87,14 +87,14 @@ describe("AnimesIce Video contracts & frontend parity", () => {
     );
   });
 
-  it("stays synchronized with frontend src/lib/gacha-rarity-colors.ts", () => {
-    const frontendPath = path.resolve(REMOTION_ROOT, "../src/lib/gacha-rarity-colors.ts");
+  it("stays synchronized with frontend trade-up rarity tokens", () => {
+    const frontendPath = path.resolve(REMOTION_ROOT, "../src/components/gacha/trade-up-helpers.ts");
     assert.ok(fs.existsSync(frontendPath), `Missing frontend colors file: ${frontendPath}`);
     const src = fs.readFileSync(frontendPath, "utf8");
 
     for (const rarity of GACHA_RARITIES) {
-      const m = new RegExp(`${rarity}\\s*:\\s*["'](#[0-9A-Fa-f]{6})["']`).exec(src);
-      assert.ok(m, `Rarity ${rarity} missing in src/lib/gacha-rarity-colors.ts`);
+      const m = new RegExp(`id:\\s*["']${rarity}["'][^\\n]*color:\\s*["'](#[0-9A-Fa-f]{6})["']`).exec(src);
+      assert.ok(m, `Rarity ${rarity} missing in src/components/gacha/trade-up-helpers.ts`);
       assert.equal(GACHA_RARITY_COLORS[rarity], m[1]);
       assert.equal(RARITY_THEMES[rarity].color, m[1]);
     }

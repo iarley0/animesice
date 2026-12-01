@@ -34,7 +34,7 @@ jobs:
           # The release script configures git auth with the short-lived token.
           persist-credentials: false
 
-      - name: Setup Node.js & Bun
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
