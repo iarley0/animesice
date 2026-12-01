@@ -1,5 +1,6 @@
 declare module "three" {
   export const ACESFilmicToneMapping: number;
+  export const LinearSRGBColorSpace: string;
   export const SRGBColorSpace: string;
   export const DoubleSide: number;
   export const AdditiveBlending: number;
@@ -10,6 +11,8 @@ declare module "three" {
 
   export const MathUtils: {
     degToRad(degrees: number): number;
+    lerp(x: number, y: number, t: number): number;
+    smoothstep(x: number, min: number, max: number): number;
   };
 
   export class Vector2 {
@@ -147,6 +150,7 @@ declare module "three" {
 
   export class WebGLRenderer {
     domElement: HTMLCanvasElement;
+    outputColorSpace: string;
     toneMapping: number;
     toneMappingExposure: number;
     clippingPlanes: Plane[];
@@ -190,6 +194,14 @@ declare module "three" {
     clearGroups(): void;
     setAttribute(name: string, attribute: BufferAttribute): this;
     dispose(): void;
+  }
+
+  export class InstancedBufferGeometry extends BufferGeometry {
+    instanceCount: number;
+  }
+
+  export class InstancedBufferAttribute extends BufferAttribute {
+    constructor(array: ArrayLike<number>, itemSize: number);
   }
 
   export class BoxGeometry extends BufferGeometry {
