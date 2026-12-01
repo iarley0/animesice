@@ -1,3 +1,9 @@
+# [1.27.0](https://github.com/1arley/animesice/compare/v1.26.0...v1.27.0) (2026-12-01)
+
+### Features
+
+* **landing:** replace hero with Three.js opening ([ec62a68](https://github.com/1arley/animesice/commit/ec62a68a5387e8880b1bd4ff8e06509bd3aa8bb4))
+
 # [1.26.0](https://github.com/1arley/animesice/compare/v1.25.1...v1.26.0) (2026-12-01)
 
 ### Bug Fixes
