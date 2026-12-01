@@ -19,12 +19,12 @@ A partir de `animesice/`:
 
 ```bash
 # 1. Criar novo molde a partir de template
-npm run cosmetics:new -- --type BACK --collection natal --slug estrela-polar --rarity LEGENDARY --price 2500
+bun run cosmetics:new -- --type BACK --collection natal --slug estrela-polar --rarity LEGENDARY --price 2500
 
 # 2. Compilar tudo (ou filtrar por tipo/coleção/slug) e renderizar previews co-localizados
-npm run cosmetics:build -- --slug estrela-polar --render
+bun run cosmetics:build -- --slug estrela-polar --render
 
 # 3. Auditar catálogo e abrir Art Studio
-npm run cosmetics:audit
-npm run cosmetics:preview
+bun run cosmetics:audit
+bun run cosmetics:preview
 ```

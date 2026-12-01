@@ -293,10 +293,10 @@ The frontend is a well-architected Next.js 15 App Router application with strong
 - **Confidence:** CONFIRMED
 - **Skills:** N/A (tooling verification)
 - **Evidence:**
-  - `npm run typecheck`: Exit 0, no errors
-  - `npx eslint app src --ext .ts,.tsx`: 0 errors, 2 warnings (both `<img>` in CrystalMotion.tsx — acceptable for WebGL canvas)
-  - `npm run build`: Exit 0, all 49 routes generated successfully
-  - `npm run test:e2e`: Timed out (requires running dev server — expected in CI-less environment)
+  - `bun run typecheck`: Exit 0, no errors
+  - `bun x eslint app src --ext .ts,.tsx`: 0 errors, 2 warnings (both `<img>` in CrystalMotion.tsx — acceptable for WebGL canvas)
+  - `bun run build`: Exit 0, all 49 routes generated successfully
+  - `bun run test:e2e`: Timed out (requires running dev server — expected in CI-less environment)
 
 #### F17: Reduced Motion Is Comprehensive and Well-Implemented
 - **Severity:** INFO (positive)

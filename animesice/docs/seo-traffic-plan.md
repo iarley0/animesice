@@ -154,7 +154,7 @@ Também garantir que `html lang="pt-BR"` já existe (existe na linha 91).
 ## Validação
 
 - [ ] `prisma migrate dev` roda sem erro
-- [ ] `npm run build` no web passa sem erro de type
+- [ ] `bun run build` no web passa sem erro de type
 - [ ] `GET /generos` retorna 200 com grid de gêneros
 - [ ] `GET /sitemap.xml` inclui URLs `/generos/[slug]`
 - [ ] Rich Results Test valida VideoObject em episódio publicado

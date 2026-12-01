@@ -39,7 +39,7 @@ roll configuration provided by the existing import shim. Saving the source runs
 without executing it and rejects imports outside the shim or a missing
 `RollStageEngine.play()/destroy()` contract before anything is written.
 
-The source-only checker is `npm run check:roll-anim-source`; config parsing is
-covered by `npm run check:roll-anim-config`. The previous GSAP-specific tier
+The source-only checker is `bun run check:roll-anim-source`; config parsing is
+covered by `bun run check:roll-anim-config`. The previous GSAP-specific tier
 tables and tease helper are removed because the Three.js engine now owns those
 effects.

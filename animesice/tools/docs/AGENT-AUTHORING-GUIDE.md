@@ -8,7 +8,7 @@ Este playbook orienta agentes de desenvolvimento a criar novos cosméticos (`BAC
 
 1. **Crie o arquivo a partir do scaffold oficial** em `animesice/`:
    ```bash
-   npm run cosmetics:new -- --type BACK --collection natal --slug estrela-polar --rarity LEGENDARY --price 2800
+   bun run cosmetics:new -- --type BACK --collection natal --slug estrela-polar --rarity LEGENDARY --price 2800
    ```
    Isso gera `tools/cosmetics/backs/natal/estrela-polar.ts` já estruturado com `defineCosmetic(...)` e garante convenção única de `collection`, `slug` e `key` (`BACK_ESTRELA_POLAR`).
    Consulte as medidas por tipo:
@@ -25,20 +25,20 @@ Este playbook orienta agentes de desenvolvimento a criar novos cosméticos (`BAC
    - Retorne `canvas` (exportação automática para `output/<tipo>/<colecao>/<slug>/cosmetic.svg` + `meta.json` + atualização de `catalog.json`) ou chame `ctx.export(canvas, opts)` se precisar gravar texturas em `ctx.assetPath(...)` ou contact sheets em `ctx.previewPath(...)`.
 3. **Compile e renderize previews co-localizados**:
    ```bash
-   npm run cosmetics:build -- --slug estrela-polar --render
+   bun run cosmetics:build -- --slug estrela-polar --render
    # ou renderize um bundle já existente:
-   npm run cosmetics:render -- --slug estrela-polar --context --frames 4 --duration 6 --reduced-motion
+   bun run cosmetics:render -- --slug estrela-polar --context --frames 4 --duration 6 --reduced-motion
    ```
 4. **Inspecione visualmente os PNGs gerados dentro de `tools/output/<tipo>/<colecao>/<slug>/previews/`**:
    - `standalone.png`, `context.png`, `frames.png` e `reduced.png`.
    - Confira alinhamento com a janela `ART_PLATE`, ausência de colisão com os pills `RARITY`, `FOIL` e `MINT`, contraste metálico e imobilidade em `reduced.png`.
 5. **Audite o catálogo inteiro antes de entregar**:
    ```bash
-   npm run cosmetics:audit
-   npm run cosmetics:catalog
+   bun run cosmetics:audit
+   bun run cosmetics:catalog
    ```
    Verifica todos os SVGs em `output/` e falha caso exista qualquer erro de contrato ou colisão de `key` duplicada em `catalog.json`.
-6. **Refine até atingir acabamento comercial** e use o botão **"Copiar SVG"** / **"Copiar JSON Admin"** no `npm run cosmetics:preview` para publicar em `/admin/gacha/cosmeticos`.
+6. **Refine até atingir acabamento comercial** e use o botão **"Copiar SVG"** / **"Copiar JSON Admin"** no `bun run cosmetics:preview` para publicar em `/admin/gacha/cosmeticos`.
 
 ---
 
@@ -69,7 +69,7 @@ Como [`CosmeticSvg.tsx`](../../src/components/gacha/CosmeticSvg.tsx) monta todo 
 ### 3.3 HIGHLIGHT — Aura Externa
 - Use `viewBox="-60 -60 870 1120"`. O runtime mostra a sangria fora da face e cobre o miolo da carta; portanto, contornos desenhados apenas em `0..750 × 0..1000` desaparecem.
 - Mantenha o centro transparente e coloque o brilho principal em `x < 0`, `y < 0`, `x > 750` ou `y > 1000`. A moldura da carta fica por cima da aura.
-- Estrutura inicial gerada pelo scaffold `npm run cosmetics:new -- --type HIGHLIGHT` (fonte: `tools/src/export/define.ts`):
+- Estrutura inicial gerada pelo scaffold `bun run cosmetics:new -- --type HIGHLIGHT` (fonte: `tools/src/export/define.ts`):
 
   ```ts
   const auraGrad = defineMetallicGradient(canvas, "aura-grad", "prism-holo", 135);

@@ -51,16 +51,11 @@ Then, navigate to the project directory:
 cd animesice-web
 ```
 
-Now, install the necessary dependencies:
+Install Bun 1.4.5, then install dependencies and start the development server:
 
 ```bash
-npm install
-```
-
-Furthermore, run the development server:
-
-```bash
-npm run dev
+bun install
+bun run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
@@ -112,7 +107,7 @@ TailwindCSS is a utility-first CSS framework for rapidly building custom designs
 
 ### Eslint
 
-EsLint is a tool for identifying and reporting on patterns found in ECMAScript/JavaScript code. It is highly configurable and can be used to enforce a consistent coding style across your project. Run `npm run lint` to check for linting errors before pushing your code.
+EsLint is a tool for identifying and reporting on patterns found in ECMAScript/JavaScript code. It is highly configurable and can be used to enforce a consistent coding style across your project. Run `bun run lint` to check for linting errors before pushing your code.
 
 - [Eslint Documentation](https://eslint.org/docs/user-guide/getting-started) - learn about Eslint features and API.
 - [Eslint Rules](https://eslint.org/docs/rules/) - a list of all Eslint rules.

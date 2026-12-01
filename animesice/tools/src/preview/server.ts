@@ -349,7 +349,7 @@ function renderList() {
 function renderViewer() {
   const it = ITEMS.find(i => i.id === selectedId);
   if (!it) {
-    viewerEl.innerHTML = "<p>Nenhum asset encontrado. Rode <code>npm run cosmetics:examples</code>.</p>";
+    viewerEl.innerHTML = "<p>Nenhum asset encontrado. Rode <code>bun run cosmetics:examples</code>.</p>";
     return;
   }
   const rarity = document.getElementById("raritySel").value;

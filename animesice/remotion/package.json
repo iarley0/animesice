@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "packageManager": "bun@1.4.5",
   "description": "Programmatic video, motion graphics, gacha reveal rendering, and visual inspection framework for AnimesIce.",
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -156,7 +156,7 @@ async function cmdNew(flags: Record<string, string | boolean>) {
   });
   console.log(`Created cosmetic template: ${res.filePath}`);
   console.log(`  key: ${res.key} | collection: ${res.collection} | slug: ${res.slug}`);
-  console.log(`Next: edit the build() function, then run "npm run build -- --slug ${res.slug} --render"`);
+  console.log(`Next: edit the build() function, then run "bun run build -- --slug ${res.slug} --render"`);
 }
 
 function cmdCatalog(outputRoot: string) {

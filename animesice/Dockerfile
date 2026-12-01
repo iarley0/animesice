@@ -4,14 +4,16 @@
 # deps — instala dependencias com lockfile
 ############################
 FROM node:22-alpine AS deps
+COPY --from=oven/bun:1.4.5-alpine /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile
 
 ############################
 # builder — build de producao (NEXT_PUBLIC_* inlined no bundle do client)
 ############################
 FROM node:22-alpine AS builder
+COPY --from=oven/bun:1.4.5-alpine /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
@@ -31,7 +33,7 @@ ENV NEXT_PUBLIC_ADSENSE_SLOT=${NEXT_PUBLIC_ADSENSE_SLOT:-}
 ARG INCLUDE_LOCAL_API
 ENV INCLUDE_LOCAL_API=${INCLUDE_LOCAL_API:-0}
 
-RUN npm run build
+RUN bun run build
 
 ############################
 # runner — servidor Next standalone (minimo, pronto pra prod)

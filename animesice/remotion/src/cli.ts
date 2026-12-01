@@ -135,7 +135,7 @@ async function cmdNew(flags: Record<string, string | boolean>) {
   });
   console.log(`Created video bundle: ${res.dir}`);
   console.log(`  id: ${res.id} | collection: ${res.collection} | slug: ${res.slug}`);
-  console.log(`Next: edit composition.tsx, then run "npm run video:render -- --slug ${res.slug} --contact-sheet"`);
+  console.log(`Next: edit composition.tsx, then run "bun run video:render -- --slug ${res.slug} --contact-sheet"`);
 }
 
 async function cmdList(flags: Record<string, string | boolean>) {

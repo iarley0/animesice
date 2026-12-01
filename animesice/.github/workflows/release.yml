@@ -34,13 +34,20 @@ jobs:
           # The release script configures git auth with the short-lived token.
           persist-credentials: false
 
-      - name: Setup Node.js & dependencies
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
 
-      - run: npm ci
+      - run: bun install --frozen-lockfile
 
       - name: Run release script
         id: release
@@ -58,7 +65,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           before="$(git tag --list 'v*' | sort -V)"
-          npm run release
+          bun run release
           git fetch --tags
           after="$(git tag --list 'v*' | sort -V)"
           tag="$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | tail -n 1)"

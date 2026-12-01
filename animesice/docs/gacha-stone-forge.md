@@ -9,6 +9,6 @@ Os perfis ajustam imagem, energia, atmosfera, luzes, materiais, quantidade e tra
 1. Disponibilize a imagem final em `public/gacha/`.
 2. Registre uma entrada em `STONE_FORGE_VARIANTS` com o asset e os ajustes necessários. O motor aceita `motionStyle` de 0 (espiral), 1 (órbita), 2 (arcos) ou 3 (vórtice); estilos existentes podem ser reutilizados.
 3. Acrescente o tipo e seu rótulo ao domínio do inventário e ao tipo `GachaItemKind`; atualize o mapa `expectedImages` no check para fixar a relação entre tipo e asset.
-4. Rode `npm run check:stone-forge`; esse check garante os perfis, os emissores, os assets e o fallback para tipos sem cadastro.
+4. Rode `bun run check:stone-forge`; esse check garante os perfis, os emissores, os assets e o fallback para tipos sem cadastro.
 
 O fallback usa a silhueta neutra da Magnetita, iluminação fria e partículas de arco. A animação permanece sob demanda; o backend continua responsável por validar e entregar as pedras.

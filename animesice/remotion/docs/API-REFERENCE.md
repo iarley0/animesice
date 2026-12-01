@@ -17,21 +17,21 @@ import { ... } from "../../../../src/react.ts";
 
 ---
 
-## 1. CLI (`npm run cli -- <comando>` em `remotion/` ou `npm run video:*` em `animesice/`)
+## 1. CLI (`bun run cli -- <comando>` em `remotion/` ou `bun run video:*` em `animesice/`)
 
 | Comando em `remotion/` | Atalho em `animesice/` | Descrição | Flags principais |
 |---|---|---|---|
-| `npm run new -- --slug ...` | `npm run video:new -- --slug ...` | Cria bundle `meta.ts` + `composition.tsx` e sincroniza registro. | `--category`, `--collection`, `--slug`, `--format`, `--fps`, `--duration-sec`, `--frames`, `--id` |
-| `npm run sync` | `npm run video:sync` | Regenera `src/registry.generated.ts` a partir de `videos/` e `examples/`. | — |
-| `npm run list` | `npm run video:list` | Lista definições registradas, dimensões, variantes e destinos de publicação. | `--category`, `--collection`, `--slug`, `--include-examples` |
-| `npm run render` | `npm run video:render` | Renderiza vídeo(s) + poster `.webp` em `output/` (+ auditoria `ffprobe`). | `--slug`, `--category`, `--collection`, `--variant`, `--include-examples`, `--contact-sheet`, `--publish`, `--crf`, `--root` |
-| `npm run still` | `npm run video:still` | Renderiza frames PNG avulsos em `previews/`. | `--slug`, `--variant`, `--frames`, `--at`, `--out`, `--contact-sheet` |
-| `npm run contact-sheet` | `npm run video:contact-sheet` | Renderiza frames de inspeção e gera `previews/contact-sheet.png`. | `--slug`, `--variant`, `--cols` |
-| `npm run publish` | `npm run video:publish` | Copia vídeos/posters já auditados de `output/` para `animesice/public/`. | `--slug`, `--variant`, `--category`, `--collection` |
-| `npm run catalog` | `npm run video:catalog` | Reindexa `output/catalog.json` e detecta IDs duplicados. | `--root` |
-| `npm run audit` | `npm run video:audit` | Audita definições estáticas + arquivos renderizados via `ffprobe`. | `--slug`, `--root` |
-| `npm run studio` | `npm run video:studio` | Sincroniza registro e abre o Remotion Studio visual. | `--port` |
-| `npm run preview` | `npm run video:preview` | Sobe o **AnimesIce Video Studio** (`http://127.0.0.1:4174`). | `--dir`, `--port` |
+| `bun run new -- --slug ...` | `bun run video:new -- --slug ...` | Cria bundle `meta.ts` + `composition.tsx` e sincroniza registro. | `--category`, `--collection`, `--slug`, `--format`, `--fps`, `--duration-sec`, `--frames`, `--id` |
+| `bun run sync` | `bun run video:sync` | Regenera `src/registry.generated.ts` a partir de `videos/` e `examples/`. | — |
+| `bun run list` | `bun run video:list` | Lista definições registradas, dimensões, variantes e destinos de publicação. | `--category`, `--collection`, `--slug`, `--include-examples` |
+| `bun run render` | `bun run video:render` | Renderiza vídeo(s) + poster `.webp` em `output/` (+ auditoria `ffprobe`). | `--slug`, `--category`, `--collection`, `--variant`, `--include-examples`, `--contact-sheet`, `--publish`, `--crf`, `--root` |
+| `bun run still` | `bun run video:still` | Renderiza frames PNG avulsos em `previews/`. | `--slug`, `--variant`, `--frames`, `--at`, `--out`, `--contact-sheet` |
+| `bun run contact-sheet` | `bun run video:contact-sheet` | Renderiza frames de inspeção e gera `previews/contact-sheet.png`. | `--slug`, `--variant`, `--cols` |
+| `bun run publish` | `bun run video:publish` | Copia vídeos/posters já auditados de `output/` para `animesice/public/`. | `--slug`, `--variant`, `--category`, `--collection` |
+| `bun run catalog` | `bun run video:catalog` | Reindexa `output/catalog.json` e detecta IDs duplicados. | `--root` |
+| `bun run audit` | `bun run video:audit` | Audita definições estáticas + arquivos renderizados via `ffprobe`. | `--slug`, `--root` |
+| `bun run studio` | `bun run video:studio` | Sincroniza registro e abre o Remotion Studio visual. | `--port` |
+| `bun run preview` | `bun run video:preview` | Sobe o **AnimesIce Video Studio** (`http://127.0.0.1:4174`). | `--dir`, `--port` |
 
 ---
 
