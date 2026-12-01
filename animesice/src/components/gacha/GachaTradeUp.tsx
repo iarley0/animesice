@@ -398,15 +398,13 @@ export function GachaTradeUp() {
         await fetchSkins();
       }
     } catch (cause) {
-      // PRESERVA a seleção quando a requisição falhar
+      // PRESERVA a seleção quando a requisição falhar.
       const friendlyMessage = formatTradeUpError(
         cause,
         mode === "cards" ? "CARD" : "SKIN",
       );
       setSubmitError(friendlyMessage);
       toast(friendlyMessage, "error");
-      // Evita reutilizar uma promise rejeitada ao reabrir o palco.
-      setCardTradeUpRequest(null);
     } finally {
       submittingRef.current = false;
       setSubmitting(false);

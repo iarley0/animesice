@@ -203,7 +203,6 @@ test("a arte da carta é incluída na textura e no resultado", async ({ page }) 
   );
 
   const reveal = await confirmCards(page);
-  await reveal.getByRole("button", { name: "Pular animação" }).click();
   await expect(
     reveal.getByRole("heading", { name: "INCOMUM", exact: true }),
   ).toBeVisible({ timeout: 15000 });

@@ -1,7 +1,7 @@
 declare module "three" {
   export const ACESFilmicToneMapping: number;
-  export const SRGBColorSpace: string;
   export const LinearSRGBColorSpace: string;
+  export const SRGBColorSpace: string;
   export const DoubleSide: number;
   export const AdditiveBlending: number;
   export const GreaterDepth: number;
