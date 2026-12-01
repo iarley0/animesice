@@ -405,6 +405,8 @@ export function GachaTradeUp() {
       );
       setSubmitError(friendlyMessage);
       toast(friendlyMessage, "error");
+      // Evita reutilizar uma promise rejeitada ao reabrir o palco.
+      setCardTradeUpRequest(null);
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -1347,7 +1349,7 @@ export function GachaTradeUp() {
       {/* ========================================================= */}
       {/* PALCO DE FORJAMENTO EXTRAVAGANTE (TRADE-UP FORGE STAGE)   */}
       {/* ========================================================= */}
-      {forgeActive && mode === "cards" && cardTradeUpRequest && (
+      {forgeActive && mode === "cards" && cardTradeUpRequest && user ? (
         <GachaTradeUpThreeStage
           sourceCards={forgingCards}
           cardResult={cardResult}
@@ -1358,7 +1360,7 @@ export function GachaTradeUp() {
           onReset={handleResetForge}
           returnFocusRef={forgeTriggerRef}
         />
-      )}
+      ) : null}
       {forgeActive && mode === "skins" && (
         <GachaTradeUpSkinStage
           sourceSkins={forgingSkins}
