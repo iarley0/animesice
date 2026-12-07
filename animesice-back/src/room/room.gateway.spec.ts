@@ -111,6 +111,25 @@ describe('RoomGateway', () => {
   }
 
   describe('handleConnection', () => {
+    it('joins when the client requests admission before authentication completes', async () => {
+      const socket = makeSocket({
+        handshake: { auth: { token: 'guest' }, headers: {} },
+      });
+      mocks.jwtService.verifyAsync.mockResolvedValue({ sub: 'user-2' });
+      mocks.moderationService.isUserSuspended.mockResolvedValue(false);
+      mocks.roomService.getRoomBySlug.mockResolvedValue(makeRoom());
+
+      const connection = gateway.handleConnection(socket);
+      const join = gateway.handleJoinRoom(socket, { slug: 'abc' });
+      await Promise.all([connection, join]);
+
+      expect(socket.join).toHaveBeenCalledWith('room:r1');
+      expect(socket.emit).toHaveBeenCalledWith(
+        'joinedRoom',
+        expect.objectContaining({ slug: 'abc', isHost: false }),
+      );
+    });
+
     it('cancels a join when the connected socket leaves during the profile lookup', async () => {
       const socket = makeSocket({
         handshake: { auth: { token: 'guest' }, headers: {} },

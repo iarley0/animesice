@@ -49,6 +49,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
   server!: Server;
 
   private userMap = new Map<string, string>();
+  private readonly pendingAuth = new WeakMap<Socket, Promise<void>>();
   private messageTimestamps = new Map<string, number[]>();
   private lastMessage = new Map<string, { content: string; time: number }>();
   private roomParticipants = new Map<string, Map<string, RoomParticipant>>();
@@ -63,7 +64,13 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly prisma: PrismaService,
   ) {}
 
-  async handleConnection(client: Socket) {
+  handleConnection(client: Socket) {
+    const auth = this.authenticate(client);
+    this.pendingAuth.set(client, auth);
+    return auth;
+  }
+
+  private async authenticate(client: Socket) {
     try {
       const token = this.extractToken(client);
       if (!token) {
@@ -122,9 +129,16 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @ConnectedSocket() client: Socket,
     @MessageBody() data: { slug: string },
   ) {
-    const userId = this.userMap.get(client.id);
-    if (!userId || typeof data?.slug !== 'string') return;
+    if (typeof data?.slug !== 'string') return;
     const lastLeave = this.lastRoomLeave.get(client);
+    await this.pendingAuth.get(client);
+    const userId = this.userMap.get(client.id);
+    if (
+      !userId ||
+      !client.connected ||
+      this.lastRoomLeave.get(client) !== lastLeave
+    )
+      return;
 
     try {
       const room = await this.roomService.getRoomBySlug(data.slug);
