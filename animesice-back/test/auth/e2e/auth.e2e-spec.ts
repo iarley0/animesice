@@ -1,5 +1,6 @@
 import request from 'supertest';
 import type { IncomingHttpHeaders } from 'node:http';
+import { createHash } from 'node:crypto';
 import { Role } from '@prisma/client';
 import {
   getHttpServer,
@@ -7,6 +8,24 @@ import {
   createTestUser,
 } from '@test/setup/e2e.setup';
 import * as bcrypt from 'bcrypt';
+
+it('removes an expired password reset token while rejecting the request', async () => {
+  const prisma = getPrismaService();
+  const user = await createTestUser('expired-reset@example.com');
+  const token = 'expired-reset-token';
+  const hash = createHash('sha256').update(token).digest('hex');
+  await prisma.passwordResetToken.create({
+    data: { userId: user.id, token: hash, expiresAt: new Date(0) },
+  });
+
+  await request(getHttpServer())
+    .post('/auth/reset-password')
+    .send({ token, newPassword: 'NewPassword123' })
+    .expect(400);
+  await expect(
+    prisma.passwordResetToken.findUnique({ where: { token: hash } }),
+  ).resolves.toBeNull();
+});
 
 // Definição de tipos para as respostas da API
 interface UserResponse {

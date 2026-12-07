@@ -93,6 +93,27 @@ describe('GachaBypassController', () => {
       );
     });
 
+    it('preserva o preço enviado ao LivePix se a configuração mudar durante a chamada', async () => {
+      m.gacha.status.mockResolvedValue({ canClaim: false });
+      m.prisma.gachaBypass.findFirst.mockResolvedValue(null);
+      m.livepix.createBypassCharge.mockImplementationOnce(() => {
+        m.gachaConfig.bypassPriceCents = 399;
+        return Promise.resolve({
+          reference: 'ref1',
+          checkoutUrl: 'https://checkout.livepix.gg/ref1',
+        });
+      });
+
+      await expect(controller.create(req('u1'))).resolves.toMatchObject({
+        amountCents: 299,
+      });
+      expect(m.prisma.gachaBypass.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          create: expect.objectContaining({ amount: 299 }),
+        }),
+      );
+    });
+
     it('intenção paga-não-reconciliada libera direto sem nova cobrança', async () => {
       m.gacha.status.mockResolvedValue({ canClaim: false });
       m.prisma.gachaBypass.findFirst.mockResolvedValue({

@@ -39,7 +39,7 @@ describe('RecommendationService', () => {
           where: {
             published: true,
             AND: [
-              { ageRating: { not: 'A18' } },
+              { OR: [{ ageRating: null }, { ageRating: { not: 'A18' } }] },
               { NOT: { genres: { some: { slug: 'hentai' } } } },
             ],
           },
@@ -210,7 +210,7 @@ describe('RecommendationService', () => {
             id: { not: 'a1' },
             published: true,
             AND: [
-              { ageRating: { not: 'A18' } },
+              { OR: [{ ageRating: null }, { ageRating: { not: 'A18' } }] },
               { NOT: { genres: { some: { slug: 'hentai' } } } },
             ],
             genres: { some: { id: { in: ['g1', 'g2'] } } },

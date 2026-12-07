@@ -9,6 +9,7 @@ import { PrismaService } from '@/prisma/prisma.service';
 function makeSocket(overrides: Record<string, any> = {}) {
   return {
     id: 'sock1',
+    connected: true,
     emit: jest.fn(),
     join: jest.fn(),
     leave: jest.fn(),
@@ -110,6 +111,60 @@ describe('RoomGateway', () => {
   }
 
   describe('handleConnection', () => {
+    it('cancels a join when the connected socket leaves during the profile lookup', async () => {
+      const socket = makeSocket({
+        handshake: { auth: { token: 'guest' }, headers: {} },
+      });
+      mocks.jwtService.verifyAsync.mockResolvedValue({ sub: 'user-2' });
+      mocks.moderationService.isUserSuspended.mockResolvedValue(false);
+      await gateway.handleConnection(socket);
+      mocks.roomService.getRoomBySlug.mockResolvedValue(makeRoom());
+      mocks.prisma.user.findUnique.mockImplementationOnce(() => {
+        gateway.handleLeaveRoom(socket, { slug: 'abc' });
+        return Promise.resolve(null);
+      });
+
+      await gateway.handleJoinRoom(socket, { slug: 'abc' });
+      expect(socket.join).not.toHaveBeenCalled();
+      expect(socket.emit).not.toHaveBeenCalledWith(
+        'joinedRoom',
+        expect.anything(),
+      );
+    });
+    it('does not reserve room capacity after a socket disconnects mid-join', async () => {
+      const host = makeSocket({
+        connected: true,
+        handshake: { auth: { token: 'host' }, headers: {} },
+      });
+      mocks.jwtService.verifyAsync.mockResolvedValueOnce({ sub: 'user-1' });
+      mocks.moderationService.isUserSuspended.mockResolvedValue(false);
+      await gateway.handleConnection(host);
+      mocks.roomService.getRoomBySlug.mockResolvedValue(
+        makeRoom({ maxParticipants: 1 }),
+      );
+      mocks.prisma.user.findUnique
+        .mockImplementationOnce(() => {
+          host.connected = false;
+          gateway.handleDisconnect(host);
+          return Promise.resolve(null);
+        })
+        .mockResolvedValue(null);
+      await gateway.handleJoinRoom(host, { slug: 'abc' });
+
+      const guest = makeSocket({
+        id: 'sock2',
+        connected: true,
+        handshake: { auth: { token: 'guest' }, headers: {} },
+      });
+      mocks.jwtService.verifyAsync.mockResolvedValueOnce({ sub: 'user-2' });
+      await gateway.handleConnection(guest);
+      await gateway.handleJoinRoom(guest, { slug: 'abc' });
+
+      expect(guest.emit).toHaveBeenCalledWith(
+        'joinedRoom',
+        expect.objectContaining({ slug: 'abc' }),
+      );
+    });
     it('desconecta quando não há token', async () => {
       const socket = makeSocket();
       await gateway.handleConnection(socket);

@@ -41,11 +41,10 @@ import { MaintenanceInterceptor } from '@/common/interceptors/maintenance.interc
 @Module({
   imports: [
     ConfigModule.forRoot({
-      envFilePath: [
-        '.env',
-        '.env.local',
-        ...(process.env.ENV_TEST ? [process.env.ENV_TEST] : []),
-      ],
+      envFilePath:
+        process.env.NODE_ENV === 'test'
+          ? process.env.ENV_TEST || '.env.test'
+          : ['.env', '.env.local'],
       isGlobal: true,
     }),
     ThrottlerModule.forRoot([

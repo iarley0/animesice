@@ -328,6 +328,7 @@ export class StreamingController {
       episodeNumber,
       1,
     );
+    if (res.destroyed) return;
 
     if (!asyncResult) {
       // Vídeo já existe — envia source imediatamente
@@ -338,6 +339,7 @@ export class StreamingController {
         1,
         false,
       );
+      if (res.destroyed) return;
       res.write(`event: source\ndata: ${JSON.stringify(source)}\n\n`);
       res.end();
       return;
@@ -351,13 +353,22 @@ export class StreamingController {
 
     // 3. Inscreve no completion do job
     let cleanup: (() => void) | null = null;
-    let timeout: ReturnType<typeof setTimeout> | null = null;
     let finished = false;
+    const timeout = setTimeout(() => {
+      if (!finished) {
+        finished = true;
+        cleanup?.();
+        res.write(
+          `event: timeout\ndata: ${JSON.stringify({ message: 'Timeout — tente novamente' })}\n\n`,
+        );
+        res.end();
+      }
+    }, 60_000);
 
     const finish = (job: ExtractionJob) => {
       if (finished) return;
       finished = true;
-      if (timeout) clearTimeout(timeout);
+      clearTimeout(timeout);
       cleanup?.();
       void (async () => {
         try {
@@ -370,6 +381,7 @@ export class StreamingController {
                 job,
                 apiOrigin,
               );
+            if (res.destroyed) return;
             res.write(`event: source\ndata: ${JSON.stringify(source)}\n\n`);
           } else {
             res.write(
@@ -377,6 +389,7 @@ export class StreamingController {
             );
           }
         } catch {
+          if (res.destroyed) return;
           res.write(
             `event: failed\ndata: ${JSON.stringify({ error: 'Erro ao construir source' })}\n\n`,
           );
@@ -385,31 +398,26 @@ export class StreamingController {
       })();
     };
 
-    cleanup = await this.streamingService.onJobComplete(jobId, finish);
-
-    // Se o job já completou (race condition), finish já foi chamado
-    if (finished) return;
-
-    // 4. Timeout de 60s
-    timeout = setTimeout(() => {
-      if (!finished) {
-        finished = true;
-        cleanup?.();
-        res.write(
-          `event: timeout\ndata: ${JSON.stringify({ message: 'Timeout — tente novamente' })}\n\n`,
-        );
-        res.end();
-      }
-    }, 60_000);
-
-    // 5. Cleanup no disconnect do client
-    req.on('close', () => {
-      if (!finished) {
-        finished = true;
-        clearTimeout(timeout);
-        cleanup?.();
-      }
+    res.once('close', () => {
+      finished = true;
+      clearTimeout(timeout);
+      cleanup?.();
     });
+
+    try {
+      cleanup = await this.streamingService.onJobComplete(jobId, finish);
+    } catch {
+      clearTimeout(timeout);
+      if (!finished && !res.destroyed) {
+        res.end(
+          `event: failed\ndata: ${JSON.stringify({ error: 'Falha ao acompanhar a extração.' })}\n\n`,
+        );
+      }
+      return;
+    }
+    if (finished) {
+      cleanup();
+    }
   }
 
   @UseGuards(JwtAuthGuard)

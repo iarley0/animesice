@@ -2,22 +2,6 @@
 const { execSync } = require('child_process');
 const { existsSync } = require('fs');
 
-// Prisma refuses destructive CLI commands (db push --force-reset, migrate reset)
-// when it detects AI agent env vars. Strip them so the test harness can run.
-delete process.env.OPENCODE;
-delete process.env.OPENCODE_PID;
-delete process.env.AGENT;
-delete process.env.CLAUDECODE;
-delete process.env.CODEX;
-delete process.env.CURSOR;
-delete process.env.GITHUB_COPILOT;
-delete process.env.WINDSURF;
-delete process.env.CONTINUE;
-delete process.env.AIDER;
-delete process.env.DEVIN;
-delete process.env.REPLIT_AGENT;
-
-
 function checkRequirements() {
   const errors = [];
 
@@ -62,17 +46,17 @@ checkRequirements();
 try {
   run('docker compose -f ./docker-compose.test.yml rm -sf animesice-db-test');
 
-  run('docker compose -f ./docker-compose.test.yml up --build -d --wait');
-
-  run('npx dotenv-cli -e .env.test -- npx prisma generate');
-
   run(
-    'npx dotenv-cli -e .env.test -- npx prisma migrate reset --force',
+    'docker compose -f ./docker-compose.test.yml up -d --wait animesice-db-test',
   );
 
+  run('npx dotenv-cli -o -e .env.test -- npx prisma generate');
+
+  run('npx dotenv-cli -o -e .env.test -- npx prisma migrate deploy');
+
   run(
-    'npx dotenv-cli -e .env.test -- npx jest --config ./test/jest-e2e.json --runInBand --forceExit',
+    'npx dotenv-cli -o -e .env.test -- npx jest --config ./test/jest-e2e.json --runInBand --forceExit',
   );
 } finally {
-  run('docker compose -f ./docker-compose.test.yml rm -sf');
+  run('docker compose -f ./docker-compose.test.yml rm -sf animesice-db-test');
 }

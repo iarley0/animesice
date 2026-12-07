@@ -16,6 +16,7 @@ import { AuthenticatedRequest } from '@/common/interfaces/request.interface';
 import { GachaController } from '@/gacha/gacha.controller';
 import { GachaService } from '@/gacha/gacha.service';
 import { EconomyService } from '@/gacha/economy/economy.service';
+import { RouletteService } from '@/gacha/economy/roulette.service';
 import { GachaConfigService } from '@/gacha/gacha-config.service';
 import { CrystalAccountingService } from '@/gacha/crystal-accounting.service';
 import { PrismaService } from '@/prisma/prisma.service';
@@ -175,6 +176,7 @@ async function main() {
     providers: [
       GachaService,
       EconomyService,
+      RouletteService,
       CrystalAccountingService,
       NotificationService,
       { provide: PrismaService, useValue: prisma },
@@ -300,7 +302,7 @@ async function main() {
     assert.equal((await wallet(seller)).balance, 90);
     assert.equal((await service.status(buyer)).pointsBalance, 101);
     assert.equal((await service.status(seller)).pointsBalance, 0);
-    // Reroll = round(cardFloors.COMUM 500 * 0.15) = 75.
+    // COMUM jogada, normal e edição 1 vale 24. Reroll custa 28 (+15%).
     const rerollOperationId = randomUUID();
     const beforeReroll = (await wallet(buyer)).balance;
     const rerollRequests = await withRerollBarrier(rerollOperationId, () =>
@@ -322,8 +324,8 @@ async function main() {
     assert.ok(rerollSecond);
     assert.deepEqual(rerollFirst.body, rerollSecond.body);
     const rerolled = rerollFirst.body;
-    assert.equal((await wallet(buyer)).balance, beforeReroll - 75);
-    assert.equal((await wallet(buyer)).balance, 525);
+    assert.equal((await wallet(buyer)).balance, beforeReroll - 28);
+    assert.equal((await wallet(buyer)).balance, 572);
     assert.equal((await service.status(buyer)).pointsBalance, rerolled.value);
     const currentRerollCard = await request(server)
       .get(`/api/gacha/collection/${owned.id}`)
@@ -342,10 +344,10 @@ async function main() {
 
     await service.adjustCrystals(buyer, 1500, 'Cosmetic test');
     await service.buyCosmetic(buyer, 'FRAME_AURORA');
-    assert.equal((await wallet(buyer)).balance, 525);
+    assert.equal((await wallet(buyer)).balance, 572);
     assert.equal((await service.status(buyer)).pointsBalance, rerolled.value);
     await assert.rejects(service.buyCosmetic(buyer, 'FRAME_AURORA'));
-    assert.equal((await wallet(buyer)).balance, 525);
+    assert.equal((await wallet(buyer)).balance, 572);
 
     // Débito concorrente: saldo permite um -300, não dois. Serializado pelo
     // lock de wallet, o segundo é rejeitado em vez de deixar saldo negativo.
@@ -354,7 +356,7 @@ async function main() {
       service.adjustCrystals(buyer, -300, 'Concurrent debit'),
     ]);
     assert.equal(debits.filter((r) => r.status === 'fulfilled').length, 1);
-    assert.equal((await wallet(buyer)).balance, 225);
+    assert.equal((await wallet(buyer)).balance, 272);
     const costly = await service.createListing(buyer, owned.id, 1000);
     await assert.rejects(
       service.buyListing(seller, costly.id),
@@ -589,6 +591,7 @@ async function main() {
         rankedValue: 101,
       },
     });
+    await service.adjustCrystals(buyer, 500, 'Protected reroll fixture');
     const beforeProtectedReroll = (await wallet(buyer)).balance;
     const protectedRerolls = await withRandom(0.99, () =>
       withRerollBarrier(protectionOperationId, () =>
@@ -616,7 +619,8 @@ async function main() {
     assert.deepEqual(protectedFirst.body, protectedSecond.body);
     assert.equal(protectedFirst.body.condition, 0.071);
     assert.equal(protectedFirst.body.foil, bestFoil);
-    assert.equal((await wallet(buyer)).balance, beforeProtectedReroll - 75);
+    // COMUM NM, melhor foil e edição 3 vale 360. Reroll custa 414 (+15%).
+    assert.equal((await wallet(buyer)).balance, beforeProtectedReroll - 414);
     assert.equal(
       (
         await prisma.gachaInventory.findUniqueOrThrow({

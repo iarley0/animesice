@@ -15,6 +15,70 @@ describe('Profile customization (e2e)', () => {
   /** getPrismaService() só vale dentro dos testes: o app sobe no beforeAll. */
   const prisma = () => getPrismaService();
 
+  it('omits private activity counters from the public user directory', async () => {
+    const user = await createTestUser('directory-privacy@example.com');
+    const anime = await prisma().anime.create({
+      data: { slug: 'e2e-directory-privacy', title: 'Directory privacy' },
+    });
+    try {
+      await prisma().privacySettings.create({
+        data: { userId: user.id, showFavorites: false },
+      });
+      await prisma().favorite.create({
+        data: { userId: user.id, animeId: anime.id },
+      });
+      const { body } = await request(getHttpServer()).get('/users').expect(200);
+      const entry = body.data.find((row: { id: string }) => row.id === user.id);
+      expect(entry._count).not.toHaveProperty('favorites');
+    } finally {
+      await prisma().anime.delete({ where: { id: anime.id } });
+    }
+  });
+
+  it.each(['active', 'recommended'])(
+    'uses only visible activity when sorting the public directory by %s',
+    async (sort) => {
+      const older = await createTestUser(
+        `older-directory-${sort}@example.com`,
+        undefined,
+        'Directory visibility',
+      );
+      await prisma().user.update({
+        where: { id: older.id },
+        data: { createdAt: new Date(0) },
+      });
+      const newer = await createTestUser(
+        `newer-directory-${sort}@example.com`,
+        undefined,
+        'Directory visibility',
+      );
+      await prisma().comment.create({
+        data: { userId: older.id, content: 'A comment' },
+      });
+      await prisma().privacySettings.create({
+        data: { userId: older.id, showActivity: false },
+      });
+
+      const firstUser = async () => {
+        const { body } = await request(getHttpServer())
+          .get('/users')
+          .query({ search: 'Directory visibility', sort, limit: 1 })
+          .expect(200);
+        return body.data[0].id;
+      };
+      await expect(firstUser()).resolves.toBe(newer.id);
+
+      await prisma().privacySettings.update({
+        where: { userId: older.id },
+        data: { showActivity: true },
+      });
+      await expect(firstUser()).resolves.toBe(older.id);
+      await prisma().user.deleteMany({
+        where: { id: { in: [older.id, newer.id] } },
+      });
+    },
+  );
+
   /**
    * createTestUser não grava userName, e o perfil público é resolvido por
    * apelido. Fixa o apelido logo depois de criar a conta.
@@ -35,6 +99,24 @@ describe('Profile customization (e2e)', () => {
       .expect(200);
     return agent;
   }
+
+  it('rejects non-boolean privacy updates and preserves the saved choice', async () => {
+    await createUser('privacy-type@example.com', 'privacy-type');
+    const agent = await login('privacy-type@example.com');
+    await agent
+      .patch('/settings/privacy')
+      .send({ profilePublic: false })
+      .expect(200);
+    await agent
+      .patch('/settings/privacy')
+      .send({ profilePublic: 'false' })
+      .expect(400);
+    await agent
+      .patch('/settings/privacy')
+      .send({ profilePublic: null })
+      .expect(400);
+    await request(getHttpServer()).get('/users/privacy-type').expect(404);
+  });
 
   it('persists and clears the avatar/cover crop', async () => {
     await createUser('crop@example.com', 'crop');

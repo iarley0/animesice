@@ -129,13 +129,13 @@ describe('UsersService', () => {
       const result = await svc.searchUsers(null, undefined, undefined, 1, 10);
       expect(result.data).toHaveLength(1);
       expect(result.meta.total).toBe(1);
+      const [sql, , order] = prisma.$queryRaw.mock.calls[0];
+      expect(sql.join('')).toContain('ORDER BY');
+      expect(order.sql).toContain('FROM "Follow"');
+      expect(order.sql).toContain('FROM "Comment"');
       expect(prisma.user.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
-          orderBy: [
-            { followers: { _count: 'desc' } },
-            { comments: { _count: 'desc' } },
-            { createdAt: 'desc' },
-          ],
+          where: expect.objectContaining({ id: { in: [userId] } }),
         }),
       );
     });
@@ -185,7 +185,9 @@ describe('UsersService', () => {
       prisma.$queryRaw.mockResolvedValue([{ id: userId }]);
       await svc.searchUsers(null, undefined, 'new', 1, 10);
       expect(prisma.user.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ orderBy: [{ createdAt: 'desc' }] }),
+        expect.objectContaining({
+          orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        }),
       );
     });
 
@@ -193,16 +195,10 @@ describe('UsersService', () => {
       const { svc, prisma } = build();
       prisma.$queryRaw.mockResolvedValue([{ id: userId }]);
       await svc.searchUsers(null, undefined, 'active', 1, 10);
-      expect(prisma.user.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          orderBy: [
-            { comments: { _count: 'desc' } },
-            { ratings: { _count: 'desc' } },
-            { watchHistories: { _count: 'desc' } },
-            { createdAt: 'desc' },
-          ],
-        }),
-      );
+      const [, , order] = prisma.$queryRaw.mock.calls[0];
+      expect(order.sql).toContain('FROM "Comment"');
+      expect(order.sql).toContain('FROM "Rating"');
+      expect(order.sql).toContain('FROM "WatchHistory"');
     });
   });
 

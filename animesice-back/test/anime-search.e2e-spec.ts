@@ -63,3 +63,66 @@ describe('Anime search fuzzy (e2e)', () => {
     expect(slugs).not.toContain(slug);
   });
 });
+
+describe('Public catalog filtering (e2e)', () => {
+  it('lists published anime with no age rating and excludes adult entries', async () => {
+    const prisma = getPrismaService();
+    const slugs = ['e2e-unrated-public', 'e2e-adult-rated'] as const;
+    try {
+      await prisma.anime.createMany({
+        data: [
+          { slug: slugs[0], title: 'Unrated Public', ageRating: null },
+          { slug: slugs[1], title: 'Adult Rated', ageRating: 'A18' },
+        ],
+      });
+      const { body } = await request(getHttpServer()).get('/anime').expect(200);
+      const visible = body.data.map((anime: { slug: string }) => anime.slug);
+      expect(visible).toContain(slugs[0]);
+      expect(visible).not.toContain(slugs[1]);
+    } finally {
+      await prisma.anime.deleteMany({ where: { slug: { in: [...slugs] } } });
+    }
+  });
+
+  it('ranks only published episodes when selecting trending anime', async () => {
+    const prisma = getPrismaService();
+    const slugs = ['e2e-trending-draft', 'e2e-trending-public'] as const;
+    try {
+      const [draft, published] = await Promise.all([
+        prisma.anime.create({
+          data: {
+            slug: slugs[0],
+            title: 'Unpublished Anime',
+            published: false,
+          },
+        }),
+        prisma.anime.create({
+          data: { slug: slugs[1], title: 'Published Anime' },
+        }),
+      ]);
+      await prisma.episode.createMany({
+        data: [
+          {
+            animeId: draft.id,
+            number: 1,
+            views: 1000,
+            dateModified: new Date(),
+          },
+          {
+            animeId: published.id,
+            number: 1,
+            views: 20,
+            dateModified: new Date(),
+          },
+        ],
+      });
+      const { body } = await request(getHttpServer())
+        .get('/anime/trending')
+        .query({ limit: 1 })
+        .expect(200);
+      expect(body).toEqual([expect.objectContaining({ slug: slugs[1] })]);
+    } finally {
+      await prisma.anime.deleteMany({ where: { slug: { in: [...slugs] } } });
+    }
+  });
+});

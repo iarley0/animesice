@@ -16,3 +16,15 @@ services:
       timeout: 5s
       retries: 5
     tmpfs: /var/lib/postgresql/data
+
+  app-test:
+    profiles: [test-runner]
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    env_file: .env.test
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@animesice-db-test:5432/animesice-db-test
+    depends_on:
+      animesice-db-test:
+        condition: service_healthy

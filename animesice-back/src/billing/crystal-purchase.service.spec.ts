@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Prisma } from '@prisma/client';
 import { CrystalPurchaseService } from './crystal-purchase.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LivePixService } from './livepix.service';
@@ -23,6 +24,7 @@ describe('CrystalPurchaseService', () => {
       findUnique: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
       findUniqueOrThrow: jest.fn(),
     },
     crystalEvent: { create: jest.fn() },
@@ -193,20 +195,90 @@ describe('CrystalPurchaseService', () => {
       ).rejects.toThrow(ConflictException);
     });
 
+    it('returns the existing checkout when a concurrent request creates it first', async () => {
+      const winner = {
+        id: 'pur-existing',
+        packageId: 'pkg-1',
+        checkoutUrl: 'https://pay.example.com',
+      };
+      mockPrisma.crystalPurchase.create.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('Duplicate checkout', {
+          code: 'P2002',
+          clientVersion: Prisma.prismaVersion.client,
+        }),
+      );
+      mockPrisma.crystalPurchase.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(winner);
+
+      await expect(
+        service.checkout('user-1', 'pkg-1', 'key-1'),
+      ).resolves.toEqual(winner);
+      expect(mockLivePix.createBypassCharge).not.toHaveBeenCalled();
+    });
+
     it('marks purchase as EXPIRED if livepix call fails', async () => {
       mockLivePix.createBypassCharge.mockRejectedValue(
         new Error('Payment gateway error'),
       );
-      mockPrisma.crystalPurchase.update.mockResolvedValue({});
+      mockPrisma.crystalPurchase.updateMany.mockResolvedValue({ count: 1 });
 
       await expect(
         service.checkout('user-1', 'pkg-1', 'key-1'),
       ).rejects.toThrow('Payment gateway error');
 
-      expect(mockPrisma.crystalPurchase.update).toHaveBeenCalledWith({
-        where: { id: 'pur-1' },
+      expect(mockPrisma.crystalPurchase.updateMany).toHaveBeenCalledWith({
+        where: { id: 'pur-1', status: 'PENDING', reference: null },
         data: { status: 'EXPIRED' },
       });
+    });
+
+    it('expires a checkout if persisting the provider response fails', async () => {
+      mockLivePix.createBypassCharge.mockResolvedValue({
+        reference: 'ref-1',
+        checkoutUrl: 'https://pay.example.com',
+      });
+      mockPrisma.crystalPurchase.update.mockRejectedValueOnce(
+        new Error('Database unavailable'),
+      );
+      await expect(
+        service.checkout('user-1', 'pkg-1', 'key-1'),
+      ).rejects.toThrow('Database unavailable');
+      expect(mockPrisma.crystalPurchase.updateMany).toHaveBeenCalledWith({
+        where: { id: 'pur-1', status: 'PENDING', reference: null },
+        data: { status: 'EXPIRED' },
+      });
+    });
+
+    it('expires a checkout abandoned by a crashed process without creating a new charge', async () => {
+      const stale = {
+        id: 'pur-1',
+        packageId: 'pkg-1',
+        status: 'PENDING',
+        checkoutUrl: null,
+        createdAt: new Date(Date.now() - 180_000),
+      };
+      mockPrisma.crystalPurchase.findUnique.mockResolvedValueOnce(stale);
+      mockPrisma.crystalPurchase.findUniqueOrThrow.mockResolvedValueOnce({
+        ...stale,
+        status: 'EXPIRED',
+      });
+
+      await expect(
+        service.checkout('user-1', 'pkg-1', 'key-1'),
+      ).resolves.toMatchObject({
+        status: 'EXPIRED',
+      });
+      expect(mockPrisma.crystalPurchase.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'pur-1',
+          status: 'PENDING',
+          reference: null,
+          checkoutUrl: null,
+        },
+        data: { status: 'EXPIRED' },
+      });
+      expect(mockLivePix.createBypassCharge).not.toHaveBeenCalled();
     });
 
     it('uses FRONTEND_URL from config if available', async () => {

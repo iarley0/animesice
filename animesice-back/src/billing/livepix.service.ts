@@ -49,33 +49,33 @@ export class LivePixService {
     redirectUrl: string,
   ): Promise<LivePixCheckout> {
     const token = await this.accessToken();
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15_000);
-    const res = await fetch(`${API_URL}/v2/payments`, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${token}`,
-        'content-type': 'application/json',
+    const data = await this.request<CreateMessageResponse>(
+      `${API_URL}/v2/payments`,
+      {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          amount: amountCents,
+          currency: 'BRL',
+          redirectUrl,
+        }),
       },
-      body: JSON.stringify({
-        amount: amountCents,
-        currency: 'BRL',
-        redirectUrl,
-      }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
-    if (!res.ok) {
-      this.logger.warn(`LivePix create message falhou: ${res.status}`);
-      throw new ServiceUnavailableException(
-        'Pagamento indisponível no momento. Tente novamente.',
-      );
+    );
+    const reference = data?.data?.reference;
+    const checkoutUrl = data?.data?.redirectUrl;
+    if (
+      typeof reference !== 'string' ||
+      reference.trim() === '' ||
+      typeof checkoutUrl !== 'string' ||
+      !URL.canParse(checkoutUrl) ||
+      new URL(checkoutUrl).protocol !== 'https:'
+    ) {
+      throw new ServiceUnavailableException('Resposta inválida do LivePix.');
     }
-    const data = (await res.json()) as CreateMessageResponse;
-    return {
-      reference: data.data.reference,
-      checkoutUrl: data.data.redirectUrl,
-    };
+    return { reference, checkoutUrl };
   }
 
   async isPaid(reference: string, minAmountCents: number): Promise<boolean> {
@@ -84,19 +84,17 @@ export class LivePixService {
     url.searchParams.set('reference', reference);
     url.searchParams.set('currency', 'BRL');
     url.searchParams.set('limit', '5');
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15_000);
-    const res = await fetch(url, {
+    const response = await this.request<{ data: PaymentRecord[] }>(url, {
       headers: { authorization: `Bearer ${token}` },
-      signal: controller.signal,
     });
-    clearTimeout(timeout);
-    if (!res.ok) return false;
-    const data = (await res.json()) as { data: PaymentRecord[] };
-    return data.data.some(
+    if (!Array.isArray(response?.data)) {
+      throw new ServiceUnavailableException('Resposta inválida do LivePix.');
+    }
+    return response.data.some(
       (payment) =>
-        payment.reference === reference &&
+        payment?.reference === reference &&
         payment.currency === 'BRL' &&
+        Number.isSafeInteger(payment.amount) &&
         (payment.amount ?? 0) >= minAmountCents,
     );
   }
@@ -112,9 +110,7 @@ export class LivePixService {
         'Pagamento indisponível no momento. Tente novamente.',
       );
     }
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15_000);
-    const res = await fetch(TOKEN_URL, {
+    const data = await this.request<TokenResponse>(TOKEN_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -123,18 +119,38 @@ export class LivePixService {
         client_secret: clientSecret,
         scope: 'payments:write payments:read',
       }),
-      signal: controller.signal,
     });
-    clearTimeout(timeout);
-    if (!res.ok) {
-      this.logger.warn(`LivePix OAuth falhou: ${res.status}`);
+    if (
+      typeof data?.access_token !== 'string' ||
+      !data.access_token ||
+      !Number.isFinite(data.expires_in) ||
+      data.expires_in <= 0
+    ) {
+      throw new ServiceUnavailableException('Resposta inválida do LivePix.');
+    }
+    this.token = data.access_token;
+    this.tokenExpiresAt = Date.now() + data.expires_in * 1000;
+    return this.token;
+  }
+
+  private async request<T>(url: string | URL, init: RequestInit): Promise<T> {
+    try {
+      const res = await fetch(url, {
+        ...init,
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined);
+        throw new Error(`HTTP ${res.status}`);
+      }
+      return (await res.json()) as T;
+    } catch (error) {
+      this.logger.warn(
+        `LivePix ${new URL(url).pathname} falhou: ${error instanceof Error ? error.name : 'erro desconhecido'}`,
+      );
       throw new ServiceUnavailableException(
         'Pagamento indisponível no momento. Tente novamente.',
       );
     }
-    const data = (await res.json()) as TokenResponse;
-    this.token = data.access_token;
-    this.tokenExpiresAt = Date.now() + data.expires_in * 1000;
-    return this.token;
   }
 }

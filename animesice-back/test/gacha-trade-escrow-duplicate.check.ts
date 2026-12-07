@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { ConflictException } from '@nestjs/common';
 import { CrystalAccountingService } from '@/gacha/crystal-accounting.service';
 import { GachaConfigService } from '@/gacha/gacha-config.service';
 import { GachaService } from '@/gacha/gacha.service';
@@ -9,8 +8,8 @@ import { NotificationService } from '@/notification/notification.service';
 import { PrismaService } from '@/prisma/prisma.service';
 
 /**
- * Escrow de troca: carta em duas propostas PENDING ao mesmo tempo é
- * impossível, e uma troca encerrada devolve carta (ACTIVE) e reserva.
+ * Propostas pendentes podem compartilhar uma carta. O aceite transfere a
+ * carta uma vez e cancela as propostas concorrentes, liberando suas reservas.
  */
 async function main() {
   const url = new URL(process.env.DATABASE_URL!);
@@ -76,8 +75,9 @@ async function main() {
     ]);
     await gacha.adjustCrystals(alice.id, 500, 'Trade escrow setup');
     await gacha.adjustCrystals(bob.id, 500, 'Trade escrow setup');
+    await gacha.adjustCrystals(carol.id, 200, 'Competing trade setup');
 
-    // 1. Criar a troca coloca as duas cartas em ESCROW e reserva os Cristais.
+    // 1. Criar a troca mantém as cartas ativas e reserva os Crystals.
     const trade = await gacha.createTrade(
       alice.id,
       [aliceCard.id],
@@ -87,13 +87,13 @@ async function main() {
     );
     assert.equal(trade.crystalsOffered, 120);
     assert.equal(trade.round, 1);
-    const escrowedCards = await prisma.userCard.findMany({
+    const pendingCards = await prisma.userCard.findMany({
       where: { id: { in: [aliceCard.id, bobCard.id] } },
       select: { id: true, status: true },
     });
-    assert.deepEqual(escrowedCards.map((c) => c.status).sort(), [
-      'ESCROW',
-      'ESCROW',
+    assert.deepEqual(pendingCards.map((c) => c.status).sort(), [
+      'ACTIVE',
+      'ACTIVE',
     ]);
     const aliceWallet = await prisma.user.findUniqueOrThrow({
       where: { id: alice.id },
@@ -105,16 +105,20 @@ async function main() {
     });
     assert.equal(
       await prisma.gachaTradeCard.count({
-        where: { tradeId: trade.id, escrowed: true },
+        where: { tradeId: trade.id, escrowed: false },
       }),
       2,
     );
 
-    // 2. Mesma carta em outra proposta → 409 (escrow já taken).
-    await assert.rejects(
-      gacha.createTrade(carol.id, [carolCard.id], [bobCard.id], 0, 0),
-      (error: unknown) => error instanceof ConflictException,
+    // 2. A mesma carta pode receber outra proposta.
+    const competing = await gacha.createTrade(
+      carol.id,
+      [carolCard.id],
+      [bobCard.id],
+      50,
+      0,
     );
+    assert.equal(competing.status, 'PENDING');
 
     // 3. Recusar devolve carta (ACTIVE) e reserva (0) — nada preso.
     await gacha.declineTrade(bob.id, trade.id);
@@ -150,6 +154,20 @@ async function main() {
       0,
     );
     await gacha.acceptTrade(bob.id, accepted.id);
+    assert.deepEqual(
+      await prisma.gachaTrade.findUniqueOrThrow({
+        where: { id: competing.id },
+        select: { status: true, closedReason: true },
+      }),
+      { status: 'CANCELLED', closedReason: 'CARD_TRADED' },
+    );
+    assert.deepEqual(
+      await prisma.user.findUniqueOrThrow({
+        where: { id: carol.id },
+        select: { crystalBalance: true, crystalReserved: true },
+      }),
+      { crystalBalance: 200, crystalReserved: 0 },
+    );
     assert.equal(
       (
         await prisma.userCard.findUniqueOrThrow({
@@ -178,7 +196,6 @@ async function main() {
     // 5. Contraproposta fecha o pai como COUNTERED (devolvendo escrow) e
     //    abre a linha nova espelhando os lados e os Cristais.
     const bobCard2 = await copy(bob.id);
-    await gacha.adjustCrystals(carol.id, 200, 'Trade counter setup');
     const countered = await gacha.createTrade(
       bob.id,
       [bobCard2.id],
@@ -199,8 +216,7 @@ async function main() {
       ).closedReason,
       'COUNTERED',
     );
-    // Pai devolvido (escrowed=false) e linha nova segurando as DUAS cartas —
-    // as duas, porque troca viva sempre trava os dois lados (passo 1).
+    // A contraproposta referencia as duas cartas ativas.
     assert.equal(
       await prisma.gachaTradeCard.count({
         where: { tradeId: countered.id, escrowed: true },
@@ -209,7 +225,7 @@ async function main() {
     );
     assert.equal(
       await prisma.gachaTradeCard.count({
-        where: { tradeId: next.id, escrowed: true },
+        where: { tradeId: next.id, escrowed: false },
       }),
       2,
     );
@@ -222,7 +238,7 @@ async function main() {
       )
         .map((c) => c.status)
         .sort(),
-      ['ESCROW', 'ESCROW'],
+      ['ACTIVE', 'ACTIVE'],
     );
     // Reserva segue o pagador original, que virou recebedor: carol segura os
     // 50, bob não segura nada.
@@ -240,7 +256,7 @@ async function main() {
     assert.equal(reserved.get(carol.id), 50);
 
     console.log(
-      'Trade escrow: duplicata barrada, escrow e reserva devolvidos no decline, aceite com Cristais OK',
+      'Trade: propostas concorrentes canceladas no aceite, reservas liberadas e ledger consistente',
     );
   } finally {
     // GachaTradeCard usa ON DELETE RESTRICT em UserCard: derruba troca antes

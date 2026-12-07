@@ -98,7 +98,7 @@ if docker ps -q -f name='^/animesice-db-test-postgres$' | grep -q .; then
   printf '%sreusing postgres container animesice-db-test-postgres%s\n' "$DIM" "$OFF"
 else
   printf '%sstarting postgres:15 on :5433%s\n' "$DIM" "$OFF"
-  docker compose -f docker-compose.test.yml up -d --wait --wait-timeout 60 || {
+  docker compose -f docker-compose.test.yml up -d --wait --wait-timeout 60 animesice-db-test || {
     printf '%sfailed to start postgres%s\n' "$RED" "$OFF"
     exit 1
   }
@@ -112,13 +112,13 @@ run_step quality ci bash -c '
   npx tsc --noEmit -p tsconfig.json'
 
 run_step unit-tests ci bash -c '
-  node node_modules/dotenv-cli/cli.js -e .env.test -- \
+  node node_modules/dotenv-cli/cli.js -o -e .env.test -- \
     npm run test:unit -- --coverage --detectOpenHandles --forceExit'
 
 run_step e2e-tests ci bash -c '
-  node node_modules/dotenv-cli/cli.js -e .env.test -- npx prisma migrate deploy &&
+  node node_modules/dotenv-cli/cli.js -o -e .env.test -- npx prisma migrate deploy &&
   NODE_OPTIONS=--experimental-vm-modules \
-    node node_modules/dotenv-cli/cli.js -e .env.test -- \
+    node node_modules/dotenv-cli/cli.js -o -e .env.test -- \
       npx jest --config ./test/jest-e2e.json --runInBand --forceExit'
 
 # security.yml runs on its own schedule/PR trigger; informational here, it
@@ -142,7 +142,7 @@ if [ "$GATES_FAILED" = 0 ]; then
 fi
 
 if [ "$STARTED_DB" = 1 ] && [ "$KEEP_DB" = 0 ]; then
-  docker compose -f docker-compose.test.yml down -v >/dev/null 2>&1
+  docker compose -f docker-compose.test.yml rm -sf animesice-db-test >/dev/null 2>&1
 fi
 
 # --- summary ---------------------------------------------------------------

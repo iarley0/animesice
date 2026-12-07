@@ -1,10 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
-import {
-  ADULT_AGE_RATING,
-  ADULT_GENRE_SLUG,
-  shouldExcludeAdult,
-} from '@/common/adult';
+import { NON_ADULT_ANIME_FILTERS, shouldExcludeAdult } from '@/common/adult';
 import {
   DEFAULT_PAGE,
   DEFAULT_PAGE_SIZE,
@@ -58,10 +54,7 @@ export class GenreService {
       ? {
           published: true,
           genres: { some: { slug } },
-          AND: [
-            { ageRating: { not: ADULT_AGE_RATING } },
-            { NOT: { genres: { some: { slug: ADULT_GENRE_SLUG } } } },
-          ],
+          AND: NON_ADULT_ANIME_FILTERS,
         }
       : {
           published: true,

@@ -1,4 +1,8 @@
-import { NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  NotFoundException,
+  ValidationPipe,
+} from '@nestjs/common';
 import { WatchHistoryService } from '@/watch-history/watch-history.service';
 import { UpdateProgressDto } from '@/watch-history/dto/update-progress.dto';
 
@@ -55,6 +59,22 @@ function makeAccounting() {
 }
 
 describe('WatchHistoryService', () => {
+  it('accepts an explicit completion flag without coercing strings to true', async () => {
+    const pipe = new ValidationPipe({
+      whitelist: true,
+      forbidNonWhitelisted: true,
+      transform: true,
+      transformOptions: { enableImplicitConversion: true },
+    });
+    const metadata = { type: 'body' as const, metatype: UpdateProgressDto };
+    await expect(
+      pipe.transform({ progress: 1, completed: false }, metadata),
+    ).resolves.toMatchObject({ completed: false });
+    await expect(
+      pipe.transform({ progress: 1, completed: 'false' }, metadata),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   function build() {
     const prisma = makePrisma();
     const accounting = makeAccounting();

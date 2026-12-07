@@ -121,33 +121,28 @@ export class AniListService {
   // Helper fetch global --------------------------------------------------
   private async request<T>(body: string): Promise<T> {
     let res: Response;
+    let json: GraphQLResponse<T>;
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 10_000);
-      try {
-        res = await fetch(ANILIST_ENDPOINT, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body,
-          signal: controller.signal,
-        });
-      } finally {
-        clearTimeout(timer);
+      res = await fetch(ANILIST_ENDPOINT, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body,
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (res.status === 404) {
+        await res.body?.cancel();
+        throw new NotFoundException('Anime não encontrado no AniList (404).');
       }
+      json = (await res.json()) as GraphQLResponse<T>;
     } catch (err) {
+      if (err instanceof NotFoundException) throw err;
       throw new NotFoundException(
         `Falha ao contatar a API do AniList: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
-
-    if (res.status === 404) {
-      throw new NotFoundException('Anime não encontrado no AniList (404).');
-    }
-
-    const json = (await res.json()) as GraphQLResponse<T>;
 
     if (json.errors?.length) {
       const msg = json.errors[0]?.message ?? 'Erro desconhecido';

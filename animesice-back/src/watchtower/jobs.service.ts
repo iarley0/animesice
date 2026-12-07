@@ -406,8 +406,13 @@ export class JobsService {
 
   /** Reset de jobs RUNNING presos (crash/restart). Incrementa attempts e
    * marca DEAD se esgotou maxAttempts (evita loop infinito de restart). */
-  async reapStale(maxAgeMs: number): Promise<number> {
-    const cutoff = new Date(Date.now() - maxAgeMs);
+  async reapStale(
+    maxAgeMs: number,
+    controlMaxAgeMs = maxAgeMs,
+  ): Promise<number> {
+    const now = Date.now();
+    const cutoff = new Date(now - maxAgeMs);
+    const controlCutoff = new Date(now - controlMaxAgeMs);
     const rows = await this.prisma.$queryRaw<Array<{ status: string }>>`
       UPDATE "WatchtowerJob"
       SET "attempts" = "attempts" + 1,
@@ -425,7 +430,11 @@ export class JobsService {
           "lockedBy" = NULL, "lockedAt" = NULL,
           "lastError" = 'stale reap (worker crashed/timeout)',
           "updatedAt" = NOW()
-      WHERE "status" = 'RUNNING' AND "lockedAt" < ${cutoff}
+      WHERE "status" = 'RUNNING' AND "lockedAt" < CASE
+        WHEN "type" IN (${Prisma.join([...CONTROL_JOB_TYPES])})
+          THEN ${controlCutoff}::timestamp
+        ELSE ${cutoff}::timestamp
+      END
       RETURNING "status"
     `;
     const dead = rows.filter(({ status }) => status === 'DEAD').length;

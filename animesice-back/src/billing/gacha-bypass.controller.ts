@@ -63,9 +63,11 @@ export class GachaBypassController {
     }
     const frontend =
       this.config.get<string>('FRONTEND_URL') || 'http://localhost:3000';
+    const name = await this.displayName(req.user.id);
+    const amountCents = this.gachaConfig.bypassPriceCents;
     const checkout = await this.livepix.createBypassCharge(
-      await this.displayName(req.user.id),
-      this.gachaConfig.bypassPriceCents,
+      name,
+      amountCents,
       `${frontend.replace(/\/$/, '')}/gacha?bypass=pending`,
     );
     await this.prisma.gachaBypass.upsert({
@@ -73,7 +75,7 @@ export class GachaBypassController {
       create: {
         reference: checkout.reference,
         userId: req.user.id,
-        amount: this.gachaConfig.bypassPriceCents,
+        amount: amountCents,
         status: 'PENDING',
         expiresAt: new Date(Date.now() + this.gachaConfig.bypassTtlMs),
       },
@@ -83,7 +85,7 @@ export class GachaBypassController {
         expiresAt: new Date(Date.now() + this.gachaConfig.bypassTtlMs),
       },
     });
-    return { ...checkout, amountCents: this.gachaConfig.bypassPriceCents };
+    return { ...checkout, amountCents };
   }
 
   @Get(':reference')

@@ -103,7 +103,7 @@ describe('GenreService', () => {
             published: true,
             genres: { some: { slug: 'acao' } },
             AND: [
-              { ageRating: { not: 'A18' } },
+              { OR: [{ ageRating: null }, { ageRating: { not: 'A18' } }] },
               { NOT: { genres: { some: { slug: 'hentai' } } } },
             ],
           },

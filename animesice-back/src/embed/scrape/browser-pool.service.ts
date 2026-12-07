@@ -18,7 +18,7 @@ interface ManagedContext {
 @Injectable()
 export class BrowserPool implements OnModuleInit, OnModuleDestroy {
   private browser: Browser | null = null;
-  private readonly contexts = new Map<string, ManagedContext>();
+  private readonly contexts = new Map<symbol, ManagedContext>();
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
   private restartAttempts = 0;
   private starting = false;
@@ -86,7 +86,7 @@ export class BrowserPool implements OnModuleInit, OnModuleDestroy {
       lastUsedAt: Date.now(),
       inUse: true,
     };
-    const key = `${label}:${Date.now()}`;
+    const key = Symbol(label);
     this.contexts.set(key, entry);
 
     let released = false;

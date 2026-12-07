@@ -53,7 +53,7 @@ async function main() {
     const inventory = await economy.inventory(user.id);
     assert.equal(inventory.keys, 1);
     assert.equal(inventory.commonBoxes, 1);
-    assert.equal(inventory.balance, 6_350);
+    assert.equal(inventory.balance, 8_350);
 
     const order = await economy.createBuyOrder(user.id, {
       itemType: 'CARD',

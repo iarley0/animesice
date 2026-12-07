@@ -4,12 +4,15 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { timingSafeEqual } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LivePixService } from './livepix.service';
+
+const CHECKOUT_CREATION_TIMEOUT_MS = 120_000;
 
 @Injectable()
 export class CrystalPurchaseService {
@@ -57,26 +60,34 @@ export class CrystalPurchaseService {
         'Compras bloqueadas até regularização da conta.',
       );
     }
-    const existing = await this.prisma.crystalPurchase.findUnique({
-      where: { userId_idempotencyKey: { userId, idempotencyKey } },
-    });
-    if (existing) {
-      if (existing.packageId !== packageId) {
-        throw new ConflictException(
-          'Chave de idempotência já usada em outro pacote.',
+    const existing = await this.findCheckout(userId, idempotencyKey, packageId);
+    if (existing) return existing;
+
+    let purchase;
+    try {
+      purchase = await this.prisma.crystalPurchase.create({
+        data: {
+          userId,
+          packageId,
+          idempotencyKey,
+          amountCents: pack.cents,
+          crystals: pack.crystals,
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const concurrent = await this.findCheckout(
+          userId,
+          idempotencyKey,
+          packageId,
         );
+        if (concurrent) return concurrent;
       }
-      return existing;
+      throw error;
     }
-    const purchase = await this.prisma.crystalPurchase.create({
-      data: {
-        userId,
-        packageId,
-        idempotencyKey,
-        amountCents: pack.cents,
-        crystals: pack.crystals,
-      },
-    });
     const frontend =
       this.config.get<string>('FRONTEND_URL') ?? 'http://localhost:3000';
     try {
@@ -85,20 +96,60 @@ export class CrystalPurchaseService {
         pack.cents,
         `${frontend.replace(/\/$/, '')}/gacha/crystals?purchase=${purchase.id}`,
       );
-      return this.prisma.crystalPurchase.update({
-        where: { id: purchase.id },
+      return await this.prisma.crystalPurchase.update({
+        where: { id: purchase.id, status: 'PENDING' },
         data: {
           reference: checkout.reference,
           checkoutUrl: checkout.checkoutUrl,
         },
       });
     } catch (error) {
-      await this.prisma.crystalPurchase.update({
-        where: { id: purchase.id },
+      await this.prisma.crystalPurchase.updateMany({
+        where: { id: purchase.id, status: 'PENDING', reference: null },
         data: { status: 'EXPIRED' },
       });
       throw error;
     }
+  }
+
+  private async findCheckout(
+    userId: string,
+    idempotencyKey: string,
+    packageId: string,
+  ) {
+    const where = { userId_idempotencyKey: { userId, idempotencyKey } };
+    const purchase = await this.prisma.crystalPurchase.findUnique({ where });
+    if (purchase && purchase.packageId !== packageId) {
+      throw new ConflictException(
+        'Chave de idempotência já usada em outro pacote.',
+      );
+    }
+    if (purchase?.status === 'PENDING' && !purchase.checkoutUrl) {
+      if (purchase.reference) {
+        throw new ServiceUnavailableException(
+          'Checkout indisponível para esta compra.',
+        );
+      }
+      if (
+        Date.now() - purchase.createdAt.getTime() <
+        CHECKOUT_CREATION_TIMEOUT_MS
+      ) {
+        throw new ConflictException(
+          'Checkout ainda está sendo criado. Tente novamente.',
+        );
+      }
+      await this.prisma.crystalPurchase.updateMany({
+        where: {
+          id: purchase.id,
+          status: 'PENDING',
+          reference: null,
+          checkoutUrl: null,
+        },
+        data: { status: 'EXPIRED' },
+      });
+      return this.prisma.crystalPurchase.findUniqueOrThrow({ where });
+    }
+    return purchase;
   }
 
   async settle(reference: string) {

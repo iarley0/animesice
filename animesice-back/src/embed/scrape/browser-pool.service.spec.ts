@@ -102,6 +102,25 @@ describe('BrowserPool', () => {
     await pool.onModuleDestroy();
   });
 
+  it('tracks concurrent contexts with the same label and timestamp', async () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1_000);
+    const { pool } = build();
+    mockedLaunch.mockResolvedValue(makeBrowser());
+    try {
+      const first = await pool.acquireContext('same');
+      const second = await pool.acquireContext('same');
+
+      expect(pool.getStats().activeContexts).toBe(2);
+      await first.release();
+      expect(pool.getStats().activeContexts).toBe(1);
+      await pool.onModuleDestroy();
+      expect(second.context.close).toHaveBeenCalledTimes(1);
+    } finally {
+      clock.mockRestore();
+      await pool.onModuleDestroy();
+    }
+  });
+
   it('onModuleInit agenda cleanup e onModuleDestroy fecha tudo', async () => {
     const browser = makeBrowser();
     mockedLaunch.mockResolvedValue(browser);

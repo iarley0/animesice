@@ -538,24 +538,31 @@ export class AuthService {
 
   async resetPassword(token: string, newPassword: string) {
     const tokenHash = this.hashToken(token);
-    await this.prisma.$transaction(async (tx) => {
-      const record = await tx.passwordResetToken.findUnique({
-        where: { token: tokenHash },
+    const record = await this.prisma.passwordResetToken.findUnique({
+      where: { token: tokenHash },
+    });
+    if (!record) {
+      throw new BadRequestException('Token de redefinição inválido.');
+    }
+    if (record.expiresAt <= new Date()) {
+      await this.prisma.passwordResetToken.deleteMany({
+        where: { id: record.id },
       });
-      if (!record) {
-        throw new BadRequestException('Token de redefinição inválido.');
-      }
-      if (record.expiresAt < new Date()) {
-        await tx.passwordResetToken.delete({ where: { id: record.id } });
-        throw new BadRequestException('Token de redefinição expirado.');
-      }
+      throw new BadRequestException('Token de redefinição expirado.');
+    }
+
+    const hashed = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+    await this.prisma.$transaction(async (tx) => {
       const consumed = await tx.passwordResetToken.deleteMany({
-        where: { id: record.id, token: tokenHash },
+        where: {
+          id: record.id,
+          token: tokenHash,
+          expiresAt: { gt: new Date() },
+        },
       });
       if (consumed.count !== 1) {
         throw new BadRequestException('Token de redefinição inválido.');
       }
-      const hashed = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
       await tx.user.update({
         where: { id: record.userId },
         data: { password: hashed },

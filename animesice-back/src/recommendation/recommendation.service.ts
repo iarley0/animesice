@@ -1,18 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
-import {
-  ADULT_AGE_RATING,
-  ADULT_GENRE_SLUG,
-  shouldExcludeAdult,
-} from '@/common/adult';
+import { NON_ADULT_ANIME_FILTERS, shouldExcludeAdult } from '@/common/adult';
 
 function vitrineFilter() {
   return shouldExcludeAdult()
     ? {
-        AND: [
-          { ageRating: { not: ADULT_AGE_RATING } },
-          { NOT: { genres: { some: { slug: ADULT_GENRE_SLUG } } } },
-        ],
+        AND: NON_ADULT_ANIME_FILTERS,
       }
     : {};
 }

@@ -1,4 +1,11 @@
-import { IsString, IsOptional, IsBoolean, IsNotEmpty } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsBoolean,
+  IsNotEmpty,
+  ValidateIf,
+} from 'class-validator';
+import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { NotificationType, NotificationChannel } from '@prisma/client';
 
@@ -11,27 +18,32 @@ export class ConfirmEmailChangeDto {
 
 export class UpdatePrivacyDto {
   @ApiProperty({ required: false })
-  @IsOptional()
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Type(() => Object)
   @IsBoolean()
   profilePublic?: boolean;
 
   @ApiProperty({ required: false })
-  @IsOptional()
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Type(() => Object)
   @IsBoolean()
   showActivity?: boolean;
 
   @ApiProperty({ required: false })
-  @IsOptional()
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Type(() => Object)
   @IsBoolean()
   showFavorites?: boolean;
 
   @ApiProperty({ required: false })
-  @IsOptional()
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Type(() => Object)
   @IsBoolean()
   showRatings?: boolean;
 
   @ApiProperty({ required: false })
-  @IsOptional()
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Type(() => Object)
   @IsBoolean()
   showGacha?: boolean;
 }

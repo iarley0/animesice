@@ -1,4 +1,5 @@
-import { IsInt, IsOptional, Min } from 'class-validator';
+import { IsBoolean, IsInt, IsOptional, Min } from 'class-validator';
+import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class UpdateProgressDto {
@@ -15,5 +16,7 @@ export class UpdateProgressDto {
 
   @ApiPropertyOptional({ description: 'Episódio assistido completamente' })
   @IsOptional()
+  @Type(() => Object)
+  @IsBoolean()
   completed?: boolean;
 }

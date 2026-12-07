@@ -2,7 +2,6 @@ import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaLibSql } from '@prisma/adapter-libsql';
-import { Pool } from 'pg';
 
 @Injectable()
 export class PrismaService
@@ -19,7 +18,7 @@ export class PrismaService
       super({ adapter });
     } else {
       const databaseUrl = process.env.DATABASE_URL || '';
-      const pool = new Pool({
+      const adapter = new PrismaPg({
         connectionString: databaseUrl,
         // Aumenta pool p/ absorver bursts do Watchtower (tick + repair + checkReleases concorrentes)
         // Default node-postgres = 10; 20 evita "pool exhausted" sob carga.
@@ -31,7 +30,6 @@ export class PrismaService
           process.env.DATABASE_CONN_TIMEOUT ?? 5_000,
         ),
       });
-      const adapter = new PrismaPg(pool);
       super({ adapter });
     }
   }

@@ -375,7 +375,7 @@ describe('AnimeService (busca/filtros/paginação)', () => {
     const arg = prisma.anime.findMany.mock.calls[0][0];
     expect(arg.where.AND).toEqual(
       expect.arrayContaining([
-        { ageRating: { not: 'A18' } },
+        { OR: [{ ageRating: null }, { ageRating: { not: 'A18' } }] },
         { NOT: { genres: { some: { slug: 'hentai' } } } },
       ]),
     );

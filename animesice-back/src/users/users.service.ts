@@ -425,42 +425,52 @@ export class UsersService {
   ) {
     const safeLimit = Math.min(Math.max(limit, 1), 100);
     const skip = (page - 1) * safeLimit;
+    const query = search?.trim();
 
-    const publicIds = await this.getPublicUserIds();
-
-    const where: Prisma.UserWhereInput = { id: { in: publicIds } };
-    if (search && search.trim()) {
+    const where: Prisma.UserWhereInput = { AND: [PROFILE_PUBLIC_OR_EMPTY] };
+    if (query) {
       where.OR = [
-        { name: { contains: search.trim(), mode: 'insensitive' } },
-        { userName: { contains: search.trim(), mode: 'insensitive' } },
+        { name: { contains: query, mode: 'insensitive' } },
+        { userName: { contains: query, mode: 'insensitive' } },
       ];
     }
 
-    const effectiveSort =
-      sort ?? (search && search.trim() ? 'new' : 'recommended');
-
-    const orderBy: Prisma.UserOrderByWithRelationInput[] =
+    const effectiveSort = sort ?? (query ? 'new' : 'recommended');
+    // Prisma não permite filtrar os _count usados em orderBy.
+    const comments = Prisma.sql`CASE WHEN p."showActivity" IS DISTINCT FROM FALSE
+      THEN (SELECT count(*) FROM "Comment" c WHERE c."userId" = u.id) ELSE 0 END`;
+    const rank =
+      effectiveSort === 'active'
+        ? Prisma.sql`${comments} DESC,
+          CASE WHEN p."showRatings" IS DISTINCT FROM FALSE
+            THEN (SELECT count(*) FROM "Rating" r WHERE r."userId" = u.id) ELSE 0 END DESC,
+          CASE WHEN p."showActivity" IS DISTINCT FROM FALSE
+            THEN (SELECT count(*) FROM "WatchHistory" w WHERE w."userId" = u.id) ELSE 0 END DESC,`
+        : Prisma.sql`(SELECT count(*) FROM "Follow" f
+          LEFT JOIN "PrivacySettings" fp ON fp."userId" = f."followerId"
+          WHERE f."followeeId" = u.id AND fp."profilePublic" IS DISTINCT FROM FALSE) DESC,
+          ${comments} DESC,`;
+    const pattern = `%${query ?? ''}%`;
+    const ranked =
       effectiveSort === 'new'
-        ? [{ createdAt: 'desc' }]
-        : effectiveSort === 'active'
-          ? [
-              { comments: { _count: 'desc' } },
-              { ratings: { _count: 'desc' } },
-              { watchHistories: { _count: 'desc' } },
-              { createdAt: 'desc' },
-            ]
-          : [
-              { followers: { _count: 'desc' } },
-              { comments: { _count: 'desc' } },
-              { createdAt: 'desc' },
-            ];
+        ? null
+        : await this.prisma.$queryRaw<{ id: string }[]>`
+            SELECT u.id FROM "User" u
+            LEFT JOIN "PrivacySettings" p ON p."userId" = u.id
+            WHERE p."profilePublic" IS DISTINCT FROM FALSE
+            ${query ? Prisma.sql`AND (u.name ILIKE ${pattern} OR u."userName" ILIKE ${pattern})` : Prisma.empty}
+            ORDER BY ${rank} u."createdAt" DESC, u.id
+            LIMIT ${safeLimit} OFFSET ${skip}
+          `;
 
     const [users, total] = await this.prisma.$transaction([
       this.prisma.user.findMany({
-        where,
-        orderBy,
-        skip,
-        take: safeLimit,
+        where: ranked
+          ? { ...where, id: { in: ranked.map(({ id }) => id) } }
+          : where,
+        orderBy: ranked ? undefined : [{ createdAt: 'desc' }, { id: 'asc' }],
+        skip: ranked ? undefined : skip,
+        take: ranked ? undefined : safeLimit,
         select: {
           id: true,
           name: true,
@@ -468,6 +478,13 @@ export class UsersService {
           avatar: true,
           bio: true,
           createdAt: true,
+          privacySettings: {
+            select: {
+              showActivity: true,
+              showRatings: true,
+              showFavorites: true,
+            },
+          },
           _count: {
             select: {
               comments: true,
@@ -480,6 +497,10 @@ export class UsersService {
       }),
       this.prisma.user.count({ where }),
     ]);
+    const userById = new Map(users.map((user) => [user.id, user]));
+    const ordered = ranked
+      ? ranked.flatMap(({ id }) => userById.get(id) ?? [])
+      : users;
 
     // isFollowing para o usuário logado — marca os que eu já sigo.
     let followingIds = new Set<string>();
@@ -495,7 +516,22 @@ export class UsersService {
     }
 
     return {
-      data: users.map((u) => ({ ...u, isFollowing: followingIds.has(u.id) })),
+      data: ordered.map(({ privacySettings, _count, ...user }) => ({
+        ...user,
+        isFollowing: followingIds.has(user.id),
+        _count: {
+          ...(privacySettings?.showActivity !== false && {
+            comments: _count.comments,
+            watchHistories: _count.watchHistories,
+          }),
+          ...(privacySettings?.showRatings !== false && {
+            ratings: _count.ratings,
+          }),
+          ...(privacySettings?.showFavorites !== false && {
+            favorites: _count.favorites,
+          }),
+        },
+      })),
       meta: {
         total,
         page,
@@ -503,16 +539,6 @@ export class UsersService {
         totalPages: Math.ceil(total / safeLimit),
       },
     };
-  }
-
-  /** IDs de usuários com perfil público (privacidade ausente = público). */
-  private async getPublicUserIds(): Promise<string[]> {
-    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
-      SELECT u.id FROM "User" u
-      LEFT JOIN "PrivacySettings" p ON p."userId" = u.id
-      WHERE COALESCE(p."profilePublic", true) = true
-    `;
-    return rows.map((r) => r.id);
   }
 
   async getUserComments(

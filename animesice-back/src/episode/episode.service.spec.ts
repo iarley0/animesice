@@ -189,8 +189,10 @@ describe('EpisodeService', () => {
         where: {
           anime: {
             published: true,
-            ageRating: { not: 'A18' },
-            NOT: { genres: { some: { slug: 'hentai' } } },
+            AND: [
+              { OR: [{ ageRating: null }, { ageRating: { not: 'A18' } }] },
+              { NOT: { genres: { some: { slug: 'hentai' } } } },
+            ],
           },
         },
         include: { anime: true },

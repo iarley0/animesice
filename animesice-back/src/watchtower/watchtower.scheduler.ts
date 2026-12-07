@@ -185,7 +185,10 @@ export class WatchtowerScheduler implements OnModuleInit {
   @Cron('0 */15 * * * *')
   async scheduleReleases(): Promise<void> {
     if (!this.enabled()) return;
-    await this.jobs.reapStale(STALE_MS);
+    await this.jobs.reapStale(
+      Math.max(STALE_MS, JOB_TIMEOUT_MS),
+      Math.max(STALE_MS, CONTROL_TIMEOUT_MS),
+    );
     await this.jobs.enqueue({
       type: JOB_TYPE.CHECK_RELEASES,
       dedupeKey: 'check-releases',

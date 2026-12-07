@@ -52,6 +52,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private messageTimestamps = new Map<string, number[]>();
   private lastMessage = new Map<string, { content: string; time: number }>();
   private roomParticipants = new Map<string, Map<string, RoomParticipant>>();
+  private readonly lastRoomLeave = new WeakMap<Socket, symbol>();
   private playerState = new Map<string, PlayerSyncState>();
 
   constructor(
@@ -92,7 +93,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return;
       }
 
-      this.userMap.set(client.id, payload.sub);
+      if (client.connected) this.userMap.set(client.id, payload.sub);
     } catch {
       client.disconnect();
     }
@@ -123,9 +124,16 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {
     const userId = this.userMap.get(client.id);
     if (!userId || typeof data?.slug !== 'string') return;
+    const lastLeave = this.lastRoomLeave.get(client);
 
     try {
       const room = await this.roomService.getRoomBySlug(data.slug);
+      const user = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, name: true, userName: true, avatar: true },
+      });
+      if (!client.connected || this.lastRoomLeave.get(client) !== lastLeave)
+        return;
 
       // Seção crítica síncrona (sem awaits): check + reserva na mesma volta
       // do event loop — evita oversell quando dois joinRoom passam o check
@@ -145,37 +153,25 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return;
       }
 
-      // Reserva o slot antes de qualquer await; os dados de perfil entram na
-      // atualização logo após a consulta.
-      this.addParticipant(room.id, {
+      const participant: RoomParticipant = {
         roomSlug: room.slug,
         userId,
         socketId: client.id,
-        userName: null,
-        name: null,
-        avatar: null,
+        userName: user?.userName ?? null,
+        name: user?.name ?? null,
+        avatar: user?.avatar ?? null,
         isHost: room.creatorId === userId,
-      });
+      };
+      this.addParticipant(room.id, participant);
 
       try {
         await client.join(`room:${room.id}`);
-
-        const user = await this.prisma.user.findUnique({
-          where: { id: userId },
-          select: { id: true, name: true, userName: true, avatar: true },
-        });
-
-        this.addParticipant(room.id, {
-          roomSlug: room.slug,
-          userId,
-          socketId: client.id,
-          userName: user?.userName ?? null,
-          name: user?.name ?? null,
-          avatar: user?.avatar ?? null,
-          isHost: room.creatorId === userId,
-        });
       } catch (error) {
-        this.removeParticipant(room.id, client.id);
+        if (
+          this.roomParticipants.get(room.id)?.get(client.id) === participant
+        ) {
+          this.removeParticipant(room.id, client.id);
+        }
         throw error;
       }
 
@@ -186,6 +182,8 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (room.creatorId === userId) {
         await this.roomService.touchActivity(room.id);
       }
+      if (this.roomParticipants.get(room.id)?.get(client.id) !== participant)
+        return;
 
       client.emit('joinedRoom', {
         roomId: room.id,
@@ -211,6 +209,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @ConnectedSocket() client: Socket,
     @MessageBody() _data: { slug: string },
   ) {
+    this.lastRoomLeave.set(client, Symbol());
     for (const room of client.rooms) {
       if (room.startsWith('room:')) {
         const roomId = room.slice(5);

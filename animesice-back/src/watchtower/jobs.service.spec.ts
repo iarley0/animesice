@@ -104,7 +104,7 @@ function makeMockPrisma() {
           }
           return candidates;
         }
-        const cutoff = values[0] as Date;
+        const cutoff = values.at(-1) as Date;
         const rows: Array<{ status: string }> = [];
         for (const job of store.values()) {
           if (

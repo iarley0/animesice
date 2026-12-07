@@ -3,6 +3,7 @@ import { ForbiddenException, NotFoundException } from '@nestjs/common';
 import { StreamingController } from '@/streaming/streaming.controller';
 import { StreamingService } from '@/streaming/streaming.service';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter } from 'node:events';
 
 describe('StreamingController', () => {
   let controller: StreamingController;
@@ -21,6 +22,7 @@ describe('StreamingController', () => {
     getJobStatus: jest.fn(),
     generateToken: jest.fn(),
     proxyVideo: jest.fn(),
+    onJobComplete: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -39,6 +41,28 @@ describe('StreamingController', () => {
     }).compile();
 
     controller = module.get<StreamingController>(StreamingController);
+  });
+
+  it('unsubscribes when the SSE connection closes during job registration', async () => {
+    const response = Object.assign(new EventEmitter(), {
+      setHeader: jest.fn(),
+      write: jest.fn(),
+      end: jest.fn(),
+    });
+    const unsubscribe = jest.fn();
+    mockStreamingService.getSourceAsync.mockResolvedValueOnce({ jobId: 'job' });
+    mockStreamingService.onJobComplete.mockImplementationOnce(() => {
+      response.emit('close');
+      return Promise.resolve(unsubscribe);
+    });
+    await controller.getSourceSSE(
+      'solo',
+      '1',
+      Object.assign(new EventEmitter(), { headers: {} }) as any,
+      response as any,
+    );
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(response.write).toHaveBeenCalledTimes(1);
   });
 
   describe('getSource', () => {

@@ -103,6 +103,15 @@ describe('AniListService', () => {
       );
     });
 
+    it('trata falha na leitura do corpo do AniList como falha de integração', async () => {
+      fetchMock.mockResolvedValueOnce({
+        status: 200,
+        ok: true,
+        json: jest.fn().mockRejectedValue(new Error('Stream interrupted')),
+      });
+      await expect(service.fetchMedia(1)).rejects.toThrow(NotFoundException);
+    });
+
     it('inclui o ID no body da requisição', async () => {
       mockFetchResponse(200, { data: { Media: media } });
 

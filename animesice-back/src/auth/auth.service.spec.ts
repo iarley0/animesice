@@ -644,7 +644,11 @@ describe('AuthService', () => {
       await expect(service.resetPassword(token, 'new-pass')).rejects.toThrow(
         BadRequestException,
       );
-      expect(mockPrismaService.passwordResetToken.delete).toHaveBeenCalled();
+      expect(
+        mockPrismaService.passwordResetToken.deleteMany,
+      ).toHaveBeenCalledWith({
+        where: { id: 'pt1' },
+      });
     });
 
     it('deve redefinir senha com sucesso', async () => {

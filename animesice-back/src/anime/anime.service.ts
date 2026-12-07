@@ -9,7 +9,7 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { normalizeAnimeTitle } from '@/common/anime-title';
 import {
   ADULT_AGE_RATING,
-  ADULT_GENRE_SLUG,
+  NON_ADULT_ANIME_FILTERS,
   shouldExcludeAdult,
 } from '@/common/adult';
 import {
@@ -160,11 +160,7 @@ function buildWhere(filters: AnimeFilterDto): Prisma.AnimeWhereInput {
         ? where.AND
         : [where.AND]
       : [];
-    where.AND = [
-      ...and,
-      { ageRating: { not: ADULT_AGE_RATING } },
-      { NOT: { genres: { some: { slug: ADULT_GENRE_SLUG } } } },
-    ];
+    where.AND = [...and, ...NON_ADULT_ANIME_FILTERS];
   }
 
   return where;
@@ -485,10 +481,7 @@ export class AnimeService {
         published: true,
         ...(shouldExcludeAdult()
           ? {
-              AND: [
-                { ageRating: { not: ADULT_AGE_RATING } },
-                { NOT: { genres: { some: { slug: ADULT_GENRE_SLUG } } } },
-              ],
+              AND: NON_ADULT_ANIME_FILTERS,
             }
           : {}),
         genres: { some: { id: { in: genreIds } } },
@@ -537,10 +530,7 @@ export class AnimeService {
     const countWhere: Prisma.AnimeWhereInput = excludeAdult
       ? {
           published: true,
-          AND: [
-            { ageRating: { not: ADULT_AGE_RATING } },
-            { NOT: { genres: { some: { slug: ADULT_GENRE_SLUG } } } },
-          ],
+          AND: NON_ADULT_ANIME_FILTERS,
         }
       : { published: true };
     const count = await this.prisma.anime.count({ where: countWhere });
@@ -561,10 +551,7 @@ export class AnimeService {
       where: shouldExcludeAdult()
         ? {
             published: true,
-            AND: [
-              { ageRating: { not: ADULT_AGE_RATING } },
-              { NOT: { genres: { some: { slug: ADULT_GENRE_SLUG } } } },
-            ],
+            AND: NON_ADULT_ANIME_FILTERS,
           }
         : { published: true },
       orderBy: { rating: 'desc' },
@@ -576,9 +563,13 @@ export class AnimeService {
   async findTrending(limit = 20, sinceDays = 7) {
     const since = new Date();
     since.setDate(since.getDate() - sinceDays);
+    const animeWhere: Prisma.AnimeWhereInput = {
+      published: true,
+      ...(shouldExcludeAdult() ? { AND: NON_ADULT_ANIME_FILTERS } : {}),
+    };
 
     const episodes = await this.prisma.episode.findMany({
-      where: { dateModified: { gte: since } },
+      where: { dateModified: { gte: since }, anime: animeWhere },
       select: { animeId: true, views: true },
     });
 
@@ -600,22 +591,13 @@ export class AnimeService {
     }
 
     const animes = await this.prisma.anime.findMany({
-      where: shouldExcludeAdult()
-        ? {
-            id: { in: ranked },
-            published: true,
-            AND: [
-              { ageRating: { not: ADULT_AGE_RATING } },
-              { NOT: { genres: { some: { slug: ADULT_GENRE_SLUG } } } },
-            ],
-          }
-        : { id: { in: ranked }, published: true },
+      where: { id: { in: ranked }, ...animeWhere },
       select: TRENDING_SELECT,
     });
 
     return ranked
       .map((id) => animes.find((a) => a.id === id))
-      .filter((a): a is NonNullable<typeof a> => a !== null);
+      .filter((a) => a !== undefined);
   }
 
   async findRecentlyAdded(limit = 20) {
@@ -623,10 +605,7 @@ export class AnimeService {
       where: shouldExcludeAdult()
         ? {
             published: true,
-            AND: [
-              { ageRating: { not: ADULT_AGE_RATING } },
-              { NOT: { genres: { some: { slug: ADULT_GENRE_SLUG } } } },
-            ],
+            AND: NON_ADULT_ANIME_FILTERS,
           }
         : { published: true },
       orderBy: { createdAt: 'desc' },
@@ -640,10 +619,7 @@ export class AnimeService {
     if (year) where.year = parseInt(year, 10);
     if (season) where.season = season as AnimeSeason;
     if (shouldExcludeAdult()) {
-      where.AND = [
-        { ageRating: { not: ADULT_AGE_RATING } },
-        { NOT: { genres: { some: { slug: ADULT_GENRE_SLUG } } } },
-      ];
+      where.AND = NON_ADULT_ANIME_FILTERS;
     }
 
     const animes = await this.prisma.anime.findMany({
