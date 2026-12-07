@@ -23,7 +23,24 @@ const modules = {
 
 const exports = await compileComponent(source, modules, "roll-stage-engine.js");
 await validateRollStageSource(source);
-assert.equal(typeof pickExport(exports, "RollStageEngine"), "function", "esperava export RollStageEngine");
+const RollStageEngine = pickExport(exports, "RollStageEngine");
+assert.equal(typeof RollStageEngine, "function", "esperava export RollStageEngine");
+let frame;
+const elapsed = [];
+globalThis.requestAnimationFrame = (callback) => {
+  frame = callback;
+  return 1;
+};
+try {
+  const engine = Object.create(RollStageEngine.prototype);
+  engine._step = (seconds) => elapsed.push(seconds);
+  engine._start();
+  frame(engine.last + 200);
+  assert.equal(elapsed.length, 1);
+  assert.ok(Math.abs(elapsed[0] - 0.2) < 0.001, "o relógio da cena deve acompanhar frames lentos");
+} finally {
+  delete globalThis.requestAnimationFrame;
+}
 const buildSteps = pickExport(exports, "buildSteps");
 for (const mode of ["random", "ordered", "climb", "fake-drop"]) {
   const steps = buildSteps(mode, 4, 1.15, RollAnimConfigModule.DEFAULT_ROLL_ANIM_CONFIG, () => 0.5);
