@@ -109,7 +109,12 @@ export default function GachaCrystalsPage() {
       const idempotencyKey =
         purchaseKeys.current[packageId] ?? crypto.randomUUID();
       purchaseKeys.current[packageId] = idempotencyKey;
-      const result = await api.crystalCheckout(packageId, idempotencyKey);
+      let result = await api.crystalCheckout(packageId, idempotencyKey);
+      if (result.status === "EXPIRED") {
+        const nextKey = crypto.randomUUID();
+        purchaseKeys.current[packageId] = nextKey;
+        result = await api.crystalCheckout(packageId, nextKey);
+      }
       if (!result.checkoutUrl)
         throw new Error("Checkout ainda não disponível.");
       delete purchaseKeys.current[packageId];
