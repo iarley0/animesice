@@ -904,10 +904,13 @@ export const api = {
     duration?: number,
     completed?: boolean,
   ) =>
-    request(`/watch-history/${slug}/${episodeNumber}`, {
-      method: "POST",
-      body: JSON.stringify({ progress, duration, completed }),
-    }),
+    request<{ watchCredited?: number } | null>(
+      `/watch-history/${slug}/${episodeNumber}`,
+      {
+        method: "POST",
+        body: JSON.stringify({ progress, duration, completed }),
+      },
+    ),
 
   getContinueWatching: (limit = 12, signal?: AbortSignal) =>
     request<ContinueWatchingItem[]>(
@@ -1921,7 +1924,11 @@ export const api = {
       body: JSON.stringify({ copyIds }),
     }),
   crystalCheckout: (packageId: string, idempotencyKey: string) =>
-    request<{ id: string; checkoutUrl: string | null }>(
+    request<{
+      id: string;
+      status: "PENDING" | "PAID" | "REVERSED" | "EXPIRED";
+      checkoutUrl: string | null;
+    }>(
       "/billing/crystals/checkout",
       {
         method: "POST",

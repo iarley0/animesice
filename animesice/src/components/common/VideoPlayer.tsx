@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type Hls from "hls.js";
 import { safeImageSrc } from "@/lib/url";
-import { isProxyEmbed, API_URL } from "@/lib/api";
+import { api, isProxyEmbed, API_URL } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 
 interface VideoPlayerProps {
@@ -22,8 +22,8 @@ interface VideoPlayerProps {
   nextEpisode?: number | null;
   /** Título para acessibilidade do iframe */
   animeTitle?: string;
-  /** Retoma neste ponto depois de uma recuperação de source. */
-  startAt?: number;
+  /** Lê a posição a retomar quando a fonte carrega. */
+  getStartAt?: () => number;
   /** Disparado apenas para erro fatal do elemento de vídeo. */
   onPlaybackError?: (currentTime: number) => void;
   onTimeUpdate?: (currentTime: number) => void;
@@ -64,7 +64,7 @@ export function VideoPlayer({
   episodeNumber,
   nextEpisode,
   animeTitle,
-  startAt,
+  getStartAt,
   onPlaybackError,
   onTimeUpdate,
 }: VideoPlayerProps) {
@@ -115,7 +115,7 @@ export function VideoPlayer({
       episodeNumber={episodeNumber}
       nextEpisode={nextEpisode}
       animeTitle={animeTitle}
-      startAt={startAt}
+      getStartAt={getStartAt}
       onPlaybackError={onPlaybackError}
       onTimeUpdate={onTimeUpdate}
     />
@@ -237,7 +237,7 @@ function NativeVideoPlayer({
   episodeNumber,
   nextEpisode,
   animeTitle,
-  startAt,
+  getStartAt,
   onPlaybackError,
   onTimeUpdate,
 }: {
@@ -247,7 +247,7 @@ function NativeVideoPlayer({
   episodeNumber?: number;
   nextEpisode?: number | null;
   animeTitle?: string;
-  startAt?: number;
+  getStartAt?: () => number;
   onPlaybackError?: (currentTime: number) => void;
   onTimeUpdate?: (currentTime: number) => void;
 }) {
@@ -300,7 +300,7 @@ function NativeVideoPlayer({
       if (recoveryRequested) return;
       recoveryRequested = true;
       setFatalError(true);
-      onPlaybackErrorRef.current?.(video.currentTime || startAt || 0);
+      onPlaybackErrorRef.current?.(video.currentTime || getStartAt?.() || 0);
     };
 
     // Certas CDNs/proxies não encerram a resposta quando a URL assinada
@@ -314,6 +314,7 @@ function NativeVideoPlayer({
 
     const resume = () => {
       clearMetadataWatchdog();
+      const startAt = getStartAt?.();
       if (startAt && Number.isFinite(startAt) && video.duration > startAt) {
         video.currentTime = startAt;
       }
@@ -373,7 +374,7 @@ function NativeVideoPlayer({
                 break;
               default:
                 setFatalError(true);
-                onPlaybackErrorRef.current?.(video.currentTime || startAt || 0);
+                onPlaybackErrorRef.current?.(video.currentTime || getStartAt?.() || 0);
                 break;
             }
           }
@@ -399,7 +400,7 @@ function NativeVideoPlayer({
       video.removeAttribute("src");
       video.load();
     };
-  }, [safeSrc, isM3u8, startAt, retryAttempt]);
+  }, [safeSrc, isM3u8, getStartAt, retryAttempt]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -408,36 +409,25 @@ function NativeVideoPlayer({
     let viewsSent = false;
     let progressTimer: ReturnType<typeof setInterval> | null = null;
 
-    async function sendProgress(
+    const sendProgress = async (
       progress: number,
       duration: number,
       completed?: boolean,
-    ) {
+    ) => {
       if (!user) return;
       try {
-        const res = await fetch(
-          `${API_URL}/watch-history/${animeSlug}/${episodeNumber}`,
-          {
-            method: "POST",
-            credentials: "include",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              progress: Math.floor(progress),
-              duration: Math.floor(duration),
-              completed,
-            }),
-          },
+        const data = await api.updateProgress(
+          animeSlug,
+          episodeNumber,
+          Math.floor(progress),
+          Math.floor(duration),
+          completed,
         );
-        if (res.ok) {
-          const data = (await res.json().catch(() => null)) as {
-            watchCredited?: number;
-          } | null;
-          if (data?.watchCredited) setWatchToast(data.watchCredited);
-        }
+        if (data?.watchCredited) setWatchToast(data.watchCredited);
       } catch {
         // silent
       }
-    }
+    };
 
     function onPlay() {
       setNextEpisodeCountdown(null);

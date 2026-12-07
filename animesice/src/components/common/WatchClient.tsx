@@ -62,6 +62,7 @@ export function WatchClient({
   const loadSourceId = useRef(0);
   const recoveryAttempts = useRef(0);
   const resumeAt = useRef(0);
+  const getStartAt = useCallback(() => resumeAt.current, []);
   const asyncAbortRef = useRef<AbortController | null>(null);
   // Episódios já aquecidos nesta visita — evita repetir a requisição.
   const warmedEpisodes = useRef(new Set<number>());
@@ -222,6 +223,7 @@ export function WatchClient({
   }, [slug, number, initialSourceProp]);
 
   useEffect(() => {
+    let active = true;
     recoveryAttempts.current = 0;
     resumeAt.current = 0;
     setPlaybackStarted(false);
@@ -232,13 +234,20 @@ export function WatchClient({
         const item = items.find(
           (i) => i.anime.slug === slug && i.episode.number === number,
         );
-        if (item && !item.completed && item.progress > 0) {
+        if (
+          active &&
+          resumeAt.current === 0 &&
+          item &&
+          !item.completed &&
+          item.progress > 0
+        ) {
           resumeAt.current = item.progress;
         }
       })
       .catch(() => {});
     void loadSourceAsync();
     return () => {
+      active = false;
       asyncAbortRef.current?.abort();
     };
   }, [loadSourceAsync, slug, number]);
@@ -371,17 +380,11 @@ export function WatchClient({
             episodeNumber={episode.number}
             nextEpisode={adjacent?.next}
             animeTitle={episode.anime.title}
-            startAt={resumeAt.current}
+            getStartAt={getStartAt}
             onPlaybackError={recoverPlayback}
             onTimeUpdate={(currentTime) => {
               resumeAt.current = currentTime;
               if (!playbackStarted && currentTime > 0) setPlaybackStarted(true);
-              // Salva a minutagem periodicamente para "continuar assistindo"
-              if (Math.floor(currentTime) % 10 === 0) {
-                api
-                  .updateProgress(slug, episode.number, currentTime, undefined, false)
-                  .catch(() => {});
-              }
             }}
           />
         ) : (
