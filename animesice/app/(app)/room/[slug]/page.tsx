@@ -180,7 +180,6 @@ export default function RoomPage({
       setConnected(true);
       setRealtimeError(null);
       socket.emit("joinRoom", { slug });
-      socket.emit("loadHistory", { slug });
     });
 
     socket.on("disconnect", () => {
@@ -197,6 +196,7 @@ export default function RoomPage({
       setIsHost(data.isHost);
       setJoined(true);
       setRealtimeError(null);
+      socket.emit("loadHistory", { slug });
     });
 
     socket.on("newMessage", (msg: RoomMessageItem) => {
