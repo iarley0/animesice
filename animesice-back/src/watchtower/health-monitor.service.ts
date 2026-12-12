@@ -108,7 +108,7 @@ export class HealthMonitor {
         "consecutiveFailures" = 0,
         "avgLatencyMs" = CASE
           WHEN "successCount" = 0 THEN ${Math.round(latencyMs)}
-          ELSE ROUND(("avgLatencyMs" * "successCount" + ${Math.round(latencyMs)}) / ("successCount" + 1))
+          ELSE ROUND(("avgLatencyMs"::numeric * "successCount" + ${Math.round(latencyMs)}) / ("successCount" + 1))
         END,
         "lastSuccessAt" = NOW(),
         "lastCheckedAt" = NOW(),
