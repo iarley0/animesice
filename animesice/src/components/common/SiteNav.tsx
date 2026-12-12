@@ -7,7 +7,10 @@ import { useAuth } from "@/lib/auth-context";
 import { isPrivileged } from "@/lib/role";
 import { displayName } from "@/lib/displayName";
 import { Avatar } from "@/components/common/Avatar";
-import { DiscordIcon, DISCORD_INVITE_URL } from "@/components/common/DiscordIcon";
+import {
+  DiscordIcon,
+  DISCORD_INVITE_URL,
+} from "@/components/common/DiscordIcon";
 
 export interface NavLink {
   href: string;
@@ -44,6 +47,7 @@ function NavIcon({ d, size = 18 }: { d: string; size?: number }) {
 }
 
 const ICONS: Record<string, string> = {
+  mangas: "M4 4h16v16H4zM8 4v16M12 8h5M12 12h5M12 16h5",
   home: "M4 11.5 12 4l8 7.5M6 10v9a1 1 0 0 0 1 1h3v-5h4v5h3a1 1 0 0 0 1-1v-9",
   top: "M5 16V5M5 5l2.5 2.5M5 5 2.5 7.5M12 19V9M12 9l2.5 2.5M12 9l-2.5 2.5M19 16V5M19 5l2.5 2.5M19 5l-2.5 2.5",
   lancamentos: "M4 4v16M4 4h12l-3 5 3 6H4M8 2v3M16 2v3",
@@ -96,6 +100,12 @@ export function SiteNav() {
     {
       title: "Animes",
       links: [
+        { href: "/mangas", title: "Mangás", icon: "mangas" },
+        {
+          href: "/biblioteca-mangas",
+          title: "Biblioteca de mangás",
+          icon: "biblioteca",
+        },
         { href: "/inicio", title: "Início", icon: "home" },
         { href: "/top", title: "Top", icon: "top" },
         { href: "/lancamentos", title: "Lançamentos", icon: "lancamentos" },
@@ -418,7 +428,10 @@ export function SiteNav() {
                           <span className="font-mono text-caption uppercase tracking-wider text-center leading-tight">
                             {link.title}
                             {link.target === "_blank" && (
-                              <span className="sr-only"> (abre em uma nova aba)</span>
+                              <span className="sr-only">
+                                {" "}
+                                (abre em uma nova aba)
+                              </span>
                             )}
                           </span>
                         </>
