@@ -160,8 +160,12 @@
     padding: 0.25rem;
     font-size: 0.8rem;
   }
-  .manga-reader-navigation button:nth-last-child(2) { grid-column: 1; }
-  .manga-reader-navigation button:last-child { grid-column: 3; }
+  .manga-reader-navigation button:nth-last-child(2) {
+    grid-column: 1;
+  }
+  .manga-reader-navigation button:last-child {
+    grid-column: 3;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .manga-reader * {

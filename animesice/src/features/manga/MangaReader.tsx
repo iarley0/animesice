@@ -170,18 +170,31 @@ export default function MangaReader({
             .find((entry) => entry.manga.slug === slug)
             ?.progress.find((item) => item.chapterId === chapterId);
         }
-        if (active && progress) {
-          currentPage(progress.page, false, false);
-          if (prefsRef.current.mode === "vertical") {
-            const target = pageNodes.current.get(progress.page);
-            if (target) {
-              await target.decode().catch(() => undefined);
-              if (active) {
-                const top = target.getBoundingClientRect().top + window.scrollY;
-                window.scrollTo({ top, behavior: "instant" });
-              }
-            }
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+        if (!active) return;
+        if (interaction.current) {
+          succeeded = true;
+          return;
+        }
+        const targetPage = progress
+          ? Math.max(1, Math.min(chapter.pages.length, progress.page))
+          : null;
+        if (targetPage) currentPage(targetPage, false, false);
+        if (prefsRef.current.mode === "vertical" && progress) {
+          const target = pageNodes.current.get(targetPage!);
+          if (target) {
+            target.loading = "eager";
+            await target.decode().catch(() => undefined);
           }
+          if (active && !interaction.current && target) {
+            const top = target.getBoundingClientRect().top + window.scrollY;
+            window.scrollTo({ top, behavior: "instant" });
+          } else if (active && !interaction.current)
+            window.scrollTo({ top: 0, behavior: "instant" });
+        } else if (active && !interaction.current) {
+          window.scrollTo({ top: 0, behavior: "instant" });
         }
         succeeded = true;
       } catch {
@@ -193,7 +206,7 @@ export default function MangaReader({
         }
       } finally {
         if (active && succeeded) setRestored(true);
-        if (active && succeeded) restoringScroll.current = true;
+        if (active) restoringScroll.current = false;
       }
     };
     void restore();
@@ -355,11 +368,19 @@ export default function MangaReader({
       threshold: 0,
     });
     window.addEventListener("scroll", updateVisiblePage, { passive: true });
+    const markScrollbarIntent = (event: PointerEvent) => {
+      if (event.clientX >= window.innerWidth - 20) {
+        userScrollIntent.current = true;
+      }
+    };
     const markIntent = () => {
       userScrollIntent.current = true;
     };
     window.addEventListener("wheel", markIntent, { passive: true });
     window.addEventListener("touchmove", markIntent, { passive: true });
+    window.addEventListener("pointerdown", markScrollbarIntent, {
+      passive: true,
+    });
     pageNodes.current.forEach((node) => observer.current?.observe(node));
     updateVisiblePage();
     return () => {
@@ -367,6 +388,7 @@ export default function MangaReader({
       window.removeEventListener("scroll", updateVisiblePage);
       window.removeEventListener("wheel", markIntent);
       window.removeEventListener("touchmove", markIntent);
+      window.removeEventListener("pointerdown", markScrollbarIntent);
     };
   }, [chapter, prefs.mode, currentPage]);
   useEffect(() => {
@@ -460,6 +482,7 @@ export default function MangaReader({
               setRestoreFailed(false);
               setRestored(false);
               interaction.current = false;
+              userScrollIntent.current = false;
               setRestoreAttempt((attempt) => attempt + 1);
             }}
           >
@@ -581,7 +604,7 @@ export default function MangaReader({
                 }
                 alt={`Página ${i} de ${chapter.pages.length}`}
                 style={{
-                  maxWidth: `${prefs.scale}%`,
+                  width: `min(${p.width}px, ${prefs.scale}%)`,
                   aspectRatio: `${p.width}/${p.height}`,
                 }}
                 onLoad={() => {
