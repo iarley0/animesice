@@ -29,6 +29,7 @@ function makeMocks() {
     coverRepair: {
       sweep: jest.fn(async () => 0),
     },
+    mangaSync: { execute: jest.fn(async () => ({})) },
   };
 }
 
@@ -40,9 +41,11 @@ describe('WatchtowerScheduler', () => {
   const origDiscover = process.env.WT_SEASON_DISCOVERY_ENABLED;
   const origBackfill = process.env.WT_BACKFILL_ENABLED;
   const origScheduleSync = process.env.WT_SCHEDULE_SYNC_ENABLED;
+  const origNodeEnv = process.env.NODE_ENV;
 
   beforeEach(() => {
     m = makeMocks();
+    process.env.NODE_ENV = 'development';
     scheduler = new WatchtowerScheduler(
       m.prisma as any,
       m.jobs as any,
@@ -51,6 +54,7 @@ describe('WatchtowerScheduler', () => {
       m.health as any,
       m.catalog as any,
       m.coverRepair as any,
+      m.mangaSync as any,
     );
     jest.clearAllMocks();
   });
@@ -72,12 +76,63 @@ describe('WatchtowerScheduler', () => {
     if (origScheduleSync === undefined)
       delete process.env.WT_SCHEDULE_SYNC_ENABLED;
     else process.env.WT_SCHEDULE_SYNC_ENABLED = origScheduleSync;
+    if (origNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = origNodeEnv;
   });
 
   it('tick não processa quando WATCHTOWER_ENABLED != true', async () => {
     process.env.WATCHTOWER_ENABLED = 'false';
     await scheduler.tick();
     expect(m.jobs.claimBatch).not.toHaveBeenCalled();
+  });
+
+  it('sincroniza manga no boot e respeita flags', async () => {
+    process.env.WATCHTOWER_ENABLED = 'true';
+    process.env.WT_MANGA_ENABLED = 'false';
+    scheduler.onModuleInit();
+    await Promise.resolve();
+    expect(m.mangaSync.execute).not.toHaveBeenCalled();
+    delete process.env.WT_MANGA_ENABLED;
+    await scheduler.syncManga('tick');
+    expect(m.mangaSync.execute).toHaveBeenCalledWith('tick');
+  });
+
+  it.each([
+    ['production', undefined, undefined, true],
+    ['production', 'false', undefined, true],
+    ['production', 'true', 'false', false],
+    ['test', 'true', undefined, false],
+    ['test', undefined, undefined, false],
+    ['development', 'true', undefined, true],
+    ['development', undefined, undefined, false],
+    ['development', 'false', undefined, false],
+  ])(
+    'política do seed manga: NODE_ENV=%s WATCHTOWER_ENABLED=%s WT_MANGA_ENABLED=%s',
+    async (nodeEnv, watchtower, mangaFlag, expected) => {
+      process.env.NODE_ENV = nodeEnv;
+      if (watchtower === undefined) delete process.env.WATCHTOWER_ENABLED;
+      else process.env.WATCHTOWER_ENABLED = watchtower;
+      if (mangaFlag === undefined) delete process.env.WT_MANGA_ENABLED;
+      else process.env.WT_MANGA_ENABLED = mangaFlag;
+      await scheduler.mangaTick();
+      expect(m.mangaSync.execute).toHaveBeenCalledTimes(expected ? 1 : 0);
+    },
+  );
+
+  it('absorve falhas na sincronização manga', async () => {
+    process.env.WATCHTOWER_ENABLED = 'true';
+    let release!: () => void;
+    m.mangaSync.execute.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve({});
+        }),
+    );
+    const first = scheduler.syncManga('boot');
+    release();
+    await first;
+    m.mangaSync.execute.mockRejectedValueOnce(new Error('failed'));
+    await expect(scheduler.syncManga('tick')).resolves.toBeUndefined();
   });
 
   it('repara capas periodicamente quando Watchtower está habilitado', async () => {

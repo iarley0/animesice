@@ -36,6 +36,7 @@ import { AuditInterceptor } from '@/common/interceptors/audit.interceptor';
 import { BlogModule } from '@/blog/blog.module';
 import { GachaModule } from '@/gacha/gacha.module';
 import { BillingModule } from '@/billing/billing.module';
+import { MangaModule } from '@/manga/manga.module';
 import { MaintenanceInterceptor } from '@/common/interceptors/maintenance.interceptor';
 
 @Module({
@@ -82,6 +83,7 @@ import { MaintenanceInterceptor } from '@/common/interceptors/maintenance.interc
     BlogModule,
     GachaModule,
     BillingModule,
+    MangaModule,
   ],
   controllers: [AppController, MetricsController],
   providers: [

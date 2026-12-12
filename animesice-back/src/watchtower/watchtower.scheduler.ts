@@ -27,6 +27,7 @@ import { HealthMonitor } from './health-monitor.service';
 import { CatalogScanner } from './catalog-scanner.service';
 import { AnimeCoverRepair } from './anime-cover-repair.service';
 import { CONTROL_JOB_TYPES, JOB_TYPE, PRIORITY } from './watchtower.types';
+import { MangaSyncService } from '@/manga/manga-sync.service';
 
 const TICK_BATCH = Number(process.env.WT_TICK_BATCH ?? 20);
 const STALE_MS = 10 * 60_000;
@@ -60,6 +61,7 @@ export class WatchtowerScheduler implements OnModuleInit {
     private readonly health: HealthMonitor,
     private readonly catalog: CatalogScanner,
     private readonly coverRepair: AnimeCoverRepair,
+    private readonly mangaSync: MangaSyncService,
   ) {}
 
   onModuleInit(): void {
@@ -67,8 +69,48 @@ export class WatchtowerScheduler implements OnModuleInit {
       console.error('[WATCHTOWER] iniciado — tick batch=' + TICK_BATCH);
       void this.enqueueStartupJobs();
     } else {
-      console.error('[WATCHTOWER] desabilitado (WATCHTOWER_ENABLED!=true)');
+      console.error(
+        '[WATCHTOWER] tarefas de anime desabilitadas (WATCHTOWER_ENABLED!=true)',
+      );
     }
+    console.error(
+      `[MANGA_SYNC] ${this.mangaEnabled() ? 'ativo' : 'desativado'} no boot` +
+        (process.env.WT_MANGA_ENABLED === 'false'
+          ? ' (WT_MANGA_ENABLED=false)'
+          : ''),
+    );
+    void this.syncManga('boot');
+  }
+
+  private mangaEnabled(): boolean {
+    return (
+      process.env.WT_MANGA_ENABLED !== 'false' &&
+      process.env.NODE_ENV !== 'test' &&
+      (process.env.NODE_ENV === 'production' || this.enabled())
+    );
+  }
+
+  async syncManga(reason: 'boot' | 'tick'): Promise<void> {
+    if (!this.mangaEnabled()) return;
+    try {
+      const status = await this.mangaSync.execute(reason);
+      if (reason === 'boot' && status.lastRunAt) {
+        console.error(
+          '[MANGA_SYNC] execução inicial concluída:',
+          status.lastResult,
+        );
+      }
+    } catch (e) {
+      console.error(
+        '[MANGA_SEED] sincronização falhou; tentará no próximo ciclo:',
+        e instanceof Error ? e.message : String(e),
+      );
+    }
+  }
+
+  @Cron(CronExpression.EVERY_MINUTE)
+  async mangaTick(): Promise<void> {
+    await this.syncManga('tick');
   }
 
   private async enqueueStartupJobs(): Promise<void> {

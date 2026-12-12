@@ -22,9 +22,15 @@ import { ScheduleSync } from './schedule-sync.service';
 import { AdultCatalogSyncService } from './adult-catalog-sync.service';
 import { AnimeCoverRepair } from './anime-cover-repair.service';
 import { WatchtowerController } from './watchtower.controller';
+import { MangaModule } from '@/manga/manga.module';
 
 @Module({
-  imports: [PrismaModule, forwardRef(() => EmbedModule), NotificationModule],
+  imports: [
+    PrismaModule,
+    forwardRef(() => EmbedModule),
+    NotificationModule,
+    MangaModule,
+  ],
   controllers: [WatchtowerController],
   providers: [
     JobsService,

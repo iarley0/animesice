@@ -136,6 +136,8 @@ enum WishlistPriority {
 
 model User {
   gachaItemListings         GachaItemListing[]
+  mangaEntries              MangaEntry[]
+  mangaProgress             MangaProgress[]
   id                        String                     @id @default(uuid())
   email                     String                     @unique
   password                  String
@@ -252,6 +254,101 @@ model User {
   postShares                PostShare[]
   following                 Follow[]                   @relation("Follower")
   followers                 Follow[]                   @relation("Followee")
+}
+
+model Manga {
+  id                String         @id @default(uuid())
+  slug              String         @unique
+  title             String
+  alternativeTitles String[]       @default([])
+  synopsis          String
+  author            String?
+  artist            String?
+  genres            String[]       @default([])
+  languages         String[]       @default([])
+  status            MangaStatus    @default(ONGOING)
+  coverUrl          String?
+  credits           String
+  sourceUrl         String
+  license           String
+  enabled           Boolean        @default(true)
+  updatedAt         DateTime       @updatedAt
+  chapters          MangaChapter[]
+  entries           MangaEntry[]
+
+  @@index([enabled, updatedAt])
+}
+
+enum MangaStatus {
+  ONGOING
+  COMPLETED
+  HIATUS
+  CANCELLED
+}
+
+model MangaChapter {
+  id          String          @id
+  mangaId     String
+  manga       Manga           @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+  number      Float
+  title       String
+  language    String
+  credits     String
+  sourceUrl   String
+  license     String
+  enabled     Boolean         @default(true)
+  publishedAt DateTime        @default(now())
+  pages       MangaPage[]
+  progress    MangaProgress[]
+
+  @@unique([mangaId, number, language])
+  @@index([mangaId, enabled, number])
+}
+
+model MangaPage {
+  id        String       @id @default(uuid())
+  chapterId String
+  chapter   MangaChapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  order     Int
+  bytes     Bytes
+  mime      String
+  width     Int
+  height    Int
+  hash      String
+  enabled   Boolean      @default(true)
+
+  @@unique([chapterId, order])
+  @@index([chapterId, enabled, order])
+}
+
+model MangaEntry {
+  userId    String
+  mangaId   String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  manga     Manga           @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+  favorite  Boolean         @default(false)
+  following Boolean         @default(false)
+  updatedAt DateTime        @updatedAt
+  progress  MangaProgress[]
+
+  @@id([userId, mangaId])
+  @@index([mangaId, following, favorite])
+  @@index([userId, updatedAt])
+}
+
+model MangaProgress {
+  userId    String
+  chapterId String
+  mangaId   String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chapter   MangaChapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  entry     MangaEntry   @relation(fields: [userId, mangaId], references: [userId, mangaId], onDelete: Cascade)
+  page      Int
+  completed Boolean      @default(false)
+  updatedAt DateTime     @updatedAt
+
+  @@id([userId, chapterId])
+  @@index([userId, updatedAt])
 }
 
 /// Preset da galeria de fundos de perfil — controlado pelo painel admin.
