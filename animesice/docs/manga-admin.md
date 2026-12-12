@@ -11,3 +11,7 @@ A interface administrativa fica em `/admin/mangas` e consome o contrato descrito
 5. Disponibilidade de títulos e capítulos pode ser alterada sem apagar metadados.
 
 A API valida assinatura e formato das imagens, dimensões, limites de payload, proveniência, autenticação e atomicidade. A interface apresenta mensagens de sucesso/erro em região acessível; o servidor é autoridade para aceitação e persistência. A ordenação pelo nome pressupõe nomes sequenciais claros, por exemplo `001.jpg`, `002.jpg`. Não há envio parcial ou retomada: falha requer novo envio completo.
+
+## Watchtower de mangás
+
+O painel mostra o estado da configuração automática, permite pausar/retomar e definir intervalo inteiro entre 15 e 1440 minutos. A execução manual está disponível mesmo quando a rotina está pausada; não pode ser iniciada enquanto outra execução estiver ativa ou quando o ambiente bloquear a operação. O resultado da última execução informa importados, ignorados e falhas. Se a configuração não puder ser carregada, o painel apresenta a indisponibilidade e mantém acessíveis os formulários de títulos e capítulos.

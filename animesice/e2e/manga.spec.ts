@@ -49,6 +49,46 @@ type MockManga = {
   chapters: MockChapter[];
 };
 
+type MockSyncSettings = {
+  enabled: boolean;
+  intervalMinutes: number;
+  blockedByEnv: boolean;
+  running: boolean;
+  lastRunAt: string | null;
+  lastResult: { imported: number; skipped: number; failures: number } | null;
+};
+
+const defaultSyncSettings: MockSyncSettings = {
+  enabled: true,
+  intervalMinutes: 60,
+  blockedByEnv: false,
+  running: false,
+  lastRunAt: null,
+  lastResult: null,
+};
+
+function isLoopback(hostname: string) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1";
+}
+
+function expectSyncSettingsShape(settings: unknown) {
+  expect(settings).toMatchObject({
+    enabled: expect.any(Boolean),
+    intervalMinutes: expect.any(Number),
+    blockedByEnv: expect.any(Boolean),
+    running: expect.any(Boolean),
+  });
+  const value = settings as MockSyncSettings;
+  expect(Number.isInteger(value.intervalMinutes)).toBe(true);
+  expect(value.lastRunAt === null || typeof value.lastRunAt === "string").toBe(true);
+  expect(
+    value.lastResult === null ||
+      (typeof value.lastResult.imported === "number" &&
+        typeof value.lastResult.skipped === "number" &&
+        typeof value.lastResult.failures === "number"),
+  ).toBe(true);
+}
+
 function makeFilePayload(name: string) {
   return {
     name,
@@ -504,6 +544,205 @@ test.describe("Manga platform E2E", () => {
 
     const images = page.locator('img[src*="/mangas/"]');
     await expect(images).toHaveCount(2, { timeout: 5000 });
+  });
+
+  test("Watchtower salva intervalo, executa mesmo pausado e bloqueia conflitos", async ({ page }) => {
+    test.skip(isRealBackend, "Cobertura isolada do Watchtower roda com o mock habitual");
+
+    await setupAdminMockRoutes(page, { items: [], lastFiles: [] });
+    let settings = { ...defaultSyncSettings };
+    const requests: Array<{ method: string; body?: unknown }> = [];
+    await page.route(`${apiOrigin}/api/admin/mangas/sync/**`, async (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname.replace(/^\/api/, "");
+      const method = request.method();
+      if (path === "/admin/mangas/sync/settings" && method === "GET") {
+        return route.fulfill({ json: settings });
+      }
+      if (path === "/admin/mangas/sync/settings" && method === "PATCH") {
+        const body = request.postDataJSON() as { enabled?: unknown; intervalMinutes?: unknown };
+        requests.push({ method, body });
+        if (
+          typeof body.enabled !== "boolean" ||
+          !Number.isInteger(body.intervalMinutes) ||
+          Number(body.intervalMinutes) < 15 ||
+          Number(body.intervalMinutes) > 1440
+        ) {
+          return route.fulfill({ status: 400, json: { message: "Intervalo inválido" } });
+        }
+        settings = { ...settings, enabled: body.enabled, intervalMinutes: Number(body.intervalMinutes) };
+        return route.fulfill({ json: settings });
+      }
+      if (path === "/admin/mangas/sync/run" && method === "POST") {
+        const body = request.postDataJSON();
+        requests.push({ method, body });
+        if (JSON.stringify(body) !== "{}") {
+          return route.fulfill({ status: 400, json: { message: "Body inválido" } });
+        }
+        if (settings.running || settings.blockedByEnv) {
+          return route.fulfill({ status: 409, json: { message: "Execução indisponível" } });
+        }
+        settings = {
+          ...settings,
+          running: false,
+          lastRunAt: "2026-12-12T12:00:00.000Z",
+          lastResult: { imported: 2, skipped: 1, failures: 0 },
+        };
+        return route.fulfill({ json: settings });
+      }
+      return route.continue();
+    });
+
+    const getSettingsResponsePromise = page.waitForResponse(
+      (response) => response.url() === `${apiOrigin}/api/admin/mangas/sync/settings` && response.request().method() === "GET",
+    );
+    await page.goto("/admin/mangas");
+    const getSettingsResponse = await getSettingsResponsePromise;
+    expect(getSettingsResponse.status()).toBe(200);
+    expectSyncSettingsShape(await getSettingsResponse.json());
+    const panel = page.getByRole("region", { name: "Watchtower de mangás" });
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole("checkbox")).toBeChecked();
+    await expect(panel.getByRole("spinbutton")).toHaveValue("60");
+    await expect(panel.getByText("ainda não executado")).toBeVisible();
+
+    const interval = panel.getByRole("spinbutton");
+    const saveSettings = panel.getByRole("button", { name: "Salvar configuração" });
+    for (const invalid of ["14", "1441", "60.5"]) {
+      await interval.fill(invalid);
+      expect(await interval.evaluate((input: HTMLInputElement) => input.validity.valid)).toBe(false);
+      const requestCount = requests.length;
+      await saveSettings.click();
+      expect(requests).toHaveLength(requestCount);
+    }
+    await interval.fill("15");
+    await panel.getByRole("checkbox").uncheck();
+    const patchSettingsResponsePromise = page.waitForResponse(
+      (response) => response.url() === `${apiOrigin}/api/admin/mangas/sync/settings` && response.request().method() === "PATCH",
+    );
+    await saveSettings.click();
+    const patchSettingsResponse = await patchSettingsResponsePromise;
+    expect(patchSettingsResponse.status()).toBe(200);
+    expectSyncSettingsShape(await patchSettingsResponse.json());
+    await expect(panel.getByText("Configuração do Watchtower salva.")).toBeVisible();
+    expect(settings).toMatchObject({ enabled: false, intervalMinutes: 15 });
+
+    const run = panel.getByRole("button", { name: "Executar agora" });
+    await expect(run).toBeEnabled();
+    const runResponsePromise = page.waitForResponse(
+      (response) => response.url() === `${apiOrigin}/api/admin/mangas/sync/run` && response.request().method() === "POST",
+    );
+    await run.click();
+    const runResponse = await runResponsePromise;
+    expect(runResponse.status()).toBe(200);
+    expect(runResponse.request().postDataJSON()).toEqual({});
+    expectSyncSettingsShape(await runResponse.json());
+    await expect(panel.getByText("Execução do Watchtower concluída.")).toBeVisible();
+    await expect(panel.getByText("Resultado: 2 importados · 1 ignorados · 0 falhas")).toBeVisible();
+    expect(requests).toContainEqual({ method: "POST", body: {} });
+
+    settings = { ...settings, running: true };
+    await panel.getByRole("button", { name: "Atualizar estado" }).click();
+    await expect(run).toBeDisabled();
+    const conflictResponse = await page.evaluate(async (url) => {
+      const response = await fetch(url, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      return response.status;
+    }, `${apiOrigin}/api/admin/mangas/sync/run`);
+    expect(conflictResponse).toBe(409);
+    settings = { ...settings, running: false, blockedByEnv: true };
+    await panel.getByRole("button", { name: "Atualizar estado" }).click();
+    await expect(run).toBeDisabled();
+    await expect(panel.getByText(/bloqueada pela configuração do ambiente/)).toBeVisible();
+    const blockedResponse = await page.evaluate(async (url) => {
+      const response = await fetch(url, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      return response.status;
+    }, `${apiOrigin}/api/admin/mangas/sync/run`);
+    expect(blockedResponse).toBe(409);
+  });
+
+  test("Watchtower integra GET, PATCH e execução manual no backend QA local", async ({ page }) => {
+    test.skip(!isRealBackend, "Requer E2E_REAL_BACKEND=1 com backend QA local");
+
+    expect(isLoopback(new URL(process.env.NEXT_PUBLIC_API_URL || `http://localhost:${mockBackendPort}/api`).hostname)).toBe(true);
+    const adminEmail = process.env.E2E_ADMIN_EMAIL || "";
+    const adminPassword = process.env.E2E_ADMIN_PASSWORD || "";
+    expect(adminEmail).not.toBe("");
+    expect(adminPassword).not.toBe("");
+
+    const login = await page.request.post(`${apiOrigin}/api/auth/login`, {
+      data: { email: adminEmail, password: adminPassword },
+    });
+    expect(login.status()).toBe(200);
+    const settingsUrl = `${apiOrigin}/api/admin/mangas/sync/settings`;
+    const initialResponse = await page.request.get(settingsUrl);
+    expect(initialResponse.status()).toBe(200);
+    const initial = (await initialResponse.json()) as MockSyncSettings;
+    expect(typeof initial.enabled).toBe("boolean");
+    expect(Number.isInteger(initial.intervalMinutes)).toBe(true);
+    expect(initial.intervalMinutes).toBeGreaterThanOrEqual(15);
+    expect(initial.intervalMinutes).toBeLessThanOrEqual(1440);
+    expect(typeof initial.blockedByEnv).toBe("boolean");
+    expect(typeof initial.running).toBe("boolean");
+    expect(initial.lastRunAt === null || typeof initial.lastRunAt === "string").toBe(true);
+    expect(
+      initial.lastResult === null ||
+        (typeof initial.lastResult.imported === "number" &&
+          typeof initial.lastResult.skipped === "number" &&
+          typeof initial.lastResult.failures === "number"),
+    ).toBe(true);
+    expect(initial.blockedByEnv).toBe(false);
+    expect(initial.running).toBe(false);
+
+    try {
+      await page.goto("/admin/mangas");
+      const panel = page.getByRole("region", { name: "Watchtower de mangás" });
+      await expect(panel).toBeVisible();
+      await expect(panel.getByRole("spinbutton")).toHaveValue(String(initial.intervalMinutes));
+      await panel.getByRole("spinbutton").fill("15");
+      await panel.getByRole("checkbox").uncheck();
+      const patchResponsePromise = page.waitForResponse(
+        (response) => response.url() === settingsUrl && response.request().method() === "PATCH",
+      );
+      await panel.getByRole("button", { name: "Salvar configuração" }).click();
+      const patchResponse = await patchResponsePromise;
+      expect(patchResponse.status()).toBe(200);
+      expect(patchResponse.request().postDataJSON()).toEqual({ enabled: false, intervalMinutes: 15 });
+      expectSyncSettingsShape(await patchResponse.json());
+      await expect(panel.getByText("Configuração do Watchtower salva.")).toBeVisible();
+
+      await expect(panel.getByRole("button", { name: "Executar agora" })).toBeEnabled();
+      const runResponsePromise = page.waitForResponse(
+        (response) => response.url() === `${apiOrigin}/api/admin/mangas/sync/run` && response.request().method() === "POST",
+        { timeout: 120_000 },
+      );
+      await panel.getByRole("button", { name: "Executar agora" }).click();
+      const runResponse = await runResponsePromise;
+      expect(runResponse.request().postDataJSON()).toEqual({});
+      expect(runResponse.status()).toBe(200);
+      const result = (await runResponse.json()) as MockSyncSettings;
+      expect(result.lastRunAt).not.toBeNull();
+      expect(result.lastResult).toEqual({
+        imported: expect.any(Number),
+        skipped: expect.any(Number),
+        failures: expect.any(Number),
+      });
+      await expect(panel.getByText("Execução do Watchtower concluída.", { exact: true })).toBeVisible({ timeout: 120_000 });
+    } finally {
+      const restore = await page.request.patch(settingsUrl, {
+        data: { enabled: initial.enabled, intervalMinutes: initial.intervalMinutes },
+      });
+      expect(restore.status()).toBe(200);
+    }
   });
 
   test("homologação real Next+Nest sem mocks: /admin/mangas -> /mangas -> detalhes -> leitor", async ({

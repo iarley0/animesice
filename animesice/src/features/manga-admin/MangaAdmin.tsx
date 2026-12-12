@@ -30,6 +30,14 @@ type Manga = {
   license: string;
   chapters: Chapter[];
 };
+type SyncSettings = {
+  enabled: boolean;
+  intervalMinutes: number;
+  blockedByEnv: boolean;
+  running: boolean;
+  lastRunAt: string | null;
+  lastResult: { imported: number; skipped: number; failures: number } | null;
+};
 const input =
   "min-h-11 w-full border border-hairline bg-ink px-3 py-2 text-body-sm text-snow placeholder:text-mist/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/70";
 const emptyForm = () => ({
@@ -58,6 +66,13 @@ export default function MangaAdmin() {
     ...emptyForm(),
   });
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [syncSettings, setSyncSettings] = useState<SyncSettings | null>(null);
+  const [syncLoadError, setSyncLoadError] = useState("");
+  const [syncError, setSyncError] = useState("");
+  const [syncNotice, setSyncNotice] = useState("");
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [syncEnabled, setSyncEnabled] = useState(true);
+  const [syncInterval, setSyncInterval] = useState("60");
   useEffect(() => {
     if (
       !files[0] ||
@@ -77,6 +92,72 @@ export default function MangaAdmin() {
   useEffect(() => {
     refresh().catch((e: Error) => setError(e.message));
   }, []);
+  async function refreshSyncSettings() {
+    try {
+      const settings = await request<SyncSettings>(
+        "/admin/mangas/sync/settings",
+      );
+      setSyncSettings(settings);
+      setSyncEnabled(settings.enabled);
+      setSyncInterval(String(settings.intervalMinutes));
+      setSyncLoadError("");
+    } catch (e) {
+      setSyncLoadError(
+        (e as Error).message || "Configuração automática indisponível.",
+      );
+    }
+  }
+  useEffect(() => {
+    void refreshSyncSettings();
+  }, []);
+  async function saveSyncSettings(event: FormEvent) {
+    event.preventDefault();
+    setSyncBusy(true);
+    setSyncError("");
+    setSyncNotice("");
+    try {
+      const settings = await request<SyncSettings>(
+        "/admin/mangas/sync/settings",
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            enabled: syncEnabled,
+            intervalMinutes: Number(syncInterval),
+          }),
+        },
+      );
+      setSyncSettings(settings);
+      setSyncNotice("Configuração do Watchtower salva.");
+    } catch (e) {
+      setSyncError(
+        (e as Error).message || "Não foi possível salvar a configuração.",
+      );
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+  async function runSync() {
+    setSyncBusy(true);
+    setSyncError("");
+    setSyncNotice("");
+    try {
+      const result = await request<SyncSettings>("/admin/mangas/sync/run", {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      setSyncSettings(result);
+      setSyncEnabled(result.enabled);
+      setSyncInterval(String(result.intervalMinutes));
+      setSyncNotice("Execução do Watchtower concluída.");
+    } catch (e) {
+      setSyncError(
+        (e as Error).message || "Não foi possível executar o Watchtower.",
+      );
+      await refreshSyncSettings();
+    } finally {
+      setSyncBusy(false);
+    }
+  }
   const current = items.find((item) => item.slug === selected);
   const update = (key: keyof typeof form, value: string) =>
     setForm((old) => ({ ...old, [key]: value }));
@@ -179,6 +260,125 @@ export default function MangaAdmin() {
           Cadastre metadados e importe páginas autorizadas em ordem.
         </p>
       </header>
+      <section
+        className="admin-card space-y-4 p-4"
+        aria-labelledby="manga-sync-title"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="manga-sync-title" className="shelf-label">
+              Watchtower de mangás
+            </h2>
+            <p className="mt-1 text-body-sm text-mist">
+              Importação automática e execução sob demanda.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn-ghost min-h-11"
+            disabled={syncBusy}
+            onClick={() => void refreshSyncSettings()}
+          >
+            Atualizar estado
+          </button>
+        </div>
+        {syncLoadError ? (
+          <div className="space-y-2" role="status">
+            <p className="text-body-sm text-mist">
+              Configuração do Watchtower indisponível: {syncLoadError}. Os
+              formulários de mangás continuam disponíveis.
+            </p>
+            <button
+              type="button"
+              className="btn-ghost min-h-11"
+              onClick={() => void refreshSyncSettings()}
+            >
+              Tentar novamente
+            </button>
+          </div>
+        ) : syncSettings ? (
+          <>
+            <form
+              className="grid gap-3 sm:grid-cols-[minmax(12rem,1fr)_minmax(10rem,14rem)_auto] sm:items-end"
+              onSubmit={saveSyncSettings}
+            >
+              <label className="flex min-h-11 items-center gap-3 text-body-sm text-snow">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 accent-ice"
+                  checked={syncEnabled}
+                  onChange={(e) => setSyncEnabled(e.target.checked)}
+                  disabled={syncBusy}
+                />
+                Watchtower {syncEnabled ? "ativo" : "pausado"}
+              </label>
+              <label className="text-caption text-mist">
+                Intervalo (15 a 1440 minutos)
+                <input
+                  className={`${input} mt-1`}
+                  type="number"
+                  min={15}
+                  max={1440}
+                  step={1}
+                  required
+                  value={syncInterval}
+                  onChange={(e) => setSyncInterval(e.target.value)}
+                  disabled={syncBusy}
+                />
+              </label>
+              <button className="btn-ice min-h-11" disabled={syncBusy}>
+                Salvar configuração
+              </button>
+            </form>
+            {syncSettings.blockedByEnv && (
+              <p className="text-body-sm text-signal">
+                A execução automática está bloqueada pela configuração do
+                ambiente.
+              </p>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-3">
+              <div className="text-body-sm text-mist">
+                <p>
+                  {syncSettings.running
+                    ? "Execução em andamento"
+                    : "Sem execução em andamento"}
+                </p>
+                <p>
+                  Última execução:{" "}
+                  {syncSettings.lastRunAt
+                    ? new Date(syncSettings.lastRunAt).toLocaleString("pt-BR")
+                    : "ainda não executado"}
+                </p>
+                {syncSettings.lastResult && (
+                  <p>
+                    Resultado: {syncSettings.lastResult.imported} importados ·{" "}
+                    {syncSettings.lastResult.skipped} ignorados ·{" "}
+                    {syncSettings.lastResult.failures} falhas
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn-ice min-h-11"
+                disabled={
+                  syncBusy || syncSettings.running || syncSettings.blockedByEnv
+                }
+                onClick={() => void runSync()}
+              >
+                Executar agora
+              </button>
+            </div>
+          </>
+        ) : (
+          <p className="text-body-sm text-mist" role="status">
+            Carregando configuração do Watchtower…
+          </p>
+        )}
+        <div aria-live="polite" role={syncError ? "alert" : "status"}>
+          {syncError && <p className="text-body-sm text-signal">{syncError}</p>}
+          {syncNotice && <p className="text-body-sm text-ice">{syncNotice}</p>}
+        </div>
+      </section>
       <div className="grid gap-5 xl:grid-cols-[minmax(16rem,1fr)_2fr]">
         <section className="admin-card p-4">
           <h2 className="shelf-label">Títulos</h2>
