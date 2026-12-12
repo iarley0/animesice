@@ -52,6 +52,7 @@ export default function MangaReader({
   const [identity, setIdentity] = useState(user?.id ?? "guest");
   const interaction = useRef(false);
   const userScrollIntent = useRef(false);
+  const restoringScroll = useRef(false);
   const programmaticScroll = useRef(false);
   const [error, setError] = useState("");
   const [prefs, setPrefs] = useState<Preferences>({
@@ -150,6 +151,7 @@ export default function MangaReader({
     const nextIdentity = user?.id ?? "guest";
     setIdentity(nextIdentity);
     interaction.current = false;
+    restoringScroll.current = true;
     currentPage(1, false, false);
     const restore = async () => {
       let succeeded = false;
@@ -168,7 +170,19 @@ export default function MangaReader({
             .find((entry) => entry.manga.slug === slug)
             ?.progress.find((item) => item.chapterId === chapterId);
         }
-        if (active && progress) currentPage(progress.page, true, false);
+        if (active && progress) {
+          currentPage(progress.page, false, false);
+          if (prefsRef.current.mode === "vertical") {
+            const target = pageNodes.current.get(progress.page);
+            if (target) {
+              await target.decode().catch(() => undefined);
+              if (active) {
+                const top = target.getBoundingClientRect().top + window.scrollY;
+                window.scrollTo({ top, behavior: "instant" });
+              }
+            }
+          }
+        }
         succeeded = true;
       } catch {
         if (active) {
@@ -179,6 +193,7 @@ export default function MangaReader({
         }
       } finally {
         if (active && succeeded) setRestored(true);
+        if (active && succeeded) restoringScroll.current = true;
       }
     };
     void restore();
@@ -308,6 +323,7 @@ export default function MangaReader({
         userScrollIntent.current = false;
         return;
       }
+      if (restoringScroll.current && !userScrollIntent.current) return;
       const anchor = window.innerHeight * 0.4;
       const candidates: { page: number; distance: number }[] = [];
       pageNodes.current.forEach((node, index) => {
@@ -324,6 +340,7 @@ export default function MangaReader({
         currentPage(candidates[0].page, false, userScrollIntent.current);
       if (userScrollIntent.current) {
         interaction.current = true;
+        restoringScroll.current = false;
         userScrollIntent.current = false;
       }
       if (
