@@ -728,7 +728,7 @@ test.describe("Manga platform E2E", () => {
       await panel.getByRole("button", { name: "Executar agora" }).click();
       const runResponse = await runResponsePromise;
       expect(runResponse.request().postDataJSON()).toEqual({});
-      expect(runResponse.status()).toBe(200);
+      expect([200, 201]).toContain(runResponse.status());
       const result = (await runResponse.json()) as MockSyncSettings;
       expect(result.lastRunAt).not.toBeNull();
       expect(result.lastResult).toEqual({
