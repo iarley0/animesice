@@ -88,6 +88,8 @@ export function SmoothScrollProvider({
   }, [reduceMotion]);
 
   useEffect(() => {
+    // MangaReader restores its own chapter position after page dimensions load.
+    if (/^\/mangas\/[^/]+\/ler\/[^/]+$/.test(pathname)) return;
     const lenis = lenisRef.current;
     if (lenis) {
       lenis.scrollTo(0, { immediate: true });

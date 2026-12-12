@@ -969,6 +969,135 @@ const server = http.createServer((req, res) => {
   const gachaBypassPoll = p && p.match(/^\/(api\/)?gacha\/bypass\/.+$/);
   if (req.method === 'GET' && gachaBypassPoll) return json(res, { status: 'PENDING' });
 
+  // --- Manga catalog/detail/reader mocks (../animesice-back/docs/manga-api.md) ---
+  const VALID_PNG_1X1 = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const MOCK_MANGAS = [
+    {
+      slug: 'manga-qa-demo',
+      title: 'Mangá QA Demo',
+      alternativeTitles: ['Demo QA'],
+      synopsis: 'Sinopse oficial licenciada para validação do catálogo e leitor de mangás.',
+      author: 'Autora QA',
+      artist: 'Artista QA',
+      genres: ['Ação', 'Mistério'],
+      languages: ['pt-BR'],
+      status: 'ONGOING',
+      coverUrl: '/api/mangas/manga-qa-demo/cover',
+      updatedAt: '2026-12-10T12:00:00.000Z',
+      credits: 'Grupo QA Licenciado',
+      sourceUrl: 'https://example.org/manga-qa-demo',
+      license: 'CC-BY-4.0',
+      chapters: [
+        {
+          id: 'manga-qa-demo:1:pt-br',
+          number: 1,
+          title: 'Prólogo',
+          language: 'pt-BR',
+          pageCount: 2,
+          pages: [
+            { url: '/api/mangas/manga-qa-demo/pages/ch1-1', width: 800, height: 1200 },
+            { url: '/api/mangas/manga-qa-demo/pages/ch1-2', width: 800, height: 1200 },
+          ],
+        },
+        {
+          id: 'manga-qa-demo:2:pt-br',
+          number: 2,
+          title: 'Segundo Ato',
+          language: 'pt-BR',
+          pageCount: 2,
+          pages: [
+            { url: '/api/mangas/manga-qa-demo/pages/ch2-1', width: 800, height: 1200 },
+            { url: '/api/mangas/manga-qa-demo/pages/ch2-2', width: 800, height: 1200 },
+          ],
+        },
+      ],
+    },
+    {
+      slug: 'manga-sem-capa',
+      title: 'Obra Sem Capa',
+      alternativeTitles: [],
+      synopsis: 'Obra concluída sem capítulos importados para validar fallback de capa nula.',
+      author: null,
+      artist: null,
+      genres: ['Drama'],
+      languages: ['en'],
+      status: 'COMPLETED',
+      coverUrl: null,
+      updatedAt: '2026-12-09T12:00:00.000Z',
+      credits: 'Arquivo Público QA',
+      sourceUrl: 'https://example.org/manga-sem-capa',
+      license: 'CC0-1.0',
+      chapters: [],
+    },
+  ];
+  if (req.method === 'GET' && isApiRoute(p, '/mangas')) {
+    const q = String(parsed.query.q || '').trim().toLowerCase();
+    const genre = String(parsed.query.genre || '').trim();
+    const language = String(parsed.query.language || '').trim();
+    const status = String(parsed.query.status || '').trim();
+    const sort = String(parsed.query.sort || 'updated');
+    const page = Math.max(1, parseInt(String(parsed.query.page || '1'), 10) || 1);
+    const pageSize = 24;
+    let list = MOCK_MANGAS.map(({ chapters: _ch, ...m }) => m);
+    if (q) {
+      list = list.filter(
+        (m) =>
+          m.title.toLowerCase().includes(q) ||
+          (m.author || '').toLowerCase().includes(q) ||
+          m.slug.toLowerCase().includes(q),
+      );
+    }
+    if (genre) list = list.filter((m) => m.genres.includes(genre));
+    if (language) list = list.filter((m) => m.languages.includes(language));
+    if (status) list = list.filter((m) => m.status === status);
+    if (sort === 'title') list.sort((a, b) => a.title.localeCompare(b.title));
+    else list.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    const start = (page - 1) * pageSize;
+    return json(res, {
+      items: list.slice(start, start + pageSize),
+      total: list.length,
+      page,
+      pageSize,
+      genres: ['Ação', 'Drama', 'Mistério'],
+      languages: ['en', 'pt-BR'],
+    });
+  }
+  const mangaMediaMatch = p && p.match(/^\/(?:api\/)?mangas\/([^/]+)\/(cover|pages\/[^/]+)$/);
+  if (req.method === 'GET' && mangaMediaMatch) {
+    res.writeHead(200, {
+      'Content-Type': 'image/png',
+      ETag: '"mock-manga-img"',
+      ...CORS_HEADERS,
+    });
+    res.end(VALID_PNG_1X1);
+    return;
+  }
+  const mangaChapterMatch = p && p.match(/^\/(?:api\/)?mangas\/([^/]+)\/chapters\/([^/]+)$/);
+  if (req.method === 'GET' && mangaChapterMatch) {
+    const slug = decodeURIComponent(mangaChapterMatch[1]);
+    const chId = decodeURIComponent(mangaChapterMatch[2]);
+    const manga = MOCK_MANGAS.find((m) => m.slug === slug);
+    const chapter = manga && manga.chapters.find((c) => c.id === chId);
+    if (!chapter) return json(res, { statusCode: 404, message: 'Capítulo não encontrado' }, 404);
+    return json(res, chapter);
+  }
+  const mangaDetailMatch = p && p.match(/^\/(?:api\/)?mangas\/([^/]+)$/);
+  if (req.method === 'GET' && mangaDetailMatch) {
+    const slug = decodeURIComponent(mangaDetailMatch[1]);
+    const manga = MOCK_MANGAS.find((m) => m.slug === slug);
+    if (!manga) return json(res, { statusCode: 404, message: 'Mangá não encontrado' }, 404);
+    return json(res, {
+      ...manga,
+      chapters: manga.chapters.map(({ pages: _p, ...c }) => c),
+    });
+  }
+  if (req.method === 'GET' && isApiRoute(p, '/me/mangas')) {
+    return json(res, []);
+  }
+
   // fallback
   res.writeHead(200, { 'Content-Type': 'application/json' });
   res.end('[]');
