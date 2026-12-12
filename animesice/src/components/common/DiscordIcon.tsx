@@ -1,4 +1,4 @@
-export const DISCORD_INVITE_URL = "https://discord.gg/9uCR3J5eV";
+export const DISCORD_INVITE_URL = "https://discord.gg/jnwvQhtABa";
 
 export function DiscordIcon({ size = 20 }: { size?: number }) {
   return (
