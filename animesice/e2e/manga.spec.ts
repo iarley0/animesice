@@ -24,9 +24,6 @@ type MockChapter = {
   language: string;
   pageCount: number;
   enabled: boolean;
-  credits: string;
-  sourceUrl: string;
-  license: string;
   pages: Array<{ url: string; width: number; height: number }>;
 };
 
@@ -43,9 +40,6 @@ type MockManga = {
   coverUrl: string;
   updatedAt: string;
   enabled: boolean;
-  credits: string;
-  sourceUrl: string;
-  license: string;
   chapters: MockChapter[];
 };
 
@@ -130,12 +124,9 @@ async function setupAdminMockRoutes(page: Page, state: { items: MockManga[]; las
 
     if (method === "POST" && path === "/admin/mangas") {
       const body = req.postDataJSON() as Partial<MockManga>;
-      if (!body.credits || !body.sourceUrl || !body.license) {
-        return route.fulfill({
-          status: 400,
-          json: { statusCode: 400, message: "Créditos, licença e fonte são obrigatórios." },
-        });
-      }
+      expect(body).not.toHaveProperty("credits");
+      expect(body).not.toHaveProperty("sourceUrl");
+      expect(body).not.toHaveProperty("license");
       const created: MockManga = {
         slug: String(body.slug || ""),
         title: String(body.title || ""),
@@ -149,9 +140,6 @@ async function setupAdminMockRoutes(page: Page, state: { items: MockManga[]; las
         coverUrl: `${apiOrigin}/api/mangas/${body.slug}/cover`,
         updatedAt: new Date().toISOString(),
         enabled: true,
-        credits: String(body.credits),
-        sourceUrl: String(body.sourceUrl),
-        license: String(body.license),
         chapters: [],
       };
       state.items = [created, ...state.items];
@@ -199,6 +187,9 @@ async function setupAdminMockRoutes(page: Page, state: { items: MockManga[]; las
       const numMatch = raw.match(/name="number"\r\n\r\n([^\r\n]+)/);
       const titleMatch = raw.match(/name="title"\r\n\r\n([^\r\n]+)/);
       const langMatch = raw.match(/name="language"\r\n\r\n([^\r\n]+)/);
+      expect(raw).not.toContain('name="credits"');
+      expect(raw).not.toContain('name="sourceUrl"');
+      expect(raw).not.toContain('name="license"');
       const chNum = Number(numMatch?.[1] || "1");
       const lang = (langMatch?.[1] || "pt-BR").toLowerCase();
       const id = `${slug}:${chNum}:${lang}`;
@@ -209,9 +200,6 @@ async function setupAdminMockRoutes(page: Page, state: { items: MockManga[]; las
         language: lang,
         pageCount: Math.max(1, fileNames.length),
         enabled: true,
-        credits: "QA Team",
-        sourceUrl: "https://example.org/license",
-        license: "CC-BY-4.0",
         pages: (fileNames.length ? fileNames : ["1.png"]).map((_, idx) => ({
           url: `${apiOrigin}/api/mangas/${slug}/pages/${id}-${idx + 1}`,
           width: 800,
@@ -283,11 +271,18 @@ test.describe("Manga platform E2E", () => {
     await page.getByLabel("Autor").fill("Autora QA");
     await page.getByLabel("Artista").fill("Artista QA");
     await page.getByLabel("Gêneros (separados por vírgula)").fill("Ação, Mistério");
-    await page.getByLabel("Créditos").fill("Grupo QA Licenciado");
-    await page.getByLabel("URL da fonte").fill("https://example.org/manga-qa-demo");
-    await page.getByLabel("Licença").fill("CC-BY-4.0");
     await page.getByLabel("Sinopse").fill("Sinopse inicial para validação de interface.");
+    const createResponsePromise = page.waitForResponse(
+      (response) =>
+        response.url() === `${apiOrigin}/api/admin/mangas` &&
+        response.request().method() === "POST",
+    );
     await clickCentered(page.getByRole("button", { name: "Salvar metadados" }));
+    const createResponse = await createResponsePromise;
+    expect(createResponse.status()).toBe(201);
+    expect(createResponse.request().postDataJSON()).not.toHaveProperty("credits");
+    expect(createResponse.request().postDataJSON()).not.toHaveProperty("sourceUrl");
+    expect(createResponse.request().postDataJSON()).not.toHaveProperty("license");
 
     await expect(page.getByText("Metadados salvos.")).toBeVisible();
     await expect(page.getByLabel("Identificador (slug)")).toBeDisabled();
@@ -353,9 +348,6 @@ test.describe("Manga platform E2E", () => {
           status: "ONGOING",
           coverUrl: `${apiOrigin}/api/mangas/manga-qa-demo/cover`,
           updatedAt: "2026-12-10T00:00:00.000Z",
-          credits: "Grupo QA",
-          sourceUrl: "https://example.org/qa",
-          license: "CC-BY-4.0",
           chapters: [
             { id: "ch-1", number: 1, title: "Capítulo 1", language: "pt-BR", pageCount: 2 },
             { id: "ch-2", number: 2, title: "Capítulo 2", language: "pt-BR", pageCount: 2 },
@@ -409,9 +401,6 @@ test.describe("Manga platform E2E", () => {
               status: "ONGOING",
               coverUrl: `${apiOrigin}/api/mangas/manga-qa-demo/cover`,
               updatedAt: "2026-12-10T00:00:00.000Z",
-              credits: "Grupo QA",
-              sourceUrl: "https://example.org/qa",
-              license: "CC-BY-4.0",
             },
             favorite: false,
             following: false,
@@ -493,9 +482,6 @@ test.describe("Manga platform E2E", () => {
           status: "ONGOING",
           coverUrl: `${apiOrigin}/api/mangas/manga-qa-demo/cover`,
           updatedAt: "2026-12-10T00:00:00.000Z",
-          credits: "Grupo QA",
-          sourceUrl: "https://example.org/qa",
-          license: "CC-BY-4.0",
           chapters: [
             { id: "ch-empty", number: 1, title: "Capítulo vazio", language: "pt-BR", pageCount: 0 },
           ],
@@ -641,7 +627,7 @@ test.describe("Manga platform E2E", () => {
     // fabricado (o payload do catálogo não traz chapterId).
     await expect(page.getByRole("heading", { name: "Mangá QA Demo" })).toBeVisible();
     await expect(
-      page.getByText("Sinopse oficial licenciada para validação do catálogo e leitor de mangás."),
+      page.getByText("Sinopse de exemplo para validação do catálogo e leitor de mangás."),
     ).toBeVisible();
     await expect(page.getByRole("link", { name: /Ler agora/ })).toHaveAttribute(
       "href",
@@ -1069,11 +1055,18 @@ test.describe("Manga platform E2E", () => {
     await page.getByLabel("Identificador (slug)").fill(runSlug);
     await page.getByLabel("Título", { exact: true }).fill(`Obra E2E ${runSlug}`);
     await page.getByLabel("Gêneros (separados por vírgula)").fill("Ação");
-    await page.getByLabel("Créditos").fill("QA Real Integration");
-    await page.getByLabel("URL da fonte").fill("https://example.org/qa-real");
-    await page.getByLabel("Licença").fill("CC-BY-4.0");
     await page.getByLabel("Sinopse").fill("Teste real Next + Nest + Postgres.");
+    const createResponsePromise = page.waitForResponse(
+      (response) =>
+        response.url() === `${apiOrigin}/api/admin/mangas` &&
+        response.request().method() === "POST",
+    );
     await clickCentered(page.getByRole("button", { name: "Salvar metadados" }));
+    const createResponse = await createResponsePromise;
+    expect(createResponse.status()).toBe(201);
+    expect(createResponse.request().postDataJSON()).not.toHaveProperty("credits");
+    expect(createResponse.request().postDataJSON()).not.toHaveProperty("sourceUrl");
+    expect(createResponse.request().postDataJSON()).not.toHaveProperty("license");
     await expect(page.getByText("Metadados salvos.")).toBeVisible();
 
     await page.locator('input[name="number"]').fill("1");

@@ -241,6 +241,16 @@ const server = http.createServer((req, res) => {
     ]);
   }
   if (req.method === 'GET' && (p === '/api/episode/latest' || p === '/episode/latest')) return json(res, []);
+  if (req.method === 'GET' && p === '/api/anime/calendar/myanimelist') {
+    return json(res, {
+      season: 'WINTER',
+      year: 2026,
+      byDay: [
+        { day: 0, label: 'Domingo', animes: [{"id": 60427, "title": "Gnosia", "coverImage": "https://cdn.myanimelist.net/images/anime/1257/152352l.jpg", "url": "https://myanimelist.net/anime/60427", "time": "00:00"}] },
+        { day: 1, label: 'Segunda', animes: [{"id": 61886, "title": "Goumon Baito-kun no Nichijou", "coverImage": "https://cdn.myanimelist.net/images/anime/1721/153380l.jpg", "url": "https://myanimelist.net/anime/61886", "time": "00:30"}] },
+      ],
+    });
+  }
   if (req.method === 'GET' && (p === '/api/anime/trending' || p === '/anime/trending')) {
     if (trendingMode === 'ERROR') return json(res, { message: 'Mock trending unavailable' }, 503);
     if (trendingMode === 'EMPTY') return json(res, []);
@@ -979,7 +989,7 @@ const server = http.createServer((req, res) => {
       slug: 'manga-qa-demo',
       title: 'Mangá QA Demo',
       alternativeTitles: ['Demo QA'],
-      synopsis: 'Sinopse oficial licenciada para validação do catálogo e leitor de mangás.',
+      synopsis: 'Sinopse de exemplo para validação do catálogo e leitor de mangás.',
       author: 'Autora QA',
       artist: 'Artista QA',
       genres: ['Ação', 'Mistério'],
@@ -987,9 +997,6 @@ const server = http.createServer((req, res) => {
       status: 'ONGOING',
       coverUrl: '/api/mangas/manga-qa-demo/cover',
       updatedAt: '2026-12-10T12:00:00.000Z',
-      credits: 'Grupo QA Licenciado',
-      sourceUrl: 'https://example.org/manga-qa-demo',
-      license: 'CC-BY-4.0',
       chapters: [
         {
           id: 'manga-qa-demo:1:pt-br',
@@ -1029,9 +1036,6 @@ const server = http.createServer((req, res) => {
       status: 'COMPLETED',
       coverUrl: null,
       updatedAt: '2026-12-09T12:00:00.000Z',
-      credits: 'Arquivo Público QA',
-      sourceUrl: 'https://example.org/manga-sem-capa',
-      license: 'CC0-1.0',
       chapters: [],
     },
   ];

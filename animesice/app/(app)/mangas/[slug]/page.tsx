@@ -117,36 +117,6 @@ export default async function MangaDetailPage({
             ))}
           </ul>
         )}
-        {(manga.credits || manga.license || manga.sourceUrl) && (
-          <div className="mt-6 space-y-2 text-body-sm">
-            {manga.credits && (
-              <p>
-                <span className="font-mono text-caption uppercase text-mist">
-                  Créditos{" "}
-                </span>
-                <span className="text-snow">{manga.credits}</span>
-              </p>
-            )}
-            {manga.license && (
-              <p>
-                <span className="font-mono text-caption uppercase text-mist">
-                  Licença{" "}
-                </span>
-                <span className="text-snow">{manga.license}</span>
-              </p>
-            )}
-            {manga.sourceUrl && (
-              <a
-                href={manga.sourceUrl}
-                rel="noopener noreferrer"
-                target="_blank"
-                className="inline-block text-sm text-ice underline"
-              >
-                Fonte ↗
-              </a>
-            )}
-          </div>
-        )}
         <div className="mt-6">
           <ShareButtons
             title={manga.title}

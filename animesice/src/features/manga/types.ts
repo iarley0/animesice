@@ -10,9 +10,6 @@ export type Manga = {
   status: "ONGOING" | "COMPLETED" | "HIATUS" | "CANCELLED";
   coverUrl: string | null;
   updatedAt: string;
-  credits: string | null;
-  sourceUrl: string | null;
-  license: string | null;
 };
 
 export type Chapter = {

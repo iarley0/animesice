@@ -10,9 +10,6 @@ type Chapter = {
   language: string;
   pageCount: number;
   enabled: boolean;
-  credits: string;
-  sourceUrl: string;
-  license: string;
 };
 type Manga = {
   slug: string;
@@ -25,9 +22,6 @@ type Manga = {
   languages: string[];
   status: "ONGOING" | "COMPLETED" | "HIATUS" | "CANCELLED";
   enabled: boolean;
-  credits: string;
-  sourceUrl: string;
-  license: string;
   chapters: Chapter[];
 };
 type SyncSettings = {
@@ -36,7 +30,12 @@ type SyncSettings = {
   blockedByEnv: boolean;
   running: boolean;
   lastRunAt: string | null;
-  lastResult: { imported: number; skipped: number; failures: number } | null;
+  lastResult: {
+    imported: number;
+    skipped: number;
+    failures: number;
+    mangalivre?: { discovered: number; imported: number };
+  } | null;
 };
 const input =
   "min-h-11 w-full border border-hairline bg-ink px-3 py-2 text-body-sm text-snow placeholder:text-mist/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/70";
@@ -49,9 +48,6 @@ const emptyForm = () => ({
   artist: "",
   genres: "",
   status: "ONGOING",
-  credits: "",
-  sourceUrl: "",
-  license: "",
 });
 
 export default function MangaAdmin() {
@@ -176,9 +172,6 @@ export default function MangaAdmin() {
           .filter(Boolean),
         synopsis: form.synopsis,
         status: form.status,
-        credits: form.credits,
-        sourceUrl: form.sourceUrl,
-        license: form.license,
         author: form.author || undefined,
         artist: form.artist || undefined,
         genres: form.genres
@@ -252,12 +245,12 @@ export default function MangaAdmin() {
   return (
     <div className="space-y-6">
       <header>
-        <p className="shelf-label">Conteúdo licenciado</p>
+        <p className="shelf-label">Biblioteca de mangás</p>
         <h1 className="font-display text-display-xl text-snow">
           Administração de mangás
         </h1>
         <p className="mt-2 text-body-sm text-mist">
-          Cadastre metadados e importe páginas autorizadas em ordem.
+          Cadastre títulos e importe páginas em ordem.
         </p>
       </header>
       <section
@@ -356,6 +349,14 @@ export default function MangaAdmin() {
                     {syncSettings.lastResult.failures} falhas
                   </p>
                 )}
+                {syncSettings.lastResult?.mangalivre && (
+                  <p>
+                    MangaLivre: {syncSettings.lastResult.mangalivre.discovered}{" "}
+                    obras descobertas ·{" "}
+                    {syncSettings.lastResult.mangalivre.imported} capítulos
+                    importados nesta execução
+                  </p>
+                )}
               </div>
               <button
                 type="button"
@@ -403,9 +404,6 @@ export default function MangaAdmin() {
                   author: m.author || "",
                   artist: m.artist || "",
                   status: m.status,
-                  credits: m.credits,
-                  sourceUrl: m.sourceUrl,
-                  license: m.license,
                 });
               } else setForm(emptyForm());
             }}
@@ -436,9 +434,6 @@ export default function MangaAdmin() {
                       author: m.author || "",
                       artist: m.artist || "",
                       status: m.status,
-                      credits: m.credits,
-                      sourceUrl: m.sourceUrl,
-                      license: m.license,
                     });
                   }}
                 >
@@ -456,9 +451,7 @@ export default function MangaAdmin() {
             className="admin-card grid gap-3 p-4 sm:grid-cols-2"
             onSubmit={saveManga}
           >
-            <h2 className="shelf-label sm:col-span-2">
-              Metadados e proveniência
-            </h2>
+            <h2 className="shelf-label sm:col-span-2">Dados do título</h2>
             {(
               [
                 ["slug", "Identificador (slug)"],
@@ -467,9 +460,6 @@ export default function MangaAdmin() {
                 ["author", "Autor"],
                 ["artist", "Artista"],
                 ["genres", "Gêneros (separados por vírgula)"],
-                ["credits", "Créditos"],
-                ["sourceUrl", "URL da fonte"],
-                ["license", "Licença"],
               ] as const
             ).map(([key, label]) => (
               <label key={key} className="text-caption text-mist">
@@ -574,9 +564,6 @@ export default function MangaAdmin() {
                     ["number", "Número"],
                     ["title", "Título do capítulo"],
                     ["language", "Idioma"],
-                    ["credits", "Créditos"],
-                    ["sourceUrl", "URL da fonte"],
-                    ["license", "Licença"],
                   ] as const
                 ).map(([key, label]) => (
                   <label key={key} className="text-caption text-mist">
@@ -585,17 +572,7 @@ export default function MangaAdmin() {
                       name={key}
                       required
                       className={input}
-                      defaultValue={
-                        key === "language"
-                          ? "pt-BR"
-                          : key === "credits"
-                            ? current.credits
-                            : key === "sourceUrl"
-                              ? current.sourceUrl
-                              : key === "license"
-                                ? current.license
-                                : undefined
-                      }
+                      defaultValue={key === "language" ? "pt-BR" : undefined}
                     />
                   </label>
                 ))}
