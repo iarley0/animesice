@@ -1,8 +1,11 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { request } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { SectionLabel } from "@/components/common/SectionLabel";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { MangaChapterList } from "./MangaChapterList";
 import type { Manga, MangaEntry, Chapter } from "./types";
 
 const KEY = "animesice:manga:guest";
@@ -31,9 +34,18 @@ function writeGuest(entries: MangaEntry[]) {
 export default function MangaLibraryActions({
   manga,
   chapters = [],
+  cover,
+  titleBlock,
+  children,
 }: {
   manga: Manga;
   chapters?: Chapter[];
+  /** Slot SSR da capa (header da página); renderizado na 1ª coluna do header. */
+  cover?: ReactNode;
+  /** Slot SSR de status+título+titulos alternativos; 2ª coluna do header. */
+  titleBlock?: ReactNode;
+  /** Conteúdo editorial SSR (placar, sinopse, gêneros…) entre as ações e a lista. */
+  children?: ReactNode;
 }) {
   const { user, loading } = useAuth();
   const userId = user?.id;
@@ -93,13 +105,40 @@ export default function MangaLibraryActions({
     }
   }
   const progress = entry?.progress || [];
-  const latest = [...progress].sort(
+  // Só progresso que referencia capítulos reais desta obra vale para o CTA:
+  // referência inválida/ausente é ignorada e cai no "Começar leitura".
+  const validProgress = progress.filter((p) =>
+    chapters.some((c) => c.id === p.chapterId),
+  );
+  const latest = [...validProgress].sort(
     (a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
   )[0];
-  const chapter = latest && chapters.find((c) => c.id === latest.chapterId);
+  const latestChapter =
+    latest && chapters.find((c) => c.id === latest.chapterId);
   const completed = chapters.filter((c) =>
     progress.some((p) => p.chapterId === c.id && p.completed),
   );
+  // CTA primário: menor número de capítulo (empate = ordem recebida, id real
+  // do payload — nunca inferido); progresso aberto continua; último
+  // progresso concluído relê. Sem capítulos, sem CTA.
+  const firstChapter = chapters.reduce<Chapter | undefined>(
+    (acc, c) => (!acc || c.number < acc.number ? c : acc),
+    undefined,
+  );
+  const primary =
+    chapters.length > 0 && firstChapter
+      ? latest && latestChapter
+        ? {
+            label: latest.completed
+              ? "Reler último capítulo"
+              : `Continuar capítulo ${latestChapter.number}, página ${latest.page}`,
+            href: `/mangas/${encodeURIComponent(manga.slug)}/ler/${encodeURIComponent(latestChapter.id)}`,
+          }
+        : {
+            label: "Começar leitura",
+            href: `/mangas/${encodeURIComponent(manga.slug)}/ler/${encodeURIComponent(firstChapter.id)}`,
+          }
+      : null;
   const markRead = async (c: Chapter) => {
     const actionUserId = userId;
     if (currentUserId.current !== actionUserId) return;
@@ -136,70 +175,104 @@ export default function MangaLibraryActions({
       setBusy(false);
     }
   };
+  const secondaryClass = (active: boolean) =>
+    `btn-ghost min-h-11 ${active ? "border-ice bg-ice-dim text-ice" : ""}`;
   return (
-    <div className="my-5 space-y-3">
-      <div className="flex flex-wrap gap-2">
-        <button
-          disabled={busy}
-          onClick={() => toggle("favorite")}
-          className="min-h-11 rounded-lg border border-white/20 px-4 text-sm hover:border-ice disabled:opacity-50"
-          aria-pressed={!!entry?.favorite}
-        >
-          {entry?.favorite ? "★ Favorito" : "☆ Favoritar"}
-        </button>
-        <button
-          disabled={busy}
-          onClick={() => toggle("following")}
-          className="min-h-11 rounded-lg border border-white/20 px-4 text-sm hover:border-ice disabled:opacity-50"
-          aria-pressed={!!entry?.following}
-        >
-          {entry?.following ? "✓ Acompanhando" : "＋ Acompanhar"}
-        </button>
-      </div>
-      {chapter && latest && (
-        <Link
-          className="block rounded-lg bg-ice/10 p-3 text-sm text-ice underline"
-          href={`/mangas/${encodeURIComponent(manga.slug)}/ler/${encodeURIComponent(chapter.id)}`}
-        >
-          Continuar capítulo {chapter.number}, página {latest.page}
-        </Link>
-      )}
-      {completed.length > 0 && (
-        <p className="text-xs text-mist">
-          Capítulos lidos:{" "}
-          {completed
-            .map((c) => c.number)
-            .sort((a, b) => a - b)
-            .join(", ")}
-        </p>
-      )}
-      {chapters.length > 0 && (
-        <details>
-          <summary className="cursor-pointer text-sm text-mist">
-            Marcar capítulo como lido
-          </summary>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {chapters.map((c) => (
-              <button
-                key={c.id}
-                disabled={busy || completed.some((x) => x.id === c.id)}
-                onClick={() => markRead(c)}
-                className="rounded border border-white/15 px-3 py-2 text-xs disabled:opacity-40"
-                aria-label={`Marcar capítulo ${c.number} como lido`}
+    <>
+      <header className="mt-6 flex flex-col gap-5 md:grid md:grid-cols-[200px_minmax(0,1fr)] lg:gap-8">
+        <div className="flex gap-4 sm:gap-5 md:contents">
+          {cover}
+          {titleBlock}
+        </div>
+        <div className="md:col-start-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+            {primary && (
+              <Link
+                href={primary.href}
+                className="btn-primary min-h-11 w-full justify-center md:w-auto"
               >
-                {completed.some((x) => x.id === c.id)
-                  ? `✓ ${c.number}`
-                  : c.number}
-              </button>
-            ))}
+                {primary.label}
+              </Link>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => toggle("favorite")}
+              className={secondaryClass(!!entry?.favorite)}
+              aria-pressed={!!entry?.favorite}
+            >
+              {entry?.favorite ? "★ Favorito" : "☆ Favoritar"}
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => toggle("following")}
+              className={secondaryClass(!!entry?.following)}
+              aria-pressed={!!entry?.following}
+            >
+              {entry?.following ? "✓ Acompanhando" : "＋ Acompanhar"}
+            </button>
           </div>
-        </details>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-red-300">
-          {error}
-        </p>
-      )}
-    </div>
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-red-300">
+              {error}
+            </p>
+          )}
+        </div>
+      </header>
+      {children}
+      <section className="mt-10" aria-labelledby="manga-chapters-heading">
+        <SectionLabel id="manga-chapters-heading" className="mb-4">
+          Capítulos{" "}
+          {chapters.length > 0 && (
+            <span className="shelf-label-data">{chapters.length}</span>
+          )}
+        </SectionLabel>
+        {chapters.length === 0 ? (
+          <EmptyState
+            variant="compact"
+            text="Ainda não há capítulos disponíveis."
+          />
+        ) : (
+          <>
+            <MangaChapterList
+              chapters={chapters}
+              slug={manga.slug}
+              progress={progress}
+            />
+            {completed.length > 0 && (
+              <p className="mt-4 text-xs text-mist">
+                Capítulos lidos:{" "}
+                {completed
+                  .map((c) => c.number)
+                  .sort((a, b) => a - b)
+                  .join(", ")}
+              </p>
+            )}
+            <details className="mt-3">
+              <summary className="cursor-pointer text-sm text-mist">
+                Marcar capítulo como lido
+              </summary>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {chapters.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    disabled={busy || completed.some((x) => x.id === c.id)}
+                    onClick={() => markRead(c)}
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded border border-hairline px-3 text-xs disabled:opacity-40"
+                    aria-label={`Marcar capítulo ${c.number} como lido`}
+                  >
+                    {completed.some((x) => x.id === c.id)
+                      ? `✓ ${c.number}`
+                      : c.number}
+                  </button>
+                ))}
+              </div>
+            </details>
+          </>
+        )}
+      </section>
+    </>
   );
 }

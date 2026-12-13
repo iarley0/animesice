@@ -4,6 +4,10 @@ import type { Metadata } from "next";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { DeferredPersonalizedRails } from "@/components/common/DeferredPersonalizedRails";
 import { CatalogSections, LatestSection, RecentSection, SectionFallback, TrendingHeroSection, TrendingSection } from "@/components/home/HomeSections";
+import { LatestChaptersSection } from "@/features/manga/LatestChaptersSection";
+import { MangaHero } from "@/features/manga/MangaHero";
+import { MangaTrendingRail } from "@/features/manga/MangaTrendingRail";
+import { MangaHeroSkeleton, MangaLatestChaptersSkeleton, MangaTrendingRailSkeleton } from "@/features/manga/MangaSkeletons";
 import { isBloodWarActive } from "@/lib/event-theme";
 
 export const revalidate = 60;
@@ -51,6 +55,9 @@ export default function HomePage() {
     <div className="mx-auto max-w-shelf px-4 pb-4">
       <DeferredPersonalizedRails />
       <Suspense fallback={<SectionFallback />}><LatestSection /></Suspense>
+      <Suspense fallback={<MangaHeroSkeleton />}><MangaHero /></Suspense>
+      <Suspense fallback={<MangaTrendingRailSkeleton />}><MangaTrendingRail /></Suspense>
+      <Suspense fallback={<MangaLatestChaptersSkeleton />}><LatestChaptersSection /></Suspense>
       <div className="mb-10 grid gap-3 md:grid-cols-2">
         {isBloodWarActive() && (
           <Link

@@ -461,6 +461,81 @@ test.describe("Manga platform E2E", () => {
     expect(noHorizontalOverflow).toBe(true);
   });
 
+  test("leitor com capítulo sem páginas mostra estado explícito, sem progresso e com volta à obra", async ({
+    page,
+  }) => {
+    test.skip(isRealBackend, "Teste mockado de regressão frontend; homologação real roda na suíte dedicada");
+
+    await page.context().addCookies([{ name: "role", value: "USER", url: appOrigin }]);
+    await page.route(`${apiOrigin}/api/user/me`, (route) =>
+      route.fulfill({
+        json: {
+          id: "qa-reader-1",
+          email: "reader@test.dev",
+          name: "Reader",
+          userName: "reader",
+          role: "USER",
+        },
+      }),
+    );
+
+    await page.route(`${apiOrigin}/api/mangas/manga-qa-demo`, (route) =>
+      route.fulfill({
+        json: {
+          slug: "manga-qa-demo",
+          title: "Mangá QA Demo",
+          alternativeTitles: [],
+          synopsis: "Sinopse QA",
+          author: "Autora QA",
+          artist: "Artista QA",
+          genres: ["Ação"],
+          languages: ["pt-BR"],
+          status: "ONGOING",
+          coverUrl: `${apiOrigin}/api/mangas/manga-qa-demo/cover`,
+          updatedAt: "2026-12-10T00:00:00.000Z",
+          credits: "Grupo QA",
+          sourceUrl: "https://example.org/qa",
+          license: "CC-BY-4.0",
+          chapters: [
+            { id: "ch-empty", number: 1, title: "Capítulo vazio", language: "pt-BR", pageCount: 0 },
+          ],
+        },
+      }),
+    );
+
+    await page.route(`${apiOrigin}/api/me/mangas`, (route) => route.fulfill({ json: [] }));
+
+    await page.route(`${apiOrigin}/api/mangas/manga-qa-demo/chapters/ch-empty**`, (route) =>
+      route.fulfill({
+        json: {
+          id: "ch-empty",
+          number: 1,
+          title: "Capítulo vazio",
+          language: "pt-BR",
+          pageCount: 0,
+          pages: [],
+        },
+      }),
+    );
+
+    const response = await page.goto("/mangas/manga-qa-demo/ler/ch-empty");
+    expect(response?.status()).toBeLessThan(500);
+
+    await expect(page.getByText("Este capítulo ainda não possui páginas.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Voltar para a obra" })).toHaveAttribute(
+      "href",
+      "/mangas/manga-qa-demo",
+    );
+    // Sem páginas não há barra/contador de progresso (nada de NaN/Infinity).
+    await expect(page.getByRole("progressbar", { name: "Progresso do capítulo" })).toHaveCount(0);
+    await expect(page.getByText("Página 1 de 0")).toHaveCount(0);
+
+    const noHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    );
+    expect(noHorizontalOverflow).toBe(true);
+  });
+
   test("catálogo /mangas SSR renderiza obras, placeholder sem capa, filtros e links externos de Bleach", async ({
     page,
   }) => {
@@ -470,9 +545,28 @@ test.describe("Manga platform E2E", () => {
     expect(res?.status()).toBe(200);
 
     await expect(page.getByRole("heading", { name: /Mangás/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Mangá QA Demo/ })).toBeVisible();
+    // F4a: filtros antes dos resultados no DOM (busca antes da primeira capa).
+    const filtersBeforeCards = await page.evaluate(() => {
+      const search = document.querySelector('input[name="q"]');
+      const firstCard = document.querySelector('a[href^="/mangas/"]');
+      if (!search || !firstCard) return false;
+      return Boolean(
+        search.compareDocumentPosition(firstCard) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    });
+    expect(filtersBeforeCards).toBe(true);
+    // first(): os cards do feed de capítulos recentes também linkam a obra.
+    await expect(page.getByRole("link", { name: /Mangá QA Demo/ }).first()).toBeVisible();
     await expect(page.getByRole("link", { name: /Obra Sem Capa/ })).toBeVisible();
     await expect(page.getByAltText("Capa indisponível para Obra Sem Capa")).toBeVisible();
+
+    // Feed de capítulos recentes na visão padrão do catálogo (SSR mock-backend)
+    await expect(
+      page.getByRole("heading", { name: /Últimos capítulos de mangá/ }),
+    ).toBeVisible();
+    await expect(page.getByText("Cap. 2 — Segundo Ato")).toBeVisible();
+    await expect(page.getByText("Cap. 1 — Prólogo")).toBeVisible();
 
     // Seção externa oficial (Bleach)
     await expect(page.getByRole("heading", { name: "Leitura oficial externa" })).toBeVisible();
@@ -494,7 +588,145 @@ test.describe("Manga platform E2E", () => {
     );
     await expect(page.getByRole("link", { name: /Obra Sem Capa/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /Mangá QA Demo/ })).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: /Limpar filtros/ }).first(),
+    ).toBeVisible();
     await expect(page.getByRole("heading", { name: "Leitura oficial externa" })).toHaveCount(0);
+    // Com filtro ativo, o feed de capítulos recentes some da visão.
+    await expect(
+      page.getByRole("heading", { name: /Últimos capítulos de mangá/ }),
+    ).toHaveCount(0);
+
+    const noHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    );
+    expect(noHorizontalOverflow).toBe(true);
+  });
+
+  test("home /inicio exibe Últimos capítulos de mangá com selo NOVO e link ao leitor", async ({
+    page,
+  }) => {
+    test.skip(isRealBackend, "Teste mockado de regressão frontend; homologação real roda na suíte dedicada");
+
+    const res = await page.goto("/inicio");
+    expect(res?.status()).toBe(200);
+
+    await expect(
+      page.getByRole("heading", { name: /Últimos capítulos de mangá/ }),
+    ).toBeVisible();
+    await expect(page.getByText("Cap. 2 — Segundo Ato")).toBeVisible();
+    await expect(page.getByText("Cap. 1 — Prólogo")).toBeVisible();
+    // Ambos publicados há < 7 dias no mock (3h e 2 dias): dois selos NOVO.
+    await expect(page.getByText("Novo", { exact: true })).toHaveCount(2);
+
+    const chapterLink = page.getByRole("link", { name: /Segundo Ato/ });
+    await expect(chapterLink).toHaveAttribute(
+      "href",
+      /\/mangas\/manga-qa-demo\/ler\//,
+    );
+
+    const noHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    );
+    expect(noHorizontalOverflow).toBe(true);
+  });
+
+  test("home /inicio exibe MangaHero (#1 popular) e Mangás em alta ranqueados antes de Últimos capítulos", async ({
+    page,
+  }) => {
+    test.skip(isRealBackend, "Teste mockado de regressão frontend; homologação real roda na suíte dedicada");
+
+    const res = await page.goto("/inicio");
+    expect(res?.status()).toBe(200);
+
+    // MangaHero: destaque = #1 de sort=popular no mock (Mangá QA Demo),
+    // com sinopse e CTAs para a página da obra — nunca para um capítulo
+    // fabricado (o payload do catálogo não traz chapterId).
+    await expect(page.getByRole("heading", { name: "Mangá QA Demo" })).toBeVisible();
+    await expect(
+      page.getByText("Sinopse oficial licenciada para validação do catálogo e leitor de mangás."),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: /Ler agora/ })).toHaveAttribute(
+      "href",
+      "/mangas/manga-qa-demo",
+    );
+    await expect(page.getByRole("link", { name: /Ver catálogo/ })).toHaveAttribute(
+      "href",
+      "/mangas",
+    );
+
+    // Mangás em alta: rail ranqueado 1..N (top 12 do popular) com badges.
+    await expect(page.getByRole("heading", { name: /Mangás em alta/ })).toBeVisible();
+    // Escopo na seção: a home também tem badges "Posição N" nos cards de anime.
+    const trendingRail = page.locator('section[aria-labelledby="shelf-manga-trending"]');
+    await expect(trendingRail.locator('[aria-label="Posição 1"]')).toBeVisible();
+    await expect(trendingRail.locator('[aria-label="Posição 2"]')).toBeVisible();
+
+    // Ordem do bloco de mangá na home: hero -> em alta -> últimos capítulos.
+    const order = await page.evaluate(() => {
+      const heads = [...document.querySelectorAll("h2")].map(
+        (h) => h.textContent?.trim() ?? "",
+      );
+      const find = (t: string) => heads.findIndex((x) => x.includes(t));
+      return [
+        find("Mangá QA Demo"),
+        find("Mangás em alta"),
+        find("Últimos capítulos de mangá"),
+      ];
+    });
+    expect(order[0]).toBeGreaterThanOrEqual(0);
+    expect(order[0]).toBeLessThan(order[1]!);
+    expect(order[1]).toBeLessThan(order[2]!);
+
+    const noHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    );
+    expect(noHorizontalOverflow).toBe(true);
+
+    // Catálogo /mangas não ganha hero nem rail (só o feed F2 na visão padrão).
+    await page.goto("/mangas");
+    await expect(page.getByRole("heading", { name: /Mangás em alta/ })).toHaveCount(0);
+    await expect(
+      page.getByRole("link", { name: /Ler agora/ }),
+    ).toHaveCount(0);
+  });
+
+  test("ContinueReadingRail usa progresso enriquecido: Cap. N, barra e % (página 1 de 2 = 50%)", async ({
+    page,
+  }) => {
+    test.skip(isRealBackend, "Teste mockado de regressão frontend; homologação real roda na suíte dedicada");
+
+    await page.context().addCookies([{ name: "role", value: "USER", url: appOrigin }]);
+
+    await page.goto("/mangas");
+    await expect(page.getByText("Continue lendo")).toBeVisible();
+    await expect(page.getByText(/Cap\. 2 · Página 1 · 50%/)).toBeVisible();
+    await expect(
+      page.getByRole("progressbar", { name: /Progresso de leitura de Mangá QA Demo/ }),
+    ).toHaveAttribute("aria-valuenow", "50");
+
+    // F4d: região rolável focável com snap no próprio container de overflow.
+    const railRegion = page.getByRole("region", { name: "Continue lendo", exact: true });
+    await expect(railRegion).toHaveAttribute("tabindex", "0");
+    await expect(railRegion).toHaveClass(/snap-x/);
+
+    // F4d: biblioteca logada repete barra/%/aba ativa (mesma entrada do mock).
+    await page.goto("/biblioteca-mangas");
+    await expect(
+      page.getByRole("progressbar", { name: /Progresso de leitura de Mangá QA Demo/ }),
+    ).toHaveAttribute("aria-valuenow", "50");
+    await expect(
+      page.getByRole("link", { name: "Continuar lendo" }),
+    ).toHaveAttribute("href", /\/mangas\/manga-qa-demo\/ler\//);
+    await expect(
+      page.getByRole("button", { name: /Todos/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: /Concluídos/ }).click();
+    await expect(page.getByText("Nenhum mangá nesta aba.")).toBeVisible();
+    await page.getByRole("button", { name: "Ver todos" }).click();
+    await expect(
+      page.getByRole("button", { name: /Todos/ }),
+    ).toHaveAttribute("aria-pressed", "true");
 
     const noHorizontalOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
@@ -511,6 +743,24 @@ test.describe("Manga platform E2E", () => {
     expect(res?.status()).toBe(200);
     await expect(page.getByRole("heading", { name: "Mangá QA Demo" })).toBeVisible();
 
+    // F4b: sem progresso, CTA primário começa no menor capítulo (id real do payload).
+    await expect(page.getByRole("link", { name: "Começar leitura" })).toHaveAttribute(
+      "href",
+      /\/mangas\/manga-qa-demo\/ler\/manga-qa-demo%3A1%3Apt-br$/,
+    );
+    // F4b: chip de gênero usa a string crua codificada (backend casa ANY(genres) exato).
+    await expect(
+      page.locator('a[href="/mangas?genre=A%C3%A7%C3%A3o"]'),
+    ).toBeVisible();
+    // F4b: capítulos têm data pt-BR válida e selo Novo (<7 dias no mock), sem "Invalid Date".
+    await expect(page.getByText("Invalid Date")).toHaveCount(0);
+    const chapterTimes = page.locator("ol li a time");
+    await expect(chapterTimes).toHaveCount(2);
+    // <time> é coluna desktop (mobile mostra a data na meta empilhada): texto, não visibilidade.
+    await expect(chapterTimes.first()).toHaveText(/de .* de \d{4}/);
+    await expect(chapterTimes.first()).toHaveAttribute("dateTime", /.+/);
+    await expect(page.locator("ol").getByText("Novo", { exact: true })).toHaveCount(2);
+
     await clickCentered(page.getByRole("button", { name: /Favoritar/ }));
     await expect(page.getByRole("button", { name: /Favorito/ })).toHaveAttribute("aria-pressed", "true");
 
@@ -520,6 +770,14 @@ test.describe("Manga platform E2E", () => {
     await page.getByText("Marcar capítulo como lido").click();
     await clickCentered(page.getByRole("button", { name: "Marcar capítulo 1 como lido" }));
     await expect(page.getByText("Capítulos lidos: 1")).toBeVisible();
+    // F4b: linha vira Lido sem reload e o CTA primário vira "Reler último capítulo".
+    await expect(page.locator("ol").getByText("Lido", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Reler último capítulo" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Reler último capítulo" }),
+    ).toHaveAttribute("href", /\/ler\/manga-qa-demo%3A1%3Apt-br$/);
 
     await page.goto("/biblioteca-mangas");
     await expect(page.getByRole("heading", { name: "Biblioteca de mangás" })).toBeVisible();
@@ -531,6 +789,52 @@ test.describe("Manga platform E2E", () => {
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     );
     expect(noHorizontalOverflow).toBe(true);
+  });
+
+  test("detalhe F4b: progresso aberto de visitante mostra Continuar capítulo/página e obra sem capítulos não tem CTA", async ({
+    page,
+  }) => {
+    test.skip(isRealBackend, "Teste mockado de regressão frontend; homologação real roda na suíte dedicada");
+
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "animesice:manga:guest",
+        JSON.stringify([
+          {
+            manga: { slug: "manga-qa-demo", title: "Mangá QA Demo" },
+            favorite: false,
+            following: false,
+            progress: [
+              {
+                chapterId: "manga-qa-demo:2:pt-br",
+                page: 1,
+                completed: false,
+                updatedAt: new Date().toISOString(),
+              },
+            ],
+          },
+        ]),
+      );
+    });
+
+    const res = await page.goto("/mangas/manga-qa-demo");
+    expect(res?.status()).toBe(200);
+    await expect(
+      page.getByRole("link", { name: "Continuar capítulo 2, página 1" }),
+    ).toHaveAttribute("href", /\/ler\/manga-qa-demo%3A2%3Apt-br$/);
+    // Linha do capítulo em leitura mostra a página atual em vez de Novo/Lido.
+    await expect(
+      page.locator("ol").getByText("Página 1 de 2", { exact: true }),
+    ).toBeVisible();
+
+    // Obra sem capítulos: sem CTA primário/links de leitura, estado vazio compacto.
+    const emptyRes = await page.goto("/mangas/manga-sem-capa");
+    expect(emptyRes?.status()).toBe(200);
+    await expect(
+      page.getByText("Ainda não há capítulos disponíveis."),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "Começar leitura" })).toHaveCount(0);
+    await expect(page.locator('a[href*="/ler/"]')).toHaveCount(0);
   });
 
   test("navegação detalhes -> leitor funciona com chapterId do contrato (<slug>:<number>:<lang>)", async ({

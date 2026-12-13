@@ -1,54 +1,22 @@
+/* MangaReader — presentation only. Colors/layout chrome live in Tailwind
+   theme tokens (panel/ink-deep/hairline/ice/snow) in MangaReader.tsx; this
+   file keeps the structural rules utilities cannot express compactly:
+   page stack, paged max-height, bottom-bar grid placement and the
+   content reserve for the fixed bottom bar (incl. safe-area). */
 .manga-reader {
   min-height: 100dvh;
-  background: #071316;
-  color: #eee;
-  padding: 0 1rem 5rem;
-}
-.manga-reader-toolbar {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 1rem;
-  flex-wrap: wrap;
-  padding: 0.75rem;
-  background: #111e;
-  border-bottom: 1px solid #37c8c2;
-}
-.manga-reader-toolbar a,
-.manga-reader button {
-  color: inherit;
-}
-.manga-reader button,
-.manga-reader select {
-  min-height: 44px;
-  padding: 0.5rem 0.75rem;
-  background: #102326;
-  border: 1px solid #287f80;
-  border-radius: 0.4rem;
-}
-.manga-reader :focus-visible {
-  outline: 3px solid #54e0d2;
-  outline-offset: 2px;
-}
-.manga-reader-progress {
-  height: 3px;
-  background: #333;
-}
-.manga-reader-progress span {
-  display: block;
-  height: 100%;
-  background: #42d1c5;
+  background: #05070b; /* ink-deep */
+  color: #f1f5f9; /* snow */
+  padding: 0 1rem calc(9.5rem + env(safe-area-inset-bottom));
 }
 .manga-reader-pages {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
   margin: 0 auto;
   max-width: 1000px;
+  background: #05070b; /* ink-deep */
 }
 .manga-reader-pages img {
   display: block;
@@ -63,20 +31,6 @@
   flex-direction: column;
   align-items: center;
 }
-.manga-reader-image-error {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin: 0.75rem auto;
-  padding: 0.75rem 1rem;
-  max-width: 52rem;
-  color: #fff;
-  background: #542525;
-  border: 1px solid #ef7777;
-  border-radius: 0.5rem;
-}
 .manga-reader.paged .manga-reader-pages {
   min-height: 70vh;
   justify-content: center;
@@ -85,86 +39,30 @@
   max-height: 78vh;
 }
 .manga-reader-navigation {
-  position: fixed;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  z-index: 2;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 0.5rem;
-  background: rgb(7 19 22 / 96%);
-  border-top: 1px solid #287f80;
-  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+  padding-top: 0.5rem;
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
-.manga-reader-status {
-  padding: 3rem;
-  text-align: center;
-  color: inherit;
+/* Mobile (<768px, theme md breakpoint): two explicit rows —
+   [Página anterior | contador | Próxima página] /
+   [Capítulo anterior | Próximo capítulo] via explicit grid areas. */
+.manga-reader-nav-page-prev {
+  grid-area: 1 / 1;
 }
-@media (max-width: 650px) {
+.manga-reader-nav-counter {
+  grid-area: 1 / 2;
+}
+.manga-reader-nav-page-next {
+  grid-area: 1 / 3;
+}
+.manga-reader-nav-chapter-prev {
+  grid-area: 2 / 1;
+}
+.manga-reader-nav-chapter-next {
+  grid-area: 2 / 2 / 3 / 4;
+}
+@media (max-width: 767px) {
   .manga-reader {
-    padding: 0 0 6.5rem;
-  }
-  .manga-reader-toolbar {
-    position: relative;
-    top: auto;
-    gap: 0.375rem;
-    padding: 0.375rem;
-    justify-content: space-between;
-  }
-  .manga-reader-toolbar strong {
-    flex: 1 1 100%;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    text-align: left;
-    order: -1;
-  }
-  .manga-reader-toolbar label {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    min-height: 44px;
-    font-size: 0.75rem;
-  }
-  .manga-reader-toolbar select {
-    min-height: 44px;
-    padding: 0.25rem;
-  }
-  .manga-reader-toolbar input[type="range"] {
-    width: 4rem;
-    min-height: 44px;
-  }
-  .manga-reader-toolbar button,
-  .manga-reader-toolbar a {
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    padding: 0.375rem;
-    font-size: 0.8rem;
-  }
-  .manga-reader-navigation {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    gap: 0.25rem;
-    padding: 0.375rem 0.5rem max(0.375rem, env(safe-area-inset-bottom));
-    font-size: 0.75rem;
-  }
-  .manga-reader-navigation button {
-    min-height: 44px;
-    padding: 0.25rem;
-    font-size: 0.8rem;
-  }
-  .manga-reader-navigation button:nth-last-child(2) {
-    grid-column: 1;
-  }
-  .manga-reader-navigation button:last-child {
-    grid-column: 3;
+    padding: 0 0 calc(9rem + env(safe-area-inset-bottom));
   }
 }
 @media (prefers-reduced-motion: reduce) {

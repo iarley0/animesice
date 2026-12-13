@@ -997,6 +997,7 @@ const server = http.createServer((req, res) => {
           title: 'Prólogo',
           language: 'pt-BR',
           pageCount: 2,
+          publishedAt: new Date(Date.now() - 2 * 86400e3).toISOString(),
           pages: [
             { url: '/api/mangas/manga-qa-demo/pages/ch1-1', width: 800, height: 1200 },
             { url: '/api/mangas/manga-qa-demo/pages/ch1-2', width: 800, height: 1200 },
@@ -1008,6 +1009,7 @@ const server = http.createServer((req, res) => {
           title: 'Segundo Ato',
           language: 'pt-BR',
           pageCount: 2,
+          publishedAt: new Date(Date.now() - 3 * 3600e3).toISOString(),
           pages: [
             { url: '/api/mangas/manga-qa-demo/pages/ch2-1', width: 800, height: 1200 },
             { url: '/api/mangas/manga-qa-demo/pages/ch2-2', width: 800, height: 1200 },
@@ -1054,7 +1056,10 @@ const server = http.createServer((req, res) => {
     if (language) list = list.filter((m) => m.languages.includes(language));
     if (status) list = list.filter((m) => m.status === status);
     if (sort === 'title') list.sort((a, b) => a.title.localeCompare(b.title));
-    else list.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    // popular: a ordem de inserção é o ranking do mock (manga-qa-demo é o #1,
+    // mesmo item que o MangaHero destaca na home).
+    else if (sort !== 'popular')
+      list.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
     const start = (page - 1) * pageSize;
     return json(res, {
       items: list.slice(start, start + pageSize),
@@ -1084,6 +1089,27 @@ const server = http.createServer((req, res) => {
     if (!chapter) return json(res, { statusCode: 404, message: 'Capítulo não encontrado' }, 404);
     return json(res, chapter);
   }
+  // Antes de mangaDetailMatch: `latest-chapters` não pode cair como slug.
+  if (req.method === 'GET' && isApiRoute(p, '/mangas/latest-chapters')) {
+    const limit = Math.min(
+      24,
+      Math.max(1, parseInt(String(parsed.query.limit || '12'), 10) || 12),
+    );
+    const items = MOCK_MANGAS.flatMap((m) =>
+      m.chapters.map((c) => ({
+        chapterId: c.id,
+        number: c.number,
+        title: c.title,
+        language: c.language,
+        pageCount: c.pageCount,
+        publishedAt: c.publishedAt,
+        manga: { slug: m.slug, title: m.title, coverUrl: m.coverUrl },
+      })),
+    )
+      .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
+      .slice(0, limit);
+    return json(res, items);
+  }
   const mangaDetailMatch = p && p.match(/^\/(?:api\/)?mangas\/([^/]+)$/);
   if (req.method === 'GET' && mangaDetailMatch) {
     const slug = decodeURIComponent(mangaDetailMatch[1]);
@@ -1095,6 +1121,34 @@ const server = http.createServer((req, res) => {
     });
   }
   if (req.method === 'GET' && isApiRoute(p, '/me/mangas')) {
+    // Com sessão (cookie role=), devolve uma entrada com progresso
+    // enriquecido (chapter.number/pageCount) para o ContinueReadingRail.
+    // Sem sessão, [] como antes — specs de visitante não mudam.
+    if ((req.headers.cookie || '').includes('role=')) {
+      const demo = MOCK_MANGAS[0];
+      return json(res, [
+        {
+          userId: 'viewer-1',
+          mangaId: demo.slug,
+          favorite: true,
+          following: true,
+          createdAt: new Date(Date.now() - 86400e3).toISOString(),
+          updatedAt: new Date(Date.now() - 3600e3).toISOString(),
+          manga: (({ chapters: _ch, ...m }) => m)(demo),
+          progress: [
+            {
+              userId: 'viewer-1',
+              mangaId: demo.slug,
+              chapterId: 'manga-qa-demo:2:pt-br',
+              page: 1,
+              completed: false,
+              updatedAt: new Date(Date.now() - 3600e3).toISOString(),
+              chapter: { number: 2, title: 'Segundo Ato', pageCount: 2 },
+            },
+          ],
+        },
+      ]);
+    }
     return json(res, []);
   }
 

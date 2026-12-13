@@ -7,9 +7,15 @@ interface ShareButtonsProps {
   title: string;
   url: string;
   description?: string;
+  className?: string;
 }
 
-export function ShareButtons({ title, url, description }: ShareButtonsProps) {
+export function ShareButtons({
+  title,
+  url,
+  description,
+  className,
+}: ShareButtonsProps) {
   const [copied, setCopied] = useState(false);
   const fullUrl = `${SITE_URL}${url}`;
 
@@ -62,7 +68,7 @@ export function ShareButtons({ title, url, description }: ShareButtonsProps) {
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className={`flex items-center gap-2 ${className ?? ""}`}>
       <span className="font-mono text-caption text-mist">Compartilhar:</span>
       {shareLinks.map((link) => (
         <a

@@ -3,7 +3,11 @@ import { notFound } from "next/navigation";
 import { serverFetchJson } from "@/lib/api-server";
 import type { Chapter, Manga } from "@/features/manga/types";
 import MangaLibraryActions from "@/features/manga/MangaLibraryActions";
-import { API_URL } from "@/lib/api";
+import { mangaCoverUrl, mangaStatusLabel } from "@/features/manga/helpers";
+import { AdaptiveImage } from "@/components/common/AdaptiveImage";
+import { PageTitle } from "@/components/ui/PageTitle";
+import { ShareButtons } from "@/components/common/ShareButtons";
+import { blur } from "@/lib/blur";
 
 export default async function MangaDetailPage({
   params,
@@ -16,95 +20,141 @@ export default async function MangaDetailPage({
     { cache: "no-store" },
   );
   if (!manga) notFound();
+  const ongoing = manga.status === "ONGOING";
+  const facts: Array<[string, string]> = [
+    ["Autor", manga.author || "—"],
+    ["Arte", manga.artist || "—"],
+    ["Capítulos", String(manga.chapters.length)],
+    ["Idiomas", manga.languages.join(", ") || "—"],
+  ];
   return (
     <article className="mx-auto max-w-shelf px-4 py-8">
       <Link href="/mangas" className="text-sm text-ice underline">
         ← Mangás
       </Link>
-      <header className="mt-6 grid gap-6 sm:grid-cols-[220px_1fr]">
-        <img
-          src={
-            manga.coverUrl?.startsWith("/")
-              ? `${API_URL.replace(/\/api$/, "")}${manga.coverUrl}`
-              : manga.coverUrl || "/images/manga-placeholder.svg"
-          }
-          alt={
-            manga.coverUrl
-              ? `Capa de ${manga.title}`
-              : `Capa indisponível para ${manga.title}`
-          }
-          className="w-full rounded-xl object-cover sm:max-w-[220px]"
-        />
-        <div>
-          <h1 className="text-3xl font-bold text-ice">{manga.title}</h1>
-          <MangaLibraryActions manga={manga} chapters={manga.chapters} />
-          {manga.alternativeTitles.length > 0 && (
-            <p className="mt-2 text-sm text-mist">
-              Também conhecido como: {manga.alternativeTitles.join(" · ")}
+      <MangaLibraryActions
+        manga={manga}
+        chapters={manga.chapters}
+        cover={
+          <div className="relative aspect-[2/3] w-28 shrink-0 overflow-hidden border border-hairline bg-panel shadow-cinematic sm:w-36 md:w-[200px] lg:w-[240px]">
+            {manga.coverUrl ? (
+              <AdaptiveImage
+                src={mangaCoverUrl(manga.coverUrl)}
+                alt={`Capa de ${manga.title}`}
+                fill
+                sizes="(max-width: 479px) 112px, (max-width: 767px) 144px, (max-width: 1023px) 200px, 240px"
+                priority
+                placeholder="blur"
+                blurDataURL={blur.portrait}
+                className="object-contain"
+                quality={85}
+              />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element -- placeholder SVG local: otimizador recusaria
+              <img
+                src={mangaCoverUrl(null)}
+                alt={`Capa indisponível para ${manga.title}`}
+                className="absolute inset-0 h-full w-full object-contain"
+              />
+            )}
+          </div>
+        }
+        titleBlock={
+          <div className="min-w-0 flex-1">
+            <p className="mb-2 flex items-center gap-2 font-mono text-caption uppercase tracking-wider text-mist">
+              <span>
+                {ongoing && (
+                  <span className="edge-tag-live" aria-hidden="true" />
+                )}
+                {mangaStatusLabel(manga.status)}
+              </span>
             </p>
-          )}
-          <p className="mt-4 whitespace-pre-line leading-7">{manga.synopsis}</p>
-          <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
-            <dt className="text-mist">Autor</dt>
-            <dd>{manga.author || "—"}</dd>
-            <dt className="text-mist">Arte</dt>
-            <dd>{manga.artist || "—"}</dd>
-            <dt className="text-mist">Status</dt>
-            <dd>
-              {
-                {
-                  ONGOING: "Em andamento",
-                  COMPLETED: "Concluído",
-                  HIATUS: "Em hiato",
-                  CANCELLED: "Cancelado",
-                }[manga.status]
-              }
-            </dd>
-            <dt className="text-mist">Idiomas</dt>
-            <dd>{manga.languages.join(", ") || "—"}</dd>
-            <dt className="text-mist">Gêneros</dt>
-            <dd>{manga.genres.join(", ") || "—"}</dd>
-            <dt className="text-mist">Créditos</dt>
-            <dd>{manga.credits || "—"}</dd>
-            <dt className="text-mist">Licença</dt>
-            <dd>{manga.license || "—"}</dd>
-          </dl>
-          {manga.sourceUrl && (
-            <a
-              href={manga.sourceUrl}
-              rel="noopener noreferrer"
-              target="_blank"
-              className="mt-4 inline-block text-sm text-ice underline"
+            <PageTitle variant="display" text={manga.title} />
+            {manga.alternativeTitles.length > 0 && (
+              <p className="mt-2 text-sm text-mist">
+                Também conhecido como: {manga.alternativeTitles.join(" · ")}
+              </p>
+            )}
+          </div>
+        }
+      >
+        <dl className="mt-8 grid grid-cols-2 gap-x-4 gap-y-4 border-y border-hairline bg-panel px-4 py-4 md:grid-cols-4">
+          {facts.map(([label, value]) => (
+            <div key={label}>
+              <dt className="font-mono text-caption uppercase text-mist">
+                {label}
+              </dt>
+              <dd className="mt-1 text-body-sm font-medium text-snow tabular-nums">
+                {value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {manga.synopsis && (
+          <section className="mt-8" aria-labelledby="manga-synopsis-heading">
+            <h2
+              id="manga-synopsis-heading"
+              className="font-mono text-caption uppercase tracking-wider text-mist"
             >
-              Fonte ↗
-            </a>
-          )}
-        </div>
-      </header>
-      <section className="mt-10">
-        <h2 className="mb-4 text-2xl font-semibold">Capítulos</h2>
-        {manga.chapters.length === 0 ? (
-          <p className="text-mist">Ainda não há capítulos disponíveis.</p>
-        ) : (
-          <ol className="divide-y divide-white/10">
-            {manga.chapters.map((ch) => (
-              <li key={ch.id}>
+              Sinopse
+            </h2>
+            <p className="mt-2 max-w-[75ch] whitespace-pre-line text-body leading-7 text-mist">
+              {manga.synopsis}
+            </p>
+          </section>
+        )}
+        {manga.genres.length > 0 && (
+          <ul className="mt-6 flex flex-wrap gap-2" aria-label="Gêneros">
+            {manga.genres.map((genre) => (
+              <li key={genre}>
                 <Link
-                  href={`/mangas/${encodeURIComponent(manga.slug)}/ler/${encodeURIComponent(ch.id)}`}
-                  className="flex min-h-14 items-center justify-between gap-3 py-3 hover:text-ice"
+                  href={`/mangas?genre=${encodeURIComponent(genre)}`}
+                  className="inline-flex min-h-11 items-center border border-hairline px-3 font-sans text-caption text-mist transition-colors hover:border-ice hover:text-ice"
                 >
-                  <span>
-                    Capítulo {ch.number} — {ch.title}
-                  </span>
-                  <span className="text-sm text-mist">
-                    {ch.language} · {ch.pageCount} páginas
-                  </span>
+                  {genre}
                 </Link>
               </li>
             ))}
-          </ol>
+          </ul>
         )}
-      </section>
+        {(manga.credits || manga.license || manga.sourceUrl) && (
+          <div className="mt-6 space-y-2 text-body-sm">
+            {manga.credits && (
+              <p>
+                <span className="font-mono text-caption uppercase text-mist">
+                  Créditos{" "}
+                </span>
+                <span className="text-snow">{manga.credits}</span>
+              </p>
+            )}
+            {manga.license && (
+              <p>
+                <span className="font-mono text-caption uppercase text-mist">
+                  Licença{" "}
+                </span>
+                <span className="text-snow">{manga.license}</span>
+              </p>
+            )}
+            {manga.sourceUrl && (
+              <a
+                href={manga.sourceUrl}
+                rel="noopener noreferrer"
+                target="_blank"
+                className="inline-block text-sm text-ice underline"
+              >
+                Fonte ↗
+              </a>
+            )}
+          </div>
+        )}
+        <div className="mt-6">
+          <ShareButtons
+            title={manga.title}
+            url={`/mangas/${manga.slug}`}
+            className="flex-wrap"
+          />
+        </div>
+      </MangaLibraryActions>
     </article>
   );
 }
