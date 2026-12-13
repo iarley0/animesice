@@ -536,7 +536,7 @@ test.describe("Manga platform E2E", () => {
     expect(noHorizontalOverflow).toBe(true);
   });
 
-  test("catálogo /mangas SSR renderiza obras, placeholder sem capa, filtros e links externos de Bleach", async ({
+  test("catálogo /mangas SSR renderiza obras, placeholder sem capa e filtros", async ({
     page,
   }) => {
     test.skip(isRealBackend, "Teste mockado de regressão frontend; homologação real roda na suíte dedicada");
@@ -568,14 +568,11 @@ test.describe("Manga platform E2E", () => {
     await expect(page.getByText("Cap. 2 — Segundo Ato")).toBeVisible();
     await expect(page.getByText("Cap. 1 — Prólogo")).toBeVisible();
 
-    // Seção externa oficial (Bleach)
-    await expect(page.getByRole("heading", { name: "Leitura oficial externa" })).toBeVisible();
-    await expect(page.getByRole("link", { name: /VIZ/ })).toHaveAttribute(
-      "href",
-      "https://www.viz.com/shonenjump/bleach-chapter-1/chapter/5829",
-    );
+    // Sem seção de leitura externa (BLEACH/VIZ/Shueisha removidos)
+    await expect(page.getByRole("heading", { name: "Leitura oficial externa" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /VIZ/ })).toHaveCount(0);
 
-    // Filtro por status oculta obra fora do status e oculta Bleach
+    // Filtro por status oculta obra fora do status
     await page.getByLabel("Status da obra").selectOption("COMPLETED");
     await clickCentered(
       page

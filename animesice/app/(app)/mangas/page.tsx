@@ -13,16 +13,12 @@ import { PageTitle } from "@/components/ui/PageTitle";
 import { Pagination } from "@/components/ui/Pagination";
 import { SearchField } from "@/components/ui/SearchField";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { SectionLabel } from "@/components/common/SectionLabel";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Mangás — AnimeSice",
   description: "Descubra mangás, acompanhe capítulos e continue sua leitura.",
 };
-
-const viz = "https://www.viz.com/shonenjump/bleach-chapter-1/chapter/5829";
-const shueisha = "https://shonenjumpplus.com/episode/10833519556325021930";
 
 export default async function MangasPage({
   searchParams,
@@ -82,12 +78,6 @@ export default async function MangasPage({
     Math.ceil((catalog?.total ?? 0) / (catalog?.pageSize || 24)),
   );
   const page = catalog?.page || safePage;
-  const showBleach =
-    !filters.genre &&
-    !filters.language &&
-    !filters.status &&
-    safePage === 1 &&
-    (!filters.q || /bleach/i.test(filters.q));
   const hasActiveFilters = Boolean(
     filters.q ||
     filters.genre ||
@@ -251,46 +241,6 @@ export default async function MangasPage({
       </div>
       {showLatestChapters && (
         <LatestChaptersSection items={latestChapters} className="mt-8 mb-8" />
-      )}
-      {showBleach && (
-        <section
-          aria-labelledby="external-reading"
-          className="mt-8 border-y border-r border-hairline border-l-2 border-l-ice bg-panel p-4 sm:p-6"
-        >
-          <SectionLabel id="external-reading" className="mb-4">
-            Leitura oficial externa
-          </SectionLabel>
-          <p className="font-display text-display-lg text-snow">BLEACH</p>
-          <p className="mt-1 font-mono text-caption text-mist">
-            Fora do catálogo interno
-          </p>
-          <p className="mt-1 font-sans text-body-sm text-mist">Tite Kubo</p>
-          <p className="mt-5 max-w-2xl font-sans text-body-sm text-mist">
-            A disponibilidade pode variar conforme sua região e as regras de
-            cada plataforma. A leitura acontece no site oficial; capítulos lidos
-            fora do AnimeSice não sincronizam progresso nesta biblioteca.
-          </p>
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-            <a
-              href={viz}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-ghost min-h-11"
-            >
-              Ler capítulo 1 em inglês · VIZ ↗{" "}
-              <span className="sr-only">(abre em nova aba)</span>
-            </a>
-            <a
-              href={shueisha}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn-ghost min-h-11"
-            >
-              Ler capítulo 1 em japonês · Shueisha ↗{" "}
-              <span className="sr-only">(abre em nova aba)</span>
-            </a>
-          </div>
-        </section>
       )}
     </div>
   );
