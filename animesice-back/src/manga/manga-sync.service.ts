@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
+import { MangaAutoIngestService } from './auto-ingest/auto-ingest.service';
 import { MangaSeedService } from './manga-seed.service';
 
 const ENABLED_KEY = 'manga.sync.enabled';
@@ -28,6 +29,7 @@ export class MangaSyncService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly seed: MangaSeedService,
+    private readonly autoIngest: MangaAutoIngestService,
   ) {}
 
   async status(): Promise<MangaSyncStatus> {
@@ -129,10 +131,26 @@ export class MangaSyncService {
       let result: MangaSyncStatus['lastResult'];
       try {
         const summary = await this.seed.run();
+        // Cycle 3: depois do catálogo embutido, a auto-ingestão licenciada
+        // descobre e adiciona sozinha os capítulos ausentes das fontes da
+        // allowlist — falha dela não invalida o resultado do seed.
+        let autoFailures: string[] = [];
+        let autoImported = 0;
+        let autoSkipped = 0;
+        try {
+          const auto = await this.autoIngest.run();
+          autoImported = auto.imported;
+          autoSkipped = auto.skipped;
+          autoFailures = auto.failures;
+        } catch (error) {
+          autoFailures = [
+            error instanceof Error ? error.message : String(error),
+          ];
+        }
         result = {
-          imported: summary.imported,
-          skipped: summary.skipped,
-          failures: summary.failures.length,
+          imported: summary.imported + autoImported,
+          skipped: summary.skipped + autoSkipped,
+          failures: summary.failures.length + autoFailures.length,
         };
       } catch {
         result = { imported: 0, skipped: 0, failures: 1 };

@@ -1,5 +1,6 @@
 import { ConflictException } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
+import { MangaAutoIngestService } from './auto-ingest/auto-ingest.service';
 import { MangaSeedService } from './manga-seed.service';
 import { MangaSyncService } from './manga-sync.service';
 
@@ -10,6 +11,7 @@ describe('MangaSyncService', () => {
     $transaction: jest.Mock;
   };
   let seed: { run: jest.Mock };
+  let autoIngest: { run: jest.Mock };
   let service: MangaSyncService;
   let previousOptOut: string | undefined;
 
@@ -38,9 +40,15 @@ describe('MangaSyncService', () => {
         .fn()
         .mockResolvedValue({ imported: 2, skipped: 3, failures: ['bad'] }),
     };
+    autoIngest = {
+      run: jest
+        .fn()
+        .mockResolvedValue({ imported: 0, skipped: 0, failures: [] }),
+    };
     service = new MangaSyncService(
       prisma as unknown as PrismaService,
       seed as unknown as MangaSeedService,
+      autoIngest as unknown as MangaAutoIngestService,
     );
   });
 
@@ -116,6 +124,23 @@ describe('MangaSyncService', () => {
       JSON.stringify({ imported: 2, skipped: 3, failures: 1 }),
     );
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('merges auto-ingest counts into the persisted result', async () => {
+    autoIngest.run.mockResolvedValueOnce({
+      imported: 4,
+      skipped: 39,
+      failures: ['pepper-and-carrot:5:pt-br: boom'],
+    });
+
+    const result = await service.execute('boot');
+
+    expect(autoIngest.run).toHaveBeenCalledTimes(1);
+    expect(result.lastResult).toEqual({
+      imported: 6,
+      skipped: 42,
+      failures: 2,
+    });
   });
 
   it('respects the tick interval but allows manual execution while disabled', async () => {
