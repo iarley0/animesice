@@ -355,7 +355,9 @@ describe('MangaService', () => {
       prisma.$transaction.mockImplementation(
         (callback: (client: typeof prisma) => unknown) => callback(prisma),
       );
-      prisma.$queryRaw.mockResolvedValueOnce([{ id: 'm1', enabled: true }]);
+      prisma.$queryRaw.mockResolvedValueOnce([
+        { id: 'm1', enabled: true, title: 'Sample Manga' },
+      ]);
       prisma.mangaChapter.findUnique.mockResolvedValueOnce(null);
       prisma.mangaChapter.upsert.mockResolvedValue({ id: 'sample:1.5:pt-br' });
       const followers = Array.from({ length: 501 }, (_, i) => ({
@@ -453,9 +455,9 @@ describe('MangaService', () => {
       expect(prisma.notification.createMany.mock.calls[1][0].data[0]).toEqual({
         userId: 'u-500',
         type: 'SYSTEM',
-        title: 'Novo capítulo disponível',
-        body: 'Updated title — PT-BR',
-        linkUrl: '/mangas/sample',
+        title: 'Novo capítulo 1.5 de Sample Manga',
+        body: 'Sample Manga — Capítulo 1.5: Updated title — PT-BR',
+        linkUrl: '/mangas/sample/ler/sample:1.5:pt-br',
         targetId: 'sample:1.5:pt-br',
       });
     });
@@ -505,6 +507,80 @@ describe('MangaService', () => {
       expect(prisma.mangaPage.createMany).toHaveBeenCalledTimes(1);
       expect(prisma.mangaEntry.findMany).not.toHaveBeenCalled();
       expect(prisma.notification.createMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('latestChapters', () => {
+    const chapterRow = (overrides: Record<string, unknown> = {}) => ({
+      id: 'sample:2:pt-br',
+      number: 2,
+      title: 'Chapter Two',
+      language: 'pt-br',
+      publishedAt: new Date('2026-12-13T12:00:00.000Z'),
+      manga: {
+        slug: 'sample',
+        title: 'Sample Manga',
+        coverUrl: '/api/mangas/sample/pages/p1',
+      },
+      _count: { pages: 4 },
+      ...overrides,
+    });
+
+    it('queries only enabled manga/chapters with enabled pages, newest first, and maps the feed item shape', async () => {
+      prisma.mangaChapter.findMany.mockResolvedValueOnce([chapterRow()]);
+
+      const result = await service.latestChapters();
+
+      expect(prisma.mangaChapter.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            enabled: true,
+            manga: { enabled: true },
+            pages: { some: { enabled: true } },
+          },
+          orderBy: [{ publishedAt: 'desc' }],
+          take: 12,
+          select: expect.objectContaining({
+            id: true,
+            _count: { select: { pages: { where: { enabled: true } } } },
+            manga: {
+              select: { slug: true, title: true, coverUrl: true },
+            },
+          }),
+        }),
+      );
+      expect(result).toEqual([
+        {
+          chapterId: 'sample:2:pt-br',
+          number: 2,
+          title: 'Chapter Two',
+          language: 'pt-br',
+          pageCount: 4,
+          publishedAt: new Date('2026-12-13T12:00:00.000Z'),
+          manga: {
+            slug: 'sample',
+            title: 'Sample Manga',
+            coverUrl: '/api/mangas/sample/pages/p1',
+          },
+        },
+      ]);
+    });
+
+    it('honours an explicit limit and preserves the database ordering of rows', async () => {
+      prisma.mangaChapter.findMany.mockResolvedValueOnce([
+        chapterRow({ id: 'sample:3:pt-br', number: 3 }),
+        chapterRow({ id: 'sample:2:pt-br', number: 2 }),
+      ]);
+
+      const result = await service.latestChapters(2);
+
+      expect(prisma.mangaChapter.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ take: 2 }),
+      );
+      expect(result.map((item) => item.chapterId)).toEqual([
+        'sample:3:pt-br',
+        'sample:2:pt-br',
+      ]);
     });
   });
 

@@ -41,6 +41,7 @@ import {
   ProgressDto,
   ChapterImportDto,
   CatalogQueryDto,
+  LatestChaptersQueryDto,
 } from './manga.dto';
 
 const strict = new ValidationPipe({
@@ -76,6 +77,13 @@ export class MangaController {
   @UsePipes(strict)
   catalog(@Query() q: CatalogQueryDto) {
     return this.svc.catalog(q);
+  }
+
+  // Declarada antes de `:slug` para não ser capturada como slug da obra.
+  @Get('latest-chapters')
+  @UsePipes(strict)
+  latestChapters(@Query() q: LatestChaptersQueryDto) {
+    return this.svc.latestChapters(q.limit ?? 12);
   }
 
   @Get(':slug') async detail(
@@ -184,6 +192,15 @@ export class MangaLibraryController {
         progress: {
           where: { chapter: { enabled: true } },
           orderBy: { updatedAt: 'desc' },
+          include: {
+            chapter: {
+              select: {
+                number: true,
+                title: true,
+                _count: { select: { pages: { where: { enabled: true } } } },
+              },
+            },
+          },
         },
       },
       orderBy: { updatedAt: 'desc' },
@@ -191,7 +208,18 @@ export class MangaLibraryController {
     return rows.map(({ manga, progress, ...entry }) => ({
       manga,
       ...entry,
-      progress,
+      progress: progress.map(({ chapter, ...item }) =>
+        chapter
+          ? {
+              ...item,
+              chapter: {
+                number: chapter.number,
+                title: chapter.title,
+                pageCount: chapter._count?.pages ?? 0,
+              },
+            }
+          : item,
+      ),
     }));
   }
   @Patch(':slug')

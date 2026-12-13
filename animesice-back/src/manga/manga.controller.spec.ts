@@ -76,6 +76,7 @@ describe('Manga controllers & upload guard', () => {
 
   let mangaService: {
     catalog: jest.Mock;
+    latestChapters: jest.Mock;
     createManga: jest.Mock;
     importChapter: jest.Mock;
     refreshManga: jest.Mock;
@@ -120,6 +121,7 @@ describe('Manga controllers & upload guard', () => {
 
     mangaService = {
       catalog: jest.fn(),
+      latestChapters: jest.fn(),
       createManga: jest.fn(),
       importChapter: jest.fn(),
       refreshManga: jest.fn(),
@@ -203,6 +205,18 @@ describe('Manga controllers & upload guard', () => {
       const q = { q: 'solo', page: 1 };
       await expect(publicController.catalog(q)).resolves.toEqual(expected);
       expect(mangaService.catalog).toHaveBeenCalledWith(q);
+    });
+
+    it('latestChapters repassa o limit (com default 12) para MangaService.latestChapters', async () => {
+      const expected = [{ chapterId: 'obra-a:1:pt-br' }];
+      mangaService.latestChapters.mockResolvedValue(expected);
+      await expect(
+        publicController.latestChapters({ limit: 5 }),
+      ).resolves.toEqual(expected);
+      expect(mangaService.latestChapters).toHaveBeenCalledWith(5);
+
+      await publicController.latestChapters({} as { limit: number });
+      expect(mangaService.latestChapters).toHaveBeenLastCalledWith(12);
     });
 
     it('detail lança NotFoundException quando mangá não existe ou não tem capítulos', async () => {
@@ -395,7 +409,18 @@ describe('Manga controllers & upload guard', () => {
           favorite: true,
           following: false,
           manga: { id: 'm1', slug: 'obra-a' },
-          progress: [{ chapterId: 'c1', page: 2, completed: false }],
+          progress: [
+            {
+              chapterId: 'c1',
+              page: 2,
+              completed: false,
+              chapter: {
+                number: 2,
+                title: 'Cap 2',
+                _count: { pages: 4 },
+              },
+            },
+          ],
         },
       ]);
 
@@ -411,7 +436,14 @@ describe('Manga controllers & upload guard', () => {
           mangaId: 'm1',
           favorite: true,
           following: false,
-          progress: [{ chapterId: 'c1', page: 2, completed: false }],
+          progress: [
+            {
+              chapterId: 'c1',
+              page: 2,
+              completed: false,
+              chapter: { number: 2, title: 'Cap 2', pageCount: 4 },
+            },
+          ],
         },
       ]);
     });

@@ -9,6 +9,7 @@ import {
   IsUrl,
   Min,
   MinLength,
+  Max,
   MaxLength,
   Matches,
   ValidateIf,
@@ -146,4 +147,7 @@ export class CatalogQueryDto {
   @IsEnum(['updated', 'popular', 'title'])
   sort?: 'updated' | 'popular' | 'title';
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page = 1;
+}
+export class LatestChaptersQueryDto {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(24) limit = 12;
 }

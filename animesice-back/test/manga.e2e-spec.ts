@@ -718,6 +718,7 @@ describe('Manga platform contract (e2e)', () => {
             chapterId: string;
             page: number;
             completed: boolean;
+            chapter?: { number: number; title: string; pageCount: number };
           }>;
         }>
       ).find((e) => e.manga.slug === slugA);
@@ -730,6 +731,7 @@ describe('Manga platform contract (e2e)', () => {
         chapterId: chapter1Id,
         page: 1,
         completed: true,
+        chapter: { number: 1, title: 'Chapter One Revised', pageCount: 3 },
       });
     });
 
@@ -776,6 +778,86 @@ describe('Manga platform contract (e2e)', () => {
       );
       expect(combinedCount).toBeGreaterThanOrEqual(1);
       expect(dbNotifications.length).toBeGreaterThanOrEqual(1);
+      const chapterNotification = dbNotifications.find(
+        (n) => n.targetId === chapter3Id,
+      );
+      expect(chapterNotification).toBeDefined();
+      expect(chapterNotification!.linkUrl).toBe(
+        `/mangas/${slugA}/ler/${chapter3Id}`,
+      );
+      expect(chapterNotification!.title).toContain(`QA Manga Alpha ${runId}`);
+      expect(chapterNotification!.title).toContain('3');
+      expect(chapterNotification!.body).toContain(`QA Manga Alpha ${runId}`);
+      expect(chapterNotification!.body).toContain('Capítulo 3');
+    });
+  });
+
+  describe('Latest chapters feed', () => {
+    type LatestItem = {
+      chapterId: string;
+      number: number;
+      title: string;
+      language: string;
+      pageCount: number;
+      publishedAt: string;
+      manga: { slug: string; title: string; coverUrl: string | null };
+    };
+
+    it('returns newest chapters first honoring limit, rejects invalid queries, and excludes disabled chapters', async () => {
+      const feed = await request(getHttpServer())
+        .get('/mangas/latest-chapters')
+        .query({ limit: 2 })
+        .expect(200);
+      expect(Array.isArray(feed.body)).toBe(true);
+      const items = feed.body as LatestItem[];
+      expect(items).toHaveLength(2);
+      // Chapter 3 was published most recently, Chapter 1 right before it.
+      expect(items[0]).toMatchObject({
+        chapterId: chapter3Id,
+        number: 3,
+        manga: { slug: slugA },
+      });
+      expect(items[1]!.chapterId).toBe(chapter1Id);
+      const publishedAtMs = items.map((item) => Date.parse(item.publishedAt));
+      expect(publishedAtMs[0]).toBeGreaterThanOrEqual(publishedAtMs[1]!);
+      expect(items[0]!.pageCount).toBeGreaterThanOrEqual(1);
+      expect(typeof items[0]!.manga.title).toBe('string');
+
+      for (const bad of [{ limit: 0 }, { limit: 25 }, { limit: 'abc' }]) {
+        await request(getHttpServer())
+          .get('/mangas/latest-chapters')
+          .query(bad)
+          .expect(400);
+      }
+      await request(getHttpServer())
+        .get('/mangas/latest-chapters')
+        .query({ unknown: 1 })
+        .expect(400);
+
+      // Disabling slugB's only chapter removes it from the feed.
+      const betaDetail = await request(getHttpServer())
+        .get(`/mangas/${slugB}`)
+        .expect(200);
+      const betaChapterId = (
+        betaDetail.body.chapters as Array<{ id: string }>
+      )[0]!.id;
+      await adminAgent
+        .patch(`/admin/mangas/${slugB}/chapters/${betaChapterId}/availability`)
+        .send({ enabled: false })
+        .expect(200);
+
+      const full = await request(getHttpServer())
+        .get('/mangas/latest-chapters')
+        .query({ limit: 24 })
+        .expect(200);
+      const fullItems = full.body as LatestItem[];
+      expect(fullItems.some((item) => item.manga.slug === slugB)).toBe(false);
+      const fullPublishedAt = fullItems.map((item) =>
+        Date.parse(item.publishedAt),
+      );
+      expect(fullPublishedAt).toEqual(
+        [...fullPublishedAt].sort((a, b) => b - a),
+      );
     });
   });
 

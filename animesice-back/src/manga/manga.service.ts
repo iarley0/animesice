@@ -150,7 +150,9 @@ export class MangaService {
     slug: string,
     chapterId: string,
     metadata: ChapterMetadata,
+    mangaTitle: string,
   ): Promise<void> {
+    const obra = mangaTitle?.trim() || slug;
     const followers = await tx.mangaEntry.findMany({
       where: {
         mangaId,
@@ -183,9 +185,9 @@ export class MangaService {
         data: followers.slice(offset, offset + 500).map(({ userId }) => ({
           userId,
           type: 'SYSTEM',
-          title: 'Novo capítulo disponível',
-          body: `${metadata.title.trim()} — ${metadata.language.trim()}`,
-          linkUrl: `/mangas/${slug}`,
+          title: `Novo capítulo ${metadata.number} de ${obra}`,
+          body: `${obra} — Capítulo ${metadata.number}: ${metadata.title.trim()} — ${metadata.language.trim()}`,
+          linkUrl: `/mangas/${slug}/ler/${chapterId}`,
           targetId: chapterId,
         })),
       });
@@ -252,8 +254,8 @@ export class MangaService {
 
     return this.prisma.$transaction(async (tx) => {
       const [manga] = await tx.$queryRaw<
-        Array<{ id: string; enabled: boolean }>
-      >`SELECT "id", "enabled" FROM "Manga" WHERE "slug" = ${slug} FOR UPDATE`;
+        Array<{ id: string; enabled: boolean; title: string }>
+      >`SELECT "id", "enabled", "title" FROM "Manga" WHERE "slug" = ${slug} FOR UPDATE`;
       if (!manga?.enabled) throw new NotFoundException('Manga não encontrado.');
       const previous = await tx.mangaChapter.findUnique({
         where: { id },
@@ -302,7 +304,14 @@ export class MangaService {
         });
       }
       if (isNew) {
-        await this.notifyNewChapter(tx, manga.id, slug, id, metadata);
+        await this.notifyNewChapter(
+          tx,
+          manga.id,
+          slug,
+          id,
+          metadata,
+          manga.title,
+        );
       }
       await this.refreshManga(tx, manga.id);
       return tx.mangaChapter.findUniqueOrThrow({ where: { id } });
@@ -361,8 +370,8 @@ export class MangaService {
           });
         }
         const [manga] = await tx.$queryRaw<
-          Array<{ id: string; enabled: boolean }>
-        >`SELECT "id", "enabled" FROM "Manga" WHERE "slug" = ${normalizedSlug} FOR UPDATE`;
+          Array<{ id: string; enabled: boolean; title: string }>
+        >`SELECT "id", "enabled", "title" FROM "Manga" WHERE "slug" = ${normalizedSlug} FOR UPDATE`;
         if (!manga) throw new NotFoundException('Manga não encontrado.');
         if (!manga.enabled) return null;
 
@@ -395,12 +404,52 @@ export class MangaService {
             hash: page.hash,
           })),
         });
-        await this.notifyNewChapter(tx, manga.id, normalizedSlug, id, metadata);
+        await this.notifyNewChapter(
+          tx,
+          manga.id,
+          normalizedSlug,
+          id,
+          metadata,
+          manga.title,
+        );
         await this.refreshManga(tx, manga.id);
         return created;
       },
       { maxWait: 10_000, timeout: 30_000 },
     );
+  }
+
+  async latestChapters(limit = 12) {
+    const safeLimit = Number.isFinite(limit)
+      ? Math.min(24, Math.max(1, Math.floor(limit)))
+      : 12;
+    const rows = await this.prisma.mangaChapter.findMany({
+      where: {
+        enabled: true,
+        manga: { enabled: true },
+        pages: { some: { enabled: true } },
+      },
+      orderBy: [{ publishedAt: 'desc' }],
+      take: safeLimit,
+      select: {
+        id: true,
+        number: true,
+        title: true,
+        language: true,
+        publishedAt: true,
+        manga: { select: { slug: true, title: true, coverUrl: true } },
+        _count: { select: { pages: { where: { enabled: true } } } },
+      },
+    });
+    return rows.map((row) => ({
+      chapterId: row.id,
+      number: row.number,
+      title: row.title,
+      language: row.language,
+      pageCount: row._count.pages,
+      publishedAt: row.publishedAt,
+      manga: row.manga,
+    }));
   }
 
   async catalog(query: MangaCatalogQuery) {

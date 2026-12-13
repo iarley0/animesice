@@ -7,6 +7,7 @@ import {
   CatalogQueryDto,
   ChapterImportDto,
   EntryPatchDto,
+  LatestChaptersQueryDto,
   MangaAdminDto,
   MangaPatchDto,
   ProgressDto,
@@ -396,6 +397,31 @@ describe('Manga DTOs', () => {
 
       const floatPage = await validateDto(CatalogQueryDto, { page: 2.5 });
       expect(errorProps(floatPage.errors)).toContain('page');
+    });
+  });
+
+  describe('LatestChaptersQueryDto', () => {
+    it('defaults limit to 12 and accepts omitted or boundary values', async () => {
+      const omitted = await validateDto(LatestChaptersQueryDto, {});
+      expect(omitted.errors).toHaveLength(0);
+      expect(omitted.instance.limit).toBe(12);
+
+      for (const limit of [1, 24, '6']) {
+        const { instance, errors } = await validateDto(LatestChaptersQueryDto, {
+          limit,
+        });
+        expect(errors).toHaveLength(0);
+        expect(instance.limit).toBe(Number(limit));
+      }
+    });
+
+    it('rejects out-of-range, fractional, and non-numeric limits', async () => {
+      for (const limit of [0, -1, 25, 2.5, 'abc']) {
+        const { errors } = await validateDto(LatestChaptersQueryDto, {
+          limit,
+        });
+        expect(errorProps(errors)).toContain('limit');
+      }
     });
   });
 });
