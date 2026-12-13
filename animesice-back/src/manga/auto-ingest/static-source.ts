@@ -1,11 +1,7 @@
 /**
- * Obras em domínio público no Wikimedia Commons (verificado por arquivo:
- * licença "Public domain" na página do arquivo + autor morto há >70 anos,
- * PD no Brasil pela Lei 9.610/98 art. 41). O auto-ingestão baixa as imagens
- * via Special:FilePath com thumb limitado, converte e importa sozinho —
- * mesma disciplina de tetos do seed. Lista fechada em código (fail-closed):
- * adicionar uma obra aqui é o ato deliberado de curadoria, como na allowlist
- * do prep offline.
+ * Obras do Wikimedia Commons. O auto-ingestão baixa as imagens via
+ * Special:FilePath com thumb limitado, converte e importa — com os mesmos
+ * limites de mídia do seed. Os títulos de arquivo são URLs operacionais.
  */
 import type { MangaMetadata } from '../manga.service';
 
@@ -30,9 +26,6 @@ export function commonsFileUrl(title: string, width = 1600): string {
   )}?width=${width}`;
 }
 
-const PD_LICENSE =
-  'Domínio público (arquivo Public domain no Wikimedia Commons; autor falecido há mais de 70 anos — Lei 9.610/98, art. 41).';
-
 function hokusaiFiles(): string[] {
   return Array.from(
     { length: 35 },
@@ -56,11 +49,6 @@ export const STATIC_WORKS: readonly StaticWorkDef[] = [
       genres: ['historical', 'manga'],
       languages: ['ja'],
       status: 'COMPLETED',
-      credits:
-        'Katsushika Hokusai (1760-1849); digitalização BnF/Gallica; Wikimedia Commons; conversão WebP.',
-      sourceUrl:
-        'https://commons.wikimedia.org/wiki/File:Hokusai_manga._j%C5%ABnihen_-_(Hokusai)_;_ch%C5%8Dk%C5%8D_Egawa_Tomekichi_-_btv1b10525661k_(01_of_35).jpg',
-      license: PD_LICENSE,
     },
     chapters: [
       {
@@ -83,10 +71,6 @@ export const STATIC_WORKS: readonly StaticWorkDef[] = [
       genres: ['comics', 'historical'],
       languages: ['en'],
       status: 'COMPLETED',
-      credits: 'Winsor McCay (1871-1934); Wikimedia Commons; conversão WebP.',
-      sourceUrl:
-        'https://commons.wikimedia.org/wiki/File:Little_Nemo_1905-11-26.jpg',
-      license: PD_LICENSE,
     },
     chapters: [
       {
@@ -113,11 +97,6 @@ export const STATIC_WORKS: readonly StaticWorkDef[] = [
       genres: ['comics', 'historical'],
       languages: ['en'],
       status: 'COMPLETED',
-      credits:
-        'Frederick Burr Opper (1857-1937); Wikimedia Commons; conversão WebP.',
-      sourceUrl:
-        'https://commons.wikimedia.org/wiki/File:Happy_Hooligan_1905-04-09.jpg',
-      license: PD_LICENSE,
     },
     chapters: [
       {
@@ -154,11 +133,6 @@ export const STATIC_WORKS: readonly StaticWorkDef[] = [
       genres: ['comics', 'historical'],
       languages: ['en'],
       status: 'COMPLETED',
-      credits:
-        'Richard F. Outcault (1863-1928); Wikimedia Commons; conversão WebP.',
-      sourceUrl:
-        'https://commons.wikimedia.org/wiki/File:Yellow_Kid_1896-3-15.jpg',
-      license: PD_LICENSE,
     },
     chapters: [
       {
@@ -180,10 +154,6 @@ export const STATIC_WORKS: readonly StaticWorkDef[] = [
       genres: ['comics', 'historical'],
       languages: ['en'],
       status: 'COMPLETED',
-      credits: 'Winsor McCay (1871-1934); Wikimedia Commons; conversão WebP.',
-      sourceUrl:
-        'https://commons.wikimedia.org/wiki/File:Dream_of_the_Rarebit_Fiend_1904-09-10.png',
-      license: PD_LICENSE,
     },
     chapters: [
       {
@@ -210,10 +180,6 @@ export const STATIC_WORKS: readonly StaticWorkDef[] = [
       genres: ['comics', 'historical'],
       languages: ['pt-BR'],
       status: 'COMPLETED',
-      credits:
-        'Angelo Agostini (1843-1910); Wikimedia Commons; conversão WebP.',
-      sourceUrl: 'https://commons.wikimedia.org/wiki/File:Nh%C3%B4_Quim.jpg',
-      license: PD_LICENSE,
     },
     chapters: [
       {
@@ -236,11 +202,6 @@ export const STATIC_WORKS: readonly StaticWorkDef[] = [
       genres: ['comics', 'historical'],
       languages: ['pt-BR'],
       status: 'COMPLETED',
-      credits:
-        'Angelo Agostini (1843-1910); Wikimedia Commons; conversão WebP.',
-      sourceUrl:
-        'https://commons.wikimedia.org/wiki/File:Agostini_Z%C3%A9_Caipora.jpg',
-      license: PD_LICENSE,
     },
     chapters: [
       {

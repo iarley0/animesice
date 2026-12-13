@@ -33,9 +33,6 @@ describe('Manga DTOs', () => {
       title: 'One Piece',
       synopsis: 'A pirate adventure.',
       status: MangaStatus.ONGOING,
-      credits: 'Scan Team',
-      sourceUrl: 'https://example.test/manga/one-piece',
-      license: 'CC-BY-4.0',
     };
 
     it('accepts a valid minimal payload without optional fields', async () => {
@@ -53,7 +50,6 @@ describe('Manga DTOs', () => {
         genres: ['Action', 'Adventure'],
         languages: ['pt-BR', 'en'],
         status: MangaStatus.COMPLETED,
-        sourceUrl: 'http://example.test/manga/one-piece',
       });
       expect(errors).toHaveLength(0);
     });
@@ -72,7 +68,7 @@ describe('Manga DTOs', () => {
       expect(errorProps(errors)).toContain(field);
     });
 
-    it('enforces slug, title, synopsis, author, artist, credits, sourceUrl, license, and status rules', async () => {
+    it('enforces slug, title, synopsis, author, artist, and status rules', async () => {
       const { errors } = await validateDto(MangaAdminDto, {
         slug: 'Invalid_Slug!',
         title: '   ',
@@ -80,9 +76,6 @@ describe('Manga DTOs', () => {
         author: 'a'.repeat(201),
         artist: 'a'.repeat(201),
         status: 'INVALID_STATUS',
-        credits: '   ',
-        sourceUrl: 'ftp://example.test/manga',
-        license: '  ',
       });
       expect(errorProps(errors)).toEqual(
         expect.arrayContaining([
@@ -92,9 +85,6 @@ describe('Manga DTOs', () => {
           'author',
           'artist',
           'status',
-          'credits',
-          'sourceUrl',
-          'license',
         ]),
       );
     });
@@ -104,18 +94,9 @@ describe('Manga DTOs', () => {
         ...validMinimal,
         slug: 'a'.repeat(121),
         title: 'a'.repeat(201),
-        credits: 'a'.repeat(2001),
-        sourceUrl: 'example.test/no-protocol',
-        license: 'a'.repeat(501),
       });
       expect(errorProps(errors)).toEqual(
-        expect.arrayContaining([
-          'slug',
-          'title',
-          'credits',
-          'sourceUrl',
-          'license',
-        ]),
+        expect.arrayContaining(['slug', 'title']),
       );
     });
 
@@ -168,9 +149,6 @@ describe('Manga DTOs', () => {
         artist: 'Artist Name',
         genres: ['Drama'],
         status: MangaStatus.HIATUS,
-        credits: 'Updated Credits',
-        sourceUrl: 'https://example.test/updated',
-        license: 'MIT',
       });
       expect(errors).toHaveLength(0);
     });
@@ -184,9 +162,6 @@ describe('Manga DTOs', () => {
       'artist',
       'genres',
       'status',
-      'credits',
-      'sourceUrl',
-      'license',
     ] as const)('rejects null on optional patch field %s', async (field) => {
       const { errors } = await validateDto(MangaPatchDto, { [field]: null });
       expect(errorProps(errors)).toContain(field);
@@ -202,9 +177,6 @@ describe('Manga DTOs', () => {
         artist: 'a'.repeat(201),
         genres: ['g'.repeat(101)],
         status: 'BOGUS',
-        credits: '   ',
-        sourceUrl: 'not-a-url',
-        license: '   ',
       });
       expect(errorProps(errors)).toEqual(
         expect.arrayContaining([
@@ -216,9 +188,6 @@ describe('Manga DTOs', () => {
           'artist',
           'genres',
           'status',
-          'credits',
-          'sourceUrl',
-          'license',
         ]),
       );
     });
@@ -295,9 +264,6 @@ describe('Manga DTOs', () => {
       number: '12.5',
       title: 'Chapter 12.5',
       language: 'pt-BR',
-      credits: 'Scan Group',
-      sourceUrl: 'https://example.test/ch/12-5',
-      license: 'CC0',
     };
 
     it('transforms numeric chapter number and accepts zero or decimals', async () => {
@@ -315,24 +281,14 @@ describe('Manga DTOs', () => {
       expect(zero.errors).toHaveLength(0);
     });
 
-    it('rejects negative or non-numeric numbers, invalid language, blank strings, and bad URLs', async () => {
+    it('rejects negative or non-numeric numbers, invalid language, and blank title', async () => {
       const { errors } = await validateDto(ChapterImportDto, {
         number: -0.5,
         title: '   ',
         language: 'pt_BR',
-        credits: '',
-        sourceUrl: 'ftp://example.test/ch',
-        license: '  ',
       });
       expect(errorProps(errors)).toEqual(
-        expect.arrayContaining([
-          'number',
-          'title',
-          'language',
-          'credits',
-          'sourceUrl',
-          'license',
-        ]),
+        expect.arrayContaining(['number', 'title', 'language']),
       );
 
       const nonNumeric = await validateDto(ChapterImportDto, {

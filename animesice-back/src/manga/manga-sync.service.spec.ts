@@ -126,6 +126,81 @@ describe('MangaSyncService', () => {
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
   });
 
+  it('parses valid mangalivre stats from the persisted result and omits malformed ones', async () => {
+    values.set(
+      'manga.sync.lastResult',
+      JSON.stringify({
+        imported: 1,
+        skipped: 2,
+        failures: 0,
+        mangalivre: { discovered: 149, imported: 3 },
+      }),
+    );
+    expect((await service.status()).lastResult).toEqual({
+      imported: 1,
+      skipped: 2,
+      failures: 0,
+      mangalivre: { discovered: 149, imported: 3 },
+    });
+
+    values.set(
+      'manga.sync.lastResult',
+      JSON.stringify({
+        imported: 1,
+        skipped: 2,
+        failures: 0,
+        mangalivre: { discovered: -1, imported: 3 },
+      }),
+    );
+    expect((await service.status()).lastResult).toEqual({
+      imported: 1,
+      skipped: 2,
+      failures: 0,
+    });
+
+    values.set(
+      'manga.sync.lastResult',
+      JSON.stringify({
+        imported: 1,
+        skipped: 2,
+        failures: 0,
+        mangalivre: { discovered: '149', imported: 3 },
+      }),
+    );
+    expect((await service.status()).lastResult).toEqual({
+      imported: 1,
+      skipped: 2,
+      failures: 0,
+    });
+  });
+
+  it('passes mangalivre stats from auto-ingest into the persisted result', async () => {
+    autoIngest.run.mockResolvedValueOnce({
+      imported: 2,
+      skipped: 0,
+      failures: [],
+      mangalivreDiscovered: 149,
+      mangalivreImported: 2,
+    });
+
+    const result = await service.execute('boot');
+
+    expect(result.lastResult).toEqual({
+      imported: 4,
+      skipped: 3,
+      failures: 1,
+      mangalivre: { discovered: 149, imported: 2 },
+    });
+    expect(values.get('manga.sync.lastResult')).toBe(
+      JSON.stringify({
+        imported: 4,
+        skipped: 3,
+        failures: 1,
+        mangalivre: { discovered: 149, imported: 2 },
+      }),
+    );
+  });
+
   it('merges auto-ingest counts into the persisted result', async () => {
     autoIngest.run.mockResolvedValueOnce({
       imported: 4,

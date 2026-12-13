@@ -1,24 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 
-// Allowlist fail-closed do prep: sem entrada habilitada, nada é construído.
-// O arquivo versionado (scripts/manga-prep/allowlist.json) nasce como array
-// VAZIO de propósito — zero obras habilitadas. Uma entrada de exemplo
-// desabilitada foi rejeitada: habilitar por engano um placeholder com
-// licença fictícia é pior que nenhum exemplo; o schema fica nos testes e
-// neste loader, e a documentação mostra o formato. Qualquer campo obrigatório
-// vazio/inválido invalida o arquivo inteiro (nada roda com allowlist parcial).
-
-export type LegalBasis = 'PD' | 'written-authorization' | `CC-${string}`;
+// Allowlist de fontes do prep: todas as URLs de origem são operacionais e
+// validadas antes de serem usadas pelo adaptador.
 
 export interface AllowlistEntry {
   id: string;
   adapter: string;
   sourceWorkUrl: string;
-  license: string;
-  licenseUrl: string;
-  legalBasis: LegalBasis;
-  credits: string;
   language: string;
   enabled: boolean;
   // Slug de catálogo quando difere do `id`: permite uma entrada por par
@@ -29,19 +18,8 @@ export interface AllowlistEntry {
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const LANG_RE = /^[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*$/;
-const LEGAL_BASIS_RE =
-  /^(PD|written-authorization|CC-[A-Za-z0-9][A-Za-z0-9.-]*)$/;
 
-const REQUIRED_FIELDS = [
-  'id',
-  'adapter',
-  'sourceWorkUrl',
-  'license',
-  'licenseUrl',
-  'legalBasis',
-  'credits',
-  'language',
-] as const;
+const REQUIRED_FIELDS = ['id', 'adapter', 'sourceWorkUrl', 'language'] as const;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -74,10 +52,6 @@ export function assertValidAllowlistEntry(
     id: raw.id as string,
     adapter: raw.adapter as string,
     sourceWorkUrl: raw.sourceWorkUrl as string,
-    license: raw.license as string,
-    licenseUrl: raw.licenseUrl as string,
-    legalBasis: raw.legalBasis as LegalBasis,
-    credits: raw.credits as string,
     language: raw.language as string,
     enabled: raw.enabled as boolean,
     ...(raw.mangaSlug !== undefined
@@ -102,16 +76,6 @@ export function assertValidAllowlistEntry(
   if (!isHttpUrl(entry.sourceWorkUrl) || isAbsolute(entry.sourceWorkUrl)) {
     throw new Error(
       `Allowlist inválida: ${entry.id}.sourceWorkUrl não é URL http(s)`,
-    );
-  }
-  if (!isHttpUrl(entry.licenseUrl)) {
-    throw new Error(
-      `Allowlist inválida: ${entry.id}.licenseUrl não é URL http(s)`,
-    );
-  }
-  if (!LEGAL_BASIS_RE.test(entry.legalBasis)) {
-    throw new Error(
-      `Allowlist inválida: ${entry.id}.legalBasis deve ser PD, CC-* ou written-authorization`,
     );
   }
   if (!LANG_RE.test(entry.language) || entry.language.length > 35) {

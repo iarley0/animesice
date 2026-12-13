@@ -12,10 +12,6 @@ function validEntry(overrides: Partial<AllowlistEntry> = {}): AllowlistEntry {
     id: 'obra-teste',
     adapter: 'local-dir',
     sourceWorkUrl: 'https://example.test/obra',
-    license: 'CC-BY-4.0',
-    licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
-    legalBasis: 'CC-BY-4.0',
-    credits: 'Equipe de teste',
     language: 'pt-BR',
     enabled: true,
     ...overrides,
@@ -58,13 +54,9 @@ describe('allowlist do prep', () => {
     ).rejects.toThrow(/raiz deve ser um array/);
   });
 
-  it('rejeita qualquer campo obrigatório vazio ou inválido', async () => {
+  it('rejeita URL operacional ou campos básicos inválidos', async () => {
     const cases: Array<Partial<AllowlistEntry>> = [
-      { credits: '   ' },
-      { license: '' },
-      { legalBasis: 'todos-os-direitos' as AllowlistEntry['legalBasis'] },
       { sourceWorkUrl: 'não-é-url' },
-      { licenseUrl: '/relativo' },
       { language: 'not valid!' },
       { id: 'Slug Inválido' },
     ];
@@ -81,20 +73,6 @@ describe('allowlist do prep', () => {
     await expect(loadAllowlist(notBoolean)).rejects.toThrow(/booleano/);
     const duplicated = await writeAllowlist([validEntry(), validEntry()]);
     await expect(loadAllowlist(duplicated)).rejects.toThrow(/duplicado/);
-  });
-
-  it('aceita bases legais PD, CC-* e written-authorization', async () => {
-    for (const legalBasis of [
-      'PD',
-      'CC-BY-4.0',
-      'CC-BY-SA-4.0',
-      'written-authorization',
-    ] as const) {
-      const entries = await loadAllowlist(
-        await writeAllowlist([validEntry({ legalBasis })]),
-      );
-      expect(entries[0]?.legalBasis).toBe(legalBasis);
-    }
   });
 
   it('resolveEnabledWork recusa id desconhecido e entrada desabilitada', () => {
@@ -142,12 +120,5 @@ describe('allowlist do prep', () => {
     );
     expect(entries).toHaveLength(2);
     expect(entries[1]?.sourceWorkUrl).toBe(entries[0]?.sourceWorkUrl);
-  });
-
-  it('resolveEnabledWork recusa entrada montada em memória com campo vazio', () => {
-    const broken = [validEntry({ credits: '' })];
-    expect(() => resolveEnabledWork(broken, 'obra-teste')).toThrow(
-      /vazio ou ausente/,
-    );
   });
 });

@@ -18,17 +18,11 @@ export type MangaMetadata = {
   genres?: string[];
   languages?: string[];
   status: MangaStatus;
-  credits: string;
-  sourceUrl: string;
-  license: string;
 };
 export type ChapterMetadata = {
   number: number;
   title: string;
   language: string;
-  credits: string;
-  sourceUrl: string;
-  license: string;
 };
 export type MangaCatalogQuery = {
   q?: string;
@@ -46,31 +40,6 @@ const MAX_PAGES = 100;
 export class MangaService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private validateCredits(data: {
-    credits: string;
-    sourceUrl: string;
-    license: string;
-  }): void {
-    let source: URL | undefined;
-    try {
-      source = new URL(data.sourceUrl);
-    } catch {
-      source = undefined;
-    }
-    if (
-      !data.credits?.trim() ||
-      !data.license?.trim() ||
-      !source ||
-      !['http:', 'https:'].includes(source.protocol) ||
-      !source.hostname ||
-      Boolean(source.username || source.password)
-    ) {
-      throw new BadRequestException(
-        'Créditos, licença e URL de origem são obrigatórios.',
-      );
-    }
-  }
-
   private chapterId(slug: string, number: number, language: string): string {
     if (!Number.isFinite(number) || number < 0 || !language.trim())
       throw new BadRequestException('Número/idioma inválido.');
@@ -80,7 +49,6 @@ export class MangaService {
   private normalizeMangaData(
     metadata: MangaMetadata,
   ): Prisma.MangaCreateManyInput {
-    this.validateCredits(metadata);
     if (!metadata.slug.trim() || !metadata.title.trim())
       throw new BadRequestException('Slug e título são obrigatórios.');
     return {
@@ -95,9 +63,6 @@ export class MangaService {
         .map((v) => v.trim())
         .filter(Boolean),
       status: metadata.status,
-      credits: metadata.credits.trim(),
-      sourceUrl: metadata.sourceUrl.trim(),
-      license: metadata.license.trim(),
     };
   }
 
@@ -246,7 +211,6 @@ export class MangaService {
     metadata: ChapterMetadata,
     pages: Iterable<{ buffer: Buffer; mime: string }>,
   ): Promise<MangaChapter> {
-    this.validateCredits(metadata);
     if (!metadata.title.trim())
       throw new BadRequestException('Título do capítulo obrigatório.');
     const id = this.chapterId(slug, metadata.number, metadata.language);
@@ -272,17 +236,11 @@ export class MangaService {
           number: metadata.number,
           title: metadata.title.trim(),
           language: metadata.language.trim().toLowerCase(),
-          credits: metadata.credits.trim(),
-          sourceUrl: metadata.sourceUrl.trim(),
-          license: metadata.license.trim(),
         },
         update: {
           number: metadata.number,
           title: metadata.title.trim(),
           language: metadata.language.trim().toLowerCase(),
-          credits: metadata.credits.trim(),
-          sourceUrl: metadata.sourceUrl.trim(),
-          license: metadata.license.trim(),
           enabled: true,
         },
       });
@@ -329,7 +287,6 @@ export class MangaService {
     pages: Iterable<{ buffer: Buffer; mime: string }>,
     mangaMetadata?: MangaMetadata,
   ): Promise<MangaChapter | null> {
-    this.validateCredits(metadata);
     if (!metadata.title.trim())
       throw new BadRequestException('Título do capítulo obrigatório.');
     const normalizedSlug = slug.trim();
@@ -388,9 +345,6 @@ export class MangaService {
             number: metadata.number,
             title: metadata.title.trim(),
             language: metadata.language.trim().toLowerCase(),
-            credits: metadata.credits.trim(),
-            sourceUrl: metadata.sourceUrl.trim(),
-            license: metadata.license.trim(),
           },
         });
         await tx.mangaPage.createMany({

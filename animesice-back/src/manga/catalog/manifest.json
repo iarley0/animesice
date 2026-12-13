@@ -20,18 +20,12 @@
         "artist": "Rakuten Kitazawa",
         "genres": ["historical", "manga"],
         "languages": ["ja"],
-        "status": "COMPLETED",
-        "credits": "Rakuten Kitazawa; digitalização Manga-Museum; Wikimedia Commons; conversão WebP.",
-        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tagosaku_to_Mokube_no_Tokyo_Kenbutsu.jpg",
-        "license": "Domínio público no Japão/EUA e Brasil desde 2026-01-01 (Lei 9.610/98, art. 41)."
+        "status": "COMPLETED"
       },
       "chapterMetadata": {
         "number": 1,
-        "title": "Exemplar digital (1902) — Rakuten Kitazawa; WebP; domínio público.",
-        "language": "ja",
-        "credits": "Rakuten Kitazawa; digitalização Manga-Museum; Wikimedia Commons; conversão WebP.",
-        "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tagosaku_to_Mokube_no_Tokyo_Kenbutsu.jpg",
-        "license": "Domínio público no Japão/EUA e Brasil desde 2026-01-01 (Lei 9.610/98, art. 41)."
+        "title": "Exemplar digital (1902)",
+        "language": "ja"
       }
     },
     {
@@ -48,23 +42,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 1,
         "title": "Episódio 1: A Poção de Voo",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -81,23 +69,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 1,
         "title": "Episódio 1: A Poção de Voo",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -114,23 +96,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 1,
         "title": "Episódio 1: A Poção de Voo",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -147,23 +123,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 1,
         "title": "Episódio 1: A Poção de Voo",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -180,23 +150,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 1,
         "title": "Episode 1: The Potion of Flight",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -213,23 +177,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 1,
         "title": "Episode 1: The Potion of Flight",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -246,23 +204,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 1,
         "title": "Episode 1: The Potion of Flight",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -279,23 +231,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 1,
         "title": "Episode 1: The Potion of Flight",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -312,23 +258,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 2,
         "title": "Episódio 2: Poções Arco-Íris",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep02_Rainbow-potions.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -345,23 +285,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 2,
         "title": "Episódio 2: Poções Arco-Íris",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep02_Rainbow-potions.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -378,23 +312,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 2,
         "title": "Episódio 2: Poções Arco-Íris",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep02_Rainbow-potions.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -411,23 +339,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 2,
         "title": "Episódio 2: Poções Arco-Íris",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep02_Rainbow-potions.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -444,23 +366,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 2,
         "title": "Episódio 2: Poções Arco-Íris",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep02_Rainbow-potions.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -477,23 +393,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 2,
         "title": "Episódio 2: Poções Arco-Íris",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep02_Rainbow-potions.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -510,23 +420,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 2,
         "title": "Episode 2: Rainbow Potions",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep02_Rainbow-potions.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -543,23 +447,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 2,
         "title": "Episode 2: Rainbow Potions",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep02_Rainbow-potions.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -576,23 +474,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 2,
         "title": "Episode 2: Rainbow Potions",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep02_Rainbow-potions.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -609,23 +501,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 2,
         "title": "Episode 2: Rainbow Potions",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep02_Rainbow-potions.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -642,23 +528,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 2,
         "title": "Episode 2: Rainbow Potions",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep02_Rainbow-potions.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -675,23 +555,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 2,
         "title": "Episode 2: Rainbow Potions",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep02_Rainbow-potions.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -708,23 +582,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episódio 3: Os Ingredientes Secretos",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -741,23 +609,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episódio 3: Os Ingredientes Secretos",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -774,23 +636,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episódio 3: Os Ingredientes Secretos",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -807,23 +663,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episódio 3: Os Ingredientes Secretos",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -840,23 +690,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episódio 3: Os Ingredientes Secretos",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -873,23 +717,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episódio 3: Os Ingredientes Secretos",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -906,23 +744,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episódio 3: Os Ingredientes Secretos",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -939,23 +771,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episódio 3: Os Ingredientes Secretos",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -972,23 +798,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episode 3: The Secret Ingredients",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -1005,23 +825,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episode 3: The Secret Ingredients",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -1038,23 +852,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episode 3: The Secret Ingredients",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -1071,23 +879,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episode 3: The Secret Ingredients",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -1104,23 +906,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episode 3: The Secret Ingredients",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -1137,23 +933,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episode 3: The Secret Ingredients",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -1170,23 +960,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episode 3: The Secret Ingredients",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -1203,23 +987,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 3,
         "title": "Episode 3: The Secret Ingredients",
-        "language": "en",
-        "credits": "Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/en/webcomic-sources/ep03_The-secret-ingredients.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "en"
       }
     },
     {
@@ -1236,23 +1014,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 4,
         "title": "Episódio 4: Ideia de Gênio",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep04_Stroke-of-genius.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -1269,23 +1041,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 4,
         "title": "Episódio 4: Ideia de Gênio",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep04_Stroke-of-genius.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -1302,23 +1068,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 4,
         "title": "Episódio 4: Ideia de Gênio",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep04_Stroke-of-genius.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -1335,23 +1095,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 4,
         "title": "Episódio 4: Ideia de Gênio",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep04_Stroke-of-genius.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -1368,23 +1122,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 4,
         "title": "Episódio 4: Ideia de Gênio",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep04_Stroke-of-genius.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -1401,23 +1149,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 4,
         "title": "Episódio 4: Ideia de Gênio",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep04_Stroke-of-genius.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -1434,23 +1176,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 4,
         "title": "Episódio 4: Ideia de Gênio",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep04_Stroke-of-genius.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     },
     {
@@ -1467,23 +1203,17 @@
       "mangaMetadata": {
         "slug": "pepper-and-carrot",
         "title": "Pepper&Carrot",
-        "synopsis": "Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
         "author": "David Revoy",
         "artist": "David Revoy",
         "genres": ["fantasy", "webcomic"],
         "languages": ["pt-BR", "en"],
-        "status": "ONGOING",
-        "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "status": "ONGOING"
       },
       "chapterMetadata": {
         "number": 4,
         "title": "Episódio 4: Ideia de Gênio",
-        "language": "pt-BR",
-        "credits": "Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.",
-        "sourceUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep04_Stroke-of-genius.html",
-        "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/"
+        "language": "pt-BR"
       }
     }
   ]

@@ -27,18 +27,12 @@ const validManga = {
   title: 'Seed Case',
   synopsis: 'A test manga',
   status: MangaStatus.ONGOING,
-  credits: 'Seed team',
-  sourceUrl: 'https://example.test/manga',
-  license: 'CC-BY-4.0',
 };
 
 const validChapter = {
   number: 1,
   title: 'Chapter One',
   language: 'en',
-  credits: 'Seed team',
-  sourceUrl: 'https://example.test/chapter',
-  license: 'CC-BY-4.0',
 };
 
 describe('MangaSeedService', () => {

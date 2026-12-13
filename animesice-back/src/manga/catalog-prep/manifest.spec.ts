@@ -17,9 +17,6 @@ const mangaMetadata: Record<string, unknown> = {
   title: 'Obra Teste',
   synopsis: 'Sinopse de teste',
   status: MangaStatus.ONGOING,
-  credits: 'Equipe de teste',
-  sourceUrl: 'https://example.test/obra',
-  license: 'CC-BY-4.0',
 };
 
 function chapterMetadata(
@@ -30,9 +27,6 @@ function chapterMetadata(
     number,
     title,
     language: 'pt-BR',
-    credits: 'Equipe de teste',
-    sourceUrl: 'https://example.test/obra',
-    license: 'CC-BY-4.0',
   };
 }
 

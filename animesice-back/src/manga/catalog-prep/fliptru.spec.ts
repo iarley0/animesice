@@ -1,6 +1,5 @@
 import {
   FliptruAdapter,
-  classifyFliptruAccess,
   parseChapterListHtml,
   parseChapterPagesHtml,
   parseNextChapterListPage,
@@ -59,12 +58,6 @@ const CHAPTER_CH018_STYLE = `
 </main>
 </body></html>`;
 
-const CHAPTER_BLOCKED = `
-<html><body>
-<header><a href="/payments/coins/checkout">Adquirir moedas</a></header>
-<main><i class="fa-lock"></i> Capítulo bloqueado. Desbloquear com moedas.</main>
-</body></html>`;
-
 describe('fliptru parser (Cycle 1 selectors)', () => {
   const base = 'https://fliptru.com.br/comic/sense-life';
 
@@ -76,11 +69,11 @@ describe('fliptru parser (Cycle 1 selectors)', () => {
     expect(refs[0]?.language).toBe('pt-BR');
   });
 
-  it('aceita href com aspas simples (página 2) e marca cadeado no item', () => {
+  it('aceita href com aspas simples (página 2), sem classificar acesso', () => {
     const refs = parseChapterListHtml(LISTING_PAGE_2, base);
     expect(refs.map((ref) => ref.number)).toEqual([3, 4]);
-    expect(refs[0]?.access).toBe('UNKNOWN');
-    expect(refs[1]?.access).toBe('BLOCKED');
+    expect(refs[0]).not.toHaveProperty('access');
+    expect(refs[1]).not.toHaveProperty('access');
   });
 
   it('encontra a próxima página da listagem', () => {
@@ -109,60 +102,12 @@ describe('fliptru parser (Cycle 1 selectors)', () => {
   });
 });
 
-describe('classifyFliptruAccess', () => {
-  it('FREE: imagens presentes e só marcadores globais (sem falso-positivo)', () => {
-    expect(
-      classifyFliptruAccess({
-        chapterHtml: CHAPTER_CH001_STYLE,
-        pageImageCount: 3,
-      }),
-    ).toBe('FREE');
-  });
-
-  it('BLOCKED: cadeado dentro do chapter-list-item', () => {
-    const item = `<div class="chapter-list-item"><i class="fa-lock"></i> bloqueado</div>`;
-    expect(
-      classifyFliptruAccess({ listingItemHtml: item, pageImageCount: 0 }),
-    ).toBe('BLOCKED');
-  });
-
-  it('BLOCKED: capítulo com marcador de bloqueio mesmo com imagens', () => {
-    expect(
-      classifyFliptruAccess({
-        chapterHtml: CHAPTER_BLOCKED,
-        pageImageCount: 2,
-      }),
-    ).toBe('BLOCKED');
-  });
-
-  it('BLOCKED: documento de capítulo aberto sem nenhuma imagem', () => {
-    expect(
-      classifyFliptruAccess({
-        chapterHtml: CHAPTER_BLOCKED,
-        pageImageCount: 0,
-      }),
-    ).toBe('BLOCKED');
-  });
-
-  it('UNKNOWN: sem documento de capítulo (listagem limpa ou nada)', () => {
-    expect(
-      classifyFliptruAccess({
-        listingItemHtml:
-          '<div class="chapter-list-item"><a href="/x">001 - A</a></div>',
-        pageImageCount: 0,
-      }),
-    ).toBe('UNKNOWN');
-    expect(classifyFliptruAccess({ pageImageCount: 0 })).toBe('UNKNOWN');
-  });
-});
-
 describe('FliptruAdapter com fetcher injetado (sem rede)', () => {
   const workUrl = 'https://fliptru.com.br/comic/sense-life';
   const pages: Record<string, string> = {
     [workUrl]: LISTING_PAGE_1,
     [`${workUrl}/chapters?order=asc&page=2`]: LISTING_PAGE_2,
     [`${workUrl}/001?origin=chapter-list&extra=page_`]: CHAPTER_CH001_STYLE,
-    [`${workUrl}/004?origin=chapter-list&extra=page_`]: CHAPTER_BLOCKED,
   };
   const calls: string[] = [];
   const adapter = new FliptruAdapter({
@@ -192,39 +137,16 @@ describe('FliptruAdapter com fetcher injetado (sem rede)', () => {
     expect(calls.filter((url) => url.includes('page=2'))).toHaveLength(1);
   });
 
-  it('getChapterPages devolve FREE com páginas ordenadas', async () => {
+  it('getChapterPages busca a URL operacional e devolve páginas ordenadas', async () => {
     const chapter = {
       number: 1,
       title: 'Um acordo até a morte',
       language: 'pt-BR',
       url: `${workUrl}/001?origin=chapter-list&extra=page_`,
-      access: 'UNKNOWN' as const,
     };
     const result = await adapter.getChapterPages(chapter);
-    expect(result.access).toBe('FREE');
-    expect(result.chapter.access).toBe('FREE');
+    expect(calls).toContain(chapter.url);
+    expect(result.chapter).toEqual(chapter);
     expect(result.pages).toHaveLength(3);
-  });
-
-  it('getChapterPages devolve BLOCKED sem páginas para capítulo bloqueado', async () => {
-    const chapter = {
-      number: 4,
-      title: 'Quarto ato',
-      language: 'pt-BR',
-      url: `${workUrl}/004?origin=chapter-list&extra=page_`,
-      access: 'UNKNOWN' as const,
-    };
-    const result = await adapter.getChapterPages(chapter);
-    expect(result.access).toBe('BLOCKED');
-    expect(result.pages).toEqual([]);
-  });
-
-  it('classifyAccess delega ao classificador escopado', () => {
-    expect(
-      adapter.classifyAccess({
-        chapterHtml: CHAPTER_CH001_STYLE,
-        pageImageCount: 3,
-      }),
-    ).toBe('FREE');
   });
 });

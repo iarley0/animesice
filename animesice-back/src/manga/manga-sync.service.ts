@@ -14,7 +14,12 @@ export interface MangaSyncStatus {
   blockedByEnv: boolean;
   running: boolean;
   lastRunAt: string | null;
-  lastResult: { imported: number; skipped: number; failures: number } | null;
+  lastResult: {
+    imported: number;
+    skipped: number;
+    failures: number;
+    mangalivre?: { discovered: number; imported: number };
+  } | null;
 }
 
 function environmentBlocksSync(): boolean {
@@ -56,6 +61,22 @@ export class MangaSyncService {
           skipped: (parsed as { skipped: number }).skipped,
           failures: (parsed as { failures: number }).failures,
         };
+        const mangalivre = (parsed as Record<string, unknown>).mangalivre;
+        if (typeof mangalivre === 'object' && mangalivre !== null) {
+          const discovered = (mangalivre as Record<string, unknown>).discovered;
+          const imported = (mangalivre as Record<string, unknown>).imported;
+          if (
+            Number.isInteger(discovered) &&
+            Number.isInteger(imported) &&
+            (discovered as number) >= 0 &&
+            (imported as number) >= 0
+          ) {
+            lastResult.mangalivre = {
+              discovered: discovered as number,
+              imported: imported as number,
+            };
+          }
+        }
       }
     } catch {
       lastResult = null;
@@ -131,17 +152,28 @@ export class MangaSyncService {
       let result: MangaSyncStatus['lastResult'];
       try {
         const summary = await this.seed.run();
-        // Cycle 3: depois do catálogo embutido, a auto-ingestão licenciada
-        // descobre e adiciona sozinha os capítulos ausentes das fontes da
-        // allowlist — falha dela não invalida o resultado do seed.
+        // Cycle 3: depois do catálogo embutido, a auto-ingestão descobre e
+        // adiciona sozinha os capítulos ausentes das fontes configuradas —
+        // falha dela não invalida o resultado do seed.
         let autoFailures: string[] = [];
         let autoImported = 0;
         let autoSkipped = 0;
+        let autoMangalivre:
+          { discovered: number; imported: number } | undefined;
         try {
           const auto = await this.autoIngest.run();
           autoImported = auto.imported;
           autoSkipped = auto.skipped;
           autoFailures = auto.failures;
+          if (
+            auto.mangalivreDiscovered !== undefined ||
+            auto.mangalivreImported !== undefined
+          ) {
+            autoMangalivre = {
+              discovered: auto.mangalivreDiscovered ?? 0,
+              imported: auto.mangalivreImported ?? 0,
+            };
+          }
         } catch (error) {
           autoFailures = [
             error instanceof Error ? error.message : String(error),
@@ -151,6 +183,7 @@ export class MangaSyncService {
           imported: summary.imported + autoImported,
           skipped: summary.skipped + autoSkipped,
           failures: summary.failures.length + autoFailures.length,
+          ...(autoMangalivre ? { mangalivre: autoMangalivre } : {}),
         };
       } catch {
         result = { imported: 0, skipped: 0, failures: 1 };

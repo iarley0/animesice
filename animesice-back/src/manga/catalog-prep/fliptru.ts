@@ -1,8 +1,6 @@
 import type {
-  AccessClassification,
   ChapterPages,
   ChapterRef,
-  ClassifyAccessInput,
   DiscoveredWork,
   FetchText,
   PageImageRef,
@@ -17,48 +15,14 @@ import type {
 //   slug+timestamp): posição no documento + alt="Página N" são o contrato;
 // - listagem paginada de 10 em 10 (.chapter-list-item, href dupla observada);
 // - pixel de tracking (facebook.com/tr, display:none) não é página;
-// - classificação escopada ao capítulo: marcador de cadeado em
-//   .chapter-list-item ou página do capítulo sem imagens = BLOCKED; chrome
-//   global ("Adquirir moedas", "Entrar", caixa de doação) é ignorado.
 //
 // Cycle 2 entrega parser + interface com fetcher injetado (testes usam
 // fixtures HTML, zero rede). O fetch real entra no Cycle 3 via wrapper com
 // teto de bytes (ver FetchBytesCapped em types.ts); este adaptador nunca
 // monta Buffer de imagem — só enumera referências.
 
-const BLOCKED_MARKERS = ['fa-lock', 'bi-lock', 'bloquead', 'desbloquear'];
 const MEDIA_HOST_MARKER = 'media.fliptru';
 const MAX_LISTING_PAGES = 50;
-
-function hasBlockedMarker(fragment: string): boolean {
-  const low = fragment.toLowerCase();
-  return BLOCKED_MARKERS.some((marker) => low.includes(marker));
-}
-
-export function classifyFliptruAccess(
-  input: ClassifyAccessInput,
-): AccessClassification {
-  if (
-    input.listingItemHtml !== undefined &&
-    hasBlockedMarker(input.listingItemHtml)
-  ) {
-    return 'BLOCKED';
-  }
-  if (input.chapterHtml !== undefined) {
-    if (input.pageImageCount > 0) {
-      return hasBlockedMarker(input.chapterHtml) ? 'BLOCKED' : 'FREE';
-    }
-    // Documento de capítulo aberto sem nenhuma imagem de página: o site
-    // substitui as páginas pelo cadeado/paywall (Cycle 1, H4).
-    return 'BLOCKED';
-  }
-  if (input.listingItemHtml !== undefined) {
-    // Item de listagem sem cadeado, mas capítulo ainda não aberto: acesso
-    // só é confirmado em getChapterPages.
-    return 'UNKNOWN';
-  }
-  return 'UNKNOWN';
-}
 
 function decodeBasicEntities(text: string): string {
   return text
@@ -85,8 +49,7 @@ function attrValue(tag: string, name: string): string | null {
 /**
  * Parser da listagem de capítulos. Cada `.chapter-list-item` é um segmento;
  * a âncora traz href (ambas as aspas) e texto "NNN - Título". Itens sem esse
- * formato são ignorados (nunca adivinhados). `access` sai UNKNOWN salvo
- * cadeado explícito no item — FREE só após abrir o capítulo.
+ * formato são ignorados (nunca adivinhados).
  */
 export function parseChapterListHtml(
   html: string,
@@ -118,10 +81,6 @@ export function parseChapterListHtml(
       title: (heading[2] ?? '').trim(),
       language,
       url,
-      access: classifyFliptruAccess({
-        listingItemHtml: segment.slice(0, 2500),
-        pageImageCount: 0,
-      }),
     });
   }
   return refs;
@@ -221,14 +180,6 @@ export class FliptruAdapter implements SourceAdapter {
   async getChapterPages(chapter: ChapterRef): Promise<ChapterPages> {
     const html = await this.deps.fetchText(chapter.url);
     const pages = parseChapterPagesHtml(html);
-    const access = classifyFliptruAccess({
-      chapterHtml: html,
-      pageImageCount: pages.length,
-    });
-    return { chapter: { ...chapter, access }, access, pages };
-  }
-
-  classifyAccess(input: ClassifyAccessInput): AccessClassification {
-    return classifyFliptruAccess(input);
+    return { chapter, pages };
   }
 }

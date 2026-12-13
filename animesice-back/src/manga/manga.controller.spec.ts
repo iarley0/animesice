@@ -626,9 +626,6 @@ describe('Manga controllers & upload guard', () => {
         title: 'Obra A',
         synopsis: 'Sinopse',
         status: MangaStatus.ONGOING,
-        credits: 'Equipe',
-        sourceUrl: 'https://example.org/obra-a',
-        license: 'CC-BY-4.0',
       };
       mangaService.createManga.mockResolvedValue({ id: 'm1', ...dto });
       await expect(adminController.create(dto)).resolves.toMatchObject({
@@ -660,8 +657,6 @@ describe('Manga controllers & upload guard', () => {
       const updated = await adminController.patch('obra-a', {
         title: ' Novo ',
         synopsis: ' Sinopse ',
-        credits: ' Cred ',
-        license: ' Lic ',
         author: '   ',
         artist: ' Artista ',
         alternativeTitles: [' Alt 1 ', '', 'Alt 1'],
@@ -673,8 +668,6 @@ describe('Manga controllers & upload guard', () => {
         data: {
           title: 'Novo',
           synopsis: 'Sinopse',
-          credits: 'Cred',
-          license: 'Lic',
           author: null,
           artist: 'Artista',
           alternativeTitles: ['Alt 1'],
@@ -721,9 +714,6 @@ describe('Manga controllers & upload guard', () => {
         number: 1,
         title: 'Cap 1',
         language: 'pt-BR',
-        credits: 'Equipe',
-        sourceUrl: 'https://example.org/c1',
-        license: 'CC-BY-4.0',
       };
       const req = {} as Request;
 
@@ -761,9 +751,6 @@ describe('Manga controllers & upload guard', () => {
         {
           title: 'Cap 1',
           language: 'pt-BR',
-          credits: 'Equipe',
-          sourceUrl: 'https://example.org/c1',
-          license: 'CC-BY-4.0',
           number: 1,
         },
         [{ buffer: file.buffer, mime: 'image/png' }],

@@ -14,8 +14,6 @@ export const MAX_MANIFEST_BYTES = 10 * 1024 * 1024;
 export const MAX_DIMENSION = 6000;
 export const MAX_PIXELS = 24_000_000;
 
-export type AccessClassification = 'FREE' | 'BLOCKED' | 'UNKNOWN';
-
 export interface PageImageRef {
   url: string;
   alt?: string;
@@ -31,21 +29,11 @@ export interface ChapterRef {
   title: string;
   language: string;
   url: string;
-  access: AccessClassification;
 }
 
 export interface ChapterPages {
   chapter: ChapterRef;
-  access: AccessClassification;
   pages: PageImageRef[];
-}
-
-export interface ClassifyAccessInput {
-  /** Fragmento HTML do item do capítulo na listagem (escopo do marcador). */
-  listingItemHtml?: string;
-  /** Documento HTML da página do capítulo (ausente = capítulo não aberto). */
-  chapterHtml?: string;
-  pageImageCount: number;
 }
 
 export interface SourceAdapter {
@@ -53,7 +41,6 @@ export interface SourceAdapter {
   discoverWork(sourceWorkUrl: string): Promise<DiscoveredWork>;
   listChapters(work: DiscoveredWork): Promise<ChapterRef[]>;
   getChapterPages(chapter: ChapterRef): Promise<ChapterPages>;
-  classifyAccess(input: ClassifyAccessInput): AccessClassification;
 }
 
 /** Fetcher de HTML injetado no adaptador (testes usam fixtures, sem rede). */

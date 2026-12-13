@@ -1,11 +1,10 @@
 /**
- * Auto-ingestão de mangá licenciada (Cycle 3) — descoberta automática, sem
- * prep manual por capítulo, no mesmo ciclo do sync (boot/tick/manual):
+ * Auto-ingestão de mangá (Cycle 3) — descoberta automática, sem prep manual
+ * por capítulo, no mesmo ciclo do sync (boot/tick/manual):
  *
- * Para cada fonte da allowlist em código (fail-closed: nada fora da lista é
- * buscado), baixa a listagem oficial, compara com o banco e importa só os
- * capítulos ausentes (download das páginas via fetchSafeRaw com teto de
- * bytes → conversão WebP do catalog-prep → importSeedChapter idempotente).
+ * Para cada fonte configurada em código, baixa a listagem, compara com o
+ * banco e importa só os capítulos ausentes (download das páginas via
+ * fetchSafeRaw com teto de bytes → conversão WebP → importSeedChapter idempotente).
  *
  * Teto por execução (MANGA_AUTOINGEST_MAX_CHAPTERS, padrão 6) mantém cada
  * ciclo curto: o restante entra nos próximos ticks. Desligável com
@@ -24,7 +23,6 @@ import {
   lowResVariantUrl,
   parsePepperEpisodeList,
   parsePepperEpisodePage,
-  PEPPER_LICENSE,
   PEPPER_MANGA_METADATA,
   PEPPER_SLUG,
   PEPPER_SOURCES,
@@ -37,11 +35,23 @@ import {
   type StaticChapterDef,
   type StaticWorkDef,
 } from './static-source';
+import {
+  MANGALIVRE_SITEMAP_URL,
+  MANGALIVRE_SOURCES,
+  mangalivreCatalogSlug,
+  parseMangalivreChapterList,
+  parseMangalivreChapterPages,
+  parseMangalivreWorkMetadata,
+  parseMangalivreWorkSitemap,
+  type MangalivreChapterRef,
+  type MangalivreSourceDef,
+} from './mangalivre-source';
 
 const MAX_HTML_BYTES = 2 * 1024 * 1024;
 const MAX_RAW_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_PAGES = 100;
 const MAX_CHAPTER_BYTES = 40 * 1024 * 1024;
+const MAX_WORK_PAGES_PER_RUN = 25;
 const DEFAULT_MAX_CHAPTERS = 6;
 
 export type FetchBytes = (url: string, maxBytes: number) => Promise<Buffer>;
@@ -82,6 +92,8 @@ export interface AutoIngestSummary {
   imported: number;
   skipped: number;
   failures: string[];
+  mangalivreDiscovered?: number;
+  mangalivreImported?: number;
 }
 
 function autoIngestEnabled(): boolean {
@@ -177,15 +189,46 @@ export class MangaAutoIngestService {
       number: episode.number,
       title: parsed.title,
       language: source.language,
-      credits: source.credits,
-      sourceUrl: episode.url,
-      license: PEPPER_LICENSE,
     };
     const created = await this.manga.importSeedChapter(
       PEPPER_SLUG,
       metadata,
       pages,
       mangaMetadata,
+    );
+    return created ? 'imported' : 'skipped';
+  }
+
+  private async importMangalivreChapter(
+    source: MangalivreSourceDef,
+    chapter: MangalivreChapterRef,
+    mangaMetadata: MangaMetadata,
+    fetchBytes: FetchBytes,
+  ): Promise<'imported' | 'skipped'> {
+    const existingManga = await this.prisma.manga.findUnique({
+      where: { slug: source.slug },
+      select: { id: true, enabled: true },
+    });
+    if (existingManga?.enabled === false) return 'skipped';
+
+    const chapterHtml = (
+      await fetchBytes(chapter.url, MAX_HTML_BYTES)
+    ).toString('utf8');
+    const images = parseMangalivreChapterPages(chapterHtml, chapter);
+    if (images.length === 0) {
+      throw new Error('nenhuma página encontrada na página do capítulo');
+    }
+    const pages = await this.fetchImagePages(images, fetchBytes);
+    const metadata: ChapterMetadata = {
+      number: chapter.number,
+      title: chapter.title,
+      language: chapter.language,
+    };
+    const created = await this.manga.importSeedChapter(
+      source.slug,
+      metadata,
+      pages,
+      existingManga ? undefined : mangaMetadata,
     );
     return created ? 'imported' : 'skipped';
   }
@@ -209,9 +252,6 @@ export class MangaAutoIngestService {
       number: chapter.number,
       title: chapter.title,
       language,
-      credits: work.metadata.credits,
-      sourceUrl: work.metadata.sourceUrl,
-      license: work.metadata.license,
     };
     const created = await this.manga.importSeedChapter(
       work.slug,
@@ -225,6 +265,7 @@ export class MangaAutoIngestService {
   async run(
     fetchBytes: FetchBytes = fetchBytesSafe,
     staticWorks: readonly StaticWorkDef[] = STATIC_WORKS,
+    mangalivreSources: readonly MangalivreSourceDef[] = MANGALIVRE_SOURCES,
   ): Promise<AutoIngestSummary> {
     const summary: AutoIngestSummary = {
       imported: 0,
@@ -239,9 +280,9 @@ export class MangaAutoIngestService {
     const attemptBudget = importBudget * 3;
     let attempts = 0;
 
-    // Obras estáticas em domínio público entram primeiro: são poucas e cada
-    // uma é uma obra nova no catálogo; o backlog de episódios licenciados
-    // vem em seguida, dentro do mesmo teto por execução.
+    // Obras estáticas entram primeiro: são poucas e cada uma é uma obra nova
+    // no catálogo; o backlog de episódios vem em seguida, dentro do mesmo teto
+    // por execução.
     for (const work of staticWorks) {
       for (const chapter of work.chapters) {
         if (summary.imported >= importBudget || attempts >= attemptBudget) {
@@ -311,6 +352,168 @@ export class MangaAutoIngestService {
           if (outcome === 'imported') summary.imported += 1;
           else summary.skipped += 1;
         } catch (error) {
+          summary.failures.push(`${id}: ${errorText(error)}`);
+        }
+      }
+    }
+
+    if (
+      mangalivreSources.length > 0 &&
+      summary.imported < importBudget &&
+      attempts < attemptBudget
+    ) {
+      type MangalivreCandidate = MangalivreSourceDef & {
+        configured: boolean;
+      };
+      const candidates: MangalivreCandidate[] = mangalivreSources.map(
+        (source) => ({ ...source, configured: true }),
+      );
+      const seenSlugs = new Set(candidates.map((candidate) => candidate.slug));
+
+      let sitemapUrl: string;
+      try {
+        sitemapUrl = `${new URL(mangalivreSources[0]!.workUrl).origin}/wp-manga-sitemap.xml`;
+      } catch {
+        sitemapUrl = MANGALIVRE_SITEMAP_URL;
+      }
+      try {
+        const sitemapXml = (
+          await fetchBytes(sitemapUrl, MAX_HTML_BYTES)
+        ).toString('utf8');
+        for (const workUrl of parseMangalivreWorkSitemap(sitemapXml)) {
+          const sourceSlug = /\/manga\/([^/]+)\//.exec(workUrl)?.[1];
+          if (!sourceSlug) continue;
+          const slug = mangalivreCatalogSlug(sourceSlug);
+          if (!slug || seenSlugs.has(slug)) continue;
+          seenSlugs.add(slug);
+          candidates.push({
+            slug,
+            workUrl,
+            language: 'pt-BR',
+            configured: false,
+          });
+        }
+      } catch (error) {
+        summary.failures.push(`mangalivre: sitemap: ${errorText(error)}`);
+      }
+
+      summary.mangalivreDiscovered = candidates.length;
+      summary.mangalivreImported = 0;
+
+      const slugs = candidates.map((candidate) => candidate.slug);
+      const mangaRows = await this.prisma.manga.findMany({
+        where: { slug: { in: slugs } },
+        select: { id: true, slug: true, enabled: true },
+      });
+      const mangaIds = mangaRows.map((row) => row.id);
+      const grouped = await this.prisma.mangaChapter.groupBy({
+        by: ['mangaId'],
+        where: { mangaId: { in: mangaIds } },
+        _count: { id: true },
+      });
+      const countByMangaId = new Map(
+        grouped.map((group) => [group.mangaId, group._count.id]),
+      );
+      const countBySlug = new Map<string, number>();
+      const mangaIdBySlug = new Map<string, string>();
+      const enabledBySlug = new Map<string, boolean>();
+      for (const row of mangaRows) {
+        countBySlug.set(row.slug, countByMangaId.get(row.id) ?? 0);
+        mangaIdBySlug.set(row.slug, row.id);
+        enabledBySlug.set(row.slug, row.enabled);
+      }
+      const orderedCandidates = [...candidates].sort((a, b) => {
+        const byCount =
+          (countBySlug.get(a.slug) ?? 0) - (countBySlug.get(b.slug) ?? 0);
+        if (byCount !== 0) return byCount;
+        if (a.configured !== b.configured) return a.configured ? -1 : 1;
+        return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
+      });
+
+      let workPagesFetched = 0;
+      for (const candidate of orderedCandidates) {
+        if (
+          summary.imported >= importBudget ||
+          attempts >= attemptBudget ||
+          workPagesFetched >= MAX_WORK_PAGES_PER_RUN
+        ) {
+          break;
+        }
+        if (enabledBySlug.get(candidate.slug) === false) {
+          summary.skipped += 1;
+          continue;
+        }
+        workPagesFetched += 1;
+        let chapters: MangalivreChapterRef[];
+        let workMetadata: MangaMetadata;
+        try {
+          const listHtml = (
+            await fetchBytes(candidate.workUrl, MAX_HTML_BYTES)
+          ).toString('utf8');
+          chapters = parseMangalivreChapterList(
+            listHtml,
+            candidate.workUrl,
+            candidate.language,
+          );
+          workMetadata = parseMangalivreWorkMetadata(
+            listHtml,
+            candidate.slug,
+            candidate.language,
+          );
+        } catch (error) {
+          summary.failures.push(
+            `${candidate.slug}:${candidate.language}: listagem: ${errorText(error)}`,
+          );
+          continue;
+        }
+
+        if (chapters.length === 0) {
+          summary.failures.push(
+            `${candidate.slug}:${candidate.language}: listagem: nenhum capítulo encontrado`,
+          );
+          continue;
+        }
+
+        const mangaId = mangaIdBySlug.get(candidate.slug);
+        let existingChapterIds = new Set<string>();
+        if (mangaId) {
+          const rows = await this.prisma.mangaChapter.findMany({
+            where: { mangaId },
+            select: { id: true },
+          });
+          existingChapterIds = new Set(rows.map((row) => row.id));
+        }
+        const missingChapter = chapters.find(
+          (chapter) =>
+            !existingChapterIds.has(
+              this.chapterId(chapter.number, chapter.language, candidate.slug),
+            ),
+        );
+        if (!missingChapter) {
+          summary.skipped += 1;
+          continue;
+        }
+
+        attempts += 1;
+        try {
+          const outcome = await this.importMangalivreChapter(
+            candidate,
+            missingChapter,
+            workMetadata,
+            fetchBytes,
+          );
+          if (outcome === 'imported') {
+            summary.imported += 1;
+            summary.mangalivreImported = (summary.mangalivreImported ?? 0) + 1;
+          } else {
+            summary.skipped += 1;
+          }
+        } catch (error) {
+          const id = this.chapterId(
+            missingChapter.number,
+            missingChapter.language,
+            candidate.slug,
+          );
           summary.failures.push(`${id}: ${errorText(error)}`);
         }
       }

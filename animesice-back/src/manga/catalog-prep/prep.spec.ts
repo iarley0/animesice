@@ -32,10 +32,6 @@ const entry: AllowlistEntry = {
   id: 'obra-teste',
   adapter: 'local-dir',
   sourceWorkUrl: 'https://example.test/obra',
-  license: 'CC-BY-4.0',
-  licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
-  legalBasis: 'CC-BY-4.0',
-  credits: 'Equipe de teste',
   language: 'pt-BR',
   enabled: true,
 };
@@ -76,13 +72,11 @@ describe('prep local-dir (plano dry + build)', () => {
         {
           number: 1,
           title: 'Capítulo Um',
-          access: 'FREE',
           pages: ['paginas/p1.png', 'paginas/p2.png'],
         },
         {
           number: 2,
           title: 'Capítulo Dois',
-          access: 'FREE',
           pages: ['paginas/p3.png'],
         },
       ],
@@ -118,21 +112,10 @@ describe('prep local-dir (plano dry + build)', () => {
     expect(plan.chapters).toHaveLength(2);
     expect(plan.chapters[0]).toMatchObject({
       number: 1,
-      access: 'FREE',
       pageFiles: 2,
     });
     expect(plan.chapters[0]!.rawBytes).toBeGreaterThan(0);
     await expect(access(outDir)).rejects.toThrow();
-  });
-
-  it('plano dry recusa capítulo BLOCKED explicitamente', async () => {
-    const page = await pngPage();
-    await writeInput(
-      [{ number: 1, title: 'Preso', access: 'BLOCKED', pages: ['p1.png'] }],
-      { 'p1.png': page },
-    );
-    const plan = await planPreparedCatalog(entry, inputDir);
-    expect(plan.refusals.join('\n')).toContain('BLOCKED');
   });
 
   it('build publica catálogo válido (assets primeiro, manifesto por último)', async () => {
@@ -151,17 +134,17 @@ describe('prep local-dir (plano dry + build)', () => {
     expect(validation.errors).toEqual([]);
   });
 
-  it('build recusa capítulo BLOCKED e não deixa manifesto nem staging', async () => {
+  it('build inválido não deixa manifesto nem staging', async () => {
     const page = await pngPage();
     await writeInput(
       [
-        { number: 1, title: 'Livre', access: 'FREE', pages: ['p1.png'] },
-        { number: 2, title: 'Preso', access: 'BLOCKED', pages: ['p2.png'] },
+        { number: 1, title: 'Capítulo Um', pages: ['p1.png'] },
+        { number: 2, title: 'Capítulo Dois', pages: ['ausente.png'] },
       ],
-      { 'p1.png': page, 'p2.png': page },
+      { 'p1.png': page },
     );
     await expect(buildCatalog({ entry, inputDir, outDir })).rejects.toThrow(
-      /BLOCKED/,
+      /não encontrado/,
     );
     await expect(access(join(outDir, 'manifest.json'))).rejects.toThrow();
     const leftovers = (await readdir(root)).filter((name) =>
@@ -170,19 +153,7 @@ describe('prep local-dir (plano dry + build)', () => {
     expect(leftovers).toEqual([]);
   });
 
-  it('build recusa capítulo UNKNOWN', async () => {
-    const page = await pngPage();
-    await writeInput(
-      [{ number: 1, title: 'Incerto', access: 'UNKNOWN', pages: ['p1.png'] }],
-      { 'p1.png': page },
-    );
-    await expect(buildCatalog({ entry, inputDir, outDir })).rejects.toThrow(
-      /UNKNOWN/,
-    );
-    await expect(access(outDir)).rejects.toThrow();
-  });
-
-  it('build honra work.languages e créditos/sourceUrl por capítulo', async () => {
+  it('build preserva work.languages e usa apenas metadados atuais', async () => {
     const page = await pngPage();
     await writeInput(
       [
@@ -190,10 +161,7 @@ describe('prep local-dir (plano dry + build)', () => {
           number: 3,
           title: 'Capítulo Três',
           label: 'Episode 03',
-          access: 'FREE',
           language: 'pt-BR',
-          credits: 'Créditos só do capítulo',
-          sourceUrl: 'https://example.test/cap3/fontes',
           pages: ['p1.png'],
         },
       ],
@@ -202,14 +170,15 @@ describe('prep local-dir (plano dry + build)', () => {
     );
     const prepared = await loadPreparedWork(inputDir);
     expect(prepared.work.languages).toEqual(['pt-BR', 'en']);
-    expect(prepared.chapters[0]!.credits).toBe('Créditos só do capítulo');
     const mangaMetadata = buildMangaMetadata(entry, prepared.work);
     expect(mangaMetadata.languages).toEqual(['pt-BR', 'en']);
-    expect(mangaMetadata.credits).toBe(entry.credits);
-    expect(mangaMetadata.sourceUrl).toBe(entry.sourceWorkUrl);
-    expect(buildChapterMetadata(entry, prepared.chapters[0]!)).toMatchObject({
-      credits: 'Créditos só do capítulo',
-      sourceUrl: 'https://example.test/cap3/fontes',
+    expect(mangaMetadata).not.toHaveProperty('credits');
+    expect(mangaMetadata).not.toHaveProperty('sourceUrl');
+    expect(mangaMetadata).not.toHaveProperty('license');
+    expect(buildChapterMetadata(entry, prepared.chapters[0]!)).toEqual({
+      number: 3,
+      title: 'Capítulo Três',
+      language: 'pt-BR',
     });
     await buildCatalog({ entry, inputDir, outDir });
     const validation = await validateCatalogDir(outDir);
@@ -240,7 +209,6 @@ describe('prep local-dir (plano dry + build)', () => {
         {
           number: 3,
           title: 'Capítulo Três EN',
-          access: 'FREE',
           language: 'en',
           pages: ['p1.png'],
         },

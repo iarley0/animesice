@@ -3,10 +3,6 @@
     "id": "pepper-and-carrot",
     "adapter": "local-dir",
     "sourceWorkUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-    "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/",
-    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-    "legalBasis": "CC-BY-4.0",
-    "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
     "language": "pt-BR",
     "enabled": true
   },
@@ -14,10 +10,6 @@
     "id": "pepper-and-carrot-en",
     "adapter": "local-dir",
     "sourceWorkUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
-    "license": "CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/",
-    "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-    "legalBasis": "CC-BY-4.0",
-    "credits": "Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.",
     "language": "en",
     "enabled": true,
     "mangaSlug": "pepper-and-carrot"

@@ -135,6 +135,8 @@ enum WishlistPriority {
 }
 
 model User {
+  supporterVipUntil          DateTime?                  @db.Timestamptz(6)
+  donations                 Donation[]
   gachaItemListings         GachaItemListing[]
   mangaEntries              MangaEntry[]
   mangaProgress             MangaProgress[]
@@ -268,9 +270,6 @@ model Manga {
   languages         String[]       @default([])
   status            MangaStatus    @default(ONGOING)
   coverUrl          String?
-  credits           String
-  sourceUrl         String
-  license           String
   enabled           Boolean        @default(true)
   updatedAt         DateTime       @updatedAt
   chapters          MangaChapter[]
@@ -293,9 +292,6 @@ model MangaChapter {
   number      Float
   title       String
   language    String
-  credits     String
-  sourceUrl   String
-  license     String
   enabled     Boolean         @default(true)
   publishedAt DateTime        @default(now())
   pages       MangaPage[]
@@ -372,6 +368,39 @@ model ProfileBackground {
 model SiteSetting {
   key   String  @id
   value String?
+}
+
+model Donation {
+  id                String   @id @default(uuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amountCents       Int
+  message           String?
+  anonymous         Boolean  @default(false)
+  messageHidden     Boolean  @default(false)
+  nameHidden        Boolean  @default(false)
+  vipDays           Int
+  status            String   @default("PENDING")
+  idempotencyKey    String
+  reference         String?  @unique
+  checkoutUrl       String?
+  expiresAt         DateTime? @db.Timestamptz(6)
+  confirmedAt       DateTime? @db.Timestamptz(6)
+  reversedAt        DateTime? @db.Timestamptz(6)
+  createdAt         DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([userId, idempotencyKey])
+  @@index([status, confirmedAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model DonationSnooze {
+  subjectKey   String
+  dayKey       String
+  count        Int      @default(0)
+  snoozedUntil DateTime? @db.Timestamptz(6)
+  @@id([subjectKey, dayKey])
+  @@index([snoozedUntil])
 }
 
 /// Artigos editoriais gerenciados pelo CMS do painel administrativo.

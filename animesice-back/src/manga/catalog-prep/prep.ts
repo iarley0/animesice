@@ -19,11 +19,7 @@ import {
   type BuiltChapter,
   type Manifest,
 } from './manifest';
-import {
-  MAX_CHAPTER_BYTES,
-  MAX_PAGES,
-  type AccessClassification,
-} from './types';
+import { MAX_CHAPTER_BYTES, MAX_PAGES } from './types';
 
 // Caminho genérico de entrada preparada (único build suportado neste ciclo):
 // o operador monta localmente um diretório com prep.json + arquivos de página
@@ -40,21 +36,12 @@ import {
 //             "alternativeTitles"?: ["..."], "languages"?: ["pt-BR", ...] },
 //   "chapters": [
 //     { "number": 1, "title": "...", "label"?: "001 - ...",
-//       "access": "FREE" | "BLOCKED" | "UNKNOWN",
-//       "sourceUrl"?: "https://...", "language"?: "pt-BR",
-//       "credits"?: "...", "pages": ["paginas/pag-01.png", ...] }
+//       "language"?: "pt-BR", "pages": ["paginas/pag-01.png", ...] }
 //   ]
 // }
-// Slug de catálogo (`mangaSlug` da entrada, padrão: o `id`), idioma (por
-// entrada), créditos/licença e sourceUrl da obra vêm da allowlist (nunca do
-// prep.json) — a allowlist é a autoridade fail-closed.
-// Exceções deliberadas, ambas opcionais: `work.languages` lista TODOS os
-// idiomas do `mangaMetadata` (padrão: só o idioma da entrada) — necessário
-// quando um prep parcial (ex.: só pt-BR) alimenta uma obra cujo catálogo já
-// tem outros idiomas, pois o seed exige `mangaMetadata` idêntico entre
-// grupos; e `chapter.credits`/`chapter.sourceUrl` por capítulo (padrão:
-// créditos e URL da allowlist) para créditos específicos do idioma do
-// capítulo e para a página de fontes própria de cada capítulo.
+// Slug de catálogo (`mangaSlug` da entrada, padrão: o `id`) e idioma vêm da
+// allowlist. Exceção: `work.languages` lista todos os idiomas do catálogo,
+// necessário quando um prep parcial alimenta uma obra com vários idiomas.
 
 const MAX_RAW_FILE_BYTES = 64 * 1024 * 1024;
 
@@ -73,10 +60,7 @@ export interface PreparedChapterInput {
   number: number;
   title: string;
   label?: string;
-  access: AccessClassification;
-  sourceUrl?: string;
   language?: string;
-  credits?: string;
   pages: string[];
 }
 
@@ -89,7 +73,6 @@ export interface DryChapterPlan {
   number: number;
   title: string;
   language: string;
-  access: AccessClassification;
   pageFiles: number;
   rawBytes: number;
 }
@@ -201,16 +184,6 @@ export async function loadPreparedWork(
     if (typeof number !== 'number' || !Number.isFinite(number) || number < 0) {
       throw new Error(`prep.json inválido: chapters[${index}].number`);
     }
-    const accessValue = rawChapter.access;
-    if (
-      accessValue !== 'FREE' &&
-      accessValue !== 'BLOCKED' &&
-      accessValue !== 'UNKNOWN'
-    ) {
-      throw new Error(
-        `prep.json inválido: chapters[${index}].access deve ser FREE, BLOCKED ou UNKNOWN`,
-      );
-    }
     const pages = rawChapter.pages;
     if (
       !Array.isArray(pages) ||
@@ -227,15 +200,8 @@ export async function loadPreparedWork(
       ...(typeof rawChapter.label === 'string'
         ? { label: rawChapter.label }
         : {}),
-      access: accessValue,
-      ...(typeof rawChapter.sourceUrl === 'string'
-        ? { sourceUrl: rawChapter.sourceUrl }
-        : {}),
       ...(typeof rawChapter.language === 'string'
         ? { language: rawChapter.language }
-        : {}),
-      ...(typeof rawChapter.credits === 'string'
-        ? { credits: rawChapter.credits }
         : {}),
       pages: pages as string[],
     } satisfies PreparedChapterInput;
@@ -267,9 +233,6 @@ export function buildMangaMetadata(
     ...(work.genres !== undefined ? { genres: work.genres } : {}),
     languages: work.languages ?? [entry.language],
     status: work.status,
-    credits: entry.credits,
-    sourceUrl: entry.sourceWorkUrl,
-    license: entry.license,
   };
 }
 
@@ -288,9 +251,6 @@ export function buildChapterMetadata(
     number: chapter.number,
     title: chapter.title,
     language: entry.language,
-    credits: chapter.credits ?? entry.credits,
-    sourceUrl: chapter.sourceUrl ?? entry.sourceWorkUrl,
-    license: entry.license,
   };
 }
 
@@ -351,8 +311,8 @@ async function statInputFile(
 
 /**
  * Plano dry: lê só prep.json + metadados dos arquivos locais. Não converte,
- * não baixa e não escreve nada. Divergências (BLOCKED/UNKNOWN, idioma,
- * arquivo ausente) viram recusas explícitas no plano.
+ * não baixa e não escreve nada. Idioma divergente e arquivos ausentes viram
+ * recusas explícitas no plano.
  */
 export async function planPreparedCatalog(
   entry: AllowlistEntry,
@@ -364,11 +324,6 @@ export async function planPreparedCatalog(
   const refusals: string[] = [];
   const chapters: DryChapterPlan[] = [];
   for (const chapter of work.chapters) {
-    if (chapter.access !== 'FREE') {
-      refusals.push(
-        `Capítulo ${chapter.number} com acesso ${chapter.access} (build exige FREE)`,
-      );
-    }
     if (chapter.language !== undefined && chapter.language !== entry.language) {
       refusals.push(
         `Capítulo ${chapter.number} com idioma ${chapter.language} != allowlist ${entry.language}`,
@@ -388,7 +343,6 @@ export async function planPreparedCatalog(
       number: chapter.number,
       title: chapter.title,
       language: entry.language,
-      access: chapter.access,
       pageFiles: chapter.pages.length,
       rawBytes,
     });
@@ -414,8 +368,8 @@ async function pathExists(target: string): Promise<boolean> {
  * Constrói o catálogo em staging (assets primeiro, manifest.json por último
  * via rename atômico no mesmo filesystem), valida o staging inteiro com o
  * mesmo validador da CLI e só então publica movendo staging -> destino.
- * Recusa destino existente, capítulo BLOCKED/UNKNOWN e qualquer estouro de
- * limite; em falha, staging é removido e o destino não é criado.
+ * Recusa destino existente e qualquer estouro de limite; em falha, staging é
+ * removido e o destino não é criado.
  */
 export async function buildCatalog(options: {
   entry: AllowlistEntry;
@@ -434,11 +388,6 @@ export async function buildCatalog(options: {
   const mangaMetadata = buildMangaMetadata(entry, prepared.work);
   await validateMangaMetadata(mangaMetadata, catalogSlug(entry));
   for (const chapter of prepared.chapters) {
-    if (chapter.access !== 'FREE') {
-      throw new Error(
-        `Capítulo ${chapter.number} com acesso ${chapter.access} (build exige FREE)`,
-      );
-    }
     if (chapter.language !== undefined && chapter.language !== entry.language) {
       throw new Error(
         `Capítulo ${chapter.number} com idioma ${chapter.language} != allowlist ${entry.language}`,

@@ -6,7 +6,6 @@ import {
   IsNumber,
   IsOptional,
   IsString,
-  IsUrl,
   Min,
   MinLength,
   Max,
@@ -52,10 +51,6 @@ export class MangaAdminDto {
   @Matches(/^[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*$/, { each: true })
   languages?: string[];
   @IsEnum(MangaStatus) status!: MangaStatus;
-  @IsString() @Matches(/\S/) @MaxLength(2000) credits!: string;
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
-  sourceUrl!: string;
-  @IsString() @Matches(/\S/) @MaxLength(500) license!: string;
 }
 export class MangaPatchDto {
   @ValidateIf((_, v) => v !== undefined)
@@ -96,19 +91,6 @@ export class MangaPatchDto {
   @ValidateIf((_, v) => v !== undefined)
   @IsEnum(MangaStatus)
   status?: MangaStatus;
-  @ValidateIf((_, v) => v !== undefined)
-  @IsString()
-  @Matches(/\S/)
-  @MaxLength(2000)
-  credits?: string;
-  @ValidateIf((_, v) => v !== undefined)
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
-  sourceUrl?: string;
-  @ValidateIf((_, v) => v !== undefined)
-  @IsString()
-  @Matches(/\S/)
-  @MaxLength(500)
-  license?: string;
 }
 export class AvailabilityDto {
   @IsBoolean() enabled!: boolean;
@@ -127,10 +109,6 @@ export class ChapterImportDto {
   @IsString()
   @Matches(/^[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*$/)
   language!: string;
-  @IsString() @Matches(/\S/) @MaxLength(2000) credits!: string;
-  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
-  sourceUrl!: string;
-  @IsString() @Matches(/\S/) @MaxLength(500) license!: string;
 }
 export class CatalogQueryDto {
   @ValidateIf((_, v) => v !== undefined) @IsString() @MaxLength(200) q?: string;

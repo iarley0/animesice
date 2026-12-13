@@ -15,18 +15,12 @@ describe('MangaService', () => {
     title: 'Sample Manga',
     synopsis: 'Synopsis text',
     status: MangaStatus.ONGOING,
-    credits: 'Scan Team',
-    sourceUrl: 'https://example.test/manga',
-    license: 'CC-BY-4.0',
   };
 
   const baseChapterMeta = {
     number: 1,
     title: 'Updated title',
     language: 'en',
-    credits: 'Team',
-    sourceUrl: 'https://example.test/chapter',
-    license: 'CC BY',
   };
 
   beforeEach(() => {
@@ -85,9 +79,6 @@ describe('MangaService', () => {
         number: 1,
         title: 'Updated title',
         language: 'en',
-        credits: 'Team',
-        sourceUrl: 'https://example.test/chapter',
-        license: 'CC BY',
       },
       [{ buffer: Buffer.from('page'), mime: 'image/png' }],
     );
@@ -96,7 +87,7 @@ describe('MangaService', () => {
       expect.objectContaining({
         update: expect.objectContaining({
           title: 'Updated title',
-          credits: 'Team',
+          language: 'en',
         }),
       }),
     );
@@ -153,9 +144,6 @@ describe('MangaService', () => {
         genres: [' Action ', '   ', 'Drama'],
         languages: [' pt-BR ', '', 'en'],
         status: MangaStatus.COMPLETED,
-        credits: '  Scan  ',
-        sourceUrl: '  http://example.test/m  ',
-        license: '  MIT  ',
       });
 
       expect(prisma.manga.create).toHaveBeenCalledWith({
@@ -169,9 +157,6 @@ describe('MangaService', () => {
           genres: ['Action', 'Drama'],
           languages: ['pt-BR', 'en'],
           status: MangaStatus.COMPLETED,
-          credits: 'Scan',
-          sourceUrl: 'http://example.test/m',
-          license: 'MIT',
         },
       });
     });
@@ -204,21 +189,6 @@ describe('MangaService', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
       await expect(
         service.createManga({ ...baseMangaMeta, title: '   ' }),
-      ).rejects.toBeInstanceOf(BadRequestException);
-    });
-
-    it.each([
-      { credits: '   ' },
-      { license: '' },
-      { sourceUrl: 'not-a-valid-url' },
-      { sourceUrl: 'ftp://example.test/manga' },
-      { sourceUrl: 'https://user@example.test/manga' },
-      { sourceUrl: 'https://:pass@example.test/manga' },
-      { credits: undefined as any },
-      { license: undefined as any },
-    ])('rejects invalid credits metadata: %p', async (override) => {
-      await expect(
-        service.createManga({ ...baseMangaMeta, ...override }),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
   });

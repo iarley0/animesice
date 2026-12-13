@@ -1,4 +1,3 @@
-import * as http from 'node:http';
 import * as zlib from 'node:zlib';
 import request from 'supertest';
 import sharp from 'sharp';
@@ -121,10 +120,6 @@ describe('Manga platform contract (e2e)', () => {
   let readerUserId: string;
   let adminUserId: string;
 
-  let trapServer: http.Server;
-  let trapBaseUrl: string;
-  let trapHits = 0;
-
   let chapter1Id: string;
   let chapter2Id: string;
   let chapter3Id: string;
@@ -152,18 +147,6 @@ describe('Manga platform contract (e2e)', () => {
     })
       .jpeg()
       .toBuffer();
-
-    trapServer = http.createServer((_req, res) => {
-      trapHits += 1;
-      res.writeHead(200, { 'Content-Type': 'text/plain' });
-      res.end('ssrf-trap');
-    });
-    await new Promise<void>((resolve) => {
-      trapServer.listen(0, '127.0.0.1', () => resolve());
-    });
-    const addr = trapServer.address();
-    const port = typeof addr === 'object' && addr ? addr.port : 0;
-    trapBaseUrl = `http://127.0.0.1:${port}`;
 
     const password = 'QaPassword123!';
     const admin = await createTestUser(
@@ -198,9 +181,6 @@ describe('Manga platform contract (e2e)', () => {
   });
 
   afterAll(async () => {
-    if (trapServer) {
-      await new Promise<void>((resolve) => trapServer.close(() => resolve()));
-    }
     if (createdUserIds.length > 0) {
       await prisma().adminAuditLog.deleteMany({
         where: { adminId: { in: createdUserIds } },
@@ -252,9 +232,6 @@ describe('Manga platform contract (e2e)', () => {
           title: 'Forbidden',
           synopsis: 'Blocked',
           status: 'ONGOING',
-          credits: 'Team',
-          sourceUrl: `${trapBaseUrl}/forbidden`,
-          license: 'CC-BY-4.0',
         })
         .expect(403);
       await readerAgent
@@ -272,36 +249,11 @@ describe('Manga platform contract (e2e)', () => {
       await readerAgent
         .delete(`/admin/mangas/${slugA}/chapters/ch-1`)
         .expect(403);
-      expect(trapHits).toBe(0);
     });
   });
 
-  describe('Admin creation, provenance validation, and SSRF protection', () => {
-    it('rejects manga creation missing credits, sourceUrl, or license', async () => {
-      const base = {
-        slug: `${slugA}-invalid`,
-        title: 'Invalid Provenance',
-        synopsis: 'Missing license fields',
-        status: 'ONGOING',
-      };
-
-      await adminAgent
-        .post('/admin/mangas')
-        .send({ ...base, sourceUrl: `${trapBaseUrl}/a`, license: 'MIT' })
-        .expect(400);
-      await adminAgent
-        .post('/admin/mangas')
-        .send({ ...base, credits: 'Studio', license: 'MIT' })
-        .expect(400);
-      await adminAgent
-        .post('/admin/mangas')
-        .send({ ...base, credits: 'Studio', sourceUrl: `${trapBaseUrl}/b` })
-        .expect(400);
-
-      expect(trapHits).toBe(0);
-    });
-
-    it('creates and updates manga metadata without fetching sourceUrl and writes audit log', async () => {
+  describe('Admin creation and audit log', () => {
+    it('creates and updates manga metadata and writes audit log', async () => {
       const createRes = await adminAgent.post('/admin/mangas').send({
         slug: slugA,
         title: `QA Manga Alpha ${runId}`,
@@ -312,13 +264,8 @@ describe('Manga platform contract (e2e)', () => {
         genres: ['Action', 'Mystery'],
         languages: ['pt-BR'],
         status: 'ONGOING',
-        credits: 'QA Licensing Group',
-        sourceUrl: `${trapBaseUrl}/manga-a`,
-        license: 'CC-BY-4.0',
       });
       expect([200, 201]).toContain(createRes.status);
-      expect(trapHits).toBe(0);
-
       const secondRes = await adminAgent.post('/admin/mangas').send({
         slug: slugB,
         title: `QA Manga Beta ${runId}`,
@@ -329,13 +276,8 @@ describe('Manga platform contract (e2e)', () => {
         genres: ['Drama'],
         languages: ['en'],
         status: 'COMPLETED',
-        credits: 'QA Beta Licensing',
-        sourceUrl: `${trapBaseUrl}/manga-b`,
-        license: 'CC-BY-SA-4.0',
       });
       expect([200, 201]).toContain(secondRes.status);
-      expect(trapHits).toBe(0);
-
       await adminAgent
         .patch(`/admin/mangas/${slugA}`)
         .send({ synopsis: 'Updated QA synopsis' })
@@ -355,28 +297,13 @@ describe('Manga platform contract (e2e)', () => {
   });
 
   describe('Chapter import, image validation, atomicity, and idempotency', () => {
-    it('rejects empty, malformed, spoofed, missing-provenance, and oversized chapters atomically', async () => {
+    it('rejects empty, malformed, spoofed, and oversized chapters atomically', async () => {
       // Missing pages
       await adminAgent
         .post(`/admin/mangas/${slugA}/chapters`)
         .field('number', '90')
         .field('title', 'Empty Chapter')
         .field('language', 'pt-BR')
-        .field('credits', 'QA Licensing')
-        .field('sourceUrl', `${trapBaseUrl}/ch90`)
-        .field('license', 'CC-BY-4.0')
-        .expect(400);
-
-      // Missing provenance
-      await adminAgent
-        .post(`/admin/mangas/${slugA}/chapters`)
-        .field('number', '91')
-        .field('title', 'Missing Provenance')
-        .field('language', 'pt-BR')
-        .attach('pages', VALID_PNG_1X1, {
-          filename: '001.png',
-          contentType: 'image/png',
-        })
         .expect(400);
 
       // Unsupported MIME
@@ -385,9 +312,6 @@ describe('Manga platform contract (e2e)', () => {
         .field('number', '92')
         .field('title', 'Bad MIME')
         .field('language', 'pt-BR')
-        .field('credits', 'QA Licensing')
-        .field('sourceUrl', `${trapBaseUrl}/ch92`)
-        .field('license', 'CC-BY-4.0')
         .attach('pages', Buffer.from('%PDF-1.4\n', 'utf8'), {
           filename: '001.pdf',
           contentType: 'application/pdf',
@@ -400,9 +324,6 @@ describe('Manga platform contract (e2e)', () => {
         .field('number', '93')
         .field('title', 'Huge Dimensions')
         .field('language', 'pt-BR')
-        .field('credits', 'QA Licensing')
-        .field('sourceUrl', `${trapBaseUrl}/ch93`)
-        .field('license', 'CC-BY-4.0')
         .attach('pages', createOversizedHeaderPng(7000, 7000), {
           filename: '001.png',
           contentType: 'image/png',
@@ -415,9 +336,6 @@ describe('Manga platform contract (e2e)', () => {
         .field('number', '99')
         .field('title', 'Partial Poison')
         .field('language', 'pt-BR')
-        .field('credits', 'QA Licensing')
-        .field('sourceUrl', `${trapBaseUrl}/ch99`)
-        .field('license', 'CC-BY-4.0')
         .attach('pages', VALID_PNG_1X1, {
           filename: '001.png',
           contentType: 'image/png',
@@ -437,7 +355,6 @@ describe('Manga platform contract (e2e)', () => {
       ).find((m) => m.slug === slugA);
       expect(targetManga).toBeDefined();
       expect(targetManga!.chapters.map((c) => c.number)).not.toContain(99);
-      expect(trapHits).toBe(0);
     });
 
     it('imports valid chapters, serves private bytea media with ETag/304, and reimports idempotently', async () => {
@@ -447,9 +364,6 @@ describe('Manga platform contract (e2e)', () => {
         .field('number', '2')
         .field('title', 'Chapter Two')
         .field('language', 'pt-BR')
-        .field('credits', 'QA Licensing')
-        .field('sourceUrl', `${trapBaseUrl}/ch2`)
-        .field('license', 'CC-BY-4.0')
         .attach('pages', validJpeg1x1, {
           filename: '001.jpg',
           contentType: 'image/jpeg',
@@ -462,9 +376,6 @@ describe('Manga platform contract (e2e)', () => {
         .field('number', '1')
         .field('title', 'Beta Chapter One')
         .field('language', 'en')
-        .field('credits', 'QA Beta Licensing')
-        .field('sourceUrl', `${trapBaseUrl}/beta-ch1`)
-        .field('license', 'CC-BY-SA-4.0')
         .attach('pages', VALID_PNG_1X1, {
           filename: '001.png',
           contentType: 'image/png',
@@ -476,9 +387,6 @@ describe('Manga platform contract (e2e)', () => {
         .field('number', '1')
         .field('title', 'Chapter One')
         .field('language', 'pt-BR')
-        .field('credits', 'QA Licensing')
-        .field('sourceUrl', `${trapBaseUrl}/ch1`)
-        .field('license', 'CC-BY-4.0')
         .attach('pages', VALID_PNG_1X1, {
           filename: '001.png',
           contentType: 'image/png',
@@ -488,8 +396,6 @@ describe('Manga platform contract (e2e)', () => {
           contentType: 'image/png',
         });
       expect([200, 201]).toContain(ch1Res.status);
-      expect(trapHits).toBe(0);
-
       const detailRes = await request(getHttpServer())
         .get(`/mangas/${slugA}`)
         .expect(200);
@@ -517,9 +423,6 @@ describe('Manga platform contract (e2e)', () => {
         .field('number', '1')
         .field('title', 'Chapter One')
         .field('language', 'pt-BR')
-        .field('credits', 'QA Licensing')
-        .field('sourceUrl', `${trapBaseUrl}/ch1`)
-        .field('license', 'CC-BY-4.0')
         .attach('pages', VALID_PNG_1X1, {
           filename: '001.png',
           contentType: 'image/png',
@@ -545,9 +448,6 @@ describe('Manga platform contract (e2e)', () => {
         .field('number', '1')
         .field('title', 'Chapter One Revised')
         .field('language', 'pt-BR')
-        .field('credits', 'QA Licensing')
-        .field('sourceUrl', `${trapBaseUrl}/ch1-v2`)
-        .field('license', 'CC-BY-4.0')
         .attach('pages', VALID_PNG_2X2, {
           filename: '001.png',
           contentType: 'image/png',
@@ -741,9 +641,6 @@ describe('Manga platform contract (e2e)', () => {
         .field('number', '3')
         .field('title', 'Chapter Three Notification')
         .field('language', 'pt-BR')
-        .field('credits', 'QA Licensing')
-        .field('sourceUrl', `${trapBaseUrl}/ch3`)
-        .field('license', 'CC-BY-4.0')
         .attach('pages', VALID_PNG_1X1, {
           filename: '001.png',
           contentType: 'image/png',
@@ -989,9 +886,6 @@ describe('Manga platform contract (e2e)', () => {
           genres: ['Action'],
           languages: ['pt-BR'],
           status: 'ONGOING',
-          credits: 'QA WebP Group',
-          sourceUrl: 'https://example.org/webp-qa',
-          license: 'CC-BY-4.0',
         });
         expect([200, 201]).toContain(createRes.status);
 
@@ -1000,9 +894,6 @@ describe('Manga platform contract (e2e)', () => {
           .field('number', '1')
           .field('title', 'Large WebP Chapter')
           .field('language', 'pt-BR')
-          .field('credits', 'QA WebP Group')
-          .field('sourceUrl', 'https://example.org/webp-qa-ch1')
-          .field('license', 'CC-BY-4.0')
           .attach('pages', largeWebp, {
             filename: '001.webp',
             contentType: 'image/webp',

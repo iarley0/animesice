@@ -7,13 +7,13 @@
  *   npm run manga:prep:build -- --work-id <id> --input <dir> --out <dir>
  *   npm run manga:prep:validate -- --catalog-dir <dir>
  *
- * Recusa fail-closed: obra fora da allowlist, desabilitada ou com campo
- * vazio sai com código != 0 e nenhum manifesto é escrito. `dry` não baixa
- * nada (nem imagens, nem HTML). `build` neste ciclo só suporta o adaptador
+ * Recusa: obra desconhecida/desabilitada ou dados de entrada inválidos saem
+ * com código != 0 e nenhum manifesto é escrito. `dry` não baixa nada (nem
+ * imagens, nem HTML). `build` neste ciclo só suporta o adaptador
  * `local-dir` (entrada preparada pelo operador); adaptadores de rede
  * (fliptru) são Cycle 3 e são recusados aqui antes de qualquer escrita.
  * Allowlist: --allowlist, $MANGA_PREP_ALLOWLIST ou
- * scripts/manga-prep/allowlist.json (nasce vazia: zero obras habilitadas).
+ * scripts/manga-prep/allowlist.json.
  */
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -67,7 +67,7 @@ function printPlan(plan: DryPlan): void {
   console.log(`[PREP:dry] obra=${plan.slug} adapter=${plan.adapter}`);
   for (const chapter of plan.chapters) {
     console.log(
-      `[PREP:dry] cap.${chapter.number} "${chapter.title}" idioma=${chapter.language} acesso=${chapter.access} arquivos=${chapter.pageFiles} brutoBytes=${chapter.rawBytes}`,
+      `[PREP:dry] cap.${chapter.number} "${chapter.title}" idioma=${chapter.language} arquivos=${chapter.pageFiles} brutoBytes=${chapter.rawBytes}`,
     );
   }
   for (const refusal of plan.refusals) {

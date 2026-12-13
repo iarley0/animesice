@@ -69,9 +69,6 @@ function makeMangaMetadata(slug: string, title: string) {
     genres: ['Ação'],
     languages: ['pt-BR'],
     status: MangaStatus.ONGOING,
-    credits: 'Equipe QA Autorizada',
-    sourceUrl: `https://example.org/mangas/${slug}`,
-    license: 'CC-BY-4.0',
   };
 }
 
@@ -84,9 +81,6 @@ function makeChapterMetadata(
     number,
     title,
     language,
-    credits: 'Equipe QA Autorizada',
-    sourceUrl: `https://example.org/chapters/${number}`,
-    license: 'CC-BY-4.0',
   };
 }
 

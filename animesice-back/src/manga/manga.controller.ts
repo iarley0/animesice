@@ -351,12 +351,6 @@ export class MangaAdminController {
       ...(metadata.synopsis !== undefined
         ? { synopsis: metadata.synopsis.trim() }
         : {}),
-      ...(metadata.credits !== undefined
-        ? { credits: metadata.credits.trim() }
-        : {}),
-      ...(metadata.license !== undefined
-        ? { license: metadata.license.trim() }
-        : {}),
       ...(metadata.author !== undefined
         ? { author: metadata.author.trim() || null }
         : {}),

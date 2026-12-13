@@ -1,7 +1,7 @@
 /**
- * Fonte oficial Pepper&Carrot (CC BY 4.0) — parsing puro e testável do site
- * peppercarrot.com para o auto-ingestão (Cycle 3). Nenhum fetch aqui: o
- * serviço consome estas funções com HTML já baixado via fetchSafeRaw.
+ * Fonte Pepper&Carrot — parsing puro e testável do site peppercarrot.com para
+ * o auto-ingestão (Cycle 3). Nenhum fetch aqui: o serviço consome estas
+ * funções com HTML já baixado via fetchSafeRaw.
  *
  * Estrutura conhecida do site:
  * - listagem: /{pt|en}/webcomics/peppercarrot.html com links
@@ -13,35 +13,24 @@ import type { MangaMetadata } from '../manga.service';
 
 export const PEPPER_BASE_URL = 'https://www.peppercarrot.com';
 export const PEPPER_SLUG = 'pepper-and-carrot';
-export const PEPPER_LICENSE =
-  'CC BY 4.0 (commercial use permitted with attribution): https://creativecommons.org/licenses/by/4.0/';
 
 export interface PepperLanguageSource {
   /** Segmento de idioma no site ("pt" | "en"). */
   siteLang: string;
   /** Código de idioma do catálogo ("pt-BR" | "en"). */
   language: string;
-  credits: string;
   listUrl: string;
 }
-
-const PT_CREDITS =
-  'Arte e roteiro: David Revoy. Português (Brasil): tradução Frederico Batista, correção Alexandre E. Almeida. Inglês original: proofreading Amireeti e Alex Gryson.';
-const EN_CREDITS =
-  'Arte e roteiro: David Revoy. English original. Proofreading: Amireeti and Alex Gryson.';
 
 export const PEPPER_SOURCES: readonly PepperLanguageSource[] = [
   {
     siteLang: 'pt',
     language: 'pt-BR',
-    credits:
-      'Arte e roteiro: David Revoy. Tradução: Frederico Batista. Correção: Alexandre E. Almeida.',
     listUrl: `${PEPPER_BASE_URL}/pt/webcomics/peppercarrot.html`,
   },
   {
     siteLang: 'en',
     language: 'en',
-    credits: EN_CREDITS,
     listUrl: `${PEPPER_BASE_URL}/en/webcomics/peppercarrot.html`,
   },
 ];
@@ -49,17 +38,12 @@ export const PEPPER_SOURCES: readonly PepperLanguageSource[] = [
 export const PEPPER_MANGA_METADATA: MangaMetadata = {
   slug: PEPPER_SLUG,
   title: 'Pepper&Carrot',
-  synopsis:
-    'Webcomic de fantasia de David Revoy. Reprodução WebP; licença CC BY 4.0: https://creativecommons.org/licenses/by/4.0/',
+  synopsis: 'Webcomic de fantasia de David Revoy.',
   author: 'David Revoy',
   artist: 'David Revoy',
   genres: ['fantasy', 'webcomic'],
   languages: ['pt-BR', 'en'],
   status: 'ONGOING',
-  credits: PT_CREDITS,
-  sourceUrl:
-    'https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html',
-  license: PEPPER_LICENSE,
 };
 
 export interface PepperEpisodeRef {
