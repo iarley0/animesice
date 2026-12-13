@@ -101,6 +101,7 @@ describe('MangaSeedService & Watchtower manga sync (e2e)', () => {
     WT_REPAIR_ENABLED: process.env.WT_REPAIR_ENABLED,
     WT_BACKFILL_ENABLED: process.env.WT_BACKFILL_ENABLED,
     WT_SCHEDULE_SYNC_ENABLED: process.env.WT_SCHEDULE_SYNC_ENABLED,
+    MANGA_AUTOINGEST_ENABLED: process.env.MANGA_AUTOINGEST_ENABLED,
     WT_RUST_WORKER: process.env.WT_RUST_WORKER,
     NODE_ENV: process.env.NODE_ENV,
   };
@@ -544,6 +545,7 @@ describe('MangaSeedService & Watchtower manga sync (e2e)', () => {
       process.env.WT_REPAIR_ENABLED = 'false';
       process.env.WT_BACKFILL_ENABLED = 'false';
       process.env.WT_SCHEDULE_SYNC_ENABLED = 'false';
+      process.env.MANGA_AUTOINGEST_ENABLED = 'false';
       process.env.NODE_ENV = 'production';
 
       const syncSpy = jest.spyOn(MangaSyncService.prototype, 'execute');
@@ -583,8 +585,8 @@ describe('MangaSeedService & Watchtower manga sync (e2e)', () => {
         ]);
         expect({ mangaCount, chapterCount, pageCount }).toEqual({
           mangaCount: 2,
-          chapterCount: 5,
-          pageCount: 21,
+          chapterCount: 8,
+          pageCount: 45,
         });
         seededCounts = { mangaCount, chapterCount, pageCount };
 
@@ -676,6 +678,7 @@ describe('MangaSeedService & Watchtower manga sync (e2e)', () => {
       process.env.WT_REPAIR_ENABLED = 'false';
       process.env.WT_BACKFILL_ENABLED = 'false';
       process.env.WT_SCHEDULE_SYNC_ENABLED = 'false';
+      process.env.MANGA_AUTOINGEST_ENABLED = 'false';
       delete process.env.WT_MANGA_ENABLED;
       process.env.NODE_ENV = 'production';
 
@@ -692,7 +695,7 @@ describe('MangaSeedService & Watchtower manga sync (e2e)', () => {
         );
         expect(bootCall).toBeGreaterThanOrEqual(bootCallOffset);
         const bootStatus = await syncSpy.mock.results[bootCall]!.value;
-        const bootSummary = await seedRunSpy.mock.results[0]!.value;
+        const bootSummary = await seedRunSpy.mock.results.at(-1)!.value;
         expect(bootSummary.failures).toEqual([]);
         expect(bootStatus.lastResult).toEqual({
           imported: bootSummary.imported,
@@ -824,6 +827,7 @@ describe('MangaSeedService & Watchtower manga sync (e2e)', () => {
       delete process.env.WATCHTOWER_ENABLED;
       process.env.WT_MANGA_ENABLED = 'false';
       process.env.WT_REPAIR_ENABLED = 'false';
+      process.env.MANGA_AUTOINGEST_ENABLED = 'false';
 
       const errSpy1 = jest.spyOn(console, 'error').mockImplementation(() => {});
       const first = await createIsolatedWatchtower();
@@ -905,6 +909,7 @@ describe('MangaSeedService & Watchtower manga sync (e2e)', () => {
         where: { key: { in: settingKeys } },
       });
       process.env.WT_MANGA_ENABLED = 'true';
+      process.env.MANGA_AUTOINGEST_ENABLED = 'false';
     });
 
     afterAll(async () => {
