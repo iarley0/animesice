@@ -19,16 +19,7 @@ import {
   type ChapterMetadata,
   type MangaMetadata,
 } from '../manga.service';
-import {
-  lowResVariantUrl,
-  parsePepperEpisodeList,
-  parsePepperEpisodePage,
-  PEPPER_MANGA_METADATA,
-  PEPPER_SLUG,
-  PEPPER_SOURCES,
-  type PepperEpisodeRef,
-  type PepperLanguageSource,
-} from './pepper-source';
+import { lowResVariantUrl } from './pepper-source';
 import {
   commonsFileUrl,
   STATIC_WORKS,
@@ -124,11 +115,7 @@ export class MangaAutoIngestService {
     private readonly manga: MangaService,
   ) {}
 
-  private chapterId(
-    number: number,
-    language: string,
-    slug: string = PEPPER_SLUG,
-  ): string {
+  private chapterId(number: number, language: string, slug: string): string {
     return `${slug}:${String(number)}:${language.trim().toLowerCase()}`;
   }
 
@@ -143,7 +130,7 @@ export class MangaAutoIngestService {
       try {
         raw = await fetchBytes(url, MAX_RAW_IMAGE_BYTES);
       } catch (error) {
-        // hi-res pode não existir em episódios antigos: tenta a low-res.
+        // Tenta a variante low-res quando aplicável.
         const fallback = lowResVariantUrl(url);
         if (fallback === url) throw error;
         raw = await fetchBytes(fallback, MAX_RAW_IMAGE_BYTES);
@@ -161,42 +148,6 @@ export class MangaAutoIngestService {
       }
     }
     return pages;
-  }
-
-  private async importEpisode(
-    source: PepperLanguageSource,
-    episode: PepperEpisodeRef,
-    fetchBytes: FetchBytes,
-  ): Promise<'imported' | 'skipped'> {
-    const pageHtml = (await fetchBytes(episode.url, MAX_HTML_BYTES)).toString(
-      'utf8',
-    );
-    const parsed = parsePepperEpisodePage(pageHtml, episode);
-    if (parsed.images.length === 0) {
-      throw new Error('nenhuma página encontrada na página do episódio');
-    }
-    const pages = await this.fetchImagePages(parsed.images, fetchBytes);
-
-    const existingManga = await this.prisma.manga.findUnique({
-      where: { slug: PEPPER_SLUG },
-      select: { id: true },
-    });
-    const mangaMetadata: MangaMetadata | undefined = existingManga
-      ? undefined
-      : PEPPER_MANGA_METADATA;
-
-    const metadata: ChapterMetadata = {
-      number: episode.number,
-      title: parsed.title,
-      language: source.language,
-    };
-    const created = await this.manga.importSeedChapter(
-      PEPPER_SLUG,
-      metadata,
-      pages,
-      mangaMetadata,
-    );
-    return created ? 'imported' : 'skipped';
   }
 
   private async importMangalivreChapter(
@@ -280,9 +231,9 @@ export class MangaAutoIngestService {
     const attemptBudget = importBudget * 3;
     let attempts = 0;
 
-    // Obras estáticas entram primeiro: são poucas e cada uma é uma obra nova
-    // no catálogo; o backlog de episódios vem em seguida, dentro do mesmo teto
-    // por execução.
+    // Ordem por execução: obras estáticas primeiro (são poucas e cada uma é
+    // uma obra nova no catálogo), depois a descoberta MangaLivre, dentro do
+    // mesmo teto por execução.
     for (const work of staticWorks) {
       for (const chapter of work.chapters) {
         if (summary.imported >= importBudget || attempts >= attemptBudget) {
@@ -313,47 +264,6 @@ export class MangaAutoIngestService {
       }
       if (summary.imported >= importBudget || attempts >= attemptBudget) {
         break;
-      }
-    }
-
-    for (const source of PEPPER_SOURCES) {
-      if (summary.imported >= importBudget || attempts >= attemptBudget) {
-        break;
-      }
-      let episodes: PepperEpisodeRef[];
-      try {
-        const listHtml = (
-          await fetchBytes(source.listUrl, MAX_HTML_BYTES)
-        ).toString('utf8');
-        episodes = parsePepperEpisodeList(listHtml, source.siteLang);
-      } catch (error) {
-        summary.failures.push(
-          `${PEPPER_SLUG}:${source.language}: listagem: ${errorText(error)}`,
-        );
-        continue;
-      }
-
-      for (const episode of episodes) {
-        if (summary.imported >= importBudget || attempts >= attemptBudget) {
-          break;
-        }
-        const id = this.chapterId(episode.number, source.language);
-        const existing = await this.prisma.mangaChapter.findUnique({
-          where: { id },
-          select: { id: true },
-        });
-        if (existing) {
-          summary.skipped += 1;
-          continue;
-        }
-        attempts += 1;
-        try {
-          const outcome = await this.importEpisode(source, episode, fetchBytes);
-          if (outcome === 'imported') summary.imported += 1;
-          else summary.skipped += 1;
-        } catch (error) {
-          summary.failures.push(`${id}: ${errorText(error)}`);
-        }
       }
     }
 
