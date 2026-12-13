@@ -78,6 +78,13 @@ export class LivePixService {
     return { reference, checkoutUrl };
   }
 
+  async createPaymentCharge(
+    amountCents: number,
+    redirectUrl: string,
+  ): Promise<LivePixCheckout> {
+    return this.createBypassCharge('', amountCents, redirectUrl);
+  }
+
   async isPaid(reference: string, minAmountCents: number): Promise<boolean> {
     const token = await this.accessToken();
     const url = new URL(`${API_URL}/v2/payments`);

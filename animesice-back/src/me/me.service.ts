@@ -22,6 +22,7 @@ export class MeService {
         isVerified: true,
         avatar: true,
         bio: true,
+        supporterVipUntil: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -31,7 +32,12 @@ export class MeService {
       throw new NotFoundException('Usuário não encontrado.');
     }
 
-    return user;
+    return {
+      ...user,
+      isSupporterVip: Boolean(
+        user.supporterVipUntil && user.supporterVipUntil.getTime() > Date.now(),
+      ),
+    };
   }
 
   async updateProfile(userId: string, dto: UpdateMeDto) {
@@ -57,7 +63,7 @@ export class MeService {
       throw new NotFoundException('Nada para atualizar.');
     }
 
-    return this.prisma.user.update({
+    const user = await this.prisma.user.update({
       where: { id: userId },
       data,
       select: {
@@ -69,10 +75,17 @@ export class MeService {
         isVerified: true,
         avatar: true,
         bio: true,
+        supporterVipUntil: true,
         createdAt: true,
         updatedAt: true,
       },
     });
+    return {
+      ...user,
+      isSupporterVip: Boolean(
+        user.supporterVipUntil && user.supporterVipUntil.getTime() > Date.now(),
+      ),
+    };
   }
 
   async getMyActivity(userId: string, page: number = 1, limit: number = 20) {

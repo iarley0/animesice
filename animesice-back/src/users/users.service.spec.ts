@@ -80,6 +80,7 @@ describe('UsersService', () => {
       prisma.user.findFirst.mockResolvedValue({ id: userId });
       prisma.user.findUnique.mockResolvedValue({
         ...userRow,
+        supporterVipUntil: new Date(Date.now() + 86400000),
         _count: {
           comments: 1,
           ratings: 2,
@@ -91,6 +92,8 @@ describe('UsersService', () => {
       });
       const result = await svc.getPublicProfile(userId);
       expect(result).toHaveProperty('name', 'John');
+      expect(result).toHaveProperty('isSupporterVip', true);
+      expect(result).not.toHaveProperty('supporterVipUntil');
     });
 
     it('deve lançar NotFoundException se privacidade fechar perfil', async () => {

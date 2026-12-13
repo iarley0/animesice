@@ -119,6 +119,7 @@ export class UsersService {
           select: { key: true, name: true, imageUrl: true },
         },
         bio: true,
+        supporterVipUntil: true,
         myAnimeList: true,
         createdAt: true,
         _count: {
@@ -141,7 +142,13 @@ export class UsersService {
       throw new NotFoundException('Usuário não encontrado.');
     }
 
-    return user;
+    const { supporterVipUntil, ...publicUser } = user;
+    return {
+      ...publicUser,
+      isSupporterVip: Boolean(
+        supporterVipUntil && supporterVipUntil.getTime() > Date.now(),
+      ),
+    };
   }
 
   /**

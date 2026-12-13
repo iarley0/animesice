@@ -48,11 +48,23 @@ describe('MeService', () => {
       const expected = { id: userId, name: 'John', email: 'john@test.com' };
       prisma.user.findUnique.mockResolvedValue(expected);
       const result = await svc.getProfile(userId);
-      expect(result).toEqual(expected);
+      expect(result).toEqual({ ...expected, isSupporterVip: false });
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
         where: { id: userId },
         select: expect.objectContaining({ id: true, email: true }),
       });
+    });
+
+    it('expõe a data VIP e o booleano calculado no perfil autenticado', async () => {
+      const { svc, prisma } = build();
+      const supporterVipUntil = new Date(Date.now() + 86400000);
+      prisma.user.findUnique.mockResolvedValue({
+        id: userId,
+        email: 'john@test.com',
+        supporterVipUntil,
+      });
+      const result = await svc.getProfile(userId);
+      expect(result).toMatchObject({ supporterVipUntil, isSupporterVip: true });
     });
 
     it('deve lançar NotFoundException se usuário não existir', async () => {
@@ -72,7 +84,7 @@ describe('MeService', () => {
         name: 'Novo',
         bio: 'Bio',
       });
-      expect(result).toEqual(expected);
+      expect(result).toEqual({ ...expected, isSupporterVip: false });
       expect(prisma.user.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: userId },

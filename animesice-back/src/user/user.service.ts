@@ -41,6 +41,9 @@ export class UserService {
     return {
       ...userWithoutPassword,
       featuredRemainder: String(featuredRemainder ?? 0n),
+      isSupporterVip: Boolean(
+        user.supporterVipUntil && user.supporterVipUntil.getTime() > Date.now(),
+      ),
     };
   }
 
@@ -57,6 +60,9 @@ export class UserService {
     return {
       ...userWithoutPassword,
       featuredRemainder: String(featuredRemainder ?? 0n),
+      isSupporterVip: Boolean(
+        user.supporterVipUntil && user.supporterVipUntil.getTime() > Date.now(),
+      ),
     };
   }
 

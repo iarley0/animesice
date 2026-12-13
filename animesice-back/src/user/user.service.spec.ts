@@ -134,6 +134,17 @@ describe('UserService', () => {
       });
     });
 
+    it('should expose VIP expiry and calculated boolean on the authenticated user payload', async () => {
+      const supporterVipUntil = new Date(Date.now() + 86400000);
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: '1',
+        email: 'test@example.com',
+        supporterVipUntil,
+      });
+      const result = await service.findById('1');
+      expect(result).toMatchObject({ supporterVipUntil, isSupporterVip: true });
+    });
+
     it('should throw NotFoundException if user not found', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
 

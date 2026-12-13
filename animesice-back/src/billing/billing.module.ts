@@ -9,5 +9,6 @@ import { CrystalPurchaseService } from '@/billing/crystal-purchase.service';
   imports: [GachaModule],
   controllers: [GachaBypassController, CrystalPurchaseController],
   providers: [LivePixService, CrystalPurchaseService],
+  exports: [LivePixService],
 })
 export class BillingModule {}
