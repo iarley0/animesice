@@ -269,6 +269,14 @@ export interface AdminNotificationSendResult extends AdminNotificationCampaign {
   duplicate: boolean;
 }
 
+export interface PublicVipFields {
+  isVip?: boolean;
+  vipTier?: string | null;
+  vipMonths?: number;
+  vipNameStyle?: string | null;
+  vipAvatarFrame?: string | null;
+}
+
 export interface CommentItem {
   id: string;
   content: string;
@@ -278,6 +286,11 @@ export interface CommentItem {
     name: string | null;
     userName: string | null;
     avatar: string | null;
+    isVip?: boolean;
+    vipTier?: string | null;
+    vipMonths?: number;
+    vipNameStyle?: string | null;
+    vipAvatarFrame?: string | null;
   };
   animeId: string | null;
   episodeId: string | null;
@@ -308,6 +321,14 @@ export interface PublicUserProfile {
   isVip?: boolean;
   vipTier?: string | null;
   vipMonths?: number;
+  vipNameStyle?: string | null;
+  vipAvatarFrame?: string | null;
+  profileBackground?: {
+    key: string;
+    name: string;
+    imageUrl: string;
+    vipOnly?: boolean;
+  } | null;
   id: string;
   name: string | null;
   userName: string | null;
@@ -560,6 +581,11 @@ export interface SocialUser {
   gachaCosmetics?: string[];
   gachaCardBack?: string | null;
   gachaLoadout?: GachaLoadout | null;
+  isVip?: boolean;
+  vipTier?: string | null;
+  vipMonths?: number;
+  vipNameStyle?: string | null;
+  vipAvatarFrame?: string | null;
 }
 
 /** Anime referenciado em um post do feed. */
@@ -1583,11 +1609,17 @@ export interface AnimeRequestItem {
     name: string | null;
     userName: string | null;
     avatar: string | null;
+    isVip?: boolean;
+    vipTier?: string | null;
+    vipMonths?: number;
+    vipNameStyle?: string | null;
+    vipAvatarFrame?: string | null;
   };
   title: string;
   alternativeTitle: string | null;
   notes: string | null;
   status: FeedbackStatus;
+  isVipPriority?: boolean;
   voteCount: number;
   hasVoted: boolean;
   adminNote: string | null;

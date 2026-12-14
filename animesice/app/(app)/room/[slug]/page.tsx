@@ -9,7 +9,10 @@ import { useAuth } from "@/lib/auth-context";
 import type { Episode, Anime } from "@/types";
 import { SyncedVideoPlayer } from "@/components/common/SyncedVideoPlayer";
 import { EpisodeLoadingState } from "@/components/common/EpisodeLoadingState";
+import { Avatar } from "@/components/common/Avatar";
 import { UserProfilePreview } from "@/features/social/identity";
+import { VipBadge } from "@/features/vip/VipBadge";
+import { vipFrameClass, vipNameClass } from "@/features/vip/cosmetics";
 import { io, Socket } from "socket.io-client";
 
 interface Participant {
@@ -18,6 +21,11 @@ interface Participant {
   name: string | null;
   avatar: string | null;
   isHost: boolean;
+  isVip?: boolean;
+  vipTier?: string | null;
+  vipMonths?: number;
+  vipNameStyle?: string | null;
+  vipAvatarFrame?: string | null;
 }
 
 function mergeMessages(
@@ -441,35 +449,57 @@ export default function RoomPage({
 
           {participants.length > 0 && (
             <div className="flex flex-wrap gap-1 border-b border-hairline px-3 py-2">
-              {participants.map((p) => (
-                <span
-                  key={p.userId}
-                  className="inline-flex items-center gap-1 rounded bg-hairline/30 px-1.5 py-0.5 text-caption"
-                >
-                  <UserProfilePreview
-                    user={{
-                      id: p.userId,
-                      userName: p.userName,
-                      name: p.name,
-                      avatar: p.avatar,
-                    }}
-                    className={`inline-flex min-h-8 items-center gap-1 ${
-                      p.isHost ? "text-ice font-medium" : "text-mist"
-                    }`}
+              {participants.map((p) => {
+                const participantFrameClass = p.isVip
+                  ? vipFrameClass(p.vipAvatarFrame, true)
+                  : "";
+                const participantNameStyle = p.isVip
+                  ? vipNameClass(p.vipNameStyle, true)
+                  : "";
+                return (
+                  <span
+                    key={p.userId}
+                    className="inline-flex items-center gap-1 rounded bg-hairline/30 px-1.5 py-0.5 text-caption"
                   >
-                    {p.avatar && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={p.avatar}
-                        alt=""
-                        className="h-4 w-4 rounded-full"
+                    <UserProfilePreview
+                      user={{
+                        id: p.userId,
+                        userName: p.userName,
+                        name: p.name,
+                        avatar: p.avatar,
+                      }}
+                      className={`inline-flex min-h-8 items-center gap-1 ${
+                        p.isHost ? "font-medium" : ""
+                      }`}
+                    >
+                      {p.avatar && (
+                        <Avatar
+                          name={p.userName ?? p.name}
+                          src={p.avatar}
+                          size={16}
+                          className={participantFrameClass}
+                        />
+                      )}
+                      <span
+                        className={
+                          participantNameStyle ||
+                          (p.isHost ? "text-ice" : "text-mist")
+                        }
+                      >
+                        {p.userName ?? p.name ?? "Anônimo"}
+                      </span>
+                    </UserProfilePreview>
+                    {p.isVip && (
+                      <VipBadge
+                        size="sm"
+                        tier={p.vipTier}
+                        months={p.vipMonths}
                       />
                     )}
-                    {p.userName ?? p.name ?? "Anônimo"}
-                  </UserProfilePreview>
-                  {p.isHost && <span className="text-ice">★</span>}
-                </span>
-              ))}
+                    {p.isHost && <span className="text-ice">★</span>}
+                  </span>
+                );
+              })}
             </div>
           )}
 
@@ -484,17 +514,34 @@ export default function RoomPage({
                   Nenhuma mensagem ainda. Diga olá!
                 </p>
               )}
-              {messages.map((msg) => (
-                <div key={msg.id} className="text-body-sm">
-                  <UserProfilePreview
-                    user={msg.user}
-                    className="font-sans font-medium text-ice"
-                  >
-                    {msg.user.userName ?? msg.user.name ?? "Anônimo"}
-                  </UserProfilePreview>:{" "}
-                  <span className="text-mist">{msg.content}</span>
-                </div>
-              ))}
+              {messages.map((msg) => {
+                const msgNameStyle = msg.user?.isVip
+                  ? vipNameClass(msg.user.vipNameStyle, true)
+                  : "";
+                return (
+                  <div key={msg.id} className="text-body-sm">
+                    <UserProfilePreview
+                      user={msg.user}
+                      className={`font-sans font-medium ${msgNameStyle || "text-ice"}`}
+                    >
+                      {msg.user.userName ?? msg.user.name ?? "Anônimo"}
+                    </UserProfilePreview>
+                    {msg.user?.isVip && (
+                      <>
+                        {" "}
+                        <VipBadge
+                          size="sm"
+                          tier={msg.user.vipTier}
+                          months={msg.user.vipMonths}
+                          className="align-middle"
+                        />
+                      </>
+                    )}
+                    :{" "}
+                    <span className="text-mist">{msg.content}</span>
+                  </div>
+                );
+              })}
             </div>
             {unreadMessages > 0 && (
               <button

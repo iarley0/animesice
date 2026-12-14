@@ -160,6 +160,19 @@ export interface User {
   discordLinkedAt?: string | null;
   discordRoleSyncStatus?: DiscordRoleSyncStatus;
   discordRoleSyncedAt?: string | null;
+  vipNameStyle?: VipNameStyle | null;
+  vipAvatarFrame?: VipAvatarFrame | null;
+  profileBackground?: ProfileBackgroundOption | null;
+}
+
+export type VipNameStyle = "ice-glow" | "aurora" | "crimson-gold" | "sakura" | "prism";
+export type VipAvatarFrame = "crystal" | "gold-ring" | "neon-ice" | "eclipse";
+
+export interface ProfileBackgroundOption {
+  key: string;
+  name: string;
+  imageUrl: string;
+  vipOnly?: boolean;
 }
 
 export type VipOrderStatus = "PENDING" | "PAID" | "EXPIRED" | "CANCELLED" | "REVERSED";
@@ -173,6 +186,11 @@ export interface VipConfig {
   adblockCountdownSeconds: number;
   adblockSnoozeMinutes: number;
   discordInviteUrl: string;
+  gachaDailyBonusPct: number;
+  gachaWatchCrystalsPct: number;
+  gachaExtraSpinsPerHour: number;
+  gachaMarketTaxPct: number;
+  animeRequestVoteWeight: number;
 }
 
 export interface VipPublicConfig extends VipConfig {
@@ -1187,6 +1205,14 @@ export const api = {
   },
   deleteProfileCover: () =>
     request<User>(`/user/me/profile-cover`, { method: "DELETE" }),
+
+  listProfileBackgrounds: () =>
+    request<ProfileBackgroundOption[]>(`/users/profile-backgrounds`),
+  setProfileBackground: (key: string | null) =>
+    request<{ profileBackground: ProfileBackgroundOption | null }>(
+      `/users/me/profile-background`,
+      { method: "PATCH", body: JSON.stringify({ key }) },
+    ),
 
   getRelatedAnime: (slug: string) => request<Anime[]>(`/anime/${slug}/related`),
 
@@ -2586,6 +2612,11 @@ export interface RoomMessageItem {
     name: string | null;
     userName: string | null;
     avatar: string | null;
+    isVip?: boolean;
+    vipTier?: string | null;
+    vipMonths?: number;
+    vipNameStyle?: string | null;
+    vipAvatarFrame?: string | null;
   };
 }
 

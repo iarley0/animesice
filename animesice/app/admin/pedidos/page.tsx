@@ -6,6 +6,8 @@ import { api, ApiError } from "@/lib/api";
 import { isPrivileged } from "@/lib/role";
 import { Modal as SharedModal } from "@/components/common/Modal";
 import { PaginationControls } from "@/components/ui/PaginationControls";
+import { VipBadge } from "@/features/vip/VipBadge";
+import { vipNameClass } from "@/features/vip/cosmetics";
 import type { AnimeRequestItem, Paginated, FeedbackStatus } from "@/types";
 
 const PAGE_SIZE = 20;
@@ -116,11 +118,23 @@ export default function AdminPedidosPage() {
         <div className="admin-empty mt-4">Nenhum pedido encontrado.</div>
       ) : (
         <div className="mt-4 space-y-3">
-          {items.map((item) => (
-            <div key={item.id} className="admin-card p-4">
+          {items.map((item) => {
+            const requesterNameStyle = item.user?.isVip
+              ? vipNameClass(item.user.vipNameStyle, true)
+              : "";
+            return (
+            <div
+              key={item.id}
+              className={`admin-card p-4 ${item.isVipPriority ? "border-ice/40" : ""}`}
+            >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
+                    {item.isVipPriority && (
+                      <span className="inline-flex items-center rounded-full border border-ice/50 bg-ice/15 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-ice">
+                        Pedido VIP
+                      </span>
+                    )}
                     <span className={`badge ${STATUS_BADGE[item.status] ?? "badge-muted"}`}>
                       {STATUS_LABELS[item.status] ?? item.status}
                     </span>
@@ -144,9 +158,21 @@ export default function AdminPedidosPage() {
                       {item.adminNote}
                     </div>
                   )}
-                  <p className="mt-2 font-mono text-caption text-mist">
-                    Por: {item.user.userName ?? item.user.name ?? "—"}
-                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2 font-mono text-caption text-mist">
+                    <span>
+                      Por:{" "}
+                      <span className={requesterNameStyle || undefined}>
+                        {item.user?.userName ?? item.user?.name ?? "—"}
+                      </span>
+                    </span>
+                    {item.user?.isVip && (
+                      <VipBadge
+                        size="sm"
+                        tier={item.user.vipTier}
+                        months={item.user.vipMonths}
+                      />
+                    )}
+                  </div>
                 </div>
                 <button
                   onClick={() => {
@@ -160,7 +186,8 @@ export default function AdminPedidosPage() {
                 </button>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -177,7 +204,14 @@ export default function AdminPedidosPage() {
           onClose={() => setActionModal(null)}
           title="Gerenciar pedido de anime"
         >
-          <p className="text-body-md font-medium text-snow">{actionModal.title}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-body-md font-medium text-snow">{actionModal.title}</p>
+            {actionModal.isVipPriority && (
+              <span className="inline-flex items-center rounded-full border border-ice/50 bg-ice/15 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-ice">
+                Pedido VIP
+              </span>
+            )}
+          </div>
           <p className="mt-1 font-mono text-caption text-mist">
             {actionModal.voteCount} votos · {new Date(actionModal.createdAt).toLocaleDateString("pt-BR")}
           </p>

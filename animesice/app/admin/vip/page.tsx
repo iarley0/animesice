@@ -501,6 +501,91 @@ export default function AdminVipPage() {
                 }
               />
             </label>
+            <label>
+              Bônus diário Gacha VIP (%)
+              <input
+                type="number"
+                min={0}
+                max={200}
+                step={1}
+                className="mt-1 block min-h-11 w-full border border-mist/30 bg-ink px-3"
+                value={draft.gachaDailyBonusPct ?? 25}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    gachaDailyBonusPct: Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+            <label>
+              Cristais assistindo VIP (%)
+              <input
+                type="number"
+                min={0}
+                max={200}
+                step={1}
+                className="mt-1 block min-h-11 w-full border border-mist/30 bg-ink px-3"
+                value={draft.gachaWatchCrystalsPct ?? 25}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    gachaWatchCrystalsPct: Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+            <label>
+              Giros extras/hora Gacha VIP
+              <input
+                type="number"
+                min={0}
+                max={10}
+                step={1}
+                className="mt-1 block min-h-11 w-full border border-mist/30 bg-ink px-3"
+                value={draft.gachaExtraSpinsPerHour ?? 1}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    gachaExtraSpinsPerHour: Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+            <label>
+              Taxa mercado Gacha VIP (0–0.5, ex.: 0.05 = 5%)
+              <input
+                type="number"
+                min={0}
+                max={0.5}
+                step={0.01}
+                className="mt-1 block min-h-11 w-full border border-mist/30 bg-ink px-3"
+                value={draft.gachaMarketTaxPct ?? 0.05}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    gachaMarketTaxPct: Number(e.target.value),
+                  })
+                }
+              />
+            </label>
+            <label>
+              Peso de voto Pedidos VIP (1–5)
+              <input
+                type="number"
+                min={1}
+                max={5}
+                step={1}
+                className="mt-1 block min-h-11 w-full border border-mist/30 bg-ink px-3"
+                value={draft.animeRequestVoteWeight ?? 2}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    animeRequestVoteWeight: Number(e.target.value),
+                  })
+                }
+              />
+            </label>
           </fieldset>
           <button
             disabled={savingConfig}

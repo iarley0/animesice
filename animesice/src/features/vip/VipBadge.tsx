@@ -1,21 +1,33 @@
+import { getVipEvolutionTier } from "./cosmetics";
+
 export function VipBadge({
   tier = "BASIC",
+  months,
   size = "md",
   className = "",
 }: {
   tier?: string | null;
+  months?: number;
   size?: "sm" | "md";
   className?: string;
 }) {
-  const label = tier && tier !== "BASIC" ? `VIP ${tier}` : "VIP";
-  const padding =
+  const evolution = getVipEvolutionTier(Math.max(0, months ?? 0));
+  const label =
     size === "sm"
-      ? "px-2 py-0.5 text-[10px]"
-      : "px-2.5 py-1 text-[11px]";
+      ? "VIP"
+      : months !== undefined
+        ? `VIP ${evolution.label}`
+        : tier && tier !== "BASIC"
+          ? `VIP ${tier}`
+          : "VIP";
+
+  const padding =
+    size === "sm" ? "px-2 py-0.5 text-[10px]" : "px-2.5 py-1 text-[11px]";
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border border-ice/50 bg-ice/15 font-mono uppercase tracking-wider text-ice shadow-[0_0_12px_rgba(125,211,252,0.18)] ${padding} ${className}`}
+      title={months !== undefined ? `VIP ${evolution.label} (${months}m)` : "AnimeSice VIP"}
+      className={`inline-flex items-center gap-1.5 rounded-full border font-mono uppercase tracking-wider ${evolution.badgeClass} ${padding} ${className}`}
     >
       <svg
         width={size === "sm" ? 11 : 13}

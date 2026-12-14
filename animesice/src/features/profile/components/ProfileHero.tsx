@@ -15,6 +15,7 @@ import {
 } from "./FeaturedPortrait";
 import type { GachaFeatured, PublicUserProfile, ReportReason } from "@/types";
 import { SupporterVipBadge } from "@/features/donations/DonationLists";
+import { vipFrameClass, vipNameClass } from "@/features/vip/cosmetics";
 import { VipBadge } from "@/features/vip/VipBadge";
 
 const REPORT_REASONS: Array<{ value: ReportReason; label: string }> = [
@@ -95,6 +96,9 @@ export function ProfileHero({
   }
 
   const displayName = profile.name?.trim() || profile.userName || "Usuário";
+  const effectiveCover = coverImage ?? profile.profileBackground?.imageUrl ?? null;
+  const avatarFrameClass = vipFrameClass(profile.vipAvatarFrame, profile.isVip);
+  const nameStyleClass = vipNameClass(profile.vipNameStyle, profile.isVip);
   const memberSince = formatDate(profile.createdAt);
   const malUrl = profile.myAnimeList
     ? `https://myanimelist.net/profile/${encodeURIComponent(profile.myAnimeList)}`
@@ -165,9 +169,9 @@ export function ProfileHero({
     <header className="relative">
       {/* Cover — integrada ao perfil, não um card com borda. */}
       <div className="profile-cover h-44 sm:h-56 md:h-64">
-        {coverImage ? (
+        {effectiveCover ? (
           <Image
-            src={coverImage}
+            src={effectiveCover}
             alt=""
             fill
             unoptimized
@@ -224,7 +228,13 @@ export function ProfileHero({
       {/* Identidade — avatar grande, nome, bio, vínculos. */}
       <div className="mx-auto max-w-shelf px-4">
         <div className="-mt-12 flex items-end gap-4 sm:-mt-14 sm:gap-5">
-          <div className="rounded-full ring-4 ring-ink">
+          <div
+            className={`rounded-full ${
+              avatarFrameClass
+                ? `${avatarFrameClass} ring-offset-2 ring-offset-ink`
+                : "ring-4 ring-ink"
+            }`}
+          >
             <Avatar
               name={displayName}
               src={profile.equippedGachaSkin?.imageUrl ?? profile.avatar}
@@ -236,12 +246,18 @@ export function ProfileHero({
 
         <div className="mt-4 flex flex-col gap-4 md:flex-row md:items-start md:justify-between md:gap-8">
           <div className="min-w-0">
-            <h1 className="font-display text-display-2xl text-snow">
+            <h1
+              className={`w-fit max-w-full font-display text-display-2xl ${
+                nameStyleClass || "text-snow"
+              }`}
+            >
               {displayName}
             </h1>
             {(profile.isVip === true || profile.isSupporterVip === true) && (
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                {profile.isVip === true && <VipBadge tier={profile.vipTier} />}
+                {profile.isVip === true && (
+                  <VipBadge tier={profile.vipTier} months={profile.vipMonths} />
+                )}
                 {profile.isSupporterVip === true && !profile.isVip && (
                   <SupporterVipBadge />
                 )}

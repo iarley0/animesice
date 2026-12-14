@@ -12,6 +12,8 @@ import { timeAgo } from "@/lib/time";
 import { safeImageSrc, isOptimizableImageUrl } from "@/lib/url";
 import { blur } from "@/lib/blur";
 import type { PostCommentItem, SocialPost } from "@/types";
+import { VipBadge } from "@/features/vip/VipBadge";
+import { vipFrameClass, vipNameClass } from "@/features/vip/cosmetics";
 import { UserProfilePreview } from "./UserProfilePreview";
 
 /**
@@ -50,6 +52,12 @@ export function FeedPost({
 
   const isMine = !!user && user.id === post.user.id;
   const authorName = post.user.name?.trim() || post.user.userName || "Usuário";
+  const authorFrameClass = post.user?.isVip
+    ? vipFrameClass(post.user.vipAvatarFrame, true)
+    : "";
+  const authorNameStyle = post.user?.isVip
+    ? vipNameClass(post.user.vipNameStyle, true)
+    : "";
 
   async function handleLike() {
     if (!user || likeBusy) return;
@@ -152,10 +160,29 @@ export function FeedPost({
           user={post.user}
           className="flex min-w-0 flex-1 items-center gap-3"
         >
-          <Avatar name={authorName} src={post.user.avatar} size={36} />
+          <Avatar
+            name={authorName}
+            src={post.user.avatar}
+            size={36}
+            className={authorFrameClass}
+          />
           <span className="min-w-0">
-            <span className="block truncate font-medium text-snow transition-colors hover:text-ice">
-              {authorName}
+            <span className="flex items-center gap-1.5">
+              <span
+                className={`block truncate font-medium ${
+                  authorNameStyle || "text-snow transition-colors hover:text-ice"
+                }`}
+              >
+                {authorName}
+              </span>
+              {post.user?.isVip && (
+                <VipBadge
+                  size="sm"
+                  tier={post.user.vipTier}
+                  months={post.user.vipMonths}
+                  className="shrink-0"
+                />
+              )}
             </span>
             <span className="block truncate font-mono text-caption text-mist-soft">
               @{post.user.userName ?? post.user.id}
@@ -303,34 +330,56 @@ export function FeedPost({
           ) : comments.length === 0 ? (
             <EmptyState text="Nenhum comentário ainda." variant="compact" />
           ) : (
-            comments.map((c) => (
-              <div key={c.id} className="flex items-start gap-2.5">
-                <UserProfilePreview
-                  user={c.user}
-                  className="inline-flex shrink-0 self-start"
-                >
-                  <Avatar
-                    name={c.user.name || c.user.userName}
-                    src={c.user.avatar}
-                    size={24}
-                  />
-                </UserProfilePreview>
-                <div className="min-w-0 flex-1">
-                  <p className="text-body-sm">
-                    <UserProfilePreview
-                      user={c.user}
-                      className="font-medium text-ice transition-colors hover:text-snow"
-                    >
-                      {c.user.name || c.user.userName || "Usuário"}
-                    </UserProfilePreview>{" "}
-                    <span className="text-mist-soft">{c.content}</span>
-                  </p>
-                  <p className="font-mono text-caption text-mist-soft">
-                    {timeAgo(c.createdAt)}
-                  </p>
+            comments.map((c) => {
+              const commentFrameClass = c.user?.isVip
+                ? vipFrameClass(c.user.vipAvatarFrame, true)
+                : "";
+              const commentNameStyle = c.user?.isVip
+                ? vipNameClass(c.user.vipNameStyle, true)
+                : "";
+              return (
+                <div key={c.id} className="flex items-start gap-2.5">
+                  <UserProfilePreview
+                    user={c.user}
+                    className="inline-flex shrink-0 self-start"
+                  >
+                    <Avatar
+                      name={c.user.name || c.user.userName}
+                      src={c.user.avatar}
+                      size={24}
+                      className={commentFrameClass}
+                    />
+                  </UserProfilePreview>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-body-sm">
+                      <UserProfilePreview
+                        user={c.user}
+                        className={`font-medium ${
+                          commentNameStyle || "text-ice transition-colors hover:text-snow"
+                        }`}
+                      >
+                        {c.user.name || c.user.userName || "Usuário"}
+                      </UserProfilePreview>
+                      {c.user?.isVip && (
+                        <>
+                          {" "}
+                          <VipBadge
+                            size="sm"
+                            tier={c.user.vipTier}
+                            months={c.user.vipMonths}
+                            className="align-middle"
+                          />
+                        </>
+                      )}{" "}
+                      <span className="text-mist-soft">{c.content}</span>
+                    </p>
+                    <p className="font-mono text-caption text-mist-soft">
+                      {timeAgo(c.createdAt)}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ))
+              );
+            })
           )}
 
           {commentsHasMore && (

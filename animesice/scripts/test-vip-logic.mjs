@@ -10,6 +10,11 @@ import {
   isUserPaidVip,
   isUserSupporterVipOnly,
 } from "../src/features/vip/logic.ts";
+import {
+  getVipEvolutionTier,
+  vipFrameClass,
+  vipNameClass,
+} from "../src/features/vip/cosmetics.ts";
 
 const DAY_MS = 86_400_000;
 const now = Date.parse("2026-12-14T00:00:00.000Z");
@@ -120,6 +125,35 @@ const renderedBadge = execFileSync(
   { encoding: "utf8" },
 );
 assert.match(renderedBadge, /VIP/);
+
+// Phase 2 VIP cosmetics, evolution tiers, and SSR VipBadge evolution check
+assert.equal(getVipEvolutionTier(0).label, "Cristal");
+assert.equal(getVipEvolutionTier(3).label, "Safira");
+assert.equal(getVipEvolutionTier(6).label, "Aurora");
+assert.equal(getVipEvolutionTier(12).label, "Lendário");
+
+assert.match(vipNameClass("aurora", true), /bg-gradient-to-r/);
+assert.equal(vipNameClass("aurora", false), "");
+assert.equal(vipNameClass("unknown", true), "");
+
+assert.match(vipFrameClass("neon-ice", true), /ring-2/);
+assert.equal(vipFrameClass("neon-ice", false), "");
+assert.equal(vipFrameClass("unknown", true), "");
+
+const renderedLegendBadge = execFileSync(
+  "bun",
+  [
+    "-e",
+    `
+      import React from "react";
+      import { renderToStaticMarkup } from "react-dom/server";
+      import { VipBadge } from "./src/features/vip/VipBadge.tsx";
+      process.stdout.write(renderToStaticMarkup(React.createElement(VipBadge, { tier: "BASIC", months: 12 })));
+    `,
+  ],
+  { encoding: "utf8" },
+);
+assert.match(renderedLegendBadge, /Lendário/);
 
 const detectorSource = readFileSync("src/features/adblock/detectAdblock.ts", "utf8");
 const wallSource = readFileSync("src/features/adblock/AdblockWallModal.tsx", "utf8");

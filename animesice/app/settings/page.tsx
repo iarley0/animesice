@@ -15,6 +15,7 @@ import {
 } from "@/features/profile/settings";
 import { PrivacySection } from "@/components/common/PrivacySection";
 import { DiscordLinkCard } from "@/features/vip/DiscordLinkCard";
+import { VipCosmeticsCard } from "@/features/vip/VipCosmeticsCard";
 import { useVipStatus } from "@/features/vip/useVipStatus";
 import { formatDate } from "@/lib/time";
 import { passwordError } from "@/lib/password";
@@ -22,9 +23,12 @@ import { displayName } from "@/lib/displayName";
 import { Avatar } from "@/components/common/Avatar";
 
 const AVATAR_MAX_BYTES = 1024 * 1024;
+const AVATAR_VIP_ANIMATED_MAX_BYTES = 2 * 1024 * 1024;
 const AVATAR_SOURCE_MAX_BYTES = 20 * 1024 * 1024;
 const AVATAR_SIZE = 512;
 const AVATAR_ACCEPT = ["image/jpeg", "image/png"];
+const AVATAR_VIP_ACCEPT = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+const AVATAR_ANIMATED_ACCEPT = ["image/gif", "image/webp"];
 
 async function prepareAvatar(file: File): Promise<File> {
   if (file.size <= AVATAR_MAX_BYTES) return file;
@@ -169,10 +173,28 @@ export default function SettingsPage() {
     if (!file) return;
 
     const mime = file.type.toLowerCase();
-    if (!AVATAR_ACCEPT.includes(mime)) {
-      setAvatarErr("Formato inválido. Aceitos: JPG ou PNG.");
+    const allowedAccept = isVip ? AVATAR_VIP_ACCEPT : AVATAR_ACCEPT;
+    if (!allowedAccept.includes(mime)) {
+      setAvatarErr(
+        !isVip && AVATAR_ANIMATED_ACCEPT.includes(mime)
+          ? "Avatar animado (GIF ou WebP) é exclusivo para assinantes VIP. Aceitos: JPG ou PNG."
+          : isVip
+            ? "Formato inválido. Aceitos: JPG, PNG, GIF ou WebP."
+            : "Formato inválido. Aceitos: JPG ou PNG.",
+      );
       return;
     }
+
+    if (isVip && AVATAR_ANIMATED_ACCEPT.includes(mime)) {
+      if (file.size > AVATAR_VIP_ANIMATED_MAX_BYTES) {
+        setAvatarErr("Imagem animada muito grande. Máximo para GIF/WebP: 2MB.");
+        return;
+      }
+      setAvatarFile(file);
+      setAvatarPreview(URL.createObjectURL(file));
+      return;
+    }
+
     if (file.size > AVATAR_SOURCE_MAX_BYTES) {
       setAvatarErr("Imagem muito grande. Máximo: 20MB.");
       return;
@@ -384,8 +406,9 @@ export default function SettingsPage() {
               <div className="mb-4">
                 <h2 className="font-display text-display-lg text-snow">Avatar</h2>
                 <p className="text-body-sm text-mist">
-                  JPG ou PNG, até 20MB. Fotos grandes são reduzidas
-                  automaticamente. Sem foto, usamos a inicial do seu nome.
+                  {isVip
+                    ? "JPG, PNG, ou GIF/WebP animado até 2MB (VIP). Fotos estáticas grandes são reduzidas automaticamente."
+                    : "JPG ou PNG, até 20MB. Fotos grandes são reduzidas automaticamente. Sem foto, usamos a inicial do seu nome."}
                 </p>
               </div>
 
@@ -410,7 +433,11 @@ export default function SettingsPage() {
                   <input
                     ref={fileInputRef}
                     type="file"
-                    accept="image/jpeg,image/png"
+                    accept={
+                      isVip
+                        ? "image/jpeg,image/png,image/gif,image/webp"
+                        : "image/jpeg,image/png"
+                    }
                     className="hidden"
                     onChange={handleFilePicked}
                   />
@@ -648,7 +675,8 @@ export default function SettingsPage() {
 
             <PrivacySection />
 
-            <div className="md:col-span-2">
+            <div className="grid gap-6 md:col-span-2 lg:grid-cols-2">
+              <VipCosmeticsCard />
               <DiscordLinkCard hasActiveVip={isVip} />
             </div>
 

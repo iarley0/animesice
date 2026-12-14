@@ -9,6 +9,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { formatDate } from "@/lib/time";
 import type { CommentItem } from "@/types";
 import { Avatar } from "@/components/common/Avatar";
+import { VipBadge } from "@/features/vip/VipBadge";
+import { vipFrameClass, vipNameClass } from "@/features/vip/cosmetics";
 import { UserProfilePreview } from "./UserProfilePreview";
 
 interface CommentSectionProps {
@@ -270,6 +272,12 @@ function CommentRow({
 
   const isOwner = currentUserId === comment.userId;
   const likeCount = comment._count?.likes ?? 0;
+  const authorFrameClass = comment.user?.isVip
+    ? vipFrameClass(comment.user.vipAvatarFrame, true)
+    : "";
+  const authorNameStyle = comment.user?.isVip
+    ? vipNameClass(comment.user.vipNameStyle, true)
+    : "";
 
   return (
     <div className="border-l-2 border-hairline pl-4">
@@ -279,16 +287,24 @@ function CommentRow({
             name={comment.user.userName || comment.user.name}
             src={comment.user.avatar}
             size={32}
+            className={authorFrameClass}
           />
         </UserProfilePreview>
         <div className="flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <UserProfilePreview
               user={comment.user}
-              className="font-sans text-body-sm font-medium text-ice"
+              className={`font-sans text-body-sm font-medium ${authorNameStyle || "text-ice"}`}
             >
               {comment.user.userName || comment.user.name || "Anônimo"}
             </UserProfilePreview>
+            {comment.user?.isVip && (
+              <VipBadge
+                size="sm"
+                tier={comment.user.vipTier}
+                months={comment.user.vipMonths}
+              />
+            )}
             <span className="font-mono text-caption text-mist">
               {formatDate(comment.createdAt)}
             </span>
@@ -377,31 +393,47 @@ function CommentRow({
 
           {replies.length > 0 && (
             <div className="mt-3 space-y-3">
-              {replies.map((r) => (
-                <div key={r.id} className="border-l-2 border-hairline pl-3">
-                  <div className="flex items-center gap-2">
-                    <UserProfilePreview user={r.user} className="inline-flex shrink-0">
-                      <Avatar
-                        name={r.user.userName || r.user.name}
-                        src={r.user.avatar}
-                        size={20}
-                      />
-                    </UserProfilePreview>
-                    <UserProfilePreview
-                      user={r.user}
-                      className="font-sans text-body-sm font-medium text-ice"
-                    >
-                      {r.user.userName || r.user.name || "Anônimo"}
-                    </UserProfilePreview>
-                    <span className="font-mono text-caption text-mist">
-                      {formatDate(r.createdAt)}
-                    </span>
+              {replies.map((r) => {
+                const replyFrameClass = r.user?.isVip
+                  ? vipFrameClass(r.user.vipAvatarFrame, true)
+                  : "";
+                const replyNameStyle = r.user?.isVip
+                  ? vipNameClass(r.user.vipNameStyle, true)
+                  : "";
+                return (
+                  <div key={r.id} className="border-l-2 border-hairline pl-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <UserProfilePreview user={r.user} className="inline-flex shrink-0">
+                        <Avatar
+                          name={r.user.userName || r.user.name}
+                          src={r.user.avatar}
+                          size={20}
+                          className={replyFrameClass}
+                        />
+                      </UserProfilePreview>
+                      <UserProfilePreview
+                        user={r.user}
+                        className={`font-sans text-body-sm font-medium ${replyNameStyle || "text-ice"}`}
+                      >
+                        {r.user.userName || r.user.name || "Anônimo"}
+                      </UserProfilePreview>
+                      {r.user?.isVip && (
+                        <VipBadge
+                          size="sm"
+                          tier={r.user.vipTier}
+                          months={r.user.vipMonths}
+                        />
+                      )}
+                      <span className="font-mono text-caption text-mist">
+                        {formatDate(r.createdAt)}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 whitespace-pre-line text-body-sm text-mist">
+                      {r.content}
+                    </p>
                   </div>
-                  <p className="mt-0.5 whitespace-pre-line text-body-sm text-mist">
-                    {r.content}
-                  </p>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

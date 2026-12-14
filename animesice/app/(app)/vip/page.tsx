@@ -41,9 +41,9 @@ const BENEFITS = [
     tag: "Ativo agora",
   },
   {
-    title: "Badge exclusivo VIP",
+    title: "Badge evolutivo VIP",
     detail:
-      "Selo exclusivo exibido no seu perfil público para destacar quem apoia continuamente o AnimeSice.",
+      "Selo exclusivo exibido no seu perfil, comentários e salas, evoluindo de Cristal a Lendário conforme seus meses acumulados.",
     tag: "Ativo agora",
   },
   {
@@ -53,16 +53,29 @@ const BENEFITS = [
     tag: "Ativo agora",
   },
   {
-    title: "Bônus Nitro, Gacha & Pedidos",
+    title: "Perfil estilo Nitro",
     detail:
-      "Benefícios planejados na próxima etapa: avatar e capa animados, badge evolutivo, bônus no Gacha e prioridade em pedidos.",
-    tag: "Em breve · Fase 2",
+      "Avatar e capa animados (GIF/WebP até 2 MB), cor/gradiente de nome, moldura de avatar, badge evolutivo e fundos exclusivos VIP.",
+    tag: "Ativo agora",
+  },
+  {
+    title: "Vantagens no Gacha VIP",
+    detail:
+      "Gacha VIP (+25% bônus diário e cristais assistindo, +1 giro/hora, taxa de mercado 5% em vez de 10%).",
+    tag: "Ativo agora",
+  },
+  {
+    title: "Prioridade em Pedidos",
+    detail:
+      'Pedidos de Animes com selo "Pedido VIP" e voto com peso 2x na fila da comunidade.',
+    tag: "Ativo agora",
   },
 ] as const;
 
 function VipPageContent() {
   const { user, loading: authLoading, refreshUser } = useAuth();
-  const { isVip, vipExpiresAt, remainingVipDays, vipTier } = useVipStatus();
+  const { isVip, vipExpiresAt, remainingVipDays, vipTier, vipMonths } =
+    useVipStatus();
   const userId = user?.id;
   const search = useSearchParams();
   const router = useRouter();
@@ -195,7 +208,7 @@ function VipPageContent() {
         hideDefaultFooter
       >
         <div className="space-y-3">
-          <VipBadge tier={activeOrder?.tier ?? "BASIC"} />
+          <VipBadge tier={activeOrder?.tier ?? "BASIC"} months={vipMonths} />
           <h2 className="font-display text-3xl text-snow">
             Seu VIP foi ativado!
           </h2>
@@ -233,14 +246,16 @@ function VipPageContent() {
         <p className="mt-4 max-w-2xl text-mist">
           O AnimeSice é mantido por uma equipe pequena e apaixonada. Com o{" "}
           <strong className="text-snow">VIP Básico</strong> você navega{" "}
-          <strong className="text-ice">100% sem anúncios</strong>, ganha badge
-          exclusivo, recebe cargo no Discord e ajuda a manter servidores e domínio
-          no ar.
+          <strong className="text-ice">100% sem anúncios</strong>, personaliza
+          seu perfil estilo Nitro, ganha bônus no Gacha, prioridade em pedidos e
+          recebe cargo automático no Discord.
         </p>
         <div className="mt-6 flex flex-wrap gap-2">
           {[
             "Zero anúncios",
-            "Badge exclusivo",
+            "Perfil Nitro",
+            "Bônus no Gacha",
+            "Pedidos 2x",
             "Cargo no Discord",
             `Acumule até ${maxMonths} meses`,
           ].map((item) => (
@@ -279,33 +294,50 @@ function VipPageContent() {
         </div>
       )}
 
-      {!authLoading && isVip && vipExpiresAt && (
+      {!authLoading && isVip && (
         <section className="border border-ice/40 bg-ice/10 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <VipBadge tier={vipTier} />
-              <p className="text-sm text-snow">
-                Ativo até{" "}
-                <strong>
-                  {new Date(vipExpiresAt).toLocaleDateString("pt-BR")}
-                </strong>{" "}
-                ({remainingVipDays} dias restantes)
+          {vipExpiresAt ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <VipBadge tier={vipTier} months={vipMonths} />
+                  <p className="text-sm text-snow">
+                    Ativo até{" "}
+                    <strong>
+                      {new Date(vipExpiresAt).toLocaleDateString("pt-BR")}
+                    </strong>{" "}
+                    ({remainingVipDays} dias restantes)
+                  </p>
+                </div>
+                <span className="font-mono text-xs text-ice">
+                  {remainingVipDays} / {maxAccumulatedDays} dias acumulados
+                </span>
+              </div>
+              <div className="mt-3 h-2 w-full overflow-hidden bg-ink/80">
+                <div
+                  className="h-full bg-ice transition-all"
+                  style={{ width: `${progressPct}%` }}
+                />
+              </div>
+              <p className="mt-2 text-xs text-mist">
+                Você pode comprar novos passes para estender sua validade até o
+                limite máximo de {maxMonths} meses ({maxAccumulatedDays} dias).
               </p>
+            </>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <VipBadge tier={vipTier} months={vipMonths} />
+              <p className="text-sm text-snow">Seu AnimeSice VIP está ativo.</p>
             </div>
-            <span className="font-mono text-xs text-ice">
-              {remainingVipDays} / {maxAccumulatedDays} dias acumulados
-            </span>
+          )}
+          <div className="mt-4 flex flex-wrap gap-3">
+            <Link
+              href="/configuracoes"
+              className="inline-flex min-h-11 items-center bg-ice px-5 font-mono text-xs font-semibold uppercase tracking-wider text-ink transition-opacity hover:opacity-90"
+            >
+              Personalizar perfil VIP
+            </Link>
           </div>
-          <div className="mt-3 h-2 w-full overflow-hidden bg-ink/80">
-            <div
-              className="h-full bg-ice transition-all"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-          <p className="mt-2 text-xs text-mist">
-            Você pode comprar novos passes para estender sua validade até o limite
-            máximo de {maxMonths} meses ({maxAccumulatedDays} dias).
-          </p>
         </section>
       )}
 
