@@ -143,12 +143,51 @@ test.describe("Homepage & Shelf Navigation", () => {
     await expect(page.getByRole("button", { name: "Destaque 2:", exact: false })).toHaveAttribute("aria-current", "true");
   });
 
-  test("loads the Monetag tag", async ({ page }) => {
+  test("loads the Monetag tag for visitors without the ad-free cookie", async ({
+    page,
+  }) => {
+    const monetagRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("al5sm.com")) {
+        monetagRequests.push(request.url());
+      }
+    });
     await page.goto("/");
 
     const monetagScript = page.locator("script#monetag-loader");
     await expect(monetagScript).toHaveCount(1);
+    // O blockAds do beforeEach aborta al5sm.com — basta a request ter iniciado.
+    await expect
+      .poll(() => monetagRequests.length)
+      .toBeGreaterThan(0);
     await expect(monetagScript).toHaveAttribute("data-zone", "12367722");
+    await expect(monetagScript).toHaveAttribute(
+      "src",
+      "https://al5sm.com/tag.min.js",
+    );
+  });
+
+  test("does not load Monetag for ad-free users (animesice_adfree=1)", async ({
+    page,
+  }) => {
+    const monetagRequests: string[] = [];
+    page.on("request", (request) => {
+      if (request.url().includes("al5sm.com")) {
+        monetagRequests.push(request.url());
+      }
+    });
+    await page.context().addCookies([
+      {
+        name: "animesice_adfree",
+        value: "1",
+        url: "http://localhost:3000",
+      },
+    ]);
+
+    await page.goto("/");
+
+    await expect(page.locator("script#monetag-loader")).toHaveCount(0);
+    expect(monetagRequests).toHaveLength(0);
   });
 
   test("renders the AdSense slot and injects the loader on demand", async ({

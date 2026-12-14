@@ -95,6 +95,29 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
+// Gate do Monetag: o cookie `animesice_adfree=1` (não-httpOnly, emitido pelo
+// backend) só suprime anúncios próprios no front — nunca autoriza nada nas
+// APIs. Script inline bloqueante (antes da hidratação) em vez de cookies()
+// no layout, que optaria todas as rotas em rendering dinâmico. Sem o cookie,
+// injeta o tag do Monetag com o mesmo src/zone de antes.
+const monetagBootstrapScript = `(() => {
+  try {
+    const adFree = document.cookie
+      .split(";")
+      .some((cookie) => cookie.trim() === "animesice_adfree=1");
+    if (adFree) return;
+  } catch {
+    // Falha ao ler o cookie não pode virar fail-open silencioso/duplicado:
+    // sem conseguir checar o adfree, segue injetando o Monetag e loga.
+    console.error("Monetag: falha ao ler o cookie animesice_adfree.");
+  }
+  const script = document.createElement("script");
+  script.id = "monetag-loader";
+  script.src = "https://al5sm.com/tag.min.js";
+  script.dataset.zone = "12367722";
+  (document.head || document.documentElement).appendChild(script);
+})();`;
+
 const introBootstrapScript = `(() => {
   const key = "animesice:splash-seen";
   let seen = false;
@@ -127,10 +150,9 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: introBootstrapScript }}
         />
         <Script
-          id="monetag-loader"
-          src="https://al5sm.com/tag.min.js"
-          data-zone="12367722"
+          id="monetag-bootstrap"
           strategy="beforeInteractive"
+          dangerouslySetInnerHTML={{ __html: monetagBootstrapScript }}
         />
         {/* Preconnect hints no <head>: abre handshake TCP+TLS cedo sem
             baixar nada. Só origens efetivamente requisitadas no load
