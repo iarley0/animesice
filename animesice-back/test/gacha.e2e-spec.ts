@@ -79,6 +79,7 @@ describe('GachaController (e2e)', () => {
     expect(results.find((result) => result.status === 201)?.body).toEqual({
       claimed: 350,
       day: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      vipBonusApplied: false,
     });
     await prisma.gachaDailyClaim.deleteMany({ where: { userId } });
     await request(getHttpServer())
