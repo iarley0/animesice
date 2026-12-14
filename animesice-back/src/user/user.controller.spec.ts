@@ -7,6 +7,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { UserController } from '@/user/user.controller';
 import { UserService } from '@/user/user.service';
+import { AuthService } from '@/auth/auth.service';
 import {
   AvatarService,
   MAX_AVATAR_BYTES,
@@ -34,6 +35,10 @@ describe('UserController', () => {
     processVipAnimatedMedia: jest.fn(),
   };
 
+  const mockAuthService = {
+    setAdFreeCookie: jest.fn(),
+  };
+
   const mockConfig = {
     get: jest.fn((key: string) =>
       key === 'PUBLIC_BACKEND_URL'
@@ -52,6 +57,7 @@ describe('UserController', () => {
         { provide: UserService, useValue: mockUserService },
         { provide: AvatarService, useValue: mockAvatarService },
         { provide: ConfigService, useValue: mockConfig },
+        { provide: AuthService, useValue: mockAuthService },
       ],
     }).compile();
 
@@ -84,13 +90,20 @@ describe('UserController', () => {
 
   describe('getProfile', () => {
     it('chama findById com o id do usuário autenticado', async () => {
-      mockUserService.findById.mockResolvedValue({
+      const profile = {
         id: 'u1',
         email: 'a@b.com',
-      });
+        hasAdFree: true,
+      };
+      mockUserService.findById.mockResolvedValue(profile);
       const req = { user: { id: 'u1' } } as never;
-      const result = await controller.getProfile(req);
+      const res = {} as never;
+      const result = await controller.getProfile(req, res);
       expect(mockUserService.findById).toHaveBeenCalledWith('u1');
+      expect(mockAuthService.setAdFreeCookie).toHaveBeenCalledWith(
+        res,
+        profile,
+      );
       expect(result.id).toBe('u1');
     });
   });

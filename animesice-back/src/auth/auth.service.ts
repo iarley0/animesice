@@ -21,8 +21,14 @@ import { Response } from 'express';
 import { BCRYPT_ROUNDS } from '@/common/constants';
 import { MailService } from '@/mail/mail.service';
 import { TurnstileService } from '@/auth/turnstile/turnstile.service';
-import { computeVipEntitlement } from '@/vip/vip.entitlement';
+import {
+  computeVipEntitlement,
+  type VipEntitlementInput,
+} from '@/vip/vip.entitlement';
 import type { Prisma } from '@prisma/client';
+
+/** Cookie não-httpOnly lido pelo front p/ suprimir anúncios próprios. */
+export const ADFREE_COOKIE_NAME = 'animesice_adfree';
 
 @Injectable()
 export class AuthService {
@@ -89,12 +95,14 @@ export class AuthService {
     accessToken: string,
     refreshToken: string,
     role: string,
+    entitlementUser: VipEntitlementInput,
   ) {
     const opts = this.getCookieOptions();
     const refreshOpts = this.getRefreshCookieOptions();
     res.cookie('access_token', accessToken, opts);
     res.cookie('refresh_token', refreshToken, refreshOpts);
     res.cookie('role', role, { ...refreshOpts, httpOnly: false });
+    this.setAdFreeCookie(res, entitlementUser);
   }
 
   clearAuthCookies(res: Response) {
@@ -103,6 +111,55 @@ export class AuthService {
     res.clearCookie('access_token', opts);
     res.clearCookie('refresh_token', refreshOpts);
     res.clearCookie('role', { ...refreshOpts, httpOnly: false });
+    this.clearAdFreeCookie(res);
+  }
+
+  /**
+   * Cookie `animesice_adfree` (não-httpOnly, mesmo domínio/path dos demais):
+   * apenas suprime os anúncios próprios no front — NUNCA autoriza nada nas
+   * APIs; forjar o cookie equivale a usar adblock, sem ganho de privilégio.
+   * O valor deriva do `hasAdFree` computado do DB e a expiração nunca passa
+   * do fim do entitlement: a ÚLTIMA fonte ativa (VIP pago/supporter) — ou
+   * nunca, p/ ADMIN/SUPERADMIN, que usam só o teto do refresh.
+   */
+  setAdFreeCookie(res: Response, user: VipEntitlementInput) {
+    if (!computeVipEntitlement(user).hasAdFree) {
+      this.clearAdFreeCookie(res);
+      return;
+    }
+
+    const refreshOpts = this.getRefreshCookieOptions();
+    const now = Date.now();
+    const isPrivileged = user.role === 'ADMIN' || user.role === 'SUPERADMIN';
+    const futureExpiries = [user.vipExpiresAt, user.supporterVipUntil]
+      .map((value) => (value ? value.getTime() : NaN))
+      .filter((ts) => Number.isFinite(ts) && ts > now);
+    const entitlementEnd =
+      !isPrivileged && futureExpiries.length
+        ? Math.max(...futureExpiries)
+        : null;
+    const maxAge = entitlementEnd
+      ? Math.min(refreshOpts.maxAge, entitlementEnd - now)
+      : refreshOpts.maxAge;
+
+    if (maxAge <= 0) {
+      this.clearAdFreeCookie(res);
+      return;
+    }
+
+    res.cookie(ADFREE_COOKIE_NAME, '1', {
+      ...refreshOpts,
+      httpOnly: false,
+      maxAge,
+    });
+  }
+
+  private clearAdFreeCookie(res: Response) {
+    const refreshOpts = this.getRefreshCookieOptions();
+    res.clearCookie(ADFREE_COOKIE_NAME, {
+      ...refreshOpts,
+      httpOnly: false,
+    });
   }
 
   // ── Auth flows ──────────────────────────────────────────────────────

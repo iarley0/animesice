@@ -15,6 +15,8 @@ import {
   BadRequestException,
   ForbiddenException,
   PayloadTooLargeException,
+  Header,
+  Res,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
@@ -48,7 +50,9 @@ import {
   MAX_VIP_ANIMATED_BYTES,
 } from '@/upload/avatar.service';
 import { backendOrigin } from '@/common/backend-origin';
+import { AuthService } from '@/auth/auth.service';
 import type { AuthenticatedRequest } from '@/common/interfaces/request.interface';
+import type { Response } from 'express';
 
 const ALLOWED_MEDIA_MIMETYPES = [
   ...ALLOWED_IMAGE_MIMETYPES,
@@ -113,6 +117,7 @@ export class UserController {
     private readonly userService: UserService,
     private readonly avatars: AvatarService,
     private readonly config: ConfigService,
+    private readonly authService: AuthService,
   ) {}
 
   private get trustProxy(): boolean {
@@ -205,8 +210,17 @@ export class UserController {
     },
   })
   @ApiResponse({ status: 500, description: 'Erro desconhecido no servidor' })
-  getProfile(@Req() req: AuthenticatedRequest) {
-    return this.userService.findById(req.user.id);
+  // Rota autenticada e dinâmica: nunca cachear — o Set-Cookie de adfree
+  // abaixo é por usuário e não pode vazar/desaparecer via cache compartilhado.
+  @Header('Cache-Control', 'private, no-store')
+  async getProfile(
+    @Req() req: AuthenticatedRequest,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const profile = await this.userService.findById(req.user.id);
+    // Cookie adfree é só supressão de anúncios no front — nunca autorização.
+    this.authService.setAdFreeCookie(res, profile);
+    return profile;
   }
 
   @Get(':id/profile')

@@ -784,7 +784,7 @@ describe('AuthService', () => {
     const res = { cookie: jest.fn(), clearCookie: jest.fn() };
 
     it('deve definir cookies de autenticação', () => {
-      service.setAuthCookies(res as any, 'at', 'rt', 'USER');
+      service.setAuthCookies(res as any, 'at', 'rt', 'USER', { role: 'USER' });
       expect(res.cookie).toHaveBeenCalledTimes(3);
       expect(res.cookie).toHaveBeenCalledWith(
         'access_token',
@@ -801,11 +801,26 @@ describe('AuthService', () => {
         'USER',
         expect.any(Object),
       );
+      // Sem ad-free, o cookie `animesice_adfree` é limpo em vez de emitido —
+      // com as mesmas opções de path/domain do set, senão o browser não apaga.
+      expect(res.clearCookie).toHaveBeenCalledWith(
+        'animesice_adfree',
+        expect.objectContaining({ httpOnly: false, path: '/' }),
+      );
+      const cookieCalls = res.cookie.mock.calls as unknown as Array<
+        [string, string, { domain?: string }]
+      >;
+      const clearCalls = res.clearCookie.mock.calls as unknown as Array<
+        [string, { domain?: string }]
+      >;
+      expect(
+        clearCalls.find(([name]) => name === 'animesice_adfree')?.[1].domain,
+      ).toBe(cookieCalls.find(([name]) => name === 'role')?.[2].domain);
     });
 
     it('deve limpar cookies de autenticação', () => {
       service.clearAuthCookies(res as any);
-      expect(res.clearCookie).toHaveBeenCalledTimes(3);
+      expect(res.clearCookie).toHaveBeenCalledTimes(4);
       expect(res.clearCookie).toHaveBeenCalledWith(
         'access_token',
         expect.any(Object),
@@ -815,6 +830,116 @@ describe('AuthService', () => {
         expect.any(Object),
       );
       expect(res.clearCookie).toHaveBeenCalledWith('role', expect.any(Object));
+      expect(res.clearCookie).toHaveBeenCalledWith(
+        'animesice_adfree',
+        expect.objectContaining({ httpOnly: false, path: '/' }),
+      );
+      const clearCalls = res.clearCookie.mock.calls as unknown as Array<
+        [string, { domain?: string }]
+      >;
+      expect(
+        clearCalls.find(([name]) => name === 'animesice_adfree')?.[1].domain,
+      ).toBe(clearCalls.find(([name]) => name === 'role')?.[1].domain);
+    });
+  });
+
+  describe('setAdFreeCookie', () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const REFRESH_MAX_AGE = 30 * DAY_MS;
+
+    function makeRes() {
+      return { cookie: jest.fn(), clearCookie: jest.fn() };
+    }
+
+    function adFreeCall(res: ReturnType<typeof makeRes>) {
+      expect(res.cookie).toHaveBeenCalledTimes(1);
+      expect(res.clearCookie).not.toHaveBeenCalled();
+      const call = res.cookie.mock.calls[0] as unknown as [
+        string,
+        string,
+        { httpOnly: boolean; maxAge: number; path: string; domain?: string },
+      ];
+      expect(call[2].path).toBe('/');
+      return call;
+    }
+
+    it('emite animesice_adfree=1 p/ VIP pago sem passar do entitlement', () => {
+      const res = makeRes();
+      const vipExpiresAt = new Date(Date.now() + 10 * DAY_MS);
+      const before = Date.now();
+
+      service.setAdFreeCookie(res as any, { role: 'USER', vipExpiresAt });
+
+      const [name, value, opts] = adFreeCall(res);
+      expect(name).toBe('animesice_adfree');
+      expect(value).toBe('1');
+      expect(opts.httpOnly).toBe(false);
+      expect(opts.maxAge).toBeLessThanOrEqual(vipExpiresAt.getTime() - before);
+      expect(opts.maxAge).toBeGreaterThan(9 * DAY_MS);
+    });
+
+    it('usa o fim do entitlement (maior expiry entre VIP pago e supporter)', () => {
+      const res = makeRes();
+
+      service.setAdFreeCookie(res as any, {
+        role: 'USER',
+        vipExpiresAt: new Date(Date.now() + 30 * DAY_MS),
+        supporterVipUntil: new Date(Date.now() + 5 * DAY_MS),
+      });
+
+      const [, , opts] = adFreeCall(res);
+      expect(opts.maxAge).toBeLessThanOrEqual(30 * DAY_MS);
+      expect(opts.maxAge).toBeGreaterThan(29 * DAY_MS);
+    });
+
+    it('ADMIN com vipExpiresAt futuro usa o teto do refresh, não a data', () => {
+      const res = makeRes();
+
+      service.setAdFreeCookie(res as any, {
+        role: 'ADMIN',
+        vipExpiresAt: new Date(Date.now() + 10 * DAY_MS),
+      });
+
+      const [, , opts] = adFreeCall(res);
+      expect(opts.maxAge).toBe(REFRESH_MAX_AGE);
+    });
+
+    it('capa no maxAge do refresh quando o entitlement é mais longo', () => {
+      const res = makeRes();
+
+      service.setAdFreeCookie(res as any, {
+        role: 'USER',
+        vipExpiresAt: new Date(Date.now() + 60 * DAY_MS),
+      });
+
+      const [, , opts] = adFreeCall(res);
+      expect(opts.maxAge).toBe(REFRESH_MAX_AGE);
+    });
+
+    it('ADMIN sem expiry usa o teto do refresh', () => {
+      const res = makeRes();
+
+      service.setAdFreeCookie(res as any, { role: 'ADMIN' });
+
+      const [name, value, opts] = adFreeCall(res);
+      expect(name).toBe('animesice_adfree');
+      expect(value).toBe('1');
+      expect(opts.maxAge).toBe(REFRESH_MAX_AGE);
+    });
+
+    it('limpa o cookie quando o usuário não é ad-free', () => {
+      const res = makeRes();
+
+      service.setAdFreeCookie(res as any, {
+        role: 'USER',
+        vipExpiresAt: new Date(Date.now() - DAY_MS),
+      });
+
+      expect(res.cookie).not.toHaveBeenCalled();
+      expect(res.clearCookie).toHaveBeenCalledWith(
+        'animesice_adfree',
+        expect.objectContaining({ httpOnly: false, path: '/' }),
+      );
     });
   });
 

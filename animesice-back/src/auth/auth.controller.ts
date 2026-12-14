@@ -97,6 +97,7 @@ export class AuthController {
       result.access_token,
       result.refresh_token,
       result.user.role,
+      result.user,
     );
     return { user: result.user };
   }
@@ -118,6 +119,7 @@ export class AuthController {
       tokens.access_token,
       tokens.refresh_token,
       tokens.user.role,
+      tokens.user,
     );
     return { user: tokens.user };
   }

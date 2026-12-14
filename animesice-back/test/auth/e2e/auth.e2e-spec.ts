@@ -287,6 +287,49 @@ describe('AuthController (e2e)', () => {
     });
   });
 
+  describe('GET /user/me adfree cookie', () => {
+    it('emite animesice_adfree=1 (Path=/, sem HttpOnly) p/ usuário com VIP ativo', async () => {
+      const prisma = getPrismaService();
+      const user = await createTestUser(
+        'adfree@example.com',
+        'Password123!',
+        'Test User',
+        Role.USER,
+        true,
+      );
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          vipExpiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        },
+      });
+
+      const loginResponse = await request(getHttpServer())
+        .post('/auth/login')
+        .send({ email: 'adfree@example.com', password: 'Password123!' })
+        .expect(200);
+      expect(getSetCookie(loginResponse.headers, 'animesice_adfree')).toBe('1');
+
+      const accessToken = getSetCookie(loginResponse.headers, 'access_token');
+      expect(accessToken).toBeDefined();
+
+      const meResponse = await request(getHttpServer())
+        .get('/user/me')
+        .set('Cookie', `access_token=${accessToken}`)
+        .expect(200);
+
+      expect(getSetCookie(meResponse.headers, 'animesice_adfree')).toBe('1');
+      const setCookies = meResponse.headers['set-cookie'] ?? [];
+      const adFreeCookie = (
+        Array.isArray(setCookies) ? setCookies : [setCookies]
+      ).find((cookie) => cookie.startsWith('animesice_adfree='));
+      expect(adFreeCookie).toBeDefined();
+      expect(adFreeCookie).toContain('Path=/');
+      expect(adFreeCookie).not.toContain('HttpOnly');
+      expect(meResponse.headers['cache-control']).toContain('no-store');
+    });
+  });
+
   describe('POST /auth/refresh', () => {
     let refreshToken: string | undefined;
 

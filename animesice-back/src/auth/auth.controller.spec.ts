@@ -131,6 +131,7 @@ describe('AuthController', () => {
         'fake-access-token',
         'fake-refresh-token',
         'USER',
+        mockResponse.user,
       );
     });
 
@@ -198,6 +199,7 @@ describe('AuthController', () => {
         'new-access-token',
         'new-refresh-token',
         'USER',
+        mockResponse.user,
       );
     });
 
