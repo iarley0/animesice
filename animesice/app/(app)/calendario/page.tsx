@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { serverFetchJson } from "@/lib/api-server";
+import { getCalendar, type CalendarAnime } from "@/lib/calendar";
 import { safeImageSrc } from "@/lib/url";
 import { blur } from "@/lib/blur";
 import { YearFilter } from "@/components/calendario/YearFilter";
@@ -18,20 +18,6 @@ export const metadata: Metadata = {
   },
 };
 
-type CalendarAnime = {
-  id: number;
-  title: string;
-  coverImage: string | null;
-  url: string;
-  time: string | null;
-};
-
-type CalendarData = {
-  season: string;
-  year: number;
-  byDay: Array<{ day: number; label: string; animes: CalendarAnime[] }>;
-};
-
 export default async function CalendarioPage({
   searchParams,
 }: {
@@ -41,15 +27,7 @@ export default async function CalendarioPage({
   const season = sp.season ?? "";
   const year = sp.year ?? "";
 
-  const query = new URLSearchParams();
-  if (season) query.set("season", season);
-  if (year) query.set("year", year);
-
-  const data = await serverFetchJson<CalendarData>(
-    `/anime/calendar/myanimelist?${query.toString()}`,
-    { cache: "force-cache", next: { revalidate: 300, tags: ["calendario"] } },
-  );
-
+  const data = await getCalendar(season, year);
   const byDay = data?.byDay ?? [];
   const selectedSeason = season || data?.season || "";
   const selectedYear = year || (data ? String(data.year) : "");

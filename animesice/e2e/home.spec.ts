@@ -198,17 +198,56 @@ test.describe("Homepage & Shelf Navigation", () => {
   test("institutional landing links directly to the existing anime catalog", async ({ page }) => {
     await page.goto("/");
 
-    await expect(page.getByRole("heading", { level: 1, name: /Histórias que ficam/ })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /O que assistir hoje/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /Explorar animes/ }).first()).toHaveAttribute("href", "/animes");
-    await expect(page.getByRole("link", { name: "Ver calendário" }).first()).toHaveAttribute("href", "/calendario");
+    await expect(page.locator(".landing-hero").getByRole("link", { name: "Calendário" })).toHaveAttribute("href", "/calendario");
     await expect(page.getByRole("link", { name: "Entrar no gacha" })).toHaveAttribute("href", "/gacha");
-    await expect(page.getByRole("heading", { name: "Descubra o que vem a seguir." })).toBeVisible();
-    await expect(page.locator(".landing-finale .landing-button")).toHaveAttribute("href", "/calendario");
+    await expect(page.getByRole("heading", { name: "Qual vai ser o próximo?" })).toBeVisible();
+    await expect(page.locator(".landing-finale .landing-button")).toHaveAttribute("href", "/animes");
+    await expect(page.locator(".landing-finale .landing-text-link")).toHaveAttribute("href", "/calendario");
     await expect(page.locator("html")).not.toHaveAttribute("data-intro-pending");
-    await expect(page.locator(".landing-stage canvas")).toHaveAttribute("aria-hidden", "true");
+    await expect(page.locator(".landing-hero canvas")).toHaveCount(0);
     await expect(page.locator('.landing-showcase img[fetchpriority="high"]')).toHaveCount(0);
     await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /Descubra, assista e colecione/);
     await expect(page.locator('meta[property="og:image"]')).toHaveCount(1);
+  });
+
+  test("landing pairs the first cover with its actual calendar day", async ({ page }) => {
+    await page.goto("/");
+    const preview = page.getByRole("region", { name: "Na programação" });
+    const first = preview.getByRole("listitem").first();
+    await expect(first.locator("img")).toHaveCSS("animation-name", "none");
+    const day = await first.locator("strong").innerText();
+    const title = await first.locator("span").innerText();
+    await preview.getByRole("link").click();
+    const group = page.locator("section").filter({ has: page.getByRole("heading", { name: day }) });
+    await expect(group.getByText(title, { exact: true })).toBeVisible();
+  });
+
+  test("one cover travels to its day and back with scroll", async ({ page, isMobile }) => {
+    test.skip(isMobile, "Mobile shows the static schedule");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/");
+    const season = page.locator(".landing-season");
+    const cover = season.locator("li img").first();
+    await expect(cover).toHaveCSS("animation-name", "landing-schedule");
+    const src = await cover.getAttribute("src");
+    const sources = await season.locator("img").evaluateAll(images => images.map(image => image.getAttribute("src")));
+    expect(sources.filter(source => source === src)).toHaveLength(1);
+    const moveTo = (top: number) => season.evaluate((el, y) => {
+      window.scrollBy({ top: el.getBoundingClientRect().top - y, behavior: "instant" });
+    }, top);
+    await moveTo(540);
+    await expect.poll(async () => (await cover.boundingBox())?.width).toBeGreaterThan(180);
+    await moveTo(70);
+    await expect.poll(() => cover.evaluate(img => {
+      const row = img.closest("li")!.getBoundingClientRect();
+      return Math.abs(img.getBoundingClientRect().left - row.left);
+    })).toBeLessThan(1);
+    await moveTo(540);
+    await expect.poll(async () => (await cover.boundingBox())?.width).toBeGreaterThan(180);
+    await expect(cover).toHaveAttribute("src", src!);
   });
 
   test("keeps the existing paginated catalog at /animes", async ({ page }) => {
@@ -249,117 +288,26 @@ test.describe("Homepage & Shelf Navigation", () => {
       await page.setViewportSize({ width, height: 820 });
       await page.goto("/");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await expect(page.getByRole("heading", { level: 1, name: /Histórias que ficam/ })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: /O que assistir hoje/ })).toBeVisible();
       const cta = await page.locator(".landing-header__cta").boundingBox();
       expect(cta?.height).toBeGreaterThanOrEqual(44);
       const index = page.locator(".landing-index a").last();
       const indexBounds = await index.boundingBox();
       expect(indexBounds!.x + indexBounds!.width).toBeLessThanOrEqual(width);
-      const stage = page.locator(".landing-stage");
-      await expect(stage).toHaveAttribute("data-intro", "done");
-      await expect(stage.locator(".landing-stage__skip")).toHaveCount(0);
-      await expect(page.locator(".landing-chapters__toggle")).toHaveCount(0);
-      await expect(stage.locator('[data-running="true"]')).toHaveCount(0);
-      await expect(page.locator(".landing-hero__copy")).toHaveCSS("animation-name", "none");
+      await expect(page.locator(".landing-station")).toHaveCSS("animation-name", "none");
+      await expect(page.locator(".landing-title-line").first()).toHaveCSS("animation-name", "none");
     }
   });
 
-  test("landing opening reveals the title, supports chapters and plays once per session", async ({ page }) => {
-    await page.addInitScript(() => sessionStorage.removeItem("animesice:abertura"));
+  test("landing keeps both actions available during the station entrance", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.goto("/");
-    const stage = page.locator(".landing-stage");
-    await expect(stage).toHaveAttribute("data-live", "true");
-    await expect(stage).toHaveAttribute("data-intro", "playing");
-    const title = page.locator(".landing-title-line").first();
-    await expect(title).toHaveCSS("opacity", "0");
-    await expect(stage).toHaveAttribute("data-intro", "done", { timeout: 7000 });
-    await expect.poll(() => title.evaluate((element) => Number(getComputedStyle(element).opacity))).toBeGreaterThan(0.99);
-    await expect(page.getByRole("heading", { level: 1, name: /Histórias que ficam/ })).toBeVisible();
-    const chapters = page.getByRole("group", { name: "Capítulos da abertura" });
-    await expect(chapters.getByRole("button", { name: "AnimesIce" })).toHaveAttribute("aria-pressed", "true");
-    await chapters.getByRole("button", { name: "Assistir" }).click();
-    await expect(chapters.getByRole("button", { name: "Assistir" })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.locator(".landing-chapters__line")).toHaveText("Episódios no seu ritmo");
-    await page.getByRole("button", { name: "Pausar animação" }).click();
-    await expect(page.getByRole("button", { name: "Retomar animação" })).toBeVisible();
-    await page.reload();
-    await expect(page.locator("h1")).toBeVisible();
-    await expect(page.locator(".landing-stage__skip")).toHaveCount(0);
-  });
-
-  test("landing opening can be skipped by keyboard or scroll", async ({ page }) => {
-    await page.addInitScript(() => sessionStorage.removeItem("animesice:abertura"));
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.goto("/");
-    const stage = page.locator(".landing-stage");
-    await expect(stage).toHaveAttribute("data-intro", "playing");
-    await page.keyboard.press("Escape");
-    await expect(stage).toHaveAttribute("data-intro", "done");
-    await expect(page.locator("h1")).toBeVisible();
-    await page.evaluate(() => sessionStorage.removeItem("animesice:abertura"));
-    await page.goto("/");
-    await expect(stage).toHaveAttribute("data-intro", "playing");
-    await page.mouse.wheel(0, 100);
-    await expect(stage).toHaveAttribute("data-intro", "done");
-    await expect(page.locator("h1")).toBeVisible();
-    await page.evaluate(() => {
-      sessionStorage.removeItem("animesice:abertura");
-      window.scrollTo(0, 0);
-    });
-    await page.goto("/");
-    await expect(stage).toHaveAttribute("data-intro", "playing");
-    await page.getByRole("button", { name: "Pular abertura" }).click({ force: true });
-    await expect(stage).toHaveAttribute("data-intro", "done");
-  });
-
-  test("landing text remains available without WebGL", async ({ page }) => {
-    await page.addInitScript(() => {
-      const original = HTMLCanvasElement.prototype.getContext;
-      Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
-        configurable: true,
-        value: function (type: string, ...args: unknown[]) {
-          if (type.includes("webgl")) return null;
-          return Reflect.apply(original, this, [type, ...args]);
-        },
-      });
-    });
-    await page.goto("/");
-    await expect(page.getByRole("heading", { level: 1, name: /Histórias que ficam/ })).toBeVisible();
-    await expect(page.locator(".landing-stage")).toHaveAttribute("data-live", "false");
-    await expect(page.locator(".landing-hero__copy .landing-button")).toBeEnabled();
-  });
-
-  test("landing releases its WebGL context when leaving the route", async ({ page }) => {
-    await page.addInitScript(() => {
-      const state = ((window as Window & { __webgl?: { created: number; lost: number } }).__webgl = { created: 0, lost: 0 });
-      const original = HTMLCanvasElement.prototype.getContext;
-      Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
-        configurable: true,
-        value: function (type: string, ...args: unknown[]) {
-          const context = Reflect.apply(original, this, [type, ...args]);
-          if (type.includes("webgl") && context) {
-            state.created += 1;
-            this.addEventListener("webglcontextlost", () => state.lost += 1);
-          }
-          return context;
-        },
-      });
-    });
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.goto("/");
-    await expect(page.locator(".landing-stage")).toHaveAttribute("data-live", "true");
-    const state = () => page.evaluate(() => (window as unknown as Window & { __webgl: { created: number; lost: number } }).__webgl);
-    for (let i = 0; i < 3; i += 1) {
-      await page.getByRole("link", { name: "Calendário", exact: true }).first().click();
-      await expect(page).toHaveURL(/calendario/);
-      await page.goBack();
-      await expect(page.locator(".landing-stage")).toHaveAttribute("data-live", "true");
-      await expect.poll(async () => (await state()).lost).toBe(i + 1);
-    }
-    const final = await state();
-    expect(final.created).toBe(4);
-    expect(final.lost).toBe(3);
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    const hero = page.locator(".landing-hero");
+    await expect(hero.locator(".landing-station")).toHaveCSS("animation-name", "landing-arrival");
+    await expect(hero.getByRole("heading")).toBeInViewport();
+    await expect(hero.getByRole("link", { name: "Explorar animes" })).toBeInViewport();
+    await expect(hero.getByRole("link", { name: "Calendário" })).toBeInViewport();
+    await expect(hero.getByRole("button")).toHaveCount(0);
   });
 
   test("desktop collection follows scroll without hiding the controls", async ({ page, isMobile }) => {
@@ -380,5 +328,17 @@ test.describe("Homepage & Shelf Navigation", () => {
     await stage.scrollIntoViewIfNeeded();
     await expect.poll(() => deck.evaluate((element) => getComputedStyle(element).transform)).not.toBe(initial);
     await expect(page.getByRole("group", { name: "Experimente um acabamento" })).toBeVisible();
+  });
+});
+
+test.describe("landing without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("shows discovery and schedule without hydration", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("[data-route-loading]")).toBeHidden();
+    await expect(page.locator(".landing-hero .landing-button")).toBeVisible();
+    await expect(page.locator(".landing-showcase")).toBeVisible();
+    await expect(page.locator(".landing-season")).toBeVisible();
   });
 });

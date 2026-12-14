@@ -14,6 +14,8 @@ import {
   FeaturedPortraitSkeleton,
 } from "./FeaturedPortrait";
 import type { GachaFeatured, PublicUserProfile, ReportReason } from "@/types";
+import { SupporterVipBadge } from "@/features/donations/DonationLists";
+import { VipBadge } from "@/features/vip/VipBadge";
 
 const REPORT_REASONS: Array<{ value: ReportReason; label: string }> = [
   { value: "SPAM", label: "SPAM" },
@@ -237,6 +239,14 @@ export function ProfileHero({
             <h1 className="font-display text-display-2xl text-snow">
               {displayName}
             </h1>
+            {(profile.isVip === true || profile.isSupporterVip === true) && (
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {profile.isVip === true && <VipBadge tier={profile.vipTier} />}
+                {profile.isSupporterVip === true && !profile.isVip && (
+                  <SupporterVipBadge />
+                )}
+              </div>
+            )}
             <p className="mt-1 font-mono text-body-sm text-ice">
               @{profile.userName ?? profile.id}
             </p>

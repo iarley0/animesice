@@ -1,10 +1,9 @@
-import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Wordmark } from "@/components/common/Wordmark";
 import { DISCORD_INVITE_URL } from "@/components/common/DiscordIcon";
 import { CollectionPreview } from "./CollectionPreview";
-import { ShowcaseHero } from "./ShowcaseHero";
+import { SeasonPreview } from "./SeasonPreview";
 import "./landing.css";
 import { TrendingHeroSection } from "@/components/home/HomeSections";
 
@@ -36,6 +35,24 @@ function Arrow({ down = false }: { down?: boolean }) {
     <svg className="landing-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
       <path d={down ? "M12 4v16m-7-7 7 7 7-7" : "M5 19 19 5M5 5h14v14"} />
     </svg>
+  );
+}
+
+function WatchActions() {
+  return (
+    <div className="landing-actions">
+      <Link className="landing-button" href="/animes">
+        <span className="landing-play" aria-hidden="true" />
+        Explorar animes
+      </Link>
+      <Link className="landing-text-link" href="/calendario">
+        <svg className="landing-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="16" rx="2" />
+          <path d="M7 2v6m10-6v6M3 11h18m-14 5h3m4 0h3" />
+        </svg>
+        Calendário
+      </Link>
+    </div>
   );
 }
 
@@ -86,26 +103,17 @@ export default function LandingPage() {
       <main id="landing-content" tabIndex={-1}>
         <section className="landing-hero" aria-labelledby="landing-title">
           <div className="landing-cover">
-            <ShowcaseHero />
+            <div className="landing-station" aria-hidden="true" />
             <div className="landing-hero__inner landing-wrap">
               <div className="landing-hero__copy">
                 <h1 id="landing-title">
-                  <span className="landing-title-line">Histórias</span>{" "}
-                  <span className="landing-title-line">que ficam.</span>
+                  <span className="landing-title-line">O que assistir</span>{" "}
+                  <span className="landing-title-line">hoje?</span>
                 </h1>
                 <p className="landing-hero__summary">
-                  Descubra seu próximo anime, colecione cartas e encontre quem
-                  também fica para mais um episódio.
+                  Escolha um anime no catálogo ou confira o dia do próximo episódio.
                 </p>
-                <div className="landing-actions">
-                  <Link className="landing-button" href="/animes">
-                    <span className="landing-play" aria-hidden="true" />{" "}
-                    Explorar animes
-                  </Link>
-                  <Link className="landing-text-link" href="/calendario">
-                    Ver calendário <Arrow />
-                  </Link>
-                </div>
+                <WatchActions />
               </div>
             </div>
           </div>
@@ -131,26 +139,20 @@ export default function LandingPage() {
           aria-labelledby="experience-title"
         >
           <div className="landing-section__heading">
-            <h2 id="experience-title">Um play abre um mundo inteiro.</h2>
+            <h2 id="experience-title">Animes em destaque</h2>
             <p>
-              Descubra pelos destaques ou procure no catálogo. Acompanhe os
-              próximos episódios no calendário e assista legendado ou dublado,
-              no seu ritmo. O AnimesIce reúne vídeos incorporados de fontes
+              Escolha um título para assistir legendado ou dublado. O AnimesIce reúne vídeos incorporados de fontes
               externas não afiliadas.
             </p>
           </div>
           <div className="landing-showcase">
-            <Suspense
-              fallback={<div className="landing-showcase__fallback" aria-hidden="true" />}
-            >
-              <TrendingHeroSection
-                belowFold
-                emptyState={{
-                  unavailable: unavailableHighlights,
-                  empty: emptyHighlights,
-                }}
-              />
-            </Suspense>
+            <TrendingHeroSection
+              belowFold
+              emptyState={{
+                unavailable: unavailableHighlights,
+                empty: emptyHighlights,
+              }}
+            />
           </div>
           <nav
             className="landing-feature-line"
@@ -169,6 +171,7 @@ export default function LandingPage() {
               Sua biblioteca <Arrow />
             </Link>
           </nav>
+          <SeasonPreview />
         </section>
 
         <section
@@ -178,7 +181,7 @@ export default function LandingPage() {
         >
           <div className="landing-collection__inner landing-wrap">
             <div className="landing-collection__copy">
-              <h2 id="collection-title">Assista. Revele. Faça sua coleção.</h2>
+              <h2 id="collection-title">Sua coleção de cartas</h2>
               <p>
                 Da comum à mítica, cada carta tem sua raridade. Experimente os
                 acabamentos de Aeliana e veja como a mesma arte muda com a luz.
@@ -215,7 +218,7 @@ export default function LandingPage() {
         >
           <div className="landing-community__intro">
             <h2 id="community-title">
-              A conversa continua depois dos créditos.
+              Depois dos créditos
             </h2>
             <p>
               Encontre pessoas com os mesmos interesses, comente o que está
@@ -224,6 +227,9 @@ export default function LandingPage() {
           </div>
           <div className="landing-community__links">
             <Link href="/comunidade/feed" className="landing-community__link">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <path d="M3 4h18v13H9l-6 4z M7 9h10M7 13h6" />
+              </svg>
               <span>
                 <strong>Feed da comunidade</strong>
                 <small>Atividades, conversas e comentários</small>
@@ -234,6 +240,9 @@ export default function LandingPage() {
               href="/comunidade/usuarios"
               className="landing-community__link"
             >
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <path d="M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M2 21a8 7 0 0 1 16 0M17 5q6 3 0 6m1 3q4 1 4 7" />
+              </svg>
               <span>
                 <strong>Perfis para conhecer</strong>
                 <small>Siga quem acompanha os mesmos animes</small>
@@ -244,6 +253,9 @@ export default function LandingPage() {
               href="/comunidade/pedidos"
               className="landing-community__link"
             >
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <path d="M14 5l5 5M3 21l5-1L21 7l-5-5L3 15z" />
+              </svg>
               <span>
                 <strong>Pedidos & sugestões</strong>
                 <small>Compartilhe o que gostaria de ver</small>
@@ -266,10 +278,8 @@ export default function LandingPage() {
           className="landing-finale"
           aria-labelledby="finale-title"
         >
-          <h2 id="finale-title">Descubra o que vem a seguir.</h2>
-          <Link className="landing-button" href="/calendario">
-            Abrir calendário <Arrow />
-          </Link>
+          <h2 id="finale-title">Qual vai ser o próximo?</h2>
+          <WatchActions />
         </section>
       </main>
 

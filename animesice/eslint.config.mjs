@@ -12,6 +12,7 @@ export default defineConfig([
   globalIgnores([
     ".agents/**",
     "**/.next/**",
+    ".morph/**",
     ".worktree-*/**",
     "graphify-out/**",
     "out/**",

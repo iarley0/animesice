@@ -304,6 +304,10 @@ export interface CommentRepliesResponse {
 }
 
 export interface PublicUserProfile {
+  isSupporterVip?: boolean;
+  isVip?: boolean;
+  vipTier?: string | null;
+  vipMonths?: number;
   id: string;
   name: string | null;
   userName: string | null;

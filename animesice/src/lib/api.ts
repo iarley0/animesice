@@ -147,7 +147,176 @@ export interface User {
   isVerified: boolean;
   createdAt: string;
   updatedAt: string;
+  supporterVipUntil?: string | null;
+  isSupporterVip?: boolean;
+  isVip?: boolean;
+  vipTier?: string | null;
+  vipExpiresAt?: string | null;
+  vipMonths?: number;
+  hasAdFree?: boolean;
+  remainingVipDays?: number;
+  discordUsername?: string | null;
+  discordAvatar?: string | null;
+  discordLinkedAt?: string | null;
+  discordRoleSyncStatus?: DiscordRoleSyncStatus;
+  discordRoleSyncedAt?: string | null;
 }
+
+export type VipOrderStatus = "PENDING" | "PAID" | "EXPIRED" | "CANCELLED" | "REVERSED";
+export type DiscordRoleSyncStatus = "UNLINKED" | "IDLE" | "PENDING" | "SYNCED" | "NOT_IN_GUILD" | "FAILED";
+export type AdblockMode = "off" | "soft" | "hard";
+
+export interface VipConfig {
+  maxAccumulatedDays: number;
+  expiryReminderDays: number;
+  adblockMode: AdblockMode;
+  adblockCountdownSeconds: number;
+  adblockSnoozeMinutes: number;
+  discordInviteUrl: string;
+}
+
+export interface VipPublicConfig extends VipConfig {
+  paymentAvailable: boolean;
+  discordOAuthAvailable: boolean;
+  discordBotAvailable: boolean;
+}
+
+export interface AdblockPublicConfig {
+  mode: AdblockMode;
+  countdownSeconds: number;
+  snoozeMinutes: number;
+  basicMonthlyPriceCents: number;
+  basicMonthlyDurationDays: number;
+}
+
+export interface VipPackageItem {
+  id: string;
+  code: string;
+  label: string;
+  durationDays: number;
+  priceCents: number;
+  active?: boolean;
+  sort?: number;
+}
+
+export interface VipPlanItem {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  badgeLabel: string;
+  tier: string;
+  active?: boolean;
+  packages: VipPackageItem[];
+}
+
+export interface DiscordLinkStatus {
+  oauthConfigured?: boolean;
+  botConfigured?: boolean;
+  inviteUrl?: string;
+  linked: boolean;
+  discordUserId?: string | null;
+  discordUsername: string | null;
+  discordAvatar: string | null;
+  discordLinkedAt: string | null;
+  syncStatus: DiscordRoleSyncStatus;
+  syncedAt: string | null;
+}
+
+export interface VipPublicData {
+  config: VipPublicConfig;
+  plans: VipPlanItem[];
+  userStatus: {
+    isVip: boolean;
+    isSupporterVip: boolean;
+    hasAdFree: boolean;
+    vipTier: string | null;
+    vipExpiresAt: string | null;
+    vipMonths: number;
+    remainingVipDays: number;
+    discord: DiscordLinkStatus;
+  } | null;
+}
+
+export interface VipOrderResponse {
+  id: string;
+  planSlug: string;
+  tier: string;
+  durationDays: number;
+  amountCents: number;
+  status: VipOrderStatus;
+  provider: string;
+  checkoutUrl: string | null;
+  expiresAt: string | null;
+  confirmedAt: string | null;
+  reversedAt: string | null;
+  createdAt: string;
+  entitlement?: {
+    isVip: boolean;
+    isSupporterVip: boolean;
+    hasAdFree: boolean;
+    vipTier: string | null;
+    vipExpiresAt: string | null;
+    vipMonths: number;
+    remainingVipDays: number;
+  };
+}
+
+export interface VipAdminSummary {
+  config: VipConfig;
+  paymentAvailable: boolean;
+  discord: {
+    oauthConfigured: boolean;
+    botConfigured: boolean;
+    inviteUrl: string;
+    linkedUsers: number;
+    syncedRoles: number;
+    notInGuild: number;
+    pendingOrFailed: number;
+  };
+  plans: VipPlanItem[];
+  totals: {
+    activePaidVipUsers: number;
+    paidOrdersCount: number;
+    pendingOrdersCount: number;
+    totalRevenueCents: number;
+    monthRevenueCents: number;
+  };
+}
+
+export interface AdminVipOrderItem extends VipOrderResponse {
+  user: { id: string; name: string | null; userName: string | null; email: string };
+  package: { code: string; label: string };
+}
+
+export interface AdminVipSubscriberItem {
+  id: string;
+  email: string;
+  name: string | null;
+  userName: string | null;
+  vipTier: string | null;
+  vipExpiresAt: string | null;
+  vipAccumulatedDays: number;
+  discordUserId: string | null;
+  discordUsername: string | null;
+  discordRoleSyncStatus: DiscordRoleSyncStatus;
+  discordRoleSyncedAt: string | null;
+  isVip: boolean;
+  remainingVipDays: number;
+  vipMonths: number;
+}
+
+export type DonationStatus = "PENDING" | "PAID" | "EXPIRED" | "CANCELLED" | "REVERSED";
+export interface DonationAdminConfig { modalEnabled: boolean; minAmountCents: number; maxAmountCents: number; suggestedAmountsCents: number[]; featuredAmountCents: number; vipDays: number; modalDelayMs: number; modalCloseSeconds: number; snoozeMinutes: number; snoozeDailyLimit: number }
+export interface DonationPublicConfig extends DonationAdminConfig { livePixAvailable: boolean }
+export interface DonationSnoozeState { count: number; limit: number; remaining: number; snoozedUntil: string | null; isSnoozed: boolean; dayKey: string }
+export interface PublicDonationItem { id: string; displayName: string; userName: string | null; avatar: string | null; initial: string; isVip: boolean; amountCents: number; message: string | null; confirmedAt: string; timeLabel: string }
+export interface PublicLeaderboardEntry { rank: number; displayName: string; userName: string | null; avatar: string | null; initial: string; isVip: boolean; donationCount: number; totalAmountCents: number; latestMessage: string | null; latestConfirmedAt: string }
+export interface DonationModalData { config: DonationPublicConfig; isVip: boolean; supporterVipUntil: string | null; snooze: DonationSnoozeState; topDay: PublicLeaderboardEntry[]; topMonth: PublicLeaderboardEntry[]; latest: PublicDonationItem[] }
+export interface DonationOverviewData { config: DonationPublicConfig; isVip: boolean; supporterVipUntil: string | null; latest: PublicDonationItem[]; leaderboards: { week: PublicLeaderboardEntry[]; month: PublicLeaderboardEntry[]; year: PublicLeaderboardEntry[] } }
+export interface DonationCheckoutResponse { id: string; status: DonationStatus; amountCents: number; message: string | null; anonymous: boolean; vipDays: number; checkoutUrl: string | null; expiresAt: string | null; confirmedAt: string | null; createdAt: string; supporterVipUntil?: string | null }
+export interface AdminDonationItem { id: string; amountCents: number; status: DonationStatus; message: string | null; anonymous: boolean; messageHidden: boolean; nameHidden: boolean; vipDays: number; confirmedAt: string | null; createdAt: string; user: { id: string; name: string | null; userName: string | null; email: string } }
+export interface AdminDonationSummary { config: DonationPublicConfig; livePixAvailable: boolean; totals: { confirmedCount: number; confirmedAmountCents: number; pendingCount: number; uniqueDonors: number; activeVipUsers: number }; recentPeriod: { todayAmountCents: number; monthAmountCents: number } }
 
 export interface AuthResponse {
   user: User;

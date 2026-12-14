@@ -36,6 +36,7 @@ export function Footer() {
       ];
   const referencia: FooterLink[] = REFERENCIA_LINKS;
   const comunidade: FooterLink[] = [
+    { href: "/doacoes", title: "Doações" },
     { href: DISCORD_INVITE_URL, title: "Entrar no Discord", external: true },
   ];
 

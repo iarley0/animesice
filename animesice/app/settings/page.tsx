@@ -14,6 +14,8 @@ import {
   ProfileShowcaseSettings,
 } from "@/features/profile/settings";
 import { PrivacySection } from "@/components/common/PrivacySection";
+import { DiscordLinkCard } from "@/features/vip/DiscordLinkCard";
+import { useVipStatus } from "@/features/vip/useVipStatus";
 import { formatDate } from "@/lib/time";
 import { passwordError } from "@/lib/password";
 import { displayName } from "@/lib/displayName";
@@ -68,6 +70,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const inAppLayout = usePathname() === "/configuracoes";
   const { user, loading, logout, refreshUser } = useAuth();
+  const { isVip } = useVipStatus();
 
   const [newName, setNewName] = useState(user?.name ?? "");
   const [newUserName, setNewUserName] = useState(user?.userName ?? "");
@@ -644,6 +647,10 @@ export default function SettingsPage() {
             <NotificationPreferencesSection />
 
             <PrivacySection />
+
+            <div className="md:col-span-2">
+              <DiscordLinkCard hasActiveVip={isVip} />
+            </div>
 
             {/* ── Account info ── */}
             <section className="border border-hairline bg-panel p-6 md:col-span-2">

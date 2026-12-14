@@ -63,6 +63,8 @@ const ICONS: Record<string, string> = {
   usuarios:
     "M9 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM2 20c1-3 3.5-4.5 7-4.5s6 1.5 7 4.5M16 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM15 14c2.5.5 4.5 2.5 5 6",
   pedidos: "M4 6h12v12H4zM16 10h3l1 2v6h-4M7 10h6M7 14h4",
+  vip: "M5 18h14v2H5v-2Zm-.5-3L2.5 6l5.5 4 4-6 4 6 5.5-4-2 9h-15Z",
+  doacoes: "M12 21s-8-4.5-8-11a4 4 0 0 1 8-2 4 4 0 0 1 8 2c0 6.5-8 11-8 11Z",
   sugestoes:
     "M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8 5.8 21.3l2.4-7.4L2 9.4h7.6L12 2z",
   regras:
@@ -126,6 +128,8 @@ export function SiteNav() {
           icon: "discord",
         },
         { href: "/comunidade/feed", title: "Feed", icon: "feed" },
+        { href: "/vip", title: "VIP", icon: "vip" },
+        { href: "/doacoes", title: "Doações", icon: "doacoes" },
         { href: "/gacha", title: "Gacha", icon: "gacha" },
         { href: "/blog", title: "Blog", icon: "feed" },
         { href: "/comunidade/usuarios", title: "Usuários", icon: "usuarios" },

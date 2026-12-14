@@ -10,6 +10,8 @@ import { escapeJsonLd } from "@/lib/url";
 import { SiteIntro } from "@/components/animesice/SiteIntro";
 import { chunkRecoveryScript } from "@/lib/chunk-recovery-script";
 import { CompensationModal } from "@/components/common/CompensationModal";
+import { DonationModal } from "@/features/donations/DonationModal";
+import { AdblockWallModal } from "@/features/adblock/AdblockWallModal";
 
 // Tipografia do "sinal da madrugada": Barlow Condensed traz a linguagem de
 // cartaz e grade de programação sem transformar toda a interface em terminal.
@@ -192,6 +194,8 @@ export default function RootLayout({
         <AuthProvider>
           <ToastProvider>{children}</ToastProvider>
           <CompensationModal />
+          <DonationModal />
+          <AdblockWallModal />
         </AuthProvider>
       </body>
     </html>

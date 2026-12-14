@@ -6,6 +6,8 @@ import {
   ADSENSE_SLOT,
   ensureAdSenseScript,
 } from "@/lib/adsense";
+import { useAuth } from "@/lib/auth-context";
+import { useVipStatus } from "@/features/vip/useVipStatus";
 
 declare global {
   interface Window {
@@ -45,12 +47,20 @@ const AdSlot = memo(function AdSlot({
   className = "",
   label = "Publicidade",
 }: AdSlotProps) {
+  const { loading } = useAuth();
+  const { hasAdFree: supporterVip } = useVipStatus();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const pushed = useRef(false);
 
   useEffect(() => {
-    if (!slot || !containerRef.current || pushed.current) return;
+    if (loading || supporterVip || !slot || !containerRef.current || pushed.current) {
+      if (supporterVip || !slot) pushed.current = false;
+      return;
+    }
     const node = containerRef.current;
+    let idleId: number | undefined;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
     const io = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
@@ -59,7 +69,7 @@ const AdSlot = memo(function AdSlot({
           // Carrega o script do AdSense agora — ate aqui ele nem existia na
           // pagina. Adia para idle: impede forced reflow durante o paint.
           const fire = () => {
-            if (pushed.current) return;
+            if (cancelled || pushed.current) return;
             pushed.current = true;
             try {
               (window.adsbygoogle = window.adsbygoogle || []).push({});
@@ -68,11 +78,14 @@ const AdSlot = memo(function AdSlot({
             }
           };
           ensureAdSenseScript().then(() => {
+            if (cancelled) return;
             if ("requestIdleCallback" in window) {
-              (window as Window & { requestIdleCallback?: (cb: () => void) => void })
-                .requestIdleCallback?.(fire);
+              const idleWindow = window as Window & {
+                requestIdleCallback?: (cb: () => void) => number;
+              };
+              idleId = idleWindow.requestIdleCallback?.(fire);
             } else {
-              setTimeout(fire, 0);
+              timeoutId = setTimeout(fire, 0);
             }
           });
           break;
@@ -81,11 +94,20 @@ const AdSlot = memo(function AdSlot({
       { rootMargin: "300px" },
     );
     io.observe(node);
-    return () => io.disconnect();
-  }, [slot]);
+    return () => {
+      cancelled = true;
+      io.disconnect();
+      if (idleId !== undefined) {
+        (window as Window & { cancelIdleCallback?: (id: number) => void })
+          .cancelIdleCallback?.(idleId);
+      }
+      if (timeoutId) clearTimeout(timeoutId);
+      pushed.current = false;
+    };
+  }, [slot, supporterVip, loading]);
 
   // Sem ad unit configurado: nada e renderizado (sem caixa vazia no layout).
-  if (!slot) return null;
+  if (!slot || loading || supporterVip) return null;
 
   return (
     <div

@@ -20,6 +20,8 @@
     "predev": "bun run check:gacha-foils && bun run check:roll-anim-config && bun run check:roll-anim-source && bun run check:event-theme && bun run check:ampulheta",
     "start": "next start",
     "test:e2e": "playwright test",
+    "test:donations": "node scripts/test-donations-logic.mjs",
+    "test:vip": "node scripts/test-vip-logic.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "release": "node scripts/release.mjs",

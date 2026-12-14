@@ -14,6 +14,7 @@ const STATIC_ROUTES: { path: string; priority: number }[] = [
   { path: "/top", priority: 0.7 },
   { path: "/generos", priority: 0.7 },
   { path: "/blog", priority: 0.6 },
+  { path: "/doacoes", priority: 0.6 },
   { path: "/sobre", priority: 0.5 },
 ];
 
