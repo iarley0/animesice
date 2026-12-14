@@ -14,6 +14,7 @@ import {
   HttpStatus,
   BadRequestException,
   ForbiddenException,
+  PayloadTooLargeException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
@@ -155,9 +156,7 @@ export class UserController {
         );
       }
       if (size > MAX_VIP_ANIMATED_BYTES) {
-        throw new BadRequestException(
-          'Imagem animada inválida ou excede o limite de frames/dimensões.',
-        );
+        throw new PayloadTooLargeException('Arquivo excede o limite de 2MB.');
       }
       const processed = await this.avatars.processVipAnimatedMedia(
         file.buffer,
@@ -168,7 +167,7 @@ export class UserController {
     }
 
     if (size > maxStaticBytes) {
-      throw new BadRequestException('Arquivo excede o limite de 1MB.');
+      throw new PayloadTooLargeException('Arquivo excede o limite de 1MB.');
     }
 
     return { buffer: file.buffer, mimetype: file.mimetype };

@@ -1,5 +1,9 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  PayloadTooLargeException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { UserController } from '@/user/user.controller';
 import { UserService } from '@/user/user.service';
@@ -178,7 +182,7 @@ describe('UserController', () => {
       const req = { user: { id: 'u1' } } as never;
 
       await expect(controller.uploadAvatar(req, file)).rejects.toThrow(
-        BadRequestException,
+        PayloadTooLargeException,
       );
       expect(mockAvatarService.save).not.toHaveBeenCalled();
     });
@@ -243,7 +247,7 @@ describe('UserController', () => {
       const req = { user: { id: 'u1' } } as never;
 
       await expect(controller.uploadProfileCover(req, file)).rejects.toThrow(
-        BadRequestException,
+        PayloadTooLargeException,
       );
     });
 
