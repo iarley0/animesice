@@ -7,10 +7,54 @@ import {
 import { PrismaService } from '@/prisma/prisma.service';
 import { generateRoomSlug } from '@/room/room.utils';
 import type { CreateRoomDto } from '@/room/dto/create-room.dto';
+import {
+  PUBLIC_VIP_USER_SELECT,
+  PublicVipFields,
+  VipEntitlementInput,
+  serializePublicVipFields,
+} from '@/vip/vip.entitlement';
 
 const DEFAULT_MAX_PARTICIPANTS = 20;
 const ROOM_TTL_HOURS = 24;
 const INACTIVITY_TTL_HOURS = 6;
+
+const ROOM_AUTHOR_SELECT = {
+  id: true,
+  name: true,
+  userName: true,
+  avatar: true,
+  ...PUBLIC_VIP_USER_SELECT,
+} as const;
+
+type PublicVipAuthor<T> = Omit<T, keyof typeof PUBLIC_VIP_USER_SELECT> &
+  PublicVipFields;
+
+function mapPublicVipAuthor<T extends VipEntitlementInput>(
+  user: T,
+): PublicVipAuthor<T>;
+function mapPublicVipAuthor<T extends VipEntitlementInput>(
+  user: T | null,
+): PublicVipAuthor<T> | null;
+function mapPublicVipAuthor<T extends VipEntitlementInput>(
+  user: T | undefined,
+): PublicVipAuthor<T> | undefined;
+function mapPublicVipAuthor<T extends VipEntitlementInput>(
+  user: T | null | undefined,
+): PublicVipAuthor<T> | null | undefined {
+  if (!user) return user;
+  const {
+    vipTier: _vipTier,
+    vipExpiresAt: _vipExpiresAt,
+    vipAccumulatedDays: _vipAccumulatedDays,
+    vipNameStyle: _vipNameStyle,
+    vipAvatarFrame: _vipAvatarFrame,
+    ...rest
+  } = user;
+  return {
+    ...rest,
+    ...serializePublicVipFields(user),
+  };
+}
 
 @Injectable()
 export class RoomService {
@@ -113,16 +157,20 @@ export class RoomService {
 
   async getMessages(roomId: string, limit = 50) {
     const safeLimit = Math.min(Math.max(limit, 1), 100);
-    return this.prisma.roomMessage.findMany({
+    const messages = await this.prisma.roomMessage.findMany({
       where: { roomId },
       take: safeLimit,
       orderBy: { createdAt: 'desc' },
       include: {
         user: {
-          select: { id: true, name: true, userName: true, avatar: true },
+          select: ROOM_AUTHOR_SELECT,
         },
       },
     });
+    return messages.map((message) => ({
+      ...message,
+      user: mapPublicVipAuthor(message.user),
+    }));
   }
 
   async createMessage(roomId: string, userId: string, content: string) {
@@ -138,7 +186,7 @@ export class RoomService {
       throw new BadRequestException('Sala não encontrada ou expirada.');
     }
 
-    return this.prisma.roomMessage.create({
+    const message = await this.prisma.roomMessage.create({
       data: {
         roomId,
         userId,
@@ -146,10 +194,15 @@ export class RoomService {
       },
       include: {
         user: {
-          select: { id: true, name: true, userName: true, avatar: true },
+          select: ROOM_AUTHOR_SELECT,
         },
       },
     });
+
+    return {
+      ...message,
+      user: mapPublicVipAuthor(message.user),
+    };
   }
 
   async touchActivity(roomId: string) {

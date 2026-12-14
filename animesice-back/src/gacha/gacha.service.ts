@@ -66,6 +66,7 @@ import {
   UpsertSetWishlistDto,
   OrphanSetWishlistDto,
 } from '@/gacha/dto/gacha.dto';
+import { isUserPaidVipActive, readVipPerksConfig } from '@/vip/vip.entitlement';
 
 /** Slots de loadout que não são capa. A capa tem coluna própria (gachaCardBack). */
 export type GachaLoadout = {
@@ -850,10 +851,8 @@ export class GachaService {
 
     const claimEvent = this.config.claimEventState();
     const locked = claim !== null && claim.lockedUntil.getTime() > Date.now();
-    const spinsLeft = Math.max(
-      0,
-      this.config.effectiveSpinsPerHour() - spinsUsed,
-    );
+    const spinsPerHour = await this.effectiveSpinsPerHourForUser(userId);
+    const spinsLeft = Math.max(0, spinsPerHour - spinsUsed);
 
     return {
       canRoll: false,
@@ -990,7 +989,7 @@ export class GachaService {
           : null;
     // ponytail: slot único (userId,hour,slot) torna giro concorrente
     // race-safe; P2002 = slot ocupado, tenta o próximo.
-    const spinsPerHour = this.config.effectiveSpinsPerHour();
+    const spinsPerHour = await this.effectiveSpinsPerHourForUser(userId);
     for (let slot = 0; slot < spinsPerHour; slot++) {
       try {
         const spinData = {
@@ -3441,6 +3440,13 @@ export class GachaService {
       select: { crystalBalance: true },
     });
     return { balance: wallet.crystalBalance, claimed: amount };
+  }
+
+  private async effectiveSpinsPerHourForUser(userId: string): Promise<number> {
+    const extraSpins = (await isUserPaidVipActive(this.prisma, userId))
+      ? (await readVipPerksConfig(this.prisma)).gachaExtraSpinsPerHour
+      : 0;
+    return this.config.effectiveSpinsPerHour() + extraSpins;
   }
 
   async publicCard(id: string) {

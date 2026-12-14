@@ -26,7 +26,7 @@ import {
   VIP_PAYMENT_PROVIDER,
   type VipPaymentProvider,
 } from './vip-payment-provider.interface';
-import { computeVipEntitlement } from './vip.entitlement';
+import { VIP_PERKS_DEFAULTS, computeVipEntitlement } from './vip.entitlement';
 import {
   AdminGrantVipDto,
   AdminRevokeVipDto,
@@ -34,6 +34,7 @@ import {
   ListAdminVipOrdersQueryDto,
   ListAdminVipSubscribersQueryDto,
   UpdateVipConfigDto,
+  UpdateVipCosmeticsDto,
   UpdateVipPackageDto,
 } from './dto/vip.dto';
 
@@ -48,6 +49,11 @@ export interface VipConfig {
   adblockCountdownSeconds: number;
   adblockSnoozeMinutes: number;
   discordInviteUrl: string;
+  gachaDailyBonusPct: number;
+  gachaWatchCrystalsPct: number;
+  gachaExtraSpinsPerHour: number;
+  gachaMarketTaxPct: number;
+  animeRequestVoteWeight: number;
 }
 
 const VIP_CONFIG_DEFAULTS: VipConfig = {
@@ -57,6 +63,7 @@ const VIP_CONFIG_DEFAULTS: VipConfig = {
   adblockCountdownSeconds: 8,
   adblockSnoozeMinutes: 30,
   discordInviteUrl: 'https://discord.gg/jnwvQhtABa',
+  ...VIP_PERKS_DEFAULTS,
 };
 
 const DEFAULT_PACKAGES = [
@@ -244,6 +251,8 @@ export class VipService {
               vipTier: true,
               vipExpiresAt: true,
               vipAccumulatedDays: true,
+              vipNameStyle: true,
+              vipAvatarFrame: true,
               supporterVipUntil: true,
               discordUserId: true,
               discordUsername: true,
@@ -583,6 +592,8 @@ export class VipService {
           vipTier: true,
           vipExpiresAt: true,
           vipAccumulatedDays: true,
+          vipNameStyle: true,
+          vipAvatarFrame: true,
           supporterVipUntil: true,
         },
       }),
@@ -1043,5 +1054,43 @@ export class VipService {
       ...updated,
       ...computeVipEntitlement(updated),
     };
+  }
+
+  async updateCosmetics(userId: string, dto: UpdateVipCosmeticsDto) {
+    const current = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, vipExpiresAt: true },
+    });
+    if (!current) {
+      throw new NotFoundException('Usuário não encontrado.');
+    }
+    if (!current.vipExpiresAt || current.vipExpiresAt.getTime() <= Date.now()) {
+      throw new ForbiddenException(
+        'Personalização VIP exclusiva para assinantes ativos.',
+      );
+    }
+
+    const updated = await this.prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(dto.vipNameStyle !== undefined
+          ? { vipNameStyle: dto.vipNameStyle }
+          : {}),
+        ...(dto.vipAvatarFrame !== undefined
+          ? { vipAvatarFrame: dto.vipAvatarFrame }
+          : {}),
+      },
+      select: {
+        role: true,
+        vipTier: true,
+        vipExpiresAt: true,
+        vipAccumulatedDays: true,
+        vipNameStyle: true,
+        vipAvatarFrame: true,
+        supporterVipUntil: true,
+      },
+    });
+
+    return computeVipEntitlement(updated);
   }
 }

@@ -5,6 +5,7 @@ import { UpdateProgressDto } from '@/watch-history/dto/update-progress.dto';
 import { CrystalAccountingService } from '@/gacha/crystal-accounting.service';
 import { dayStart } from '@/gacha/economy/economy.rules';
 import { economyConfig } from '@/gacha/economy/economy.config';
+import { isUserPaidVipActive, readVipPerksConfig } from '@/vip/vip.entitlement';
 
 /** Drip em bloco para enxugar o ledger (1 bloco ≈ 100s de reprodução). */
 const WATCH_CREDIT_CHUNK = 5;
@@ -111,8 +112,18 @@ export class WatchHistoryService {
     });
     if (!version) return { credited: 0 };
     const config = economyConfig(version.snapshot);
-    const rate = config.watch_crystals_per_10min;
-    const bonus = config.watch_crystals_complete_bonus;
+    const isPaidVip = await isUserPaidVipActive(tx, userId);
+    const perks = isPaidVip ? await readVipPerksConfig(tx) : null;
+    const mult = isPaidVip && perks ? 1 + perks.gachaWatchCrystalsPct / 100 : 1;
+    const rate = isPaidVip
+      ? Math.round(config.watch_crystals_per_10min * mult)
+      : config.watch_crystals_per_10min;
+    const bonus = isPaidVip
+      ? Math.round(config.watch_crystals_complete_bonus * mult)
+      : config.watch_crystals_complete_bonus;
+    const dailyCap = isPaidVip
+      ? Math.round(config.watch_crystals_daily_cap * mult)
+      : config.watch_crystals_daily_cap;
     if (rate <= 0 && bonus <= 0) return { credited: 0 };
 
     const reward = await tx.watchReward.findUnique({
@@ -148,10 +159,7 @@ export class WatchHistoryService {
       },
       _sum: { delta: true },
     });
-    const remaining = Math.max(
-      0,
-      config.watch_crystals_daily_cap - (daily._sum.delta ?? 0),
-    );
+    const remaining = Math.max(0, dailyCap - (daily._sum.delta ?? 0));
 
     let dripCredited = 0;
     let bonusCredited = 0;

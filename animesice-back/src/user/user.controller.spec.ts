@@ -1,9 +1,13 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { UserController } from '@/user/user.controller';
 import { UserService } from '@/user/user.service';
-import { AvatarService } from '@/upload/avatar.service';
+import {
+  AvatarService,
+  MAX_AVATAR_BYTES,
+  MAX_PROFILE_COVER_BYTES,
+} from '@/upload/avatar.service';
 
 describe('UserController', () => {
   let controller: UserController;
@@ -14,11 +18,16 @@ describe('UserController', () => {
     getPublicProfile: jest.fn(),
     updateProfileMeta: jest.fn(),
     clearAvatar: jest.fn(),
+    setProfileCover: jest.fn(),
   };
 
   const mockAvatarService = {
     save: jest.fn(),
     get: jest.fn(),
+    saveProfileCover: jest.fn(),
+    deleteProfileCover: jest.fn(),
+    isPaidVip: jest.fn(),
+    processVipAnimatedMedia: jest.fn(),
   };
 
   const mockConfig = {
@@ -143,6 +152,137 @@ describe('UserController', () => {
           /^https:\/\/api\.example\.com\/api\/avatars\/u1\?v=\d+$/,
         ),
       });
+    });
+
+    it('rejeita avatar animado para não-VIP com ForbiddenException', async () => {
+      const file = {
+        buffer: Buffer.from('GIF89a'),
+        mimetype: 'image/gif',
+        size: 1024,
+      } as unknown as Parameters<UserController['uploadAvatar']>[1];
+      const req = { user: { id: 'u1' } } as never;
+      mockAvatarService.isPaidVip.mockResolvedValue(false);
+
+      await expect(controller.uploadAvatar(req, file)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(mockAvatarService.save).not.toHaveBeenCalled();
+    });
+
+    it('rejeita imagem estática maior que 1MB para não-VIP', async () => {
+      const file = {
+        buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+        mimetype: 'image/png',
+        size: MAX_AVATAR_BYTES + 1,
+      } as unknown as Parameters<UserController['uploadAvatar']>[1];
+      const req = { user: { id: 'u1' } } as never;
+
+      await expect(controller.uploadAvatar(req, file)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(mockAvatarService.save).not.toHaveBeenCalled();
+    });
+
+    it('sanitiza e salva avatar animado em WebP para VIP ativo', async () => {
+      const raw = Buffer.from('GIF89a');
+      const sanitized = Buffer.from('RIFFwebp');
+      const file = {
+        buffer: raw,
+        mimetype: 'image/gif',
+        size: 1_500_000,
+      } as unknown as Parameters<UserController['uploadAvatar']>[1];
+      const req = { user: { id: 'u1' } } as never;
+      mockAvatarService.isPaidVip.mockResolvedValue(true);
+      mockAvatarService.processVipAnimatedMedia.mockResolvedValue({
+        buffer: sanitized,
+        contentType: 'image/webp',
+      });
+      mockAvatarService.save.mockResolvedValue('/avatars/u1');
+      mockUserService.updateProfileMeta.mockResolvedValue({
+        id: 'u1',
+        avatar: 'https://api.example.com/api/avatars/u1?v=1',
+      });
+
+      await controller.uploadAvatar(req, file);
+
+      expect(mockAvatarService.processVipAnimatedMedia).toHaveBeenCalledWith(
+        raw,
+        256,
+        256,
+      );
+      expect(mockAvatarService.save).toHaveBeenCalledWith(
+        'u1',
+        sanitized,
+        'image/webp',
+      );
+    });
+  });
+
+  describe('uploadProfileCover', () => {
+    it('rejeita capa animada para não-VIP com ForbiddenException', async () => {
+      const file = {
+        buffer: Buffer.from('RIFFwebp'),
+        mimetype: 'image/webp',
+        size: 500_000,
+      } as unknown as Parameters<UserController['uploadProfileCover']>[1];
+      const req = { user: { id: 'u1' } } as never;
+      mockAvatarService.isPaidVip.mockResolvedValue(false);
+
+      await expect(controller.uploadProfileCover(req, file)).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(mockAvatarService.saveProfileCover).not.toHaveBeenCalled();
+    });
+
+    it('rejeita capa estática maior que 1MB', async () => {
+      const file = {
+        buffer: Buffer.from([0xff, 0xd8, 0xff]),
+        mimetype: 'image/jpeg',
+        size: MAX_PROFILE_COVER_BYTES + 1,
+      } as unknown as Parameters<UserController['uploadProfileCover']>[1];
+      const req = { user: { id: 'u1' } } as never;
+
+      await expect(controller.uploadProfileCover(req, file)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('sanitiza e salva capa animada em 1200x400 WebP para VIP ativo', async () => {
+      const raw = Buffer.from('RIFFwebp');
+      const sanitized = Buffer.from('RIFFwebp-sanitized');
+      const file = {
+        buffer: raw,
+        mimetype: 'image/webp',
+        size: 1_800_000,
+      } as unknown as Parameters<UserController['uploadProfileCover']>[1];
+      const req = { user: { id: 'u1' } } as never;
+      mockAvatarService.isPaidVip.mockResolvedValue(true);
+      mockAvatarService.processVipAnimatedMedia.mockResolvedValue({
+        buffer: sanitized,
+        contentType: 'image/webp',
+      });
+      mockUserService.setProfileCover.mockResolvedValue({
+        profileCover: 'https://api.example.com/api/profile-covers/u1?v=1',
+      });
+
+      await controller.uploadProfileCover(req, file);
+
+      expect(mockAvatarService.processVipAnimatedMedia).toHaveBeenCalledWith(
+        raw,
+        1200,
+        400,
+      );
+      expect(mockAvatarService.saveProfileCover).toHaveBeenCalledWith(
+        'u1',
+        sanitized,
+        'image/webp',
+      );
+      expect(mockUserService.setProfileCover).toHaveBeenCalledWith(
+        'u1',
+        expect.stringMatching(
+          /^https:\/\/api\.example\.com\/api\/profile-covers\/u1\?v=\d+$/,
+        ),
+      );
     });
   });
 

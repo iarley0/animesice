@@ -9,6 +9,46 @@ import {
   CreateAnimeRequestDto,
   CreateSiteFeedbackDto,
 } from '@/community/dto/community.dto';
+import {
+  isUserPaidVipActive,
+  PUBLIC_VIP_USER_SELECT,
+  readVipPerksConfig,
+  serializePublicVipFields,
+} from '@/vip/vip.entitlement';
+
+function serializeRequestUser<
+  T extends {
+    id: string;
+    name?: string | null;
+    userName?: string | null;
+    avatar?: string | null;
+    vipTier?: string | null;
+    vipExpiresAt?: Date | null;
+    vipAccumulatedDays?: number | null;
+    vipNameStyle?: string | null;
+    vipAvatarFrame?: string | null;
+  },
+>(user: T | null | undefined) {
+  if (!user) return user;
+  const {
+    vipTier,
+    vipExpiresAt,
+    vipAccumulatedDays,
+    vipNameStyle,
+    vipAvatarFrame,
+    ...rest
+  } = user;
+  return {
+    ...rest,
+    ...serializePublicVipFields({
+      vipTier,
+      vipExpiresAt,
+      vipAccumulatedDays,
+      vipNameStyle,
+      vipAvatarFrame,
+    }),
+  };
+}
 
 @Injectable()
 export class CommunityService {
@@ -31,17 +71,29 @@ export class CommunityService {
       );
     }
 
+    const isPaidVip = await isUserPaidVipActive(this.prisma, userId);
+    const perks = isPaidVip ? await readVipPerksConfig(this.prisma) : null;
+    const weight = isPaidVip && perks ? perks.animeRequestVoteWeight : 1;
+
     const request = await this.prisma.animeRequest.create({
       data: {
         userId,
         title: dto.title,
         alternativeTitle: dto.alternativeTitle,
         notes: dto.notes,
-        votes: { create: { userId } },
+        isVipPriority: isPaidVip,
+        voteCount: weight,
+        votes: { create: { userId, weight } },
       },
       include: {
         user: {
-          select: { id: true, name: true, userName: true, avatar: true },
+          select: {
+            id: true,
+            name: true,
+            userName: true,
+            avatar: true,
+            ...PUBLIC_VIP_USER_SELECT,
+          },
         },
         _count: { select: { votes: true } },
       },
@@ -49,10 +101,16 @@ export class CommunityService {
 
     await this.prisma.animeRequest.update({
       where: { id: request.id },
-      data: { voteCount: 1 },
+      data: { voteCount: weight },
     });
 
-    return { ...request, voteCount: 1, hasVoted: true };
+    return {
+      ...request,
+      user: serializeRequestUser(request.user),
+      isVipPriority: request.isVipPriority ?? isPaidVip,
+      voteCount: weight,
+      hasVoted: true,
+    };
   }
 
   async listRequests(page = 1, limit = 20, status?: string, userId?: string) {
@@ -67,10 +125,20 @@ export class CommunityService {
         where,
         skip,
         take: safeLimit,
-        orderBy: [{ voteCount: 'desc' }, { createdAt: 'desc' }],
+        orderBy: [
+          { voteCount: 'desc' },
+          { isVipPriority: 'desc' },
+          { createdAt: 'desc' },
+        ],
         include: {
           user: {
-            select: { id: true, name: true, userName: true, avatar: true },
+            select: {
+              id: true,
+              name: true,
+              userName: true,
+              avatar: true,
+              ...PUBLIC_VIP_USER_SELECT,
+            },
           },
           _count: { select: { votes: true } },
           votes: userId
@@ -84,6 +152,8 @@ export class CommunityService {
     return {
       data: requests.map((r) => ({
         ...r,
+        isVipPriority: r.isVipPriority ?? false,
+        user: serializeRequestUser(r.user),
         hasVoted: userId ? r.votes?.length > 0 : false,
         votes: undefined,
       })),
@@ -106,15 +176,23 @@ export class CommunityService {
 
       const where = { requestId_userId: { requestId, userId } };
       const existingVote = await tx.animeRequestVote.findUnique({ where });
+      let delta: number;
       if (existingVote) {
         await tx.animeRequestVote.delete({ where });
+        delta = existingVote.weight ?? 1;
       } else {
-        await tx.animeRequestVote.create({ data: { requestId, userId } });
+        const isPaidVip = await isUserPaidVipActive(tx, userId);
+        const perks = isPaidVip ? await readVipPerksConfig(tx) : null;
+        const weight = isPaidVip && perks ? perks.animeRequestVoteWeight : 1;
+        await tx.animeRequestVote.create({
+          data: { requestId, userId, weight },
+        });
+        delta = weight;
       }
       const requestWithCount = await tx.animeRequest.update({
         where: { id: requestId },
         data: {
-          voteCount: existingVote ? { decrement: 1 } : { increment: 1 },
+          voteCount: existingVote ? { decrement: delta } : { increment: delta },
         },
         select: { voteCount: true },
       });

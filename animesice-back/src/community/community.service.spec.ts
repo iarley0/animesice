@@ -31,11 +31,19 @@ function makePrisma() {
     deleteMany: jest.fn(async () => ({ count: 0 })) as jest.Mock,
     createMany: jest.fn(async () => ({ count: 1 })) as jest.Mock,
   };
+  const siteSetting = {
+    findUnique: jest.fn(async () => null) as jest.Mock,
+  };
+  const user = {
+    findUnique: jest.fn(async () => null) as jest.Mock,
+  };
   const prisma: any = {
     animeRequest,
     animeRequestVote,
     siteFeedback,
     siteFeedbackUpvote,
+    siteSetting,
+    user,
     $transaction: jest.fn(
       async (input: Promise<unknown>[] | ((tx: unknown) => unknown)) =>
         typeof input === 'function' ? input(prisma) : Promise.all(input),
@@ -83,6 +91,65 @@ describe('CommunityService', () => {
         svc.createRequest(userId, { title: 'Existente' } as any),
       ).rejects.toThrow(BadRequestException);
     });
+
+    it('deve criar solicitação VIP com prioridade, peso 2 e dados VIP públicos serializados', async () => {
+      const { svc, prisma } = build();
+      const future = new Date(Date.now() + 86_400_000);
+      prisma.user.findUnique.mockResolvedValue({ vipExpiresAt: future });
+      prisma.animeRequest.create.mockResolvedValue({
+        id: 'r-vip',
+        isVipPriority: true,
+        user: {
+          id: userId,
+          name: 'VIP User',
+          userName: 'vip',
+          avatar: 'a.png',
+          vipTier: 'PRO',
+          vipExpiresAt: future,
+          vipAccumulatedDays: 90,
+          vipNameStyle: 'aurora',
+          vipAvatarFrame: 'gold-ring',
+        },
+        _count: { votes: 1 },
+      });
+
+      const result = await svc.createRequest(userId, {
+        title: 'Anime VIP',
+      });
+
+      expect(prisma.animeRequest.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            isVipPriority: true,
+            voteCount: 2,
+            votes: { create: { userId, weight: 2 } },
+          }),
+        }),
+      );
+      expect(prisma.animeRequest.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { voteCount: 2 },
+        }),
+      );
+      expect(result).toMatchObject({
+        isVipPriority: true,
+        voteCount: 2,
+        hasVoted: true,
+        user: {
+          id: userId,
+          name: 'VIP User',
+          userName: 'vip',
+          avatar: 'a.png',
+          isVip: true,
+          vipTier: 'PRO',
+          vipMonths: 3,
+          vipNameStyle: 'aurora',
+          vipAvatarFrame: 'gold-ring',
+        },
+      });
+      expect(result.user).not.toHaveProperty('vipExpiresAt');
+      expect(result.user).not.toHaveProperty('vipAccumulatedDays');
+    });
   });
 
   describe('listRequests', () => {
@@ -119,6 +186,57 @@ describe('CommunityService', () => {
       expect(prisma.animeRequest.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ take: 100 }),
       );
+    });
+
+    it('deve ordenar por voteCount, isVipPriority e createdAt e sanitizar campos VIP do usuário', async () => {
+      const { svc, prisma } = build();
+      const future = new Date(Date.now() + 86_400_000);
+      prisma.animeRequest.findMany.mockResolvedValue([
+        {
+          id: 'r1',
+          isVipPriority: true,
+          voteCount: 5,
+          votes: [],
+          user: {
+            id: userId,
+            name: 'VIP',
+            userName: 'vip',
+            avatar: null,
+            vipTier: 'BASIC',
+            vipExpiresAt: future,
+            vipAccumulatedDays: 60,
+            vipNameStyle: 'ice-glow',
+            vipAvatarFrame: 'crystal',
+          },
+        },
+      ]);
+      prisma.animeRequest.count.mockResolvedValue(1);
+
+      const result = await svc.listRequests(1, 20, undefined, userId);
+
+      expect(prisma.animeRequest.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderBy: [
+            { voteCount: 'desc' },
+            { isVipPriority: 'desc' },
+            { createdAt: 'desc' },
+          ],
+        }),
+      );
+      expect(result.data[0]).toMatchObject({
+        id: 'r1',
+        isVipPriority: true,
+        user: {
+          id: userId,
+          isVip: true,
+          vipTier: 'BASIC',
+          vipMonths: 2,
+          vipNameStyle: 'ice-glow',
+          vipAvatarFrame: 'crystal',
+        },
+      });
+      expect(result.data[0]?.user).not.toHaveProperty('vipExpiresAt');
+      expect(result.data[0]?.user).not.toHaveProperty('vipAccumulatedDays');
     });
   });
 
@@ -166,6 +284,52 @@ describe('CommunityService', () => {
       const { svc } = build();
       await expect(svc.voteRequest('x', userId)).rejects.toThrow(
         NotFoundException,
+      );
+    });
+
+    it('deve aplicar peso 2 ao voto de usuário VIP ativo', async () => {
+      const { svc, prisma } = build();
+      prisma.animeRequest.findUnique.mockResolvedValue({ id: 'r1' });
+      prisma.animeRequestVote.findUnique.mockResolvedValue(null);
+      prisma.user.findUnique.mockResolvedValue({
+        vipExpiresAt: new Date(Date.now() + 86_400_000),
+      });
+      prisma.animeRequest.update.mockResolvedValue({ voteCount: 7 });
+
+      const result = await svc.voteRequest('r1', userId);
+
+      expect(result).toEqual({ voted: true, voteCount: 7 });
+      expect(prisma.animeRequestVote.create).toHaveBeenCalledWith({
+        data: { requestId: 'r1', userId, weight: 2 },
+      });
+      expect(prisma.animeRequest.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { voteCount: { increment: 2 } },
+        }),
+      );
+    });
+
+    it('deve decrementar pelo peso original (2) ao remover voto após expiração do VIP', async () => {
+      const { svc, prisma } = build();
+      prisma.animeRequest.findUnique.mockResolvedValue({ id: 'r1' });
+      prisma.user.findUnique.mockResolvedValue({
+        vipExpiresAt: new Date(Date.now() - 86_400_000),
+      });
+      prisma.animeRequestVote.findUnique.mockResolvedValue({
+        requestId: 'r1',
+        userId,
+        weight: 2,
+      });
+      prisma.animeRequest.update.mockResolvedValue({ voteCount: 5 });
+
+      const result = await svc.voteRequest('r1', userId);
+
+      expect(result).toEqual({ voted: false, voteCount: 5 });
+      expect(prisma.animeRequestVote.delete).toHaveBeenCalled();
+      expect(prisma.animeRequest.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { voteCount: { decrement: 2 } },
+        }),
       );
     });
   });

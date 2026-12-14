@@ -1,4 +1,8 @@
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { UsersService } from '@/users/users.service';
 
 function makePrisma() {
@@ -96,6 +100,103 @@ describe('UsersService', () => {
       expect(result).toHaveProperty('isVip', false);
       expect(result).not.toHaveProperty('supporterVipUntil');
       expect(result).not.toHaveProperty('vipExpiresAt');
+      expect(result).not.toHaveProperty('vipAccumulatedDays');
+    });
+
+    it('mantém fundo vipOnly e estilos quando VIP está ativo', async () => {
+      const { svc, prisma } = build();
+      const bg = {
+        key: 'nebula',
+        name: 'Nebula',
+        imageUrl: 'https://cdn/nebula.webp',
+        vipOnly: true,
+      };
+      prisma.user.findFirst.mockResolvedValue({ id: userId });
+      prisma.user.findUnique.mockResolvedValue({
+        ...userRow,
+        vipTier: 'PLUS',
+        vipExpiresAt: new Date(Date.now() + 86_400_000),
+        vipAccumulatedDays: 90,
+        vipNameStyle: 'aurora',
+        vipAvatarFrame: 'crystal',
+        profileBackground: bg,
+        _count: {
+          comments: 0,
+          ratings: 0,
+          favorites: 0,
+          watchHistories: 0,
+          followers: 0,
+          following: 0,
+        },
+      });
+
+      const result = await svc.getPublicProfile(userId);
+      expect(result.isVip).toBe(true);
+      expect(result.vipNameStyle).toBe('aurora');
+      expect(result.vipAvatarFrame).toBe('crystal');
+      expect(result.profileBackground).toEqual(bg);
+      expect(result).not.toHaveProperty('vipAccumulatedDays');
+    });
+
+    it('oculta fundo vipOnly sem limpar o banco quando VIP expirou', async () => {
+      const { svc, prisma } = build();
+      prisma.user.findFirst.mockResolvedValue({ id: userId });
+      prisma.user.findUnique.mockResolvedValue({
+        ...userRow,
+        vipTier: 'PLUS',
+        vipExpiresAt: new Date(Date.now() - 86_400_000),
+        vipAccumulatedDays: 30,
+        vipNameStyle: 'aurora',
+        vipAvatarFrame: 'crystal',
+        profileBackground: {
+          key: 'nebula',
+          name: 'Nebula',
+          imageUrl: 'https://cdn/nebula.webp',
+          vipOnly: true,
+        },
+        _count: {
+          comments: 0,
+          ratings: 0,
+          favorites: 0,
+          watchHistories: 0,
+          followers: 0,
+          following: 0,
+        },
+      });
+
+      const result = await svc.getPublicProfile(userId);
+      expect(result.isVip).toBe(false);
+      expect(result.vipNameStyle).toBeNull();
+      expect(result.vipAvatarFrame).toBeNull();
+      expect(result.profileBackground).toBeNull();
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('mantém fundo público mesmo quando VIP expirou', async () => {
+      const { svc, prisma } = build();
+      const bg = {
+        key: 'aurora',
+        name: 'Aurora',
+        imageUrl: 'https://cdn/aurora.jpg',
+        vipOnly: false,
+      };
+      prisma.user.findFirst.mockResolvedValue({ id: userId });
+      prisma.user.findUnique.mockResolvedValue({
+        ...userRow,
+        vipExpiresAt: new Date(Date.now() - 86_400_000),
+        profileBackground: bg,
+        _count: {
+          comments: 0,
+          ratings: 0,
+          favorites: 0,
+          watchHistories: 0,
+          followers: 0,
+          following: 0,
+        },
+      });
+
+      const result = await svc.getPublicProfile(userId);
+      expect(result.profileBackground).toEqual(bg);
     });
 
     it('deve lançar NotFoundException se privacidade fechar perfil', async () => {
@@ -547,6 +648,60 @@ describe('UsersService', () => {
       ]);
     });
 
+    it('inclui medalha evolutiva VIP em MEDALS quando VIP está ativo', async () => {
+      const { svc, prisma } = build();
+      prisma.user.findFirst.mockResolvedValue({ id: userId });
+      prisma.user.findUniqueOrThrow.mockResolvedValue(
+        showcaseRow({
+          vipExpiresAt: new Date(Date.now() + 86_400_000),
+          vipAccumulatedDays: 10,
+        }),
+      );
+
+      const result = await svc.getShowcase(userId);
+
+      expect(result.data.MEDALS).toEqual([
+        { id: 'vip-evolution', name: 'VIP Cristal', version: 1 },
+      ]);
+    });
+
+    it('mantém medalha evolutiva VIP por dias acumulados >= 30 e evolui tier', async () => {
+      const { svc, prisma } = build();
+      prisma.user.findFirst.mockResolvedValue({ id: userId });
+      prisma.user.findUniqueOrThrow.mockResolvedValue(
+        showcaseRow({
+          vipExpiresAt: new Date(Date.now() - 86_400_000),
+          vipAccumulatedDays: 180,
+          pinnedCollectionIds: ['c1'],
+          gachaCollectionProgress: [
+            { collectionId: 'c1', version: 1, collection: { name: 'Um' } },
+          ],
+        }),
+      );
+
+      const result = await svc.getShowcase(userId);
+
+      expect(result.data.MEDALS).toEqual([
+        { id: 'c1', name: 'Um', version: 1 },
+        { id: 'vip-evolution', name: 'VIP Aurora', version: 3 },
+      ]);
+    });
+
+    it('não inclui medalha VIP quando sem VIP ativo e menos de 30 dias acumulados', async () => {
+      const { svc, prisma } = build();
+      prisma.user.findFirst.mockResolvedValue({ id: userId });
+      prisma.user.findUniqueOrThrow.mockResolvedValue(
+        showcaseRow({
+          vipExpiresAt: null,
+          vipAccumulatedDays: 29,
+        }),
+      );
+
+      const result = await svc.getShowcase(userId);
+
+      expect(result.data.MEDALS).toEqual([]);
+    });
+
     it('esconde nome e arte de carta oculta', async () => {
       const { svc, prisma } = build();
       prisma.user.findFirst.mockResolvedValue({ id: userId });
@@ -716,14 +871,61 @@ describe('UsersService', () => {
       expect(result.profileBackground).toBeNull();
     });
 
-    it('lista só os presets habilitados', async () => {
+    it('rejeita fundo vipOnly para usuário não-VIP com ForbiddenException', async () => {
+      const { svc, prisma } = build();
+      prisma.profileBackground.findFirst.mockResolvedValue({
+        id: 'pb-vip',
+        key: 'nebula',
+        name: 'Nebula',
+        imageUrl: 'https://cdn/nebula.webp',
+        vipOnly: true,
+      });
+      prisma.user.findUnique.mockResolvedValue({ vipExpiresAt: null });
+
+      await expect(svc.setProfileBackground(userId, 'nebula')).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(prisma.user.update).not.toHaveBeenCalled();
+    });
+
+    it('permite escolher fundo vipOnly para assinante VIP ativo', async () => {
+      const { svc, prisma } = build();
+      prisma.profileBackground.findFirst.mockResolvedValue({
+        id: 'pb-vip',
+        key: 'nebula',
+        name: 'Nebula',
+        imageUrl: 'https://cdn/nebula.webp',
+        vipOnly: true,
+      });
+      prisma.user.findUnique.mockResolvedValue({
+        vipExpiresAt: new Date(Date.now() + 86_400_000),
+      });
+      prisma.user.update.mockResolvedValue({
+        profileBackground: {
+          key: 'nebula',
+          name: 'Nebula',
+          imageUrl: 'https://cdn/nebula.webp',
+          vipOnly: true,
+        },
+      });
+
+      const result = await svc.setProfileBackground(userId, 'nebula');
+      expect(result.profileBackground).toEqual(
+        expect.objectContaining({ key: 'nebula', vipOnly: true }),
+      );
+    });
+
+    it('lista só os presets habilitados incluindo vipOnly', async () => {
       const { svc, prisma } = build();
       prisma.profileBackground.findMany.mockResolvedValue([]);
 
       await svc.listProfileBackgrounds();
 
       expect(prisma.profileBackground.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { enabled: true } }),
+        expect.objectContaining({
+          where: { enabled: true },
+          select: { key: true, name: true, imageUrl: true, vipOnly: true },
+        }),
       );
     });
   });

@@ -13,12 +13,17 @@ import { ModerationService } from '@/moderation/moderation.service';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '@/prisma/prisma.service';
+import {
+  PUBLIC_VIP_USER_SELECT,
+  PublicVipFields,
+  serializePublicVipFields,
+} from '@/vip/vip.entitlement';
 
 const MAX_MESSAGES_PER_MINUTE = 15;
 const MAX_MESSAGE_LENGTH = 500;
 const DUPLICATE_WINDOW_MS = 3000;
 
-interface RoomParticipant {
+interface RoomParticipant extends PublicVipFields {
   roomSlug: string;
   userId: string;
   socketId: string;
@@ -144,7 +149,13 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const room = await this.roomService.getRoomBySlug(data.slug);
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
-        select: { id: true, name: true, userName: true, avatar: true },
+        select: {
+          id: true,
+          name: true,
+          userName: true,
+          avatar: true,
+          ...PUBLIC_VIP_USER_SELECT,
+        },
       });
       if (!client.connected || this.lastRoomLeave.get(client) !== lastLeave)
         return;
@@ -175,6 +186,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         name: user?.name ?? null,
         avatar: user?.avatar ?? null,
         isHost: room.creatorId === userId,
+        ...serializePublicVipFields(user),
       };
       this.addParticipant(room.id, participant);
 
@@ -428,6 +440,11 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
           name: p.name,
           avatar: p.avatar,
           isHost: p.isHost,
+          isVip: p.isVip,
+          vipTier: p.vipTier,
+          vipMonths: p.vipMonths,
+          vipNameStyle: p.vipNameStyle,
+          vipAvatarFrame: p.vipAvatarFrame,
         }))
       : [];
 

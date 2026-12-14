@@ -19,6 +19,8 @@ function makePrisma() {
     watchReward: { findUnique: jest.Mock; upsert: jest.Mock };
     gachaEconomyVersion: { findFirst: jest.Mock };
     crystalEvent: { aggregate: jest.Mock };
+    siteSetting: { findUnique: jest.Mock };
+    user: { findUnique: jest.Mock };
     $transaction: jest.Mock;
   } = {
     anime: {
@@ -42,6 +44,12 @@ function makePrisma() {
     },
     crystalEvent: {
       aggregate: jest.fn(async () => ({ _sum: { delta: null } })),
+    },
+    siteSetting: {
+      findUnique: jest.fn(async () => null),
+    },
+    user: {
+      findUnique: jest.fn(async () => null),
     },
     $transaction: jest.fn(),
   };
@@ -441,6 +449,54 @@ describe('WatchHistoryService', () => {
       expect(prisma.watchReward.upsert.mock.calls[0][0].update).toEqual(
         expect.objectContaining({ paidSeconds: 605 }),
       );
+    });
+
+    it('usuário VIP ativo recebe +25% no drip por tempo assistido', async () => {
+      const { svc, prisma, accounting } = build();
+      ready(prisma);
+      prisma.user.findUnique.mockResolvedValue({
+        vipExpiresAt: new Date(Date.now() + 86_400_000),
+      });
+      existingReward(prisma, {
+        paidSeconds: 590,
+        credited: 19,
+        completedRewarded: false,
+        lastProgress: 100,
+        lastAt: secondsAgo(15),
+      });
+
+      // rate VIP = round(30 * 1.25) = 38; floor(605 * 38 / 600) = 38 -> +19 crystals.
+      const result = await svc.updateProgress('u1', 'anime-slug', 1, {
+        progress: 115,
+        duration: 300,
+      });
+
+      expect(result.watchCredited).toBe(19);
+      expect(creditCalls(accounting)).toEqual([
+        { amount: 19, refId: 'e1', reason: 'Tempo assistido' },
+      ]);
+    });
+
+    it('usuário VIP ativo recebe +25% no bônus de episódio completo e no teto diário', async () => {
+      const { svc, prisma, accounting } = build();
+      ready(prisma);
+      prisma.episode.findFirst.mockResolvedValue({ id: 'e1', duration: 100 });
+      prisma.user.findUnique.mockResolvedValue({
+        vipExpiresAt: new Date(Date.now() + 86_400_000),
+      });
+      // Já atingiu o teto base (900), mas o teto VIP é round(900 * 1.25) = 1125.
+      dailySum(prisma, 900);
+
+      // bonus VIP = round(50 * 1.25) = 63.
+      const result = await svc.updateProgress('u1', 'anime-slug', 1, {
+        progress: 95,
+        duration: 100,
+      });
+
+      expect(result.watchCredited).toBe(63);
+      expect(creditCalls(accounting)).toEqual([
+        { amount: 63, refId: 'complete:e1', reason: 'Episódio completo' },
+      ]);
     });
   });
 

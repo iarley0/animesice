@@ -686,6 +686,35 @@ describe('GachaService', () => {
       expect(result.pityDue).toBe(true);
       expect(result.pityDaysLeft).toBe(0);
     });
+
+    it('concede +1 giro por hora para usuário VIP pago ativo', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        crystalBalance: 10_000,
+        crystalReserved: 0,
+        vipExpiresAt: new Date(Date.now() + 86_400_000),
+      });
+      mockPrisma.gachaSpin.count.mockResolvedValue(5);
+
+      const result = await service.status('u1');
+
+      expect(result.spinsLeft).toBe(1);
+      expect(result.canSpin).toBe(true);
+      expect(result.nextSpinAt).toBeNull();
+    });
+
+    it('não concede giro extra quando VIP está expirado', async () => {
+      mockPrisma.user.findUnique.mockResolvedValue({
+        crystalBalance: 10_000,
+        crystalReserved: 0,
+        vipExpiresAt: new Date(Date.now() - 86_400_000),
+      });
+      mockPrisma.gachaSpin.count.mockResolvedValue(5);
+
+      const result = await service.status('u1');
+
+      expect(result.spinsLeft).toBe(0);
+      expect(result.canSpin).toBe(false);
+    });
   });
 
   describe('spin', () => {
@@ -772,6 +801,31 @@ describe('GachaService', () => {
         },
       });
       expect(mockPrisma.gachaSpin.create).toHaveBeenCalledTimes(8);
+    });
+
+    it('usuário VIP ativo pode fazer o 6º spin e barra no 7º', async () => {
+      freshAccount();
+      stockOnly('COMUM');
+      mockPrisma.card.findFirst.mockResolvedValue(cardComum);
+      mockPrisma.user.findUnique.mockResolvedValue({
+        crystalBalance: 10_000,
+        crystalReserved: 0,
+        vipExpiresAt: new Date(Date.now() + 86_400_000),
+      });
+      mockPrisma.gachaSpin.create.mockRejectedValue(
+        new Prisma.PrismaClientKnownRequestError('duplicate spin slot', {
+          code: 'P2002',
+          clientVersion: '7.0.0',
+        }),
+      );
+
+      await expect(service.spin('u1')).rejects.toMatchObject({
+        response: {
+          message:
+            'Você já usou seus 6 giros desta hora. Volte na próxima hora.',
+        },
+      });
+      expect(mockPrisma.gachaSpin.create).toHaveBeenCalledTimes(6);
     });
 
     it('pity força tier Épica+ no preview', async () => {

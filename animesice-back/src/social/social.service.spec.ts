@@ -843,4 +843,267 @@ describe('SocialService', () => {
       );
     });
   });
+
+  describe('VIP author presence', () => {
+    const futureDate = new Date(Date.now() + 10 * 86_400_000);
+    const pastDate = new Date(Date.now() - 86_400_000);
+
+    it('createPost e getPost serializam VIP público do autor sem vazar campos privados', async () => {
+      mockPrisma.post.create.mockResolvedValue({
+        id: 'p1',
+        content: 'oi',
+        user: {
+          id: 'u1',
+          name: 'Ana',
+          userName: 'ana',
+          avatar: null,
+          vipTier: 'PLUS',
+          vipExpiresAt: futureDate,
+          vipAccumulatedDays: 120,
+          vipNameStyle: 'aurora',
+          vipAvatarFrame: 'crystal',
+        },
+      });
+
+      const created = await service.createPost('u1', { content: 'oi' });
+      expect(created.user).toEqual({
+        id: 'u1',
+        name: 'Ana',
+        userName: 'ana',
+        avatar: null,
+        isVip: true,
+        vipTier: 'PLUS',
+        vipMonths: 4,
+        vipNameStyle: 'aurora',
+        vipAvatarFrame: 'crystal',
+      });
+      expect(created.user).not.toHaveProperty('vipExpiresAt');
+      expect(created.user).not.toHaveProperty('vipAccumulatedDays');
+
+      mockPrisma.post.findFirst.mockResolvedValue({
+        id: 'p2',
+        content: 'single',
+        user: {
+          id: 'u2',
+          name: 'Bruno',
+          userName: 'bruno',
+          avatar: null,
+          vipTier: 'PRO',
+          vipExpiresAt: pastDate,
+          vipAccumulatedDays: 45,
+          vipNameStyle: 'prism',
+          vipAvatarFrame: 'gold-ring',
+        },
+      });
+
+      const single = await service.getPost('p2', null);
+      expect(single.user).toEqual({
+        id: 'u2',
+        name: 'Bruno',
+        userName: 'bruno',
+        avatar: null,
+        isVip: false,
+        vipTier: null,
+        vipMonths: 1,
+        vipNameStyle: null,
+        vipAvatarFrame: null,
+      });
+      expect(single.user).not.toHaveProperty('vipExpiresAt');
+      expect(single.user).not.toHaveProperty('vipAccumulatedDays');
+
+      mockPrisma.post.findFirst.mockResolvedValue({
+        id: 'p3',
+        content: 'sem autor',
+        user: null,
+      });
+      const withoutUser = await service.getPost('p3', null);
+      expect(withoutUser.user).toBeNull();
+    });
+
+    it('getPostComments e createPostComment serializam VIP público nos autores', async () => {
+      mockPrisma.post.findFirst.mockResolvedValue({
+        id: 'p1',
+        userId: 'owner',
+        content: 'post',
+      });
+      mockPrisma.$transaction.mockResolvedValue([
+        [
+          {
+            id: 'pc1',
+            postId: 'p1',
+            content: 'nice',
+            createdAt: new Date(),
+            user: {
+              id: 'u1',
+              name: 'Ana',
+              userName: 'ana',
+              avatar: null,
+              vipTier: 'BASIC',
+              vipExpiresAt: futureDate,
+              vipAccumulatedDays: 60,
+              vipNameStyle: 'ice-glow',
+              vipAvatarFrame: 'eclipse',
+            },
+          },
+        ],
+        1,
+      ]);
+
+      const comments = await service.getPostComments('p1', 1, 20);
+      expect(comments.data[0]!.user).toEqual({
+        id: 'u1',
+        name: 'Ana',
+        userName: 'ana',
+        avatar: null,
+        isVip: true,
+        vipTier: 'BASIC',
+        vipMonths: 2,
+        vipNameStyle: 'ice-glow',
+        vipAvatarFrame: 'eclipse',
+      });
+      expect(comments.data[0]!.user).not.toHaveProperty('vipExpiresAt');
+
+      mockPrisma.postComment.create.mockResolvedValue({
+        id: 'pc2',
+        postId: 'p1',
+        content: 'novo',
+        createdAt: new Date(),
+        user: {
+          id: 'u2',
+          name: 'Fan',
+          userName: 'fan',
+          avatar: null,
+          vipTier: 'PLUS',
+          vipExpiresAt: futureDate,
+          vipAccumulatedDays: 10,
+          vipNameStyle: 'sakura',
+          vipAvatarFrame: 'neon-ice',
+        },
+      });
+      mockPrisma.user.findUnique.mockResolvedValue({ name: 'Fan' });
+
+      const createdComment = await service.createPostComment('u2', 'p1', {
+        content: 'novo',
+      });
+      expect(createdComment.user).toEqual({
+        id: 'u2',
+        name: 'Fan',
+        userName: 'fan',
+        avatar: null,
+        isVip: true,
+        vipTier: 'PLUS',
+        vipMonths: 0,
+        vipNameStyle: 'sakura',
+        vipAvatarFrame: 'neon-ice',
+      });
+      expect(createdComment.user).not.toHaveProperty('vipAccumulatedDays');
+    });
+
+    it('getFeed serializa VIP público em posts e eventos de atividade sem vazar campos privados', async () => {
+      const now = new Date();
+      mockPrisma.$queryRaw
+        .mockResolvedValueOnce([{ id: 'u1' }])
+        .mockResolvedValueOnce([{ id: 'u1' }])
+        .mockResolvedValueOnce([{ id: 'u1' }])
+        .mockResolvedValueOnce([{ id: 'u1' }]);
+
+      mockPrisma.post.findMany.mockResolvedValue([
+        {
+          id: 'p1',
+          content: 'Post VIP',
+          kind: 'TEXT',
+          meta: null,
+          animeId: null,
+          shareCount: 0,
+          status: 'VISIBLE',
+          createdAt: new Date(now.getTime() - 1000),
+          updatedAt: new Date(now.getTime() - 1000),
+          anime: null,
+          user: {
+            id: 'u1',
+            name: 'Ana',
+            userName: 'ana',
+            avatar: null,
+            vipTier: 'PRO',
+            vipExpiresAt: futureDate,
+            vipAccumulatedDays: 365,
+            vipNameStyle: 'crimson-gold',
+            vipAvatarFrame: 'gold-ring',
+          },
+          _count: { likes: 0, comments: 0 },
+        },
+      ]);
+      mockPrisma.post.count.mockResolvedValue(1);
+      mockPrisma.$transaction.mockResolvedValue([
+        [
+          {
+            userId: 'u1',
+            watchedAt: now,
+            episode: {
+              number: 1,
+              anime: { slug: 'a1', title: 'A1', coverImage: null },
+            },
+          },
+        ],
+        [],
+        [],
+        [],
+        1,
+        0,
+        0,
+        0,
+      ]);
+      mockPrisma.user.findMany.mockResolvedValue([
+        {
+          id: 'u1',
+          name: 'Ana',
+          userName: 'ana',
+          avatar: null,
+          vipTier: 'PRO',
+          vipExpiresAt: futureDate,
+          vipAccumulatedDays: 365,
+          vipNameStyle: 'crimson-gold',
+          vipAvatarFrame: 'gold-ring',
+        },
+      ]);
+
+      const feed = await service.getFeed(null, 1, 20, 'global');
+
+      const activityItem = feed.data[0]!;
+      expect(activityItem.type).toBe('activity');
+      if (activityItem.type === 'activity') {
+        expect(activityItem.user).toEqual({
+          id: 'u1',
+          name: 'Ana',
+          userName: 'ana',
+          avatar: null,
+          isVip: true,
+          vipTier: 'PRO',
+          vipMonths: 12,
+          vipNameStyle: 'crimson-gold',
+          vipAvatarFrame: 'gold-ring',
+        });
+        expect(activityItem.user).not.toHaveProperty('vipExpiresAt');
+        expect(activityItem.user).not.toHaveProperty('vipAccumulatedDays');
+      }
+
+      const postItem = feed.data[1]!;
+      expect(postItem.type).toBe('post');
+      if (postItem.type === 'post') {
+        expect(postItem.post.user).toEqual({
+          id: 'u1',
+          name: 'Ana',
+          userName: 'ana',
+          avatar: null,
+          isVip: true,
+          vipTier: 'PRO',
+          vipMonths: 12,
+          vipNameStyle: 'crimson-gold',
+          vipAvatarFrame: 'gold-ring',
+        });
+        expect(postItem.post.user).not.toHaveProperty('vipExpiresAt');
+        expect(postItem.post.user).not.toHaveProperty('vipAccumulatedDays');
+      }
+    });
+  });
 });

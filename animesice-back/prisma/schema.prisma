@@ -140,6 +140,8 @@ model User {
   vipExpiresAt               DateTime?                  @db.Timestamptz(6)
   vipAccumulatedDays         Int                        @default(0)
   vipExpiryNotifiedFor       DateTime?                  @db.Timestamptz(6)
+  vipNameStyle               String?
+  vipAvatarFrame             String?
   discordUserId              String?                    @unique
   discordUsername            String?
   discordAvatar              String?
@@ -366,6 +368,7 @@ model ProfileBackground {
   key       String   @unique
   name      String
   imageUrl  String
+  vipOnly   Boolean  @default(false)
   enabled   Boolean  @default(true)
   sort      Int      @default(0)
   createdAt DateTime @default(now())
@@ -898,6 +901,7 @@ model AnimeRequest {
   alternativeTitle String?
   notes            String?
   status           FeedbackStatus     @default(OPEN)
+  isVipPriority    Boolean            @default(false)
   voteCount        Int                @default(0)
   adminNote        String?
   createdAt        DateTime           @default(now())
@@ -912,6 +916,7 @@ model AnimeRequest {
 model AnimeRequestVote {
   requestId String
   userId    String
+  weight    Int          @default(1)
   request   AnimeRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
   user      User         @relation("AnimeRequestVoteUser", fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime     @default(now())

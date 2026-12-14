@@ -3,6 +3,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUrl,
@@ -10,8 +11,10 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 import { VipOrderStatus } from '@prisma/client';
+import { VIP_AVATAR_FRAMES, VIP_NAME_STYLES } from '../vip.entitlement';
 
 export class CreateVipCheckoutDto {
   @IsString()
@@ -62,6 +65,53 @@ export class UpdateVipConfigDto {
   @IsUrl({ protocols: ['https'], require_protocol: true })
   @MaxLength(200)
   discordInviteUrl?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(200)
+  gachaDailyBonusPct?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(200)
+  gachaWatchCrystalsPct?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(10)
+  gachaExtraSpinsPerHour?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(0.5)
+  gachaMarketTaxPct?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  animeRequestVoteWeight?: number;
+}
+
+export class UpdateVipCosmeticsDto {
+  @IsOptional()
+  @ValidateIf((_, value: unknown) => value !== null)
+  @IsIn([...VIP_NAME_STYLES])
+  vipNameStyle?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, value: unknown) => value !== null)
+  @IsIn([...VIP_AVATAR_FRAMES])
+  vipAvatarFrame?: string | null;
 }
 
 export class UpdateVipPackageDto {

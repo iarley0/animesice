@@ -68,11 +68,14 @@ describe('EconomyService safeguards', () => {
         'gachaAdminChange',
         'gachaTrade',
         'gachaClaimLock',
+        'gachaDailyClaim',
         'gachaOfficialOffer',
         'gachaSpin',
         'gachaCardWishlist',
         'gachaSetWishlist',
         'gachaCardDiscovery',
+        'notification',
+        'siteSetting',
       ].map((name) => [name, model()]),
     );
     db.$transaction = jest.fn();
@@ -110,6 +113,8 @@ describe('EconomyService safeguards', () => {
     db.gachaRetention.upsert.mockResolvedValue({ loyaltyRarePlusReady: false });
     db.gachaRetention.update.mockResolvedValue({ loyaltyDays: 1 });
     db.gachaOpeningDay.createMany.mockResolvedValue({ count: 1 });
+    db.gachaDailyClaim.findMany.mockResolvedValue([]);
+    db.siteSetting.findUnique.mockResolvedValue(null);
     db.gachaOpening.create.mockImplementation(
       ({ data }: { data: Record<string, unknown> }) => Promise.resolve(data),
     );
@@ -1472,6 +1477,263 @@ describe('EconomyService safeguards', () => {
         'Conflito ao processar o item; tente novamente.',
       );
       expect(db.$queryRaw).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('VIP perks', () => {
+    it('claimDaily credits base bonus for non-VIP and +25% bonus for VIP', async () => {
+      const nonVip = await service.claimDaily('u-free');
+      expect(nonVip).toEqual({
+        claimed: ECONOMY_DEFAULTS.daily_bonus,
+        day: dayKey(),
+        vipBonusApplied: false,
+      });
+      expect(db.crystalEvent.create).toHaveBeenLastCalledWith({
+        data: expect.objectContaining({
+          userId: 'u-free',
+          delta: ECONOMY_DEFAULTS.daily_bonus,
+          type: 'DAILY',
+          reason: 'Bônus diário',
+        }),
+      });
+
+      const future = new Date(Date.now() + 86_400_000);
+      db.user.findUnique.mockResolvedValueOnce({ vipExpiresAt: future });
+      const expectedVipBonus = Math.round(ECONOMY_DEFAULTS.daily_bonus * 1.25);
+
+      const vip = await service.claimDaily('u-vip');
+      expect(vip).toEqual({
+        claimed: expectedVipBonus,
+        day: dayKey(),
+        vipBonusApplied: true,
+      });
+      expect(db.crystalEvent.create).toHaveBeenLastCalledWith({
+        data: expect.objectContaining({
+          userId: 'u-vip',
+          delta: expectedVipBonus,
+          type: 'DAILY',
+          reason: 'Bônus diário (VIP)',
+        }),
+      });
+    });
+
+    it('useSpinReset requires VIP spin limit (base + 1) when user is paid VIP', async () => {
+      const future = new Date(Date.now() + 86_400_000);
+      db.user.findUnique.mockResolvedValue({ vipExpiresAt: future });
+      db.gachaSpin.count.mockResolvedValueOnce(ECONOMY_DEFAULTS.spins_per_hour);
+
+      await expect(service.useSpinReset('u-vip')).rejects.toThrow(
+        'Use o reset somente após esgotar os previews.',
+      );
+
+      db.gachaSpin.count.mockResolvedValueOnce(
+        ECONOMY_DEFAULTS.spins_per_hour + 1,
+      );
+      const reset = await service.useSpinReset('u-vip');
+      expect(reset).toEqual({
+        reset: true,
+        previews: ECONOMY_DEFAULTS.spins_per_hour + 1,
+      });
+    });
+
+    it('applies 5% market tax when seller is VIP and 10% when seller is non-VIP across market sales', async () => {
+      const future = new Date(Date.now() + 86_400_000);
+      const expiresAt = new Date(Date.now() + 60_000);
+
+      // Buyer VIP, seller non-VIP -> 10% fee (seller status controls tax)
+      db.user.findUnique.mockImplementation(
+        async ({ where }: { where: { id: string } }) => ({
+          crystalBalance: 10_000,
+          crystalReserved: 0,
+          vipExpiresAt: where.id === 'buyer-vip' ? future : null,
+        }),
+      );
+      db.gachaListing.findUnique.mockResolvedValueOnce({
+        id: 'l-card-1',
+        userId: 'seller-free',
+        userCardId: 'uc1',
+        price: 1000,
+        status: 'ACTIVE',
+        expiresAt,
+        userCard: { foil: 'NORMAL', condition: 0.5, edition: 1 },
+      });
+      db.gachaListing.updateMany.mockResolvedValueOnce({ count: 1 });
+      db.gachaMarketSale.create.mockImplementation(
+        async ({ data }: { data: Record<string, unknown> }) => ({
+          id: 'sale-1',
+          ...data,
+        }),
+      );
+      const freeSellerSale = await service.buyCardListing(
+        'buyer-vip',
+        'l-card-1',
+      );
+      expect(freeSellerSale).toMatchObject({ price: 1000, fee: 100 });
+
+      // Buyer non-VIP, seller VIP -> 5% fee
+      db.user.findUnique.mockImplementation(
+        async ({ where }: { where: { id: string } }) => ({
+          crystalBalance: 10_000,
+          crystalReserved: 0,
+          vipExpiresAt: where.id === 'seller-vip' ? future : null,
+        }),
+      );
+      db.gachaListing.findUnique.mockResolvedValueOnce({
+        id: 'l-card-2',
+        userId: 'seller-vip',
+        userCardId: 'uc2',
+        price: 1000,
+        status: 'ACTIVE',
+        expiresAt,
+        userCard: { foil: 'NORMAL', condition: 0.5, edition: 2 },
+      });
+      db.gachaListing.updateMany.mockResolvedValueOnce({ count: 1 });
+      const vipCardSale = await service.buyCardListing(
+        'buyer-free',
+        'l-card-2',
+      );
+      expect(vipCardSale).toMatchObject({ price: 1000, fee: 50 });
+
+      // VIP seller on buyItemListing -> 5% fee
+      db.gachaItemListing.findUnique.mockResolvedValueOnce({
+        id: 'l-item-1',
+        userId: 'seller-vip',
+        itemId: 'KEY',
+        quantity: 1,
+        price: 1000,
+        status: 'ACTIVE',
+        expiresAt,
+      });
+      db.gachaItemListing.updateMany.mockResolvedValueOnce({ count: 1 });
+      const vipItemSale = await service.buyItemListing(
+        'buyer-free',
+        'l-item-1',
+      );
+      expect(vipItemSale).toMatchObject({ price: 1000, fee: 50 });
+
+      // VIP seller on buySkinListing -> 5% fee
+      db.gachaSkinListing.findUnique.mockResolvedValueOnce({
+        id: 'l-skin-1',
+        userId: 'seller-vip',
+        userSkinId: 'us1',
+        price: 1000,
+        status: 'ACTIVE',
+        expiresAt,
+      });
+      db.gachaSkinListing.updateMany.mockResolvedValueOnce({ count: 1 });
+      const vipSkinSale = await service.buySkinListing(
+        'buyer-free',
+        'l-skin-1',
+      );
+      expect(vipSkinSale).toMatchObject({ price: 1000, fee: 50 });
+
+      // VIP seller on acceptMarketOffer -> 5% fee
+      db.gachaMarketOffer.findUnique.mockResolvedValueOnce({
+        id: 'offer-1',
+        offeredUserId: 'buyer-free',
+        requestedUserId: 'seller-vip',
+        cardListingId: 'l-card-3',
+        skinListingId: null,
+        itemListingId: null,
+        crystals: 1000,
+        offeredItems: [],
+        offeredCards: [],
+        status: 'PENDING',
+        expiresAt,
+      });
+      db.gachaMarketOffer.updateMany.mockResolvedValueOnce({ count: 1 });
+      db.gachaListing.findUnique.mockResolvedValueOnce({
+        id: 'l-card-3',
+        userId: 'seller-vip',
+        userCardId: 'uc3',
+        status: 'ACTIVE',
+      });
+      db.gachaListing.updateMany.mockResolvedValueOnce({ count: 1 });
+      db.userCard.updateMany.mockResolvedValueOnce({ count: 1 });
+      const vipOfferSale = await service.acceptMarketOffer(
+        'seller-vip',
+        'offer-1',
+      );
+      expect(vipOfferSale).toEqual({
+        accepted: true,
+        saleId: 'sale-1',
+      });
+      expect(db.gachaMarketSale.create).toHaveBeenLastCalledWith({
+        data: expect.objectContaining({
+          sellerId: 'seller-vip',
+          price: 1000,
+          fee: 50,
+        }),
+      });
+      expect(db.crystalEvent.create).toHaveBeenLastCalledWith({
+        data: expect.objectContaining({
+          userId: 'seller-vip',
+          delta: 950,
+          type: 'SALE',
+        }),
+      });
+
+      // VIP seller filling a card buy order -> 5% fee
+      db.userCard.findFirst.mockResolvedValueOnce({
+        id: 'uc4',
+        cardId: 'card-1',
+        userId: 'seller-vip',
+        status: 'ACTIVE',
+        foil: 'NORMAL',
+        condition: 0.5,
+        edition: 1,
+        card: { id: 'card-1', rarity: 'COMUM' },
+      });
+      db.gachaListing.findFirst.mockResolvedValueOnce(null);
+      db.gachaMarketOfferCard.findFirst.mockResolvedValueOnce(null);
+      db.gachaBuyOrder.findMany.mockResolvedValueOnce([
+        {
+          id: 'bo-card-1',
+          userId: 'buyer-free',
+          price: 1000,
+          condition: null,
+          foil: null,
+          maxEdition: null,
+        },
+      ]);
+      db.gachaBuyOrder.updateMany.mockResolvedValueOnce({ count: 1 });
+      db.userCard.updateMany.mockResolvedValueOnce({ count: 1 });
+      db.userCard.findUniqueOrThrow.mockResolvedValueOnce({
+        foil: 'NORMAL',
+        condition: 0.5,
+        edition: 1,
+      });
+      const vipCardOrderSale = await service.createCardListing(
+        'seller-vip',
+        'uc4',
+        1000,
+      );
+      expect(vipCardOrderSale).toMatchObject({ price: 1000, fee: 50 });
+
+      // VIP seller filling a skin buy order -> 5% fee
+      db.userGachaSkin.findFirst.mockResolvedValueOnce({
+        id: 'us2',
+        skinId: 'skin-1',
+        userId: 'seller-vip',
+        status: 'ACTIVE',
+      });
+      db.gachaSkin.findUniqueOrThrow.mockResolvedValueOnce({
+        id: 'skin-1',
+        blocked: false,
+      });
+      db.gachaBuyOrder.findFirst.mockResolvedValueOnce({
+        id: 'bo-skin-1',
+        userId: 'buyer-free',
+        price: 1000,
+      });
+      db.gachaBuyOrder.updateMany.mockResolvedValueOnce({ count: 1 });
+      db.userGachaSkin.updateMany.mockResolvedValueOnce({ count: 1 });
+      const vipSkinOrderSale = await service.createSkinListing(
+        'seller-vip',
+        'us2',
+        1000,
+      );
+      expect(vipSkinOrderSale).toMatchObject({ price: 1000, fee: 50 });
     });
   });
 });

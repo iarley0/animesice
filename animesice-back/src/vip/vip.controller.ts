@@ -27,6 +27,7 @@ import {
   ListAdminVipOrdersQueryDto,
   ListAdminVipSubscribersQueryDto,
   UpdateVipConfigDto,
+  UpdateVipCosmeticsDto,
   UpdateVipPackageDto,
 } from './dto/vip.dto';
 import { type LivePixVipWebhookPayload, VipService } from './vip.service';
@@ -63,6 +64,16 @@ export class VipController {
   @ApiBearerAuth('JWT-auth')
   getOrderStatus(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     return this.vipService.getOrderStatus(req.user.id, id);
+  }
+
+  @Patch('cosmetics')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  updateCosmetics(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: UpdateVipCosmeticsDto,
+  ) {
+    return this.vipService.updateCosmetics(req.user.id, dto);
   }
 
   @Public()

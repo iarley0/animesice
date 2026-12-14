@@ -71,6 +71,7 @@ import {
   EconomyConfig,
   ECONOMY_DEFAULTS,
 } from './economy.config';
+import { isUserPaidVipActive, readVipPerksConfig } from '@/vip/vip.entitlement';
 
 type Tx = Prisma.TransactionClient;
 
@@ -2002,13 +2003,21 @@ export class EconomyService {
           }
           throw error;
         }
+        const isPaidVip = await isUserPaidVipActive(tx, userId);
+        const perks = isPaidVip ? await readVipPerksConfig(tx) : null;
+        const effectiveBonus =
+          isPaidVip && perks && perks.gachaDailyBonusPct > 0
+            ? Math.round(
+                config.daily_bonus * (1 + perks.gachaDailyBonusPct / 100),
+              )
+            : config.daily_bonus;
         await this.credit(
           tx,
           userId,
-          config.daily_bonus,
+          effectiveBonus,
           'DAILY',
           dayKey(),
-          'Bônus diário',
+          isPaidVip ? 'Bônus diário (VIP)' : 'Bônus diário',
         );
         const progress = await tx.gachaRetention.upsert({
           where: { userId },
@@ -2033,7 +2042,11 @@ export class EconomyService {
             });
           }
         }
-        return { claimed: config.daily_bonus, day: dayKey() };
+        return {
+          claimed: effectiveBonus,
+          day: dayKey(),
+          vipBonusApplied: isPaidVip,
+        };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -2162,7 +2175,12 @@ export class EconomyService {
     hour.setUTCMinutes(0, 0, 0);
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "userId" FROM "GachaInventory" WHERE "userId" = ${userId} FOR UPDATE`;
-      const previews = (await this.currentVersion(tx)).config.spins_per_hour;
+      const basePreviews = (await this.currentVersion(tx)).config
+        .spins_per_hour;
+      const extraSpins = (await isUserPaidVipActive(tx, userId))
+        ? (await readVipPerksConfig(tx)).gachaExtraSpinsPerHour
+        : 0;
+      const previews = basePreviews + extraSpins;
       const used = await tx.gachaSpin.count({ where: { userId, hour } });
       if (used < previews) {
         throw new BadRequestException(
@@ -2568,10 +2586,7 @@ export class EconomyService {
             offer.id,
             'Oferta aceita no mercado',
           );
-          const fee = Math.round(
-            offer.crystals *
-              (await this.currentVersion(tx)).config.market_tax_pct,
-          );
+          const fee = await this.calculateMarketFee(tx, userId, offer.crystals);
           const proceeds = offer.crystals - fee;
           sellerProceeds = proceeds;
           if (proceeds > 0) {
@@ -2967,8 +2982,10 @@ export class EconomyService {
             quantity: listing.quantity,
           },
         ]);
-        const fee = Math.round(
-          listing.price * (await this.currentVersion(tx)).config.market_tax_pct,
+        const fee = await this.calculateMarketFee(
+          tx,
+          listing.userId,
+          listing.price,
         );
         if (listing.price > fee)
           await this.credit(
@@ -3131,8 +3148,10 @@ export class EconomyService {
           where: { id: listing.userCardId },
           data: { userId, status: 'ACTIVE' },
         });
-        const fee = Math.round(
-          listing.price * (await this.currentVersion(tx)).config.market_tax_pct,
+        const fee = await this.calculateMarketFee(
+          tx,
+          listing.userId,
+          listing.price,
         );
         await this.credit(
           tx,
@@ -3283,8 +3302,10 @@ export class EconomyService {
           where: { id: listing.userSkinId },
           data: { userId, status: 'ACTIVE' },
         });
-        const fee = Math.round(
-          listing.price * (await this.currentVersion(tx)).config.market_tax_pct,
+        const fee = await this.calculateMarketFee(
+          tx,
+          listing.userId,
+          listing.price,
         );
         await this.credit(
           tx,
@@ -3912,9 +3933,7 @@ export class EconomyService {
       order.id,
       'Ordem de compra executada',
     );
-    const fee = Math.round(
-      order.price * (await this.currentVersion(tx)).config.market_tax_pct,
-    );
+    const fee = await this.calculateMarketFee(tx, sellerId, order.price);
     await this.credit(
       tx,
       sellerId,
@@ -3969,9 +3988,7 @@ export class EconomyService {
       order.id,
       'Ordem de skin executada',
     );
-    const fee = Math.round(
-      order.price * (await this.currentVersion(tx)).config.market_tax_pct,
-    );
+    const fee = await this.calculateMarketFee(tx, sellerId, order.price);
     await this.credit(
       tx,
       sellerId,
@@ -4820,6 +4837,28 @@ export class EconomyService {
       refId,
       reason,
     );
+  }
+
+  private async effectiveMarketTaxPct(
+    tx: Tx,
+    sellerId: string,
+    baseTaxPct: number,
+  ): Promise<number> {
+    if (await isUserPaidVipActive(tx, sellerId)) {
+      const perks = await readVipPerksConfig(tx);
+      return Math.min(baseTaxPct, perks.gachaMarketTaxPct);
+    }
+    return baseTaxPct;
+  }
+
+  private async calculateMarketFee(
+    tx: Tx,
+    sellerId: string,
+    price: number,
+  ): Promise<number> {
+    const baseTaxPct = (await this.currentVersion(tx)).config.market_tax_pct;
+    const taxPct = await this.effectiveMarketTaxPct(tx, sellerId, baseTaxPct);
+    return Math.round(price * taxPct);
   }
 
   private isUniqueError(error: unknown): boolean {

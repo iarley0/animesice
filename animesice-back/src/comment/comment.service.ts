@@ -13,9 +13,53 @@ import {
   EditCommentDto,
 } from '@/comment/dto/create-comment.dto';
 import { DEFAULT_PAGE } from '@/common/constants';
+import {
+  PUBLIC_VIP_USER_SELECT,
+  PublicVipFields,
+  VipEntitlementInput,
+  serializePublicVipFields,
+} from '@/vip/vip.entitlement';
 
 const MAX_COMMENTS_PER_PAGE = 50;
 const MAX_REPLIES_PER_COMMENT = 5;
+
+const COMMENT_AUTHOR_SELECT = {
+  id: true,
+  name: true,
+  userName: true,
+  avatar: true,
+  ...PUBLIC_VIP_USER_SELECT,
+} as const;
+
+type PublicVipAuthor<T> = Omit<T, keyof typeof PUBLIC_VIP_USER_SELECT> &
+  PublicVipFields;
+
+function mapPublicVipAuthor<T extends VipEntitlementInput>(
+  user: T,
+): PublicVipAuthor<T>;
+function mapPublicVipAuthor<T extends VipEntitlementInput>(
+  user: T | null,
+): PublicVipAuthor<T> | null;
+function mapPublicVipAuthor<T extends VipEntitlementInput>(
+  user: T | undefined,
+): PublicVipAuthor<T> | undefined;
+function mapPublicVipAuthor<T extends VipEntitlementInput>(
+  user: T | null | undefined,
+): PublicVipAuthor<T> | null | undefined {
+  if (!user) return user;
+  const {
+    vipTier: _vipTier,
+    vipExpiresAt: _vipExpiresAt,
+    vipAccumulatedDays: _vipAccumulatedDays,
+    vipNameStyle: _vipNameStyle,
+    vipAvatarFrame: _vipAvatarFrame,
+    ...rest
+  } = user;
+  return {
+    ...rest,
+    ...serializePublicVipFields(user),
+  };
+}
 
 /** Remove todas as tags HTML/scripts de conteúdo criado pelo usuário (anti-XSS robusto). */
 function sanitizeContent(content: string): string {
@@ -84,7 +128,7 @@ export class CommentService {
         },
         include: {
           user: {
-            select: { id: true, name: true, userName: true, avatar: true },
+            select: COMMENT_AUTHOR_SELECT,
           },
           _count: { select: { likes: true } },
         },
@@ -115,7 +159,10 @@ export class CommentService {
             )
             .catch(() => undefined);
         }
-        return comment;
+        return {
+          ...comment,
+          user: mapPublicVipAuthor(comment.user),
+        };
       });
   }
 
@@ -135,7 +182,7 @@ export class CommentService {
     return this.findTopLevel({ episodeId, parentId: null }, page, limit);
   }
 
-  private findTopLevel(
+  private async findTopLevel(
     where: {
       animeId?: string | null;
       episodeId?: string | null;
@@ -146,20 +193,20 @@ export class CommentService {
   ) {
     const safeLimit = Math.min(Math.max(limit, 1), MAX_COMMENTS_PER_PAGE);
     const safePage = Math.max(page, 1);
-    return this.prisma.comment.findMany({
+    const comments = await this.prisma.comment.findMany({
       where: { ...where, status: 'VISIBLE' },
       take: safeLimit,
       skip: (safePage - 1) * safeLimit,
       include: {
         user: {
-          select: { id: true, name: true, userName: true, avatar: true },
+          select: COMMENT_AUTHOR_SELECT,
         },
         replies: {
           where: { status: 'VISIBLE' },
           take: MAX_REPLIES_PER_COMMENT,
           include: {
             user: {
-              select: { id: true, name: true, userName: true, avatar: true },
+              select: COMMENT_AUTHOR_SELECT,
             },
             _count: { select: { likes: true } },
           },
@@ -171,6 +218,15 @@ export class CommentService {
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    return comments.map((comment) => ({
+      ...comment,
+      user: mapPublicVipAuthor(comment.user),
+      replies: (comment.replies ?? []).map((reply) => ({
+        ...reply,
+        user: mapPublicVipAuthor(reply.user),
+      })),
+    }));
   }
 
   async remove(userId: string, commentId: string) {
@@ -215,16 +271,21 @@ export class CommentService {
       throw new BadRequestException('Comentário vazio.');
     }
 
-    return this.prisma.comment.update({
+    const updated = await this.prisma.comment.update({
       where: { id: commentId },
       data: { content, edited: true },
       include: {
         user: {
-          select: { id: true, name: true, userName: true, avatar: true },
+          select: COMMENT_AUTHOR_SELECT,
         },
         _count: { select: { likes: true } },
       },
     });
+
+    return {
+      ...updated,
+      user: mapPublicVipAuthor(updated.user),
+    };
   }
 
   async toggleLike(userId: string, commentId: string) {
@@ -301,7 +362,7 @@ export class CommentService {
         skip: (safePage - 1) * safeLimit,
         include: {
           user: {
-            select: { id: true, name: true, userName: true, avatar: true },
+            select: COMMENT_AUTHOR_SELECT,
           },
           _count: { select: { likes: true } },
         },
@@ -313,7 +374,10 @@ export class CommentService {
     ]);
 
     return {
-      data: replies,
+      data: replies.map((reply) => ({
+        ...reply,
+        user: mapPublicVipAuthor(reply.user),
+      })),
       meta: {
         total,
         page: safePage,

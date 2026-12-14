@@ -2,9 +2,16 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
-import { computeVipEntitlement } from '@/vip/vip.entitlement';
+import {
+  computeVipEntitlement,
+  getVipEvolutionTier,
+  isUserPaidVipActive,
+  PUBLIC_VIP_USER_SELECT,
+  serializePublicVipFields,
+} from '@/vip/vip.entitlement';
 import { Prisma, ReportReason } from '@prisma/client';
 import { PROFILE_PUBLIC_OR_EMPTY } from '@/common/prisma-filters';
 import {
@@ -117,13 +124,11 @@ export class UsersService {
         avatarCrop: true,
         profileCoverCrop: true,
         profileBackground: {
-          select: { key: true, name: true, imageUrl: true },
+          select: { key: true, name: true, imageUrl: true, vipOnly: true },
         },
         bio: true,
         supporterVipUntil: true,
-        vipTier: true,
-        vipExpiresAt: true,
-        vipAccumulatedDays: true,
+        ...PUBLIC_VIP_USER_SELECT,
         myAnimeList: true,
         createdAt: true,
         _count: {
@@ -151,20 +156,29 @@ export class UsersService {
       vipExpiresAt,
       vipAccumulatedDays,
       vipTier,
+      vipNameStyle,
+      vipAvatarFrame,
       ...publicUser
     } = user;
-    const entitlement = computeVipEntitlement({
+    const vipInput = {
       supporterVipUntil,
       vipExpiresAt,
       vipAccumulatedDays,
       vipTier,
-    });
+      vipNameStyle,
+      vipAvatarFrame,
+    };
+    const entitlement = computeVipEntitlement(vipInput);
+    const vipFields = serializePublicVipFields(vipInput);
+    const profileBackground =
+      publicUser.profileBackground?.vipOnly && !vipFields.isVip
+        ? null
+        : publicUser.profileBackground;
     return {
       ...publicUser,
+      profileBackground,
       isSupporterVip: entitlement.isSupporterVip,
-      isVip: entitlement.isVip,
-      vipTier: entitlement.vipTier,
-      vipMonths: entitlement.vipMonths,
+      ...vipFields,
     };
   }
 
@@ -194,6 +208,8 @@ export class UsersService {
         showcaseSections: true,
         favoriteGachaCardIds: true,
         pinnedCollectionIds: true,
+        vipExpiresAt: true,
+        vipAccumulatedDays: true,
         featuredUserCard: { select: SHOWCASE_CARD_SELECT },
         favoriteCollection: {
           select: {
@@ -255,7 +271,7 @@ export class UsersService {
         }
       : null;
 
-    const medals = user.gachaCollectionProgress
+    const collectionMedals = user.gachaCollectionProgress
       .filter((row) => user.pinnedCollectionIds.includes(row.collectionId))
       .sort(
         (a, b) =>
@@ -268,6 +284,31 @@ export class UsersService {
         name: row.collection.name,
         version: row.version,
       }));
+
+    const vipEntitlement = computeVipEntitlement({
+      vipExpiresAt: user.vipExpiresAt,
+      vipAccumulatedDays: user.vipAccumulatedDays,
+    });
+    const hasVipMedal =
+      vipEntitlement.isVip || (user.vipAccumulatedDays ?? 0) >= 30;
+    const vipMedalVersion =
+      vipEntitlement.vipMonths >= 12
+        ? 4
+        : vipEntitlement.vipMonths >= 6
+          ? 3
+          : vipEntitlement.vipMonths >= 3
+            ? 2
+            : 1;
+    const medals = hasVipMedal
+      ? [
+          ...collectionMedals,
+          {
+            id: 'vip-evolution',
+            name: `VIP ${getVipEvolutionTier(vipEntitlement.vipMonths)}`,
+            version: vipMedalVersion,
+          },
+        ]
+      : collectionMedals;
 
     const payload: Record<ShowcaseSection, unknown> = {
       FEATURED: user.featuredUserCard
@@ -403,7 +444,7 @@ export class UsersService {
     return this.prisma.profileBackground.findMany({
       where: { enabled: true },
       orderBy: [{ sort: 'asc' }, { name: 'asc' }],
-      select: { key: true, name: true, imageUrl: true },
+      select: { key: true, name: true, imageUrl: true, vipOnly: true },
     });
   }
 
@@ -413,10 +454,24 @@ export class UsersService {
     if (key !== null) {
       const background = await this.prisma.profileBackground.findFirst({
         where: { key, enabled: true },
-        select: { id: true, key: true, name: true, imageUrl: true },
+        select: {
+          id: true,
+          key: true,
+          name: true,
+          imageUrl: true,
+          vipOnly: true,
+        },
       });
       if (!background) {
         throw new BadRequestException('Fundo de perfil indisponível.');
+      }
+      if (background.vipOnly) {
+        const vipActive = await isUserPaidVipActive(this.prisma, userId);
+        if (!vipActive) {
+          throw new ForbiddenException(
+            'Este fundo de perfil é exclusivo para assinantes VIP.',
+          );
+        }
       }
       profileBackgroundId = background.id;
     }
@@ -426,7 +481,7 @@ export class UsersService {
       data: { profileBackgroundId },
       select: {
         profileBackground: {
-          select: { key: true, name: true, imageUrl: true },
+          select: { key: true, name: true, imageUrl: true, vipOnly: true },
         },
       },
     });

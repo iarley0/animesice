@@ -13,6 +13,7 @@ import {
   HttpCode,
   HttpStatus,
   BadRequestException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ConfigService } from '@nestjs/config';
@@ -39,12 +40,40 @@ import {
 } from '@/common/constants';
 import {
   ALLOWED_IMAGE_MIMETYPES,
+  ALLOWED_VIP_ANIMATED_MIMETYPES,
   AvatarService,
   MAX_AVATAR_BYTES,
   MAX_PROFILE_COVER_BYTES,
+  MAX_VIP_ANIMATED_BYTES,
 } from '@/upload/avatar.service';
 import { backendOrigin } from '@/common/backend-origin';
 import type { AuthenticatedRequest } from '@/common/interfaces/request.interface';
+
+const ALLOWED_MEDIA_MIMETYPES = [
+  ...ALLOWED_IMAGE_MIMETYPES,
+  ...ALLOWED_VIP_ANIMATED_MIMETYPES,
+];
+
+const MEDIA_UPLOAD_MULTER_OPTIONS = {
+  limits: { fileSize: MAX_VIP_ANIMATED_BYTES },
+  fileFilter: (
+    _req: unknown,
+    file: { mimetype?: string },
+    cb: (error: Error | null, acceptFile: boolean) => void,
+  ) => {
+    const mime = file.mimetype?.toLowerCase() ?? '';
+    if (!ALLOWED_MEDIA_MIMETYPES.includes(mime)) {
+      cb(
+        new BadRequestException(
+          'Tipo de arquivo inválido. Aceitos: JPG, PNG, GIF, WebP.',
+        ),
+        false,
+      );
+      return;
+    }
+    cb(null, true);
+  },
+};
 
 class UpdateProfileMetaDto {
   @IsOptional()
@@ -87,6 +116,62 @@ export class UserController {
 
   private get trustProxy(): boolean {
     return this.config.get<string>('TRUST_PROXY') === 'true';
+  }
+
+  private get apiPrefix(): string {
+    return (this.config.get<string>('API_PREFIX') ?? 'api').replace(
+      /^\/|\/$/g,
+      '',
+    );
+  }
+
+  private async prepareMediaUpload(
+    userId: string,
+    file: Express.Multer.File | undefined,
+    maxStaticBytes: number,
+    maxAnimatedWidth: number,
+    maxAnimatedHeight: number,
+  ): Promise<{ buffer: Buffer; mimetype: string }> {
+    if (!file) {
+      throw new BadRequestException('Arquivo de imagem não enviado.');
+    }
+
+    const mime = file.mimetype?.toLowerCase() ?? '';
+    const isAnimated = ALLOWED_VIP_ANIMATED_MIMETYPES.includes(mime);
+    const isStatic = ALLOWED_IMAGE_MIMETYPES.includes(mime);
+    if (!isAnimated && !isStatic) {
+      throw new BadRequestException(
+        'Tipo de arquivo inválido. Aceitos: JPG, PNG, GIF, WebP.',
+      );
+    }
+
+    const size = file.size ?? file.buffer?.byteLength ?? 0;
+
+    if (isAnimated) {
+      const isVip = await this.avatars.isPaidVip(userId);
+      if (!isVip) {
+        throw new ForbiddenException(
+          'Avatar e capa animados são exclusivos para assinantes VIP.',
+        );
+      }
+      if (size > MAX_VIP_ANIMATED_BYTES) {
+        throw new BadRequestException(
+          'Imagem animada inválida ou excede o limite de frames/dimensões.',
+        );
+      }
+      const processed = await this.avatars.processVipAnimatedMedia(
+        file.buffer,
+        maxAnimatedWidth,
+        maxAnimatedHeight,
+      );
+      return { buffer: processed.buffer, mimetype: processed.contentType };
+    }
+
+    if (size > maxStaticBytes) {
+      throw new BadRequestException('Arquivo excede o limite de 1MB.');
+    }
+
+    return { buffer: file.buffer, mimetype: file.mimetype };
   }
 
   @Get()
@@ -156,44 +241,27 @@ export class UserController {
     },
   })
   @ApiOperation({
-    summary: 'Upload do avatar do usuário (JPG/PNG, máx 1MB)',
+    summary:
+      'Upload do avatar do usuário (JPG/PNG até 1MB; VIP: GIF/WebP animado até 2MB)',
   })
-  @UseInterceptors(
-    FileInterceptor('file', {
-      limits: { fileSize: MAX_AVATAR_BYTES },
-      fileFilter: (_req, file, cb) => {
-        const mime = file.mimetype?.toLowerCase() ?? '';
-        if (!ALLOWED_IMAGE_MIMETYPES.includes(mime)) {
-          cb(
-            new BadRequestException(
-              'Tipo de arquivo inválido. Aceitos: JPG, PNG.',
-            ),
-            false,
-          );
-          return;
-        }
-        cb(null, true);
-      },
-    }),
-  )
+  @UseInterceptors(FileInterceptor('file', MEDIA_UPLOAD_MULTER_OPTIONS))
   async uploadAvatar(
     @Req() req: AuthenticatedRequest,
     @UploadedFile() file: Express.Multer.File,
   ) {
-    if (!file) {
-      throw new BadRequestException('Arquivo de imagem não enviado.');
-    }
-
+    const media = await this.prepareMediaUpload(
+      req.user.id,
+      file,
+      MAX_AVATAR_BYTES,
+      256,
+      256,
+    );
     const path = await this.avatars.save(
       req.user.id,
-      file.buffer,
-      file.mimetype,
+      media.buffer,
+      media.mimetype,
     );
-    const prefix = (this.config.get<string>('API_PREFIX') ?? 'api').replace(
-      /^\/|\/$/g,
-      '',
-    );
-    const avatar = `${backendOrigin(req, this.trustProxy, this.config)}/${prefix}${path}?v=${Date.now()}`;
+    const avatar = `${backendOrigin(req, this.trustProxy, this.config)}/${this.apiPrefix}${path}?v=${Date.now()}`;
 
     return this.userService.updateProfileMeta(req.user.id, { avatar });
   }
@@ -215,42 +283,29 @@ export class UserController {
       required: ['file'],
     },
   })
-  @ApiOperation({ summary: 'Upload da capa do perfil (JPG/PNG, máx. 1MB)' })
-  @UseInterceptors(
-    FileInterceptor('file', {
-      limits: { fileSize: MAX_PROFILE_COVER_BYTES },
-      fileFilter: (_req, file, cb) => {
-        if (
-          !ALLOWED_IMAGE_MIMETYPES.includes(file.mimetype?.toLowerCase() ?? '')
-        ) {
-          cb(
-            new BadRequestException(
-              'Tipo de arquivo inválido. Aceitos: JPG, PNG.',
-            ),
-            false,
-          );
-          return;
-        }
-        cb(null, true);
-      },
-    }),
-  )
+  @ApiOperation({
+    summary:
+      'Upload da capa do perfil (JPG/PNG até 1MB; VIP: GIF/WebP animado até 2MB)',
+  })
+  @UseInterceptors(FileInterceptor('file', MEDIA_UPLOAD_MULTER_OPTIONS))
   async uploadProfileCover(
     @Req() req: AuthenticatedRequest,
     @UploadedFile() file: Express.Multer.File,
   ) {
-    if (!file) throw new BadRequestException('Arquivo de imagem não enviado.');
+    const media = await this.prepareMediaUpload(
+      req.user.id,
+      file,
+      MAX_PROFILE_COVER_BYTES,
+      1200,
+      400,
+    );
     await this.avatars.saveProfileCover(
       req.user.id,
-      file.buffer,
-      file.mimetype,
-    );
-    const prefix = (this.config.get<string>('API_PREFIX') ?? 'api').replace(
-      /^\/|\/$/g,
-      '',
+      media.buffer,
+      media.mimetype,
     );
     const path = `/profile-covers/${req.user.id}?v=${Date.now()}`;
-    const profileCover = `${backendOrigin(req, this.trustProxy, this.config)}/${prefix}${path}`;
+    const profileCover = `${backendOrigin(req, this.trustProxy, this.config)}/${this.apiPrefix}${path}`;
     return this.userService.setProfileCover(req.user.id, profileCover);
   }
 

@@ -271,4 +271,132 @@ describe('RoomService', () => {
       expect(prisma.room.deleteMany).toHaveBeenCalled();
     });
   });
+
+  describe('VIP author presence', () => {
+    const futureDate = new Date(Date.now() + 7 * 86_400_000);
+    const pastDate = new Date(Date.now() - 86_400_000);
+
+    it('getMessages seleciona PUBLIC_VIP_USER_SELECT, serializa VIP e preserva user null', async () => {
+      prisma.roomMessage.findMany.mockResolvedValue([
+        {
+          id: 'm1',
+          content: 'oi',
+          user: {
+            id: 'u1',
+            name: 'Ana',
+            userName: 'ana',
+            avatar: null,
+            vipTier: 'PLUS',
+            vipExpiresAt: futureDate,
+            vipAccumulatedDays: 90,
+            vipNameStyle: 'aurora',
+            vipAvatarFrame: 'crystal',
+          },
+        },
+        {
+          id: 'm2',
+          content: 'fantasma',
+          user: null,
+        },
+      ]);
+
+      const result = await service.getMessages('r1');
+
+      expect(prisma.roomMessage.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          include: {
+            user: {
+              select: expect.objectContaining({
+                vipTier: true,
+                vipExpiresAt: true,
+                vipAccumulatedDays: true,
+                vipNameStyle: true,
+                vipAvatarFrame: true,
+              }),
+            },
+          },
+        }),
+      );
+      expect(result[0]!.user).toEqual({
+        id: 'u1',
+        name: 'Ana',
+        userName: 'ana',
+        avatar: null,
+        isVip: true,
+        vipTier: 'PLUS',
+        vipMonths: 3,
+        vipNameStyle: 'aurora',
+        vipAvatarFrame: 'crystal',
+      });
+      expect(result[0]!.user).not.toHaveProperty('vipExpiresAt');
+      expect(result[0]!.user).not.toHaveProperty('vipAccumulatedDays');
+      expect(result[1]!.user).toBeNull();
+    });
+
+    it('createMessage serializa VIP ativo e expirado sem vazar vipExpiresAt/vipAccumulatedDays', async () => {
+      const future = new Date(Date.now() + 3600000);
+      prisma.room.findUnique.mockResolvedValue({ id: 'r1', expiresAt: future });
+      prisma.roomMessage.create.mockResolvedValueOnce({
+        id: 'm1',
+        content: 'hello',
+        user: {
+          id: 'u1',
+          name: 'Ana',
+          userName: 'ana',
+          avatar: null,
+          vipTier: 'PRO',
+          vipExpiresAt: futureDate,
+          vipAccumulatedDays: 150,
+          vipNameStyle: 'prism',
+          vipAvatarFrame: 'gold-ring',
+        },
+      });
+
+      const active = await service.createMessage('r1', 'u1', 'hello');
+      expect(active!.user).toEqual({
+        id: 'u1',
+        name: 'Ana',
+        userName: 'ana',
+        avatar: null,
+        isVip: true,
+        vipTier: 'PRO',
+        vipMonths: 5,
+        vipNameStyle: 'prism',
+        vipAvatarFrame: 'gold-ring',
+      });
+      expect(active!.user).not.toHaveProperty('vipExpiresAt');
+      expect(active!.user).not.toHaveProperty('vipAccumulatedDays');
+
+      prisma.roomMessage.create.mockResolvedValueOnce({
+        id: 'm2',
+        content: 'bye',
+        user: {
+          id: 'u2',
+          name: 'Ex',
+          userName: 'ex',
+          avatar: null,
+          vipTier: 'PLUS',
+          vipExpiresAt: pastDate,
+          vipAccumulatedDays: 60,
+          vipNameStyle: 'aurora',
+          vipAvatarFrame: 'crystal',
+        },
+      });
+
+      const expired = await service.createMessage('r1', 'u2', 'bye');
+      expect(expired!.user).toEqual({
+        id: 'u2',
+        name: 'Ex',
+        userName: 'ex',
+        avatar: null,
+        isVip: false,
+        vipTier: null,
+        vipMonths: 2,
+        vipNameStyle: null,
+        vipAvatarFrame: null,
+      });
+      expect(expired!.user).not.toHaveProperty('vipExpiresAt');
+      expect(expired!.user).not.toHaveProperty('vipAccumulatedDays');
+    });
+  });
 });

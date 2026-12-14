@@ -12,8 +12,52 @@ import { ContentStatus, NotificationType, Prisma } from '@prisma/client';
 import { CreatePostCommentDto, CreatePostDto } from '@/social/dto/social.dto';
 import { PROFILE_PUBLIC_OR_EMPTY } from '@/common/prisma-filters';
 import { GachaConfigService } from '@/gacha/gacha-config.service';
+import {
+  PUBLIC_VIP_USER_SELECT,
+  PublicVipFields,
+  VipEntitlementInput,
+  serializePublicVipFields,
+} from '@/vip/vip.entitlement';
 
 const MAX_POST_LENGTH = 2000;
+
+const SOCIAL_AUTHOR_SELECT = {
+  id: true,
+  name: true,
+  userName: true,
+  avatar: true,
+  ...PUBLIC_VIP_USER_SELECT,
+} as const;
+
+type PublicVipAuthor<T> = Omit<T, keyof typeof PUBLIC_VIP_USER_SELECT> &
+  PublicVipFields;
+
+function mapPublicVipAuthor<T extends VipEntitlementInput>(
+  user: T,
+): PublicVipAuthor<T>;
+function mapPublicVipAuthor<T extends VipEntitlementInput>(
+  user: T | null,
+): PublicVipAuthor<T> | null;
+function mapPublicVipAuthor<T extends VipEntitlementInput>(
+  user: T | undefined,
+): PublicVipAuthor<T> | undefined;
+function mapPublicVipAuthor<T extends VipEntitlementInput>(
+  user: T | null | undefined,
+): PublicVipAuthor<T> | null | undefined {
+  if (!user) return user;
+  const {
+    vipTier: _vipTier,
+    vipExpiresAt: _vipExpiresAt,
+    vipAccumulatedDays: _vipAccumulatedDays,
+    vipNameStyle: _vipNameStyle,
+    vipAvatarFrame: _vipAvatarFrame,
+    ...rest
+  } = user;
+  return {
+    ...rest,
+    ...serializePublicVipFields(user),
+  };
+}
 
 /** Shape público de um post — alinhado com src/types (animesice-web). */
 const POST_SELECT = {
@@ -27,7 +71,7 @@ const POST_SELECT = {
   createdAt: true,
   updatedAt: true,
   anime: { select: { id: true, slug: true, title: true, coverImage: true } },
-  user: { select: { id: true, name: true, userName: true, avatar: true } },
+  user: { select: SOCIAL_AUTHOR_SELECT },
   _count: {
     select: {
       likes: true,
@@ -42,7 +86,7 @@ const POST_COMMENT_SELECT = {
   postId: true,
   content: true,
   createdAt: true,
-  user: { select: { id: true, name: true, userName: true, avatar: true } },
+  user: { select: SOCIAL_AUTHOR_SELECT },
 } satisfies Prisma.PostCommentSelect;
 
 const PUBLIC_USER_SELECT = {
@@ -106,7 +150,11 @@ export class SocialService {
       select: POST_SELECT,
     });
 
-    return { ...post, hasLiked: false };
+    return {
+      ...post,
+      user: mapPublicVipAuthor(post.user),
+      hasLiked: false,
+    };
   }
 
   async getPost(postId: string, currentUserId: string | null) {
@@ -130,7 +178,11 @@ export class SocialService {
         }))
       : false;
 
-    return { ...post, hasLiked };
+    return {
+      ...post,
+      user: mapPublicVipAuthor(post.user),
+      hasLiked,
+    };
   }
 
   async deletePost(userId: string, postId: string) {
@@ -255,7 +307,10 @@ export class SocialService {
     ]);
 
     return {
-      data: comments,
+      data: comments.map((comment) => ({
+        ...comment,
+        user: mapPublicVipAuthor(comment.user),
+      })),
       meta: {
         total,
         page,
@@ -311,7 +366,10 @@ export class SocialService {
       ).catch(() => undefined);
     }
 
-    return comment;
+    return {
+      ...comment,
+      user: mapPublicVipAuthor(comment.user),
+    };
   }
 
   async sharePost(userId: string, postId: string) {
@@ -867,10 +925,10 @@ export class SocialService {
     const users = eventUserIds.length
       ? await this.prisma.user.findMany({
           where: { id: { in: eventUserIds } },
-          select: { id: true, name: true, userName: true, avatar: true },
+          select: SOCIAL_AUTHOR_SELECT,
         })
       : [];
-    const userById = new Map(users.map((u) => [u.id, u]));
+    const userById = new Map(users.map((u) => [u.id, mapPublicVipAuthor(u)]));
 
     const events = [
       ...watches.map((w) => ({
@@ -922,7 +980,11 @@ export class SocialService {
       ...posts.map((p) => ({
         type: 'post' as const,
         createdAt: p.createdAt.toISOString(),
-        post: { ...p, hasLiked: likedPostIds.has(p.id) },
+        post: {
+          ...p,
+          user: mapPublicVipAuthor(p.user),
+          hasLiked: likedPostIds.has(p.id),
+        },
       })),
       ...events.map((e) => ({
         type: 'activity' as const,

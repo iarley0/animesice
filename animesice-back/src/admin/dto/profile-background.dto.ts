@@ -31,6 +31,11 @@ export class CreateProfileBackgroundDto {
   @MaxLength(500)
   imageUrl!: string;
 
+  @ApiProperty({ required: false, default: false })
+  @IsOptional()
+  @IsBoolean()
+  vipOnly?: boolean;
+
   @ApiProperty({ required: false, default: 0 })
   @IsOptional()
   @IsInt()
@@ -51,6 +56,11 @@ export class UpdateProfileBackgroundDto {
   @IsNotEmpty()
   @MaxLength(500)
   imageUrl?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsBoolean()
+  vipOnly?: boolean;
 
   @ApiProperty({ required: false })
   @IsOptional()
