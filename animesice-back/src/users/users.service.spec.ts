@@ -93,7 +93,9 @@ describe('UsersService', () => {
       const result = await svc.getPublicProfile(userId);
       expect(result).toHaveProperty('name', 'John');
       expect(result).toHaveProperty('isSupporterVip', true);
+      expect(result).toHaveProperty('isVip', false);
       expect(result).not.toHaveProperty('supporterVipUntil');
+      expect(result).not.toHaveProperty('vipExpiresAt');
     });
 
     it('deve lançar NotFoundException se privacidade fechar perfil', async () => {

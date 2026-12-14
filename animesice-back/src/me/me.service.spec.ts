@@ -48,7 +48,12 @@ describe('MeService', () => {
       const expected = { id: userId, name: 'John', email: 'john@test.com' };
       prisma.user.findUnique.mockResolvedValue(expected);
       const result = await svc.getProfile(userId);
-      expect(result).toEqual({ ...expected, isSupporterVip: false });
+      expect(result).toMatchObject({
+        ...expected,
+        isSupporterVip: false,
+        isVip: false,
+        hasAdFree: false,
+      });
       expect(prisma.user.findUnique).toHaveBeenCalledWith({
         where: { id: userId },
         select: expect.objectContaining({ id: true, email: true }),
@@ -84,7 +89,12 @@ describe('MeService', () => {
         name: 'Novo',
         bio: 'Bio',
       });
-      expect(result).toEqual({ ...expected, isSupporterVip: false });
+      expect(result).toMatchObject({
+        ...expected,
+        isSupporterVip: false,
+        isVip: false,
+        hasAdFree: false,
+      });
       expect(prisma.user.update).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: userId },

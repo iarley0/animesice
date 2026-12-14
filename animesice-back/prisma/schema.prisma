@@ -136,6 +136,17 @@ enum WishlistPriority {
 
 model User {
   supporterVipUntil          DateTime?                  @db.Timestamptz(6)
+  vipTier                    String?
+  vipExpiresAt               DateTime?                  @db.Timestamptz(6)
+  vipAccumulatedDays         Int                        @default(0)
+  vipExpiryNotifiedFor       DateTime?                  @db.Timestamptz(6)
+  discordUserId              String?                    @unique
+  discordUsername            String?
+  discordAvatar              String?
+  discordLinkedAt            DateTime?                  @db.Timestamptz(6)
+  discordRoleSyncStatus      DiscordRoleSyncStatus      @default(UNLINKED)
+  discordRoleSyncedAt        DateTime?                  @db.Timestamptz(6)
+  vipOrders                  VipOrder[]
   donations                 Donation[]
   gachaItemListings         GachaItemListing[]
   mangaEntries              MangaEntry[]
@@ -2120,4 +2131,78 @@ model CrystalCodeRedemption {
 
   @@unique([codeId, userId])
   @@index([userId, createdAt(sort: Desc)])
+}
+
+enum VipOrderStatus {
+  PENDING
+  PAID
+  EXPIRED
+  CANCELLED
+  REVERSED
+}
+
+enum DiscordRoleSyncStatus {
+  UNLINKED
+  IDLE
+  PENDING
+  SYNCED
+  NOT_IN_GUILD
+  FAILED
+}
+
+model VipPlan {
+  id          String       @id @default(uuid())
+  slug        String       @unique
+  name        String
+  description String
+  badgeLabel  String       @default("VIP")
+  tier        String       @default("BASIC")
+  active      Boolean      @default(true)
+  sort        Int          @default(0)
+  packages    VipPackage[]
+  createdAt   DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @db.Timestamptz(6)
+}
+
+model VipPackage {
+  id           String     @id @default(uuid())
+  planId       String
+  plan         VipPlan    @relation(fields: [planId], references: [id], onDelete: Cascade)
+  code         String     @unique
+  label        String
+  durationDays Int
+  priceCents   Int
+  active       Boolean    @default(false)
+  sort         Int        @default(0)
+  orders       VipOrder[]
+  createdAt    DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(6)
+
+  @@index([planId, active, sort])
+}
+
+model VipOrder {
+  id             String         @id @default(uuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  packageId      String
+  package        VipPackage     @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  planSlug       String
+  tier           String
+  durationDays   Int
+  amountCents    Int
+  status         VipOrderStatus @default(PENDING)
+  provider       String         @default("livepix")
+  reference      String?        @unique
+  checkoutUrl    String?
+  idempotencyKey String
+  expiresAt      DateTime?      @db.Timestamptz(6)
+  confirmedAt    DateTime?      @db.Timestamptz(6)
+  reversedAt     DateTime?      @db.Timestamptz(6)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(6)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
 }

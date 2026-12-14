@@ -21,6 +21,7 @@ import { Response } from 'express';
 import { BCRYPT_ROUNDS } from '@/common/constants';
 import { MailService } from '@/mail/mail.service';
 import { TurnstileService } from '@/auth/turnstile/turnstile.service';
+import { computeVipEntitlement } from '@/vip/vip.entitlement';
 import type { Prisma } from '@prisma/client';
 
 @Injectable()
@@ -236,6 +237,7 @@ export class AuthService {
       user: {
         ...userWithoutPassword,
         featuredRemainder: String(featuredRemainder ?? 0n),
+        ...computeVipEntitlement(user),
       },
     };
   }
@@ -313,6 +315,7 @@ export class AuthService {
       user: {
         ...userWithoutPassword,
         featuredRemainder: String(featuredRemainder ?? 0n),
+        ...computeVipEntitlement(user),
       },
     };
   }

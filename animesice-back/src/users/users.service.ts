@@ -4,6 +4,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
+import { computeVipEntitlement } from '@/vip/vip.entitlement';
 import { Prisma, ReportReason } from '@prisma/client';
 import { PROFILE_PUBLIC_OR_EMPTY } from '@/common/prisma-filters';
 import {
@@ -120,6 +121,9 @@ export class UsersService {
         },
         bio: true,
         supporterVipUntil: true,
+        vipTier: true,
+        vipExpiresAt: true,
+        vipAccumulatedDays: true,
         myAnimeList: true,
         createdAt: true,
         _count: {
@@ -142,12 +146,25 @@ export class UsersService {
       throw new NotFoundException('Usuário não encontrado.');
     }
 
-    const { supporterVipUntil, ...publicUser } = user;
+    const {
+      supporterVipUntil,
+      vipExpiresAt,
+      vipAccumulatedDays,
+      vipTier,
+      ...publicUser
+    } = user;
+    const entitlement = computeVipEntitlement({
+      supporterVipUntil,
+      vipExpiresAt,
+      vipAccumulatedDays,
+      vipTier,
+    });
     return {
       ...publicUser,
-      isSupporterVip: Boolean(
-        supporterVipUntil && supporterVipUntil.getTime() > Date.now(),
-      ),
+      isSupporterVip: entitlement.isSupporterVip,
+      isVip: entitlement.isVip,
+      vipTier: entitlement.vipTier,
+      vipMonths: entitlement.vipMonths,
     };
   }
 

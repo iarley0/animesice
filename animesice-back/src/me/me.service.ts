@@ -4,6 +4,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
+import { computeVipEntitlement } from '@/vip/vip.entitlement';
 import { UpdateMeDto } from './dto/update-me.dto';
 
 @Injectable()
@@ -23,6 +24,14 @@ export class MeService {
         avatar: true,
         bio: true,
         supporterVipUntil: true,
+        vipTier: true,
+        vipExpiresAt: true,
+        vipAccumulatedDays: true,
+        discordUsername: true,
+        discordAvatar: true,
+        discordLinkedAt: true,
+        discordRoleSyncStatus: true,
+        discordRoleSyncedAt: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -34,9 +43,7 @@ export class MeService {
 
     return {
       ...user,
-      isSupporterVip: Boolean(
-        user.supporterVipUntil && user.supporterVipUntil.getTime() > Date.now(),
-      ),
+      ...computeVipEntitlement(user),
     };
   }
 
@@ -76,15 +83,21 @@ export class MeService {
         avatar: true,
         bio: true,
         supporterVipUntil: true,
+        vipTier: true,
+        vipExpiresAt: true,
+        vipAccumulatedDays: true,
+        discordUsername: true,
+        discordAvatar: true,
+        discordLinkedAt: true,
+        discordRoleSyncStatus: true,
+        discordRoleSyncedAt: true,
         createdAt: true,
         updatedAt: true,
       },
     });
     return {
       ...user,
-      isSupporterVip: Boolean(
-        user.supporterVipUntil && user.supporterVipUntil.getTime() > Date.now(),
-      ),
+      ...computeVipEntitlement(user),
     };
   }
 

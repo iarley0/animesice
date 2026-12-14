@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -11,6 +12,8 @@ import { Prisma } from '@prisma/client';
 import { timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '@/prisma/prisma.service';
 import { LivePixService } from '@/billing/livepix.service';
+import { computeVipEntitlement } from '@/vip/vip.entitlement';
+import { VipService } from '@/vip/vip.service';
 import {
   CreateDonationCheckoutDto,
   ListAdminDonationsQueryDto,
@@ -43,6 +46,7 @@ export class DonationsService {
     private readonly prisma: PrismaService,
     private readonly livepix: LivePixService,
     private readonly configService: ConfigService,
+    @Optional() private readonly vipService?: VipService,
   ) {}
   private async runSerializableWithRetry<T>(
     fn: (tx: Prisma.TransactionClient) => Promise<T>,
@@ -271,7 +275,11 @@ export class DonationsService {
   }
   async handleWebhook(
     secret: string | undefined,
-    body: { reference?: string; event?: string },
+    body: {
+      reference?: string;
+      event?: string;
+      resource?: { reference?: string };
+    },
   ) {
     const expected =
       this.configService.get<string>('LIVEPIX_WEBHOOK_SECRET') ?? '';
@@ -279,11 +287,15 @@ export class DonationsService {
     const b = Buffer.from(expected);
     if (!expected || a.length !== b.length || !timingSafeEqual(a, b))
       throw new ForbiddenException();
-    if (!body.reference) return { ok: true };
+    const reference = body.reference ?? body.resource?.reference;
+    if (!reference) return { ok: true };
     const d = await this.prisma.donation.findUnique({
-      where: { reference: body.reference },
+      where: { reference },
     });
-    if (!d) return { ok: true };
+    if (!d) {
+      await this.vipService?.handleVerifiedWebhookEvent(body);
+      return { ok: true };
+    }
     if (body.event === 'payment.reversed') {
       await this.runSerializableWithRetry(async (tx) => {
         const changed = await tx.donation.updateMany({
@@ -430,7 +442,13 @@ export class DonationsService {
     const user = userId
       ? await this.prisma.user.findUnique({
           where: { id: userId },
-          select: { supporterVipUntil: true },
+          select: {
+            role: true,
+            vipTier: true,
+            vipExpiresAt: true,
+            vipAccumulatedDays: true,
+            supporterVipUntil: true,
+          },
         })
       : null;
     const paid = await this.prisma.donation.findMany({
@@ -481,9 +499,7 @@ export class DonationsService {
     );
     return {
       config,
-      isVip: Boolean(
-        user?.supporterVipUntil && user.supporterVipUntil > new Date(),
-      ),
+      isVip: computeVipEntitlement(user).hasAdFree,
       supporterVipUntil: user?.supporterVipUntil ?? null,
       snooze,
       topDay: await this.buildLeaderboard(startOfSaoPauloDay(now), 3, now),

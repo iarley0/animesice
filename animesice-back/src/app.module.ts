@@ -38,6 +38,8 @@ import { GachaModule } from '@/gacha/gacha.module';
 import { BillingModule } from '@/billing/billing.module';
 import { MangaModule } from '@/manga/manga.module';
 import { DonationsModule } from '@/donations/donations.module';
+import { DiscordModule } from '@/discord/discord.module';
+import { VipModule } from '@/vip/vip.module';
 import { MaintenanceInterceptor } from '@/common/interceptors/maintenance.interceptor';
 
 @Module({
@@ -86,6 +88,8 @@ import { MaintenanceInterceptor } from '@/common/interceptors/maintenance.interc
     BillingModule,
     MangaModule,
     DonationsModule,
+    DiscordModule,
+    VipModule,
   ],
   controllers: [AppController, MetricsController],
   providers: [

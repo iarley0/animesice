@@ -800,4 +800,16 @@ describe('DonationsService', () => {
       user: { id: 'u1', email: 'p@test' },
     });
   });
+
+  it('marks modal isVip=true when user has active paid VIP', async () => {
+    prisma.user.findUnique.mockResolvedValue({
+      role: 'USER',
+      vipTier: 'BASIC',
+      vipExpiresAt: new Date(Date.now() + 86_400_000),
+      vipAccumulatedDays: 30,
+      supporterVipUntil: null,
+    });
+    const modal = await service.getModalData('u1', 'user:u1');
+    expect(modal.isVip).toBe(true);
+  });
 });

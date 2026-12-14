@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
+import { computeVipEntitlement } from '@/vip/vip.entitlement';
 import { PROFILE_PUBLIC_OR_EMPTY } from '@/common/prisma-filters';
 import { CreateUserDto } from '@/dto/create-user.dto';
 import * as bcrypt from 'bcrypt';
@@ -41,9 +42,7 @@ export class UserService {
     return {
       ...userWithoutPassword,
       featuredRemainder: String(featuredRemainder ?? 0n),
-      isSupporterVip: Boolean(
-        user.supporterVipUntil && user.supporterVipUntil.getTime() > Date.now(),
-      ),
+      ...computeVipEntitlement(user),
     };
   }
 
@@ -60,9 +59,7 @@ export class UserService {
     return {
       ...userWithoutPassword,
       featuredRemainder: String(featuredRemainder ?? 0n),
-      isSupporterVip: Boolean(
-        user.supporterVipUntil && user.supporterVipUntil.getTime() > Date.now(),
-      ),
+      ...computeVipEntitlement(user),
     };
   }
 
