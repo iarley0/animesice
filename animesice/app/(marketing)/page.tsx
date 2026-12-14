@@ -1,298 +1,151 @@
-import Link from "next/link";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Wordmark } from "@/components/common/Wordmark";
-import { DISCORD_INVITE_URL } from "@/components/common/DiscordIcon";
-import { CollectionPreview } from "./CollectionPreview";
-import { SeasonPreview } from "./SeasonPreview";
-import "./landing.css";
-import { TrendingHeroSection } from "@/components/home/HomeSections";
+import { serverFetchJson } from "@/lib/api-server";
+import { safeImageSrc, upgradeImageUrl } from "@/lib/url";
+import type { Anime } from "@/types";
+import { Portal } from "./Portal";
+import { SectionLink } from "./SectionLink";
+import { Showcase } from "./Showcase";
+import s from "./page.module.css";
 
-const emptyHighlights = (
-  <div className="landing-showcase__empty">
-    <p className="landing-showcase__empty-title">Novos destaques em breve.</p>
-    <p>Enquanto isso, explore o catálogo ou veja a programação.</p>
-    <div className="landing-showcase__empty-links">
-      <Link href="/animes">Abrir catálogo <Arrow /></Link>
-      <Link href="/calendario">Ver calendário <Arrow /></Link>
-    </div>
-  </div>
-);
-const unavailableHighlights = (
-  <div className="landing-showcase__empty" role="status">
-    <p className="landing-showcase__empty-title">Os destaques estão indisponíveis agora.</p>
-    <p>Tente novamente mais tarde ou siga por outro caminho.</p>
-    <div className="landing-showcase__empty-links">
-      <Link href="/animes">Abrir catálogo <Arrow /></Link>
-      <Link href="/calendario">Ver calendário <Arrow /></Link>
-    </div>
-  </div>
-);
+const title = "AnimesIce — Descubra e assista a animes online";
+const description =
+  "Encontre animes dublados e legendados, explore os mais bem avaliados pela comunidade e acompanhe a programação semanal.";
+const images = ["/portal/og.webp"];
 
-export const revalidate = 60;
+export const metadata: Metadata = {
+  title: { absolute: title },
+  description,
+  openGraph: {
+    title,
+    description,
+    images,
+    type: "website",
+    locale: "pt_BR",
+    siteName: "AnimesIce",
+    url: "/",
+  },
+  twitter: { title, description, images, card: "summary_large_image" },
+};
 
-function Arrow({ down = false }: { down?: boolean }) {
+const paths = [
+  ["Gêneros", "Explore o catálogo por gênero", "/generos"],
+  ["Lançamentos", "As séries em exibição", "/lancamentos"],
+  ["Top animes", "Os mais bem avaliados pela comunidade", "/top"],
+  ["Calendário", "A programação de episódios da semana", "/calendario"],
+  ["Biblioteca", "Seus favoritos, listas e histórico", "/biblioteca"],
+];
+
+function Arrow() {
   return (
-    <svg className="landing-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-      <path d={down ? "M12 4v16m-7-7 7 7 7-7" : "M5 19 19 5M5 5h14v14"} />
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      aria-hidden="true"
+    >
+      <path d="M5 19 19 5M5 5h14v14" />
     </svg>
   );
 }
 
-function WatchActions() {
+export default async function DiscoverPage() {
+  const trending = await serverFetchJson<Anime[]>("/anime/trending?limit=12", {
+    cache: "force-cache",
+    next: { revalidate: 300, tags: ["animes"] },
+  });
+  const picks = (trending ?? []).flatMap(({ title, slug, coverImage }) => {
+    const src = safeImageSrc(coverImage, slug);
+    return src && slug && title ? [{ title, slug, src, desktopSrc: upgradeImageUrl(src) }] : [];
+  });
+
   return (
-    <div className="landing-actions">
-      <Link className="landing-button" href="/animes">
-        <span className="landing-play" aria-hidden="true" />
-        Explorar animes
-      </Link>
-      <Link className="landing-text-link" href="/calendario">
-        <svg className="landing-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-          <rect x="3" y="5" width="18" height="16" rx="2" />
-          <path d="M7 2v6m10-6v6M3 11h18m-14 5h3m4 0h3" />
-        </svg>
-        Calendário
-      </Link>
-    </div>
-  );
-}
-
-const description =
-  "Descubra animes, acompanhe episódios, colecione cartas e converse com quem compartilha a mesma paixão. Entre no universo AnimesIce.";
-
-export const metadata: Metadata = {
-  title: "AnimesIce — Descubra, assista e colecione",
-  description,
-  alternates: { canonical: "/" },
-  openGraph: {
-    type: "website",
-    locale: "pt_BR",
-    url: "/",
-    siteName: "AnimesIce",
-    title: "AnimesIce — Descubra, assista e colecione",
-    description,
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "AnimesIce — Descubra, assista e colecione",
-    description,
-  },
-};
-
-export default function LandingPage() {
-  return (
-    <div className="ice-landing">
-      <a className="landing-skip" href="#landing-content">
-        Pular para conteúdo
-      </a>
-
-      <header className="landing-header">
-        <div className="landing-header__inner">
-          <Wordmark className="text-xl" />
-          <nav aria-label="Navegação principal" className="landing-nav">
-            <Link href="/calendario">Calendário</Link>
-            <Link href="/lancamentos">Lançamentos</Link>
-          </nav>
-          <Link className="landing-header__cta" href="/animes">
-            <span className="landing-header__cta-full">Explorar animes</span>
-            <span className="landing-header__cta-short">Catálogo</span>
-            <Arrow />
-          </Link>
-        </div>
+    <div className={s.page}>
+      <SectionLink href="#conteudo" className={s.skip}>
+        Pular para o conteúdo
+      </SectionLink>
+      <header className={s.header}>
+        <Wordmark className={s.logo} />
+        <nav aria-label="Principal">
+          <Link href="/animes">Catálogo</Link>
+          <Link href="/lancamentos">Lançamentos</Link>
+          <Link href="/calendario">Calendário</Link>
+        </nav>
+        <Link className={s.login} href="/entrar">
+          Entrar <Arrow />
+        </Link>
       </header>
-
-      <main id="landing-content" tabIndex={-1}>
-        <section className="landing-hero" aria-labelledby="landing-title">
-          <div className="landing-cover">
-            <div className="landing-station" aria-hidden="true" />
-            <div className="landing-hero__inner landing-wrap">
-              <div className="landing-hero__copy">
-                <h1 id="landing-title">
-                  <span className="landing-title-line">O que assistir</span>{" "}
-                  <span className="landing-title-line">hoje?</span>
-                </h1>
-                <p className="landing-hero__summary">
-                  Escolha um anime no catálogo ou confira o dia do próximo episódio.
-                </p>
-                <WatchActions />
-              </div>
-            </div>
-          </div>
-          <nav
-            className="landing-index landing-wrap"
-            aria-label="Atalhos da landing"
-          >
-            <a href="#experiencia">
-              Descobrir destaques <Arrow down />
-            </a>
-            <a href="#colecionaveis">
-              Colecionar <Arrow down />
-            </a>
-            <a href="#comunidade">
-              Comunidade <Arrow down />
-            </a>
-          </nav>
-        </section>
-
-        <section
-          id="experiencia"
-          className="landing-section landing-wrap landing-watch"
-          aria-labelledby="experience-title"
-        >
-          <div className="landing-section__heading">
-            <h2 id="experience-title">Animes em destaque</h2>
-            <p>
-              Escolha um título para assistir legendado ou dublado. O AnimesIce reúne vídeos incorporados de fontes
-              externas não afiliadas.
-            </p>
-          </div>
-          <div className="landing-showcase">
-            <TrendingHeroSection
-              belowFold
-              emptyState={{
-                unavailable: unavailableHighlights,
-                empty: emptyHighlights,
-              }}
+      <main id="conteudo" tabIndex={-1}>
+        <Portal />
+        <section className={s.discover} id="descobrir" tabIndex={-1} aria-labelledby="busca">
+          <p className={s.chapter}>
+            <span aria-hidden="true" lang="ja">
+              発見
+            </span>{" "}
+            Descobrir
+          </p>
+          <h2 id="busca">O que assistir hoje?</h2>
+          <form action="/buscar" role="search">
+            <input
+              type="search"
+              name="q"
+              aria-label="Buscar anime por título"
+              placeholder="Buscar anime por título"
+              required
             />
-          </div>
-          <nav
-            className="landing-feature-line"
-            aria-label="Explorar o catálogo"
-          >
-            <Link href="/animes">
-              Catálogo completo <Arrow />
-            </Link>
-            <Link href="/lancamentos">
-              Últimos episódios <Arrow />
-            </Link>
-            <Link href="/calendario">
-              Calendário <Arrow />
-            </Link>
-            <Link href="/biblioteca">
-              Sua biblioteca <Arrow />
-            </Link>
-          </nav>
-          <SeasonPreview />
+            <button aria-label="Buscar">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                aria-hidden="true"
+              >
+                <circle cx="10" cy="10" r="7" />
+                <path d="m15 15 6 6" />
+              </svg>
+            </button>
+          </form>
+          {picks.length > 1 && <Showcase picks={picks} />}
         </section>
-
-        <section
-          id="colecionaveis"
-          className="landing-collection"
-          aria-labelledby="collection-title"
-        >
-          <div className="landing-collection__inner landing-wrap">
-            <div className="landing-collection__copy">
-              <h2 id="collection-title">Sua coleção de cartas</h2>
-              <p>
-                Da comum à mítica, cada carta tem sua raridade. Experimente os
-                acabamentos de Aeliana e veja como a mesma arte muda com a luz.
-              </p>
-              <ul className="landing-collection__list">
-                <li>
-                  Cartas e acabamentos colecionáveis
-                </li>
-                <li>
-                  Fragmentos, forja e aprimoramentos
-                </li>
-                <li>
-                  Recompensas e recursos para evoluir
-                </li>
-              </ul>
-              <div className="landing-actions">
-                <Link className="landing-button" href="/gacha">
-                  Entrar no gacha <Arrow />
-                </Link>
-                <Link className="landing-text-link" href="/gacha/cartas">
-                  Ver coleção de cartas <Arrow />
-                </Link>
-              </div>
-            </div>
-
-            <CollectionPreview />
-          </div>
-        </section>
-
-        <section
-          id="comunidade"
-          className="landing-section landing-wrap landing-community"
-          aria-labelledby="community-title"
-        >
-          <div className="landing-community__intro">
-            <h2 id="community-title">
-              Depois dos créditos
+        <section className={s.directory} aria-labelledby="explorar">
+          <div className={s.index}>
+            <h2 id="explorar" className={s.chapter}>
+              <span aria-hidden="true" lang="ja">
+                探索
+              </span>{" "}
+              Explorar
             </h2>
-            <p>
-              Encontre pessoas com os mesmos interesses, comente o que está
-              assistindo e ajude a escolher o que vem a seguir.
-            </p>
+            {paths.map(([name, detail, href], index) => (
+              <Link href={href} key={href} className={s.path}>
+                <span aria-hidden="true">0{index + 1}</span>
+                <h3>{name}</h3>
+                <p>{detail}</p>
+                <Arrow />
+              </Link>
+            ))}
           </div>
-          <div className="landing-community__links">
-            <Link href="/comunidade/feed" className="landing-community__link">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                <path d="M3 4h18v13H9l-6 4z M7 9h10M7 13h6" />
-              </svg>
-              <span>
-                <strong>Feed da comunidade</strong>
-                <small>Atividades, conversas e comentários</small>
-              </span>
-              <Arrow />
+          <div className={s.finish}>
+            <h2>Hora do play.</h2>
+            <Link href="/animes" className={s.primary}>
+              Ver todos os animes <Arrow />
             </Link>
-            <Link
-              href="/comunidade/usuarios"
-              className="landing-community__link"
-            >
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                <path d="M14 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M2 21a8 7 0 0 1 16 0M17 5q6 3 0 6m1 3q4 1 4 7" />
-              </svg>
-              <span>
-                <strong>Perfis para conhecer</strong>
-                <small>Siga quem acompanha os mesmos animes</small>
-              </span>
-              <Arrow />
-            </Link>
-            <Link
-              href="/comunidade/pedidos"
-              className="landing-community__link"
-            >
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                <path d="M14 5l5 5M3 21l5-1L21 7l-5-5L3 15z" />
-              </svg>
-              <span>
-                <strong>Pedidos & sugestões</strong>
-                <small>Compartilhe o que gostaria de ver</small>
-              </span>
-              <Arrow />
-            </Link>
-            <a
-              className="landing-community__discord"
-              href={DISCORD_INVITE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Conversar no Discord <Arrow />
-              <span className="sr-only"> (abre em uma nova aba)</span>
-            </a>
           </div>
-        </section>
-
-        <section
-          className="landing-finale"
-          aria-labelledby="finale-title"
-        >
-          <h2 id="finale-title">Qual vai ser o próximo?</h2>
-          <WatchActions />
         </section>
       </main>
-
-      <footer className="landing-footer landing-wrap">
-        <div className="landing-footer__signature" aria-hidden="true">AnimesIce</div>
-        <Wordmark className="text-lg" />
-        <p>Um lugar para assistir, colecionar e compartilhar anime.</p>
-        <nav aria-label="Links institucionais">
-          <Link href="/sobre">Sobre</Link>
-          <Link href="/privacidade">Privacidade</Link>
-          <Link href="/dmca">DMCA</Link>
-        </nav>
-        <span>© {new Date().getFullYear()} AnimesIce</span>
+      <footer className={s.footer}>
+        <Wordmark className={s.logo} />
+        <Link href="/sobre">Sobre</Link>
+        <Link href="/privacidade">Privacidade</Link>
+        <Link href="/cadastro">
+          Criar conta <Arrow />
+        </Link>
       </footer>
     </div>
   );
