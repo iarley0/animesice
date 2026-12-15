@@ -126,6 +126,25 @@ test("admin descarta cartas e respostas da seleção anterior", async ({ page })
   await expect(page.getByText("Carta A", { exact: true })).toBeVisible();
 });
 
+test("admin reseta o ranking de todos com confirmação", async ({ page }) => {
+  await page.route("**/user/me", route => route.fulfill({ json: { ...VIEWER, role: "ADMIN" } }));
+  const confirmations: string[] = [];
+  page.on("dialog", async dialog => {
+    confirmations.push(dialog.message());
+    await dialog.accept();
+  });
+  let resets = 0;
+  await page.route("**/gacha/admin/gacha-ranking-reset", route => {
+    resets += 1;
+    return route.fulfill({ json: { cardsReset: 42, usersReset: 7, rankedSumBefore: 900 } });
+  });
+  await page.goto("/admin/gacha/jogadores");
+  await page.getByRole("button", { name: "Resetar ranking" }).click();
+  await expect(page.getByText(/Ranking resetado\. 42 cartas e 7 ajustes zerados/)).toBeVisible();
+  expect(resets).toBe(1);
+  expect(confirmations[0]).toContain("zera o ranking de todos os jogadores");
+});
+
 test("admin edita carta sem refazer a busca do anime", async ({ page }) => {
   await page.route("**/user/me", route => route.fulfill({ json: { ...VIEWER, role: "ADMIN" } }));
   const anime = { id: "anime-a", slug: "anime-a", title: "Anime A", coverImage: null, malId: 1 };

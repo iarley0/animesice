@@ -23,9 +23,9 @@ export function ProfileGacha({
   items: GachaPull[];
   total: number;
   totalValue: number;
-  /** Pontos de rank efetivos; sem o prop (compat), cai para totalValue. */
+  /** Pontos de rank efetivos (mesmo valor do Ranking); sem o prop (compat), cai para totalValue. */
   rankPoints?: number;
-  /** Global Points efetivos; sem cartas/pontos, exibe 0. */
+  /** Global Points: soma de value das cartas ACTIVE; sem cartas/pontos, exibe 0. */
   globalPoints?: number;
   medals: Array<{ id: string; name: string; version: number }>;
   isPrivate: boolean;
