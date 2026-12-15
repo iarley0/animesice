@@ -1398,6 +1398,11 @@ export interface GachaPointsAdjustmentResult extends GachaPointsBalance {
   delta: number;
 }
 
+/** Resultado do reset de pontos de um usuário (rank e Global Points a 0). */
+export interface GachaPointsResetResult extends GachaPointsBalance {
+  cardsReset: number;
+}
+
 /** Linha do ranking de colecionadores. */
 export interface GachaRankingEntry {
   user: SocialUser;

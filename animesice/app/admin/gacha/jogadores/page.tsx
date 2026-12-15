@@ -56,6 +56,8 @@ export default function AdminGachaJogadoresPage() {
     useState<GachaPointsAdjustmentTarget>("BOTH");
   const [pointsReason, setPointsReason] = useState("");
   const [pointsSaving, setPointsSaving] = useState(false);
+  // Erro próprio do bloco de pontos: não briga com o `error` das cartas/busca.
+  const [pointsError, setPointsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const SEARCH_DEBOUNCE_MS = 250;
@@ -81,6 +83,7 @@ export default function AdminGachaJogadoresPage() {
       setPointsAmount("");
       setPointsReason("");
       setPointsTarget("BOTH");
+      setPointsError(null);
     }
   }
 
@@ -148,7 +151,7 @@ export default function AdminGachaJogadoresPage() {
       })
       .catch((e) => {
         if (!cancelled)
-          setError(
+          setPointsError(
             e instanceof ApiError ? e.message : "Erro ao carregar pontos do usuário.",
           );
       });
@@ -227,17 +230,17 @@ export default function AdminGachaJogadoresPage() {
     if (!selectedUser || pointsSaving) return;
     const raw = pointsAmount.trim();
     if (!/^\d+$/.test(raw)) {
-      setError("Informe uma quantidade inteira positiva.");
+      setPointsError("Informe uma quantidade inteira positiva.");
       return;
     }
     const amount = Number(raw);
     if (!Number.isSafeInteger(amount) || amount <= 0) {
-      setError("Informe uma quantidade inteira positiva.");
+      setPointsError("Informe uma quantidade inteira positiva.");
       return;
     }
     const reason = pointsReason.trim();
     if (!reason) {
-      setError("Motivo do ajuste é obrigatório.");
+      setPointsError("Motivo do ajuste é obrigatório.");
       return;
     }
     if (action === "REMOVE" && pointsBalance) {
@@ -245,7 +248,7 @@ export default function AdminGachaJogadoresPage() {
         (pointsTarget === "RANK" || pointsTarget === "BOTH") &&
         amount > pointsBalance.rankPoints
       ) {
-        setError(
+        setPointsError(
           `Saldo de rank insuficiente: ${pointsBalance.rankPoints} pts.`,
         );
         return;
@@ -254,7 +257,7 @@ export default function AdminGachaJogadoresPage() {
         (pointsTarget === "GLOBAL" || pointsTarget === "BOTH") &&
         amount > pointsBalance.globalPoints
       ) {
-        setError(
+        setPointsError(
           `Global Points insuficientes: ${pointsBalance.globalPoints}.`,
         );
         return;
@@ -274,7 +277,7 @@ export default function AdminGachaJogadoresPage() {
     )
       return;
     setPointsSaving(true);
-    setError(null);
+    setPointsError(null);
     try {
       const res = await api.adminAdjustGachaPoints(selectedUser, {
         action,
@@ -292,7 +295,42 @@ export default function AdminGachaJogadoresPage() {
         "success",
       );
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Erro ao ajustar pontos.");
+      setPointsError(
+        e instanceof ApiError ? e.message : "Erro ao ajustar pontos.",
+      );
+    } finally {
+      setPointsSaving(false);
+    }
+  }
+
+  async function resetPoints() {
+    if (!selectedUser || pointsSaving) return;
+    const reason = pointsReason.trim();
+    if (!reason) {
+      setPointsError("Motivo do ajuste é obrigatório.");
+      return;
+    }
+    if (
+      !window.confirm(
+        "Zerar rank e Global Points do usuário selecionado? As cartas e o valor delas ficam; só o placar volta a 0.",
+      )
+    )
+      return;
+    setPointsSaving(true);
+    setPointsError(null);
+    try {
+      const res = await api.adminResetGachaPoints(selectedUser, reason);
+      setPointsBalance({ rankPoints: 0, globalPoints: 0 });
+      setPointsAmount("");
+      setPointsReason("");
+      toast(
+        `Pontos zerados. Rank: 0 pts · Global Points: 0 (${res.cardsReset} cartas com rankedValue resetado).`,
+        "success",
+      );
+    } catch (e) {
+      setPointsError(
+        e instanceof ApiError ? e.message : "Erro ao zerar pontos.",
+      );
     } finally {
       setPointsSaving(false);
     }
@@ -666,8 +704,15 @@ export default function AdminGachaJogadoresPage() {
               <p className="text-caption text-mist">
                 “Ambos” soma/diminui nos dois contadores; retirar nunca deixa
                 o saldo abaixo de 0. Cada ajuste é registrado com admin,
-                usuário, quantidade e motivo.
+                usuário, quantidade e motivo. “Zerar pontos” usa o mesmo
+                campo Motivo e volta rank e Global Points a 0.
               </p>
+
+              {pointsError && (
+                <p role="alert" className="text-body-sm text-signal">
+                  {pointsError}
+                </p>
+              )}
 
               <div className="flex flex-wrap gap-2">
                 <button
@@ -685,6 +730,17 @@ export default function AdminGachaJogadoresPage() {
                   onClick={() => void adjustPoints("REMOVE")}
                 >
                   Retirar pontos
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-2 border-t border-hairline pt-3">
+                <button
+                  type="button"
+                  className="admin-tab min-h-11 text-signal border-signal/30"
+                  disabled={pointsSaving}
+                  onClick={() => void resetPoints()}
+                >
+                  Zerar pontos do usuário
                 </button>
               </div>
             </div>

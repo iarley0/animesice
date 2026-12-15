@@ -102,8 +102,14 @@ export default function PublicProfilePage({
   const [tabGacha, setTabGacha] = useState<GachaPull[]>([]);
   const [tabGachaTotal, setTabGachaTotal] = useState(0);
   const [tabGachaValue, setTabGachaValue] = useState(0);
-  const [tabGachaRankPoints, setTabGachaRankPoints] = useState(0);
-  const [tabGachaGlobalPoints, setTabGachaGlobalPoints] = useState(0);
+  // undefined = backend ainda não mandou o campo; ProfileGacha cai para o
+  // totalValue legado em vez de exibir 0 errado.
+  const [tabGachaRankPoints, setTabGachaRankPoints] = useState<
+    number | undefined
+  >(undefined);
+  const [tabGachaGlobalPoints, setTabGachaGlobalPoints] = useState<
+    number | undefined
+  >(undefined);
   const [tabGachaMedals, setTabGachaMedals] = useState<
     Array<{ id: string; name: string; version: number }>
   >([]);
@@ -159,8 +165,8 @@ export default function PublicProfilePage({
       setTabGacha([]);
       setTabGachaTotal(0);
       setTabGachaValue(0);
-      setTabGachaRankPoints(0);
-      setTabGachaGlobalPoints(0);
+      setTabGachaRankPoints(undefined);
+      setTabGachaGlobalPoints(undefined);
       setTabGachaMedals([]);
       setTabGachaPage(1);
       setTabGachaHasMore(false);
@@ -409,8 +415,8 @@ export default function PublicProfilePage({
           setTabGacha(res.data ?? []);
           setTabGachaTotal(res.stats?.total ?? 0);
           setTabGachaValue(res.stats?.totalValue ?? 0);
-          setTabGachaRankPoints(res.stats?.rankPoints ?? 0);
-          setTabGachaGlobalPoints(res.stats?.globalPoints ?? 0);
+          setTabGachaRankPoints(res.stats?.rankPoints);
+          setTabGachaGlobalPoints(res.stats?.globalPoints);
           setTabGachaMedals(res.stats?.medals ?? []);
           setTabGachaPage(1);
           setTabGachaHasMore(1 < (res.meta?.totalPages ?? 1));
