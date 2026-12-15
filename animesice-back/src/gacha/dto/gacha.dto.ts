@@ -289,7 +289,7 @@ export class AdjustGachaPointsDto {
 
   @ApiProperty({
     description:
-      'Contadores afetados: RANK (só o rank), GLOBAL (só Global Points) ou BOTH (padrão).',
+      'Legado/compatibilidade: o ajuste atua sempre só no rank; Global Points é a soma das cartas e não é ajustado manualmente.',
     enum: GACHA_POINTS_ADJUSTMENT_TARGETS,
     required: false,
   })

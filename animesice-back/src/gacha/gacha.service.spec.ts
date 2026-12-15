@@ -1338,7 +1338,8 @@ describe('GachaService', () => {
         total: 1,
         totalValue: 100,
         rankPoints: 0,
-        globalPoints: 0,
+        // Global = SUM(value) das cartas ACTIVE, independente do rankedValue.
+        globalPoints: 100,
         medals: [],
       });
       expect(result.meta.totalPages).toBe(1);
@@ -1349,9 +1350,9 @@ describe('GachaService', () => {
       mockPrisma.userCard.count.mockResolvedValue(0);
       mockPrisma.userCard.aggregate
         .mockResolvedValueOnce({ _sum: { value: 700 } })
-        .mockResolvedValueOnce({ _sum: { rankedValue: 300 } });
+        .mockResolvedValueOnce({ _sum: { rankedValue: 300 } })
+        .mockResolvedValueOnce({ _sum: { value: 144000 } });
       mockPrisma.user.findUnique.mockResolvedValue({
-        globalPoints: 1000,
         rankPointsAdjustment: 50,
         pinnedCollectionIds: [],
         gachaCollectionProgress: [],
@@ -1359,9 +1360,10 @@ describe('GachaService', () => {
 
       const result = await service.collection('u1', 'u1');
 
-      // rank = 300 (rankedValue) + 50 (ajuste); global = 1000 (base) + 300.
+      // rank = 300 (rankedValue) + 50 (ajuste); global = SUM(value) ACTIVE
+      // (144000), sem o filtro da listagem e sem tocar no rankedValue.
       expect(result.stats.rankPoints).toBe(350);
-      expect(result.stats.globalPoints).toBe(1300);
+      expect(result.stats.globalPoints).toBe(144000);
       expect(result.stats.totalValue).toBe(700);
     });
 
@@ -2702,42 +2704,38 @@ describe('GachaService', () => {
       const setupBalances = () => {
         mockPrisma.user.findUnique.mockResolvedValue({
           id: 'u1',
-          globalPoints: 1000,
           rankPointsAdjustment: 0,
         });
-        mockPrisma.userCard.aggregate.mockResolvedValue({
-          _sum: { rankedValue: 200 },
-        });
+        mockPrisma.userCard.aggregate
+          .mockResolvedValueOnce({ _sum: { rankedValue: 200 } })
+          .mockResolvedValueOnce({ _sum: { value: 5000 } });
         mockPrisma.user.update.mockResolvedValue({});
         mockPrisma.gachaAdminChange.create.mockResolvedValue({ id: 'log1' });
       };
 
-      it('GRANT em BOTH soma nos dois contadores e registra log', async () => {
+      it('GRANT soma só no rank, mantém o Global das cartas e registra log', async () => {
         setupBalances();
 
         const result = await service.adjustGachaPoints('u1', 'admin1', {
           action: 'GRANT',
           amount: 100,
-          target: 'BOTH',
+          target: 'RANK',
           reason: 'compensação',
         });
 
-        // rank = 200 + 100; global = 1000 + 200 + 100.
+        // rank = 200 + 100; global = SUM(value ACTIVE) = 5000, intocado.
         expect(result).toEqual({
           userId: 'u1',
           action: 'GRANT',
-          target: 'BOTH',
+          target: 'RANK',
           amount: 100,
           delta: 100,
           rankPoints: 300,
-          globalPoints: 1300,
+          globalPoints: 5000,
         });
         expect(mockPrisma.user.update).toHaveBeenCalledWith({
           where: { id: 'u1' },
-          data: {
-            rankPointsAdjustment: 100,
-            globalPoints: 1100,
-          },
+          data: { rankPointsAdjustment: 100 },
         });
         expect(mockPrisma.gachaAdminChange.create).toHaveBeenCalledWith({
           data: expect.objectContaining({
@@ -2746,88 +2744,55 @@ describe('GachaService', () => {
             reason: 'compensação',
             before: {
               userId: 'u1',
-              target: 'BOTH',
+              target: 'RANK',
               amount: 100,
               rankPoints: 200,
-              globalPoints: 1200,
+              globalPoints: 5000,
             },
             after: {
               userId: 'u1',
-              target: 'BOTH',
+              target: 'RANK',
               amount: 100,
               delta: 100,
               rankPoints: 300,
-              globalPoints: 1300,
+              globalPoints: 5000,
             },
           }),
         });
       });
 
-      it('GRANT em GLOBAL só mexe na base global', async () => {
+      it('target legado GLOBAL/BOTH é aceito mas atua só no rank', async () => {
         setupBalances();
 
         const result = await service.adjustGachaPoints('u1', 'admin1', {
           action: 'GRANT',
           amount: 50,
-          target: 'GLOBAL',
-          reason: 'bônus vitalício',
-        });
-
-        expect(result.rankPoints).toBe(200);
-        expect(result.globalPoints).toBe(1250);
-        expect(mockPrisma.user.update).toHaveBeenCalledWith({
-          where: { id: 'u1' },
-          data: { globalPoints: 1050, rankPointsAdjustment: 0 },
-        });
-      });
-
-      it('GRANT em RANK só mexe no ajuste de rank', async () => {
-        setupBalances();
-
-        const result = await service.adjustGachaPoints('u1', 'admin1', {
-          action: 'GRANT',
-          amount: 100,
-          target: 'RANK',
-          reason: 'compensação de rank',
+          target: 'BOTH',
+          reason: 'compensação legada',
         });
 
         expect(result).toMatchObject({
-          rankPoints: 300,
-          globalPoints: 1200,
+          target: 'RANK',
+          rankPoints: 250,
+          globalPoints: 5000,
         });
         expect(mockPrisma.user.update).toHaveBeenCalledWith({
           where: { id: 'u1' },
-          data: { globalPoints: 1000, rankPointsAdjustment: 100 },
+          data: { rankPointsAdjustment: 50 },
         });
       });
 
-      it('REMOVE em GLOBAL exige saldo global', async () => {
-        setupBalances();
-
-        await expect(
-          service.adjustGachaPoints('u1', 'admin1', {
-            action: 'REMOVE',
-            amount: 1201,
-            target: 'GLOBAL',
-            reason: 'correção',
-          }),
-        ).rejects.toBeInstanceOf(BadRequestException);
-        expect(mockPrisma.user.update).not.toHaveBeenCalled();
-        expect(mockPrisma.gachaAdminChange.create).not.toHaveBeenCalled();
-      });
-
-      it('normaliza componentes abaixo de -SUM sem dívida escondida', async () => {
-        // Soma caiu depois de um REMOVE máximo: componentes em -5000 com
+      it('normaliza o ajuste abaixo de -SUM sem dívida escondida', async () => {
+        // Soma caiu depois de um REMOVE máximo: ajuste em -5000 com
         // soma 200. O ajuste volta ao piso (-200) e os ganhos NÃO são
         // absorvidos por dívida — pontos nunca negativos, 0 é o fundo.
         mockPrisma.user.findUnique.mockResolvedValue({
           id: 'u1',
-          globalPoints: -5000,
           rankPointsAdjustment: -5000,
         });
-        mockPrisma.userCard.aggregate.mockResolvedValue({
-          _sum: { rankedValue: 200 },
-        });
+        mockPrisma.userCard.aggregate
+          .mockResolvedValueOnce({ _sum: { rankedValue: 200 } })
+          .mockResolvedValueOnce({ _sum: { value: 700 } });
         mockPrisma.user.update.mockResolvedValue({});
         mockPrisma.gachaAdminChange.create.mockResolvedValue({ id: 'log1' });
 
@@ -2840,15 +2805,15 @@ describe('GachaService', () => {
 
         expect(result).toMatchObject({
           rankPoints: 50,
-          globalPoints: 0,
+          globalPoints: 700,
         });
         expect(mockPrisma.user.update).toHaveBeenCalledWith({
           where: { id: 'u1' },
-          data: { globalPoints: -200, rankPointsAdjustment: -150 },
+          data: { rankPointsAdjustment: -150 },
         });
       });
 
-      it('REMOVE em RANK não deixa o rank abaixo de zero', async () => {
+      it('REMOVE não deixa o rank abaixo de zero', async () => {
         setupBalances();
 
         await expect(
@@ -2863,19 +2828,19 @@ describe('GachaService', () => {
         expect(mockPrisma.gachaAdminChange.create).not.toHaveBeenCalled();
       });
 
-      it('REMOVE em BOTH exige saldo nos dois contadores', async () => {
+      it('REMOVE desconta só o rank e mantém o Global das cartas', async () => {
         setupBalances();
 
         const result = await service.adjustGachaPoints('u1', 'admin1', {
           action: 'REMOVE',
           amount: 150,
-          target: 'BOTH',
+          target: 'RANK',
           reason: 'correção',
         });
 
         expect(result).toMatchObject({
           rankPoints: 50,
-          globalPoints: 1050,
+          globalPoints: 5000,
           delta: -150,
         });
       });
@@ -2919,11 +2884,10 @@ describe('GachaService', () => {
       it('adminGachaPoints lê 0/0 para usuário sem pontos', async () => {
         mockPrisma.user.findUnique.mockResolvedValue({
           id: 'u9',
-          globalPoints: 0,
           rankPointsAdjustment: 0,
         });
         mockPrisma.userCard.aggregate.mockResolvedValue({
-          _sum: { rankedValue: null },
+          _sum: { rankedValue: null, value: null },
         });
 
         await expect(service.adminGachaPoints('u9')).resolves.toEqual({
@@ -2938,18 +2902,17 @@ describe('GachaService', () => {
       const setupReset = () => {
         mockPrisma.user.findUnique.mockResolvedValue({
           id: 'u1',
-          globalPoints: 1000,
           rankPointsAdjustment: 100,
         });
-        mockPrisma.userCard.aggregate.mockResolvedValue({
-          _sum: { rankedValue: 200 },
-        });
+        mockPrisma.userCard.aggregate
+          .mockResolvedValueOnce({ _sum: { rankedValue: 200 } })
+          .mockResolvedValueOnce({ _sum: { value: 144000 } });
         mockPrisma.userCard.updateMany.mockResolvedValue({ count: 3 });
         mockPrisma.user.update.mockResolvedValue({});
         mockPrisma.gachaAdminChange.create.mockResolvedValue({ id: 'log1' });
       };
 
-      it('zera rankedValue das cartas e os dois componentes, com log', async () => {
+      it('zera só o rank (rankedValue e ajuste), mantém o Global das cartas e registra log', async () => {
         setupReset();
 
         const result = await service.resetGachaPoints('u1', 'admin1', {
@@ -2959,7 +2922,7 @@ describe('GachaService', () => {
         expect(result).toEqual({
           userId: 'u1',
           rankPoints: 0,
-          globalPoints: 0,
+          globalPoints: 144000,
           cardsReset: 3,
         });
         expect(mockPrisma.userCard.updateMany).toHaveBeenCalledWith({
@@ -2968,7 +2931,7 @@ describe('GachaService', () => {
         });
         expect(mockPrisma.user.update).toHaveBeenCalledWith({
           where: { id: 'u1' },
-          data: { globalPoints: 0, rankPointsAdjustment: 0 },
+          data: { rankPointsAdjustment: 0 },
         });
         expect(mockPrisma.gachaAdminChange.create).toHaveBeenCalledWith({
           data: expect.objectContaining({
@@ -2979,12 +2942,12 @@ describe('GachaService', () => {
               userId: 'u1',
               rankedSum: 200,
               rankPoints: 300,
-              globalPoints: 1200,
+              globalPoints: 144000,
             },
             after: {
               userId: 'u1',
               rankPoints: 0,
-              globalPoints: 0,
+              globalPoints: 144000,
               cardsReset: 3,
             },
           }),
@@ -3005,6 +2968,59 @@ describe('GachaService', () => {
         expect(mockPrisma.userCard.updateMany).not.toHaveBeenCalled();
         expect(mockPrisma.user.update).not.toHaveBeenCalled();
         expect(mockPrisma.gachaAdminChange.create).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('resetAllGachaRanking', () => {
+      it('zera rankedValue de todas as cartas e o ajuste de todos, com log', async () => {
+        mockPrisma.userCard.aggregate.mockResolvedValue({
+          _sum: { rankedValue: 987654 },
+        });
+        mockPrisma.userCard.updateMany.mockResolvedValue({ count: 42 });
+        mockPrisma.user.updateMany.mockResolvedValue({ count: 7 });
+        mockPrisma.gachaAdminChange.create.mockResolvedValue({ id: 'log1' });
+
+        const result = await service.resetAllGachaRanking('admin1');
+
+        expect(result).toEqual({
+          cardsReset: 42,
+          usersReset: 7,
+          rankedSumBefore: 987654,
+        });
+        expect(mockPrisma.userCard.updateMany).toHaveBeenCalledWith({
+          where: { rankedValue: { not: 0 } },
+          data: { rankedValue: 0 },
+        });
+        expect(mockPrisma.user.updateMany).toHaveBeenCalledWith({
+          where: { rankPointsAdjustment: { not: 0 } },
+          data: { rankPointsAdjustment: 0 },
+        });
+        expect(mockPrisma.gachaAdminChange.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({
+            adminId: 'admin1',
+            action: 'RESET_GACHA_RANKING',
+            before: { rankedSum: 987654 },
+            after: { rankPoints: 0, cardsReset: 42, usersReset: 7 },
+          }),
+        });
+        // Nada de cartas apagadas/alteradas além do rankedValue.
+        expect(mockPrisma.userCard.delete).not.toHaveBeenCalled();
+        expect(mockPrisma.user.update).not.toHaveBeenCalled();
+      });
+
+      it('é idempotente com tudo já zerado (contadores 0)', async () => {
+        mockPrisma.userCard.aggregate.mockResolvedValue({
+          _sum: { rankedValue: null },
+        });
+        mockPrisma.userCard.updateMany.mockResolvedValue({ count: 0 });
+        mockPrisma.user.updateMany.mockResolvedValue({ count: 0 });
+        mockPrisma.gachaAdminChange.create.mockResolvedValue({ id: 'log1' });
+
+        await expect(service.resetAllGachaRanking('admin1')).resolves.toEqual({
+          cardsReset: 0,
+          usersReset: 0,
+          rankedSumBefore: 0,
+        });
       });
     });
 

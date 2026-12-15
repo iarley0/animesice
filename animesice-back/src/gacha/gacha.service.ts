@@ -1352,59 +1352,60 @@ export class GachaService {
   }
 
   /**
-   * Pontos efetivos de rank/Global Points a partir da soma de rankedValue.
-   * Rank = SUM(rankedValue) + ajuste manual; Global = base persistida
-   * (snapshot no reset + ajustes GLOBAL/BOTH) + SUM(rankedValue). Assim todo
-   * ganho de rankedValue (pull, apply-ranking, foil, roleta, mercado) soma
-   * nos dois contadores sem tocar nos pontos de criação de carta, e o reset
-   * (scripts/reset-gacha-rank.ts) só zera rankedValue após o snapshot.
+   * Pontos efetivos de rank/Global Points.
+   * Rank = SUM(rankedValue) + ajuste manual (mesma definição de ranking()).
+   * Global Points = SUM(value) das cartas ACTIVE do usuário — quanto valem
+   * as cartas que ele possui agora; não depende de rankedValue nem de ajuste
+   * manual, então o reset de ranking (que só zera rankedValue/ajuste) nunca
+   * o altera, e ganhar/perder carta o atualiza na hora. É soma dinâmica:
+   * sempre consistente com a coleção, sem campo persistido para dessincronizar.
    * Usuário sem cartas/ajustes lê 0 nos dois — nunca null.
    */
   private effectiveGachaPoints(
     rankedSum: number,
-    globalBase?: number | null,
+    cardValueSum?: number | null,
     rankAdjustment?: number | null,
   ) {
     return {
       rankPoints: Math.max(0, rankedSum + (rankAdjustment ?? 0)),
-      globalPoints: Math.max(0, (globalBase ?? 0) + rankedSum),
+      globalPoints: Math.max(0, cardValueSum ?? 0),
     };
   }
 
   /**
-   * Componentes persistidos normalizados: nenhum fica abaixo de -SUM(rankedValue),
+   * Ajuste de rank persistido normalizado: nunca abaixo de -SUM(rankedValue),
    * ou seja, o efetivo nunca é negativo nem carrega "dívida" escondida que
    * absorva ganhos futuros depois que a soma diminui (burn/reroll). Ajuste e
    * reset gravam sempre a partir daqui — bateu em 0, zerou e acabou.
    */
-  private clampedGachaComponents(
+  private clampedRankAdjustment(
     rankedSum: number,
-    globalBase?: number | null,
     rankAdjustment?: number | null,
   ) {
-    return {
-      globalPoints: Math.max(globalBase ?? 0, -rankedSum),
-      rankPointsAdjustment: Math.max(rankAdjustment ?? 0, -rankedSum),
-    };
+    return Math.max(rankAdjustment ?? 0, -rankedSum);
   }
 
   async adminGachaPoints(userId: string) {
-    const [user, sums] = await this.prisma.$transaction([
+    const [user, rankedSums, valueSums] = await this.prisma.$transaction([
       this.prisma.user.findUnique({
         where: { id: userId },
-        select: { id: true, globalPoints: true, rankPointsAdjustment: true },
+        select: { id: true, rankPointsAdjustment: true },
       }),
       this.prisma.userCard.aggregate({
         where: { userId },
         _sum: { rankedValue: true },
+      }),
+      this.prisma.userCard.aggregate({
+        where: { userId, status: 'ACTIVE' },
+        _sum: { value: true },
       }),
     ]);
     if (!user) throw new NotFoundException('Usuário não encontrado.');
     return {
       userId,
       ...this.effectiveGachaPoints(
-        sums._sum.rankedValue ?? 0,
-        user.globalPoints,
+        rankedSums._sum.rankedValue ?? 0,
+        valueSums._sum.value ?? 0,
         user.rankPointsAdjustment,
       ),
     };
@@ -1417,7 +1418,10 @@ export class GachaService {
   ) {
     const action = dto?.action;
     const amount = dto?.amount;
-    const target = dto?.target ?? 'BOTH';
+    // O campo target segue aceito por compatibilidade, mas todo ajuste de
+    // pontos atua só no rank: Global Points é a soma dinâmica das cartas e
+    // nunca é alterado manualmente.
+    const target = 'RANK' as const;
     if (
       !(GACHA_POINTS_ADJUSTMENT_ACTIONS as readonly string[]).includes(
         action,
@@ -1425,10 +1429,13 @@ export class GachaService {
       !Number.isSafeInteger(amount) ||
       amount < 1 ||
       amount > 2_147_483_647 ||
-      !(GACHA_POINTS_ADJUSTMENT_TARGETS as readonly string[]).includes(target)
+      (dto?.target !== undefined &&
+        !(GACHA_POINTS_ADJUSTMENT_TARGETS as readonly string[]).includes(
+          dto.target,
+        ))
     ) {
       throw new BadRequestException(
-        'Informe ação (GRANT/REMOVE), quantidade inteira positiva e contador válido (RANK, GLOBAL ou BOTH).',
+        'Informe ação (GRANT/REMOVE) e quantidade inteira positiva.',
       );
     }
     const reason = typeof dto.reason === 'string' ? dto.reason.trim() : '';
@@ -1436,8 +1443,6 @@ export class GachaService {
       throw new BadRequestException('Motivo do ajuste é obrigatório.');
     }
     const delta = action === 'GRANT' ? amount : -amount;
-    const affectsRank = target === 'RANK' || target === 'BOTH';
-    const affectsGlobal = target === 'GLOBAL' || target === 'BOTH';
 
     return this.prisma.$transaction(
       async (tx) => {
@@ -1445,54 +1450,48 @@ export class GachaService {
           where: { id: userId },
           select: {
             id: true,
-            globalPoints: true,
             rankPointsAdjustment: true,
           },
         });
         if (!user) throw new NotFoundException('Usuário não encontrado.');
-        const sums = await tx.userCard.aggregate({
-          where: { userId },
-          _sum: { rankedValue: true },
-        });
-        const rankedSum = sums._sum.rankedValue ?? 0;
-        // Normaliza antes de mexer: componente abaixo de -SUM (dívida criada
+        const [rankedSums, valueSums] = await Promise.all([
+          tx.userCard.aggregate({
+            where: { userId },
+            _sum: { rankedValue: true },
+          }),
+          tx.userCard.aggregate({
+            where: { userId, status: 'ACTIVE' },
+            _sum: { value: true },
+          }),
+        ]);
+        const rankedSum = rankedSums._sum.rankedValue ?? 0;
+        const cardValueSum = valueSums._sum.value ?? 0;
+        // Normaliza antes de mexer: ajuste abaixo de -SUM (dívida criada
         // por queda posterior da soma) volta ao piso e é regravado assim, sem
         // absorver ganhos futuros. O delta só sai do saldo efetivo atual.
-        const components = this.clampedGachaComponents(
+        const currentAdjustment = this.clampedRankAdjustment(
           rankedSum,
-          user.globalPoints,
           user.rankPointsAdjustment,
         );
         const before = this.effectiveGachaPoints(
           rankedSum,
-          components.globalPoints,
-          components.rankPointsAdjustment,
+          cardValueSum,
+          currentAdjustment,
         );
-        if (action === 'REMOVE') {
-          if (affectsRank && amount > before.rankPoints) {
-            throw new BadRequestException(
-              `Pontos de rank insuficientes: saldo atual ${before.rankPoints}.`,
-            );
-          }
-          if (affectsGlobal && amount > before.globalPoints) {
-            throw new BadRequestException(
-              `Global Points insuficientes: saldo atual ${before.globalPoints}.`,
-            );
-          }
+        if (action === 'REMOVE' && amount > before.rankPoints) {
+          throw new BadRequestException(
+            `Pontos de rank insuficientes: saldo atual ${before.rankPoints}.`,
+          );
         }
-        const nextComponents = {
-          globalPoints: components.globalPoints + (affectsGlobal ? delta : 0),
-          rankPointsAdjustment:
-            components.rankPointsAdjustment + (affectsRank ? delta : 0),
-        };
+        const nextAdjustment = currentAdjustment + delta;
         await tx.user.update({
           where: { id: userId },
-          data: nextComponents,
+          data: { rankPointsAdjustment: nextAdjustment },
         });
         const after = this.effectiveGachaPoints(
           rankedSum,
-          nextComponents.globalPoints,
-          nextComponents.rankPointsAdjustment,
+          cardValueSum,
+          nextAdjustment,
         );
         await tx.gachaAdminChange.create({
           data: {
@@ -1511,10 +1510,11 @@ export class GachaService {
   }
 
   /**
-   * Zera os pontos de UM usuário (botão "Zerar pontos" no admin de jogadores):
-   * rankedValue de todas as cartas volta a 0 e os dois componentes persistidos
-   * vão a 0 — efetivo 0/0 limpo, sem componente negativo. O valor das cartas
-   * não muda; só o placar/rank. Registrado em GachaAdminChange.
+   * Zera o rank de UM usuário (botão "Zerar rank" no admin de jogadores):
+   * rankedValue de todas as cartas volta a 0 e o ajuste manual de rank vai
+   * a 0 — rank efetivo 0 limpo, sem componente negativo. O valor das cartas
+   * não muda, então o Global Points (soma de value das cartas ACTIVE) fica
+   * intacto. Registrado em GachaAdminChange.
    */
   async resetGachaPoints(
     userId: string,
@@ -1531,19 +1531,25 @@ export class GachaService {
           where: { id: userId },
           select: {
             id: true,
-            globalPoints: true,
             rankPointsAdjustment: true,
           },
         });
         if (!user) throw new NotFoundException('Usuário não encontrado.');
-        const sums = await tx.userCard.aggregate({
-          where: { userId },
-          _sum: { rankedValue: true },
-        });
-        const rankedSum = sums._sum.rankedValue ?? 0;
+        const [rankedSums, valueSums] = await Promise.all([
+          tx.userCard.aggregate({
+            where: { userId },
+            _sum: { rankedValue: true },
+          }),
+          tx.userCard.aggregate({
+            where: { userId, status: 'ACTIVE' },
+            _sum: { value: true },
+          }),
+        ]);
+        const rankedSum = rankedSums._sum.rankedValue ?? 0;
+        const cardValueSum = valueSums._sum.value ?? 0;
         const before = this.effectiveGachaPoints(
           rankedSum,
-          user.globalPoints,
+          cardValueSum,
           user.rankPointsAdjustment,
         );
         const cardsReset = await tx.userCard.updateMany({
@@ -1552,7 +1558,7 @@ export class GachaService {
         });
         await tx.user.update({
           where: { id: userId },
-          data: { globalPoints: 0, rankPointsAdjustment: 0 },
+          data: { rankPointsAdjustment: 0 },
         });
         await tx.gachaAdminChange.create({
           data: {
@@ -1563,7 +1569,7 @@ export class GachaService {
             after: {
               userId,
               rankPoints: 0,
-              globalPoints: 0,
+              globalPoints: cardValueSum,
               cardsReset: cardsReset.count,
             },
           },
@@ -1571,8 +1577,56 @@ export class GachaService {
         return {
           userId,
           rankPoints: 0,
-          globalPoints: 0,
+          globalPoints: cardValueSum,
           cardsReset: cardsReset.count,
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  /**
+   * Zera o ranking de TODOS os jogadores (botão "Resetar ranking" no painel
+   * admin): rankedValue de todas as cartas volta a 0 e o ajuste manual de
+   * rank de todos os usuários vai a 0. Nada mais é tocado — cartas, value,
+   * coleções e favoritos ficam exatamente como estão, e o Global Points
+   * (soma dinâmica de value das cartas ACTIVE) não muda. A partir daqui o
+   * rank acumula só ganhos novos. Idempotente: rodar de novo com tudo em 0
+   * não escreve cartas/usuários (só registra o log). Registrado em
+   * GachaAdminChange com admin e contadores antes/depois.
+   */
+  async resetAllGachaRanking(adminId: string) {
+    return this.prisma.$transaction(
+      async (tx) => {
+        const sums = await tx.userCard.aggregate({
+          _sum: { rankedValue: true },
+        });
+        const rankedSumBefore = sums._sum.rankedValue ?? 0;
+        const cardsReset = await tx.userCard.updateMany({
+          where: { rankedValue: { not: 0 } },
+          data: { rankedValue: 0 },
+        });
+        const usersReset = await tx.user.updateMany({
+          where: { rankPointsAdjustment: { not: 0 } },
+          data: { rankPointsAdjustment: 0 },
+        });
+        await tx.gachaAdminChange.create({
+          data: {
+            adminId,
+            action: 'RESET_GACHA_RANKING',
+            reason: 'Reset de ranking pelo painel admin',
+            before: { rankedSum: rankedSumBefore },
+            after: {
+              rankPoints: 0,
+              cardsReset: cardsReset.count,
+              usersReset: usersReset.count,
+            },
+          },
+        });
+        return {
+          cardsReset: cardsReset.count,
+          usersReset: usersReset.count,
+          rankedSumBefore,
         };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
@@ -2908,7 +2962,7 @@ export class GachaService {
           : sort === 'edition'
             ? { edition: 'asc' }
             : { value: 'desc' };
-    const [pulls, total, stats, owner, rankedSums] =
+    const [pulls, total, stats, owner, rankedSums, valueSums] =
       await this.prisma.$transaction([
         this.prisma.userCard.findMany({
           where,
@@ -2925,7 +2979,6 @@ export class GachaService {
         this.prisma.user.findUnique({
           where: { id: ownerId },
           select: {
-            globalPoints: true,
             rankPointsAdjustment: true,
             pinnedCollectionIds: true,
             gachaCollectionProgress: {
@@ -2938,11 +2991,17 @@ export class GachaService {
             },
           },
         }),
-        // Rank/Global do dono: soma de TODAS as cartas (sem o filtro
-        // rarity/busca da listagem), mesma definição do placar em ranking().
+        // Rank do dono: soma de TODAS as cartas (sem o filtro rarity/busca
+        // da listagem), mesma definição do placar em ranking().
         this.prisma.userCard.aggregate({
           where: { userId: ownerId },
           _sum: { rankedValue: true },
+        }),
+        // Global Points do dono: soma de value das cartas ACTIVE (sem o
+        // filtro da listagem) — independente do rankedValue/reset de rank.
+        this.prisma.userCard.aggregate({
+          where: { userId: ownerId, status: 'ACTIVE' },
+          _sum: { value: true },
         }),
       ]);
 
@@ -2964,7 +3023,7 @@ export class GachaService {
         totalValue: stats._sum.value ?? 0,
         ...this.effectiveGachaPoints(
           rankedSums._sum.rankedValue ?? 0,
-          owner?.globalPoints,
+          valueSums._sum.value ?? 0,
           owner?.rankPointsAdjustment,
         ),
         medals,

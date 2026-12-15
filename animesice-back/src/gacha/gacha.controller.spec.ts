@@ -34,6 +34,7 @@ function makeMocks() {
       adminSetUserCardValue: jest.fn(),
       adminGachaHistory: jest.fn(),
       adminResetRoll: jest.fn(),
+      resetAllGachaRanking: jest.fn(),
       recent: jest.fn(),
       ranking: jest.fn(),
       encyclopedia: jest.fn(),
@@ -347,6 +348,25 @@ describe('GachaController', () => {
       expect(m.gachaService.ranking).toHaveBeenCalledWith(7);
       await controller.ranking('abc');
       expect(m.gachaService.ranking).toHaveBeenCalledWith(20);
+    });
+  });
+
+  describe('adminResetGachaRanking', () => {
+    it('delega com o id do admin da sessão', async () => {
+      m.gachaService.resetAllGachaRanking.mockResolvedValue({
+        cardsReset: 3,
+        usersReset: 2,
+        rankedSumBefore: 900,
+      });
+      const result = await controller.adminResetGachaRanking(req('admin1'));
+      expect(m.gachaService.resetAllGachaRanking).toHaveBeenCalledWith(
+        'admin1',
+      );
+      expect(result).toEqual({
+        cardsReset: 3,
+        usersReset: 2,
+        rankedSumBefore: 900,
+      });
     });
   });
 

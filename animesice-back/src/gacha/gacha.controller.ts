@@ -1387,7 +1387,7 @@ export class GachaController {
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
     summary:
-      'Dar ou retirar pontos de rank/Global Points (admin, com log de auditoria)',
+      'Dar ou retirar pontos de rank de um usuário (admin, com log de auditoria)',
   })
   adminAdjustGachaPoints(
     @Param('userId') userId: string,
@@ -1404,7 +1404,7 @@ export class GachaController {
   @ApiBearerAuth('JWT-auth')
   @ApiOperation({
     summary:
-      'Zerar rank e Global Points de um usuário (rankedValue das cartas a 0, com log de auditoria)',
+      'Zerar o rank de um usuário (rankedValue das cartas a 0, com log de auditoria)',
   })
   adminResetGachaPoints(
     @Param('userId') userId: string,
@@ -1412,6 +1412,19 @@ export class GachaController {
     @Body() dto: ResetGachaPointsDto,
   ) {
     return this.gachaService.resetGachaPoints(userId, req.user.id, dto);
+  }
+
+  @Post('admin/gacha-ranking-reset')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'SUPERADMIN')
+  @Audit('RESET_GACHA_RANKING', 'User')
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary:
+      'Zerar o ranking de todos os jogadores (rankedValue e ajuste de rank a 0; cartas e Global Points intactos, com log de auditoria)',
+  })
+  adminResetGachaRanking(@Req() req: AuthenticatedRequest) {
+    return this.gachaService.resetAllGachaRanking(req.user.id);
   }
 
   @Get('recent')
