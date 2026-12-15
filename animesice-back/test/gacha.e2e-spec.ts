@@ -125,6 +125,8 @@ describe('GachaController (e2e)', () => {
     expect(visible.body.stats).toEqual({
       total: 1,
       totalValue: 100,
+      rankPoints: 100,
+      globalPoints: 100,
       medals: [],
     });
     await request(getHttpServer()).get('/gacha/collection').expect(400);
