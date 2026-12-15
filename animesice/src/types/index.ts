@@ -1366,6 +1366,10 @@ export interface GachaCollectionResponse {
   stats: {
     total: number;
     totalValue: number;
+    /** Pontos de rank efetivos (zerados no reset; campos novos opcionais p/ compat). */
+    rankPoints?: number;
+    /** Global Points efetivos (snapshot do reset + ganhos; nunca zeram). */
+    globalPoints?: number;
     medals: Array<{ id: string; name: string; version: number }>;
   };
   meta: { total: number; page: number; limit: number; totalPages: number };
@@ -1375,6 +1379,28 @@ export interface GachaProfileShowcase {
   cards: GachaPull[];
   collection: { id: string; name: string; slug: string } | null;
   medals: Array<{ id: string; name: string; version: number }>;
+}
+
+/** Saldos efetivos de rank e Global Points de um usuário (admin). */
+export interface GachaPointsBalance {
+  userId: string;
+  rankPoints: number;
+  globalPoints: number;
+}
+
+export type GachaPointsAdjustmentAction = "GRANT" | "REMOVE";
+export type GachaPointsAdjustmentTarget = "RANK" | "GLOBAL" | "BOTH";
+
+export interface GachaPointsAdjustmentResult extends GachaPointsBalance {
+  action: GachaPointsAdjustmentAction;
+  target: GachaPointsAdjustmentTarget;
+  amount: number;
+  delta: number;
+}
+
+/** Resultado do reset de pontos de um usuário (rank e Global Points a 0). */
+export interface GachaPointsResetResult extends GachaPointsBalance {
+  cardsReset: number;
 }
 
 /** Linha do ranking de colecionadores. */
