@@ -77,6 +77,7 @@ import type {
   GachaPointsBalance,
   GachaPointsAdjustmentResult,
   GachaPointsResetResult,
+  GachaRankingResetResult,
   GachaPointsAdjustmentAction,
   GachaPointsAdjustmentTarget,
   GachaEncyclopedia,
@@ -1776,6 +1777,10 @@ export const api = {
         body: JSON.stringify({ reason }),
       },
     ),
+  adminResetGachaRanking: () =>
+    request<GachaRankingResetResult>(`/gacha/admin/gacha-ranking-reset`, {
+      method: "POST",
+    }),
 
   // --- Gacha ---
   gachaRollAnimation: () =>

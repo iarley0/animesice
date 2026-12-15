@@ -11,7 +11,6 @@ import { GACHA_FOILS, GACHA_TIERS } from "@/components/gacha/GachaCard";
 import type {
   AdminGachaCard,
   GachaPointsAdjustmentAction,
-  GachaPointsAdjustmentTarget,
   GachaPull,
 } from "@/types";
 
@@ -52,9 +51,8 @@ export default function AdminGachaJogadoresPage() {
     globalPoints: number;
   } | null>(null);
   const [pointsAmount, setPointsAmount] = useState("");
-  const [pointsTarget, setPointsTarget] =
-    useState<GachaPointsAdjustmentTarget>("BOTH");
   const [pointsReason, setPointsReason] = useState("");
+  const [rankingResetting, setRankingResetting] = useState(false);
   const [pointsSaving, setPointsSaving] = useState(false);
   // Erro próprio do bloco de pontos: não briga com o `error` das cartas/busca.
   const [pointsError, setPointsError] = useState<string | null>(null);
@@ -82,7 +80,6 @@ export default function AdminGachaJogadoresPage() {
       setPointsBalance(null);
       setPointsAmount("");
       setPointsReason("");
-      setPointsTarget("BOTH");
       setPointsError(null);
     }
   }
@@ -243,36 +240,16 @@ export default function AdminGachaJogadoresPage() {
       setPointsError("Motivo do ajuste é obrigatório.");
       return;
     }
-    if (action === "REMOVE" && pointsBalance) {
-      if (
-        (pointsTarget === "RANK" || pointsTarget === "BOTH") &&
-        amount > pointsBalance.rankPoints
-      ) {
-        setPointsError(
-          `Saldo de rank insuficiente: ${pointsBalance.rankPoints} pts.`,
-        );
-        return;
-      }
-      if (
-        (pointsTarget === "GLOBAL" || pointsTarget === "BOTH") &&
-        amount > pointsBalance.globalPoints
-      ) {
-        setPointsError(
-          `Global Points insuficientes: ${pointsBalance.globalPoints}.`,
-        );
-        return;
-      }
+    if (action === "REMOVE" && pointsBalance && amount > pointsBalance.rankPoints) {
+      setPointsError(
+        `Saldo de rank insuficiente: ${pointsBalance.rankPoints} pts.`,
+      );
+      return;
     }
-    const targetLabel =
-      pointsTarget === "BOTH"
-        ? "rank e Global Points"
-        : pointsTarget === "RANK"
-          ? "rank"
-          : "Global Points";
     const verb = action === "GRANT" ? "Dar" : "Retirar";
     if (
       !window.confirm(
-        `${verb} ${amount} pontos (${targetLabel}) ${action === "GRANT" ? "para" : "de"} o usuário selecionado?`,
+        `${verb} ${amount} pontos de rank ${action === "GRANT" ? "para" : "de"} o usuário selecionado? O Global Points (soma das cartas) não muda.`,
       )
     )
       return;
@@ -282,7 +259,7 @@ export default function AdminGachaJogadoresPage() {
       const res = await api.adminAdjustGachaPoints(selectedUser, {
         action,
         amount,
-        target: pointsTarget,
+        target: "RANK",
         reason,
       });
       setPointsBalance({
@@ -291,7 +268,7 @@ export default function AdminGachaJogadoresPage() {
       });
       setPointsAmount("");
       toast(
-        `Pontos atualizados. Rank: ${res.rankPoints} pts · Global Points: ${res.globalPoints}.`,
+        `Pontos de rank atualizados. Rank: ${res.rankPoints} pts · Global Points: ${res.globalPoints}.`,
         "success",
       );
     } catch (e) {
@@ -312,7 +289,7 @@ export default function AdminGachaJogadoresPage() {
     }
     if (
       !window.confirm(
-        "Zerar rank e Global Points do usuário selecionado? As cartas e o valor delas ficam; só o placar volta a 0.",
+        "Zerar o rank do usuário selecionado? As cartas, o valor delas e o Global Points ficam; só o placar volta a 0.",
       )
     )
       return;
@@ -320,19 +297,62 @@ export default function AdminGachaJogadoresPage() {
     setPointsError(null);
     try {
       const res = await api.adminResetGachaPoints(selectedUser, reason);
-      setPointsBalance({ rankPoints: 0, globalPoints: 0 });
+      setPointsBalance({
+        rankPoints: 0,
+        globalPoints: res.globalPoints ?? pointsBalance?.globalPoints ?? 0,
+      });
       setPointsAmount("");
       setPointsReason("");
       toast(
-        `Pontos zerados. Rank: 0 pts · Global Points: 0 (${res.cardsReset} cartas com rankedValue resetado).`,
+        `Rank zerado. Global Points: ${res.globalPoints} (soma das cartas, ${res.cardsReset} cartas com rankedValue resetado).`,
         "success",
       );
     } catch (e) {
       setPointsError(
-        e instanceof ApiError ? e.message : "Erro ao zerar pontos.",
+        e instanceof ApiError ? e.message : "Erro ao zerar o rank.",
       );
     } finally {
       setPointsSaving(false);
+    }
+  }
+
+  async function resetRanking() {
+    if (rankingResetting) return;
+    if (
+      !window.confirm(
+        "Tem certeza? Essa ação zera o ranking de todos os jogadores. As cartas e o Global Points permanecem.",
+      )
+    )
+      return;
+    setRankingResetting(true);
+    setError(null);
+    try {
+      const res = await api.adminResetGachaRanking();
+      toast(
+        `Ranking resetado. ${res.cardsReset} cartas e ${res.usersReset} ajustes zerados; Global Points permanece.`,
+        "success",
+      );
+      // Saldo do usuário selecionado volta a 0 de rank (Global segue o das cartas).
+      if (selectedUser) {
+        setPointsBalance((prev) =>
+          prev ? { rankPoints: 0, globalPoints: prev.globalPoints } : prev,
+        );
+        try {
+          const balance = await api.adminGetGachaPoints(selectedUser);
+          setPointsBalance({
+            rankPoints: balance.rankPoints ?? 0,
+            globalPoints: balance.globalPoints ?? 0,
+          });
+        } catch {
+          // O toast de sucesso já confirma o reset; o saldo recarrega na próxima seleção.
+        }
+      }
+    } catch (e) {
+      setError(
+        e instanceof ApiError ? e.message : "Erro ao resetar o ranking.",
+      );
+    } finally {
+      setRankingResetting(false);
     }
   }
 
@@ -443,6 +463,24 @@ export default function AdminGachaJogadoresPage() {
           <p className="mt-1 text-body-sm text-mist">
             Buscar usuário para inspecionar cartas ganhas, resetar roll diário, ajustar valores com override ou conceder cartas manualmente.
           </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 border border-signal/30 bg-signal/10 p-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="font-display text-snow">Ranking</h3>
+            <p className="mt-1 text-body-sm text-mist">
+              Zera apenas os pontos de ranking de todos os jogadores. Cartas,
+              coleções e Global Points não mudam.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="admin-tab min-h-11 shrink-0 text-signal border-signal/30"
+            disabled={rankingResetting}
+            onClick={() => void resetRanking()}
+          >
+            {rankingResetting ? "Resetando…" : "Resetar ranking"}
+          </button>
         </div>
 
         <SearchField
@@ -641,29 +679,7 @@ export default function AdminGachaJogadoresPage() {
                 </strong>
               </p>
 
-              <div className="grid gap-3 sm:grid-cols-3">
-                <label
-                  className="grid gap-1 text-caption text-mist"
-                  htmlFor="points-target"
-                >
-                  Contadores
-                  <select
-                    id="points-target"
-                    className="field"
-                    value={pointsTarget}
-                    disabled={pointsSaving}
-                    onChange={(e) =>
-                      setPointsTarget(
-                        e.target.value as GachaPointsAdjustmentTarget,
-                      )
-                    }
-                  >
-                    <option value="BOTH">Ambos (rank + Global Points)</option>
-                    <option value="RANK">Só rank</option>
-                    <option value="GLOBAL">Só Global Points</option>
-                  </select>
-                </label>
-
+              <div className="grid gap-3 sm:grid-cols-2">
                 <label
                   className="grid gap-1 text-caption text-mist"
                   htmlFor="points-amount"
@@ -702,10 +718,11 @@ export default function AdminGachaJogadoresPage() {
               </div>
 
               <p className="text-caption text-mist">
-                “Ambos” soma/diminui nos dois contadores; retirar nunca deixa
-                o saldo abaixo de 0. Cada ajuste é registrado com admin,
-                usuário, quantidade e motivo. “Zerar pontos” usa o mesmo
-                campo Motivo e volta rank e Global Points a 0.
+                Dar/retirar atua só nos pontos de rank; retirar nunca deixa o
+                saldo abaixo de 0. O Global Points é a soma das cartas do
+                usuário e não muda com estes ajustes. Cada ajuste é registrado
+                com admin, usuário, quantidade e motivo. “Zerar rank do
+                usuário” usa o mesmo campo Motivo e volta só o rank a 0.
               </p>
 
               {pointsError && (
@@ -740,7 +757,7 @@ export default function AdminGachaJogadoresPage() {
                   disabled={pointsSaving}
                   onClick={() => void resetPoints()}
                 >
-                  Zerar pontos do usuário
+                  Zerar rank do usuário
                 </button>
               </div>
             </div>

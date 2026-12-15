@@ -1368,7 +1368,7 @@ export interface GachaCollectionResponse {
     totalValue: number;
     /** Pontos de rank efetivos (zerados no reset; campos novos opcionais p/ compat). */
     rankPoints?: number;
-    /** Global Points efetivos (snapshot do reset + ganhos; nunca zeram). */
+    /** Global Points: soma de value das cartas ACTIVE (não muda no reset de rank). */
     globalPoints?: number;
     medals: Array<{ id: string; name: string; version: number }>;
   };
@@ -1389,6 +1389,7 @@ export interface GachaPointsBalance {
 }
 
 export type GachaPointsAdjustmentAction = "GRANT" | "REMOVE";
+/** GLOBAL/BOTH legados: o servidor aceita por compat, mas aplica só no rank. */
 export type GachaPointsAdjustmentTarget = "RANK" | "GLOBAL" | "BOTH";
 
 export interface GachaPointsAdjustmentResult extends GachaPointsBalance {
@@ -1398,9 +1399,16 @@ export interface GachaPointsAdjustmentResult extends GachaPointsBalance {
   delta: number;
 }
 
-/** Resultado do reset de pontos de um usuário (rank e Global Points a 0). */
+/** Resultado do reset de rank de um usuário (Global Points permanece o das cartas). */
 export interface GachaPointsResetResult extends GachaPointsBalance {
   cardsReset: number;
+}
+
+/** Resultado do reset de ranking de todos os jogadores (só o rank zera). */
+export interface GachaRankingResetResult {
+  cardsReset: number;
+  usersReset: number;
+  rankedSumBefore: number;
 }
 
 /** Linha do ranking de colecionadores. */
