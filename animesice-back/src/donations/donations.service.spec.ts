@@ -311,6 +311,14 @@ describe('DonationsService', () => {
     expect(overview.leaderboards.year).toHaveLength(10);
     expect(overview.latest).toHaveLength(15);
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(3);
+    const query = prisma.$queryRaw.mock.calls[0]?.[0] as Prisma.Sql;
+    expect(query.strings.join('?')).toContain('WITH leaderboard AS');
+    expect(query.strings.join('?')).toContain(
+      '(m."anonymous" OR m."nameHidden") = leaderboard."isPrivate"',
+    );
+    expect(query.strings.join('?')).toContain(
+      'GROUP BY d."userId", (d."anonymous" OR d."nameHidden")',
+    );
   });
 
   it('uses a non-null donor label when public name and username are missing', async () => {

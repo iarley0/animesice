@@ -380,26 +380,34 @@ export class DonationsService {
       latestMessage: string | null;
     };
     const aggregates = await this.prisma.$queryRaw<AggregateRow[]>(Prisma.sql`
-      SELECT d."userId",
-             (d."anonymous" OR d."nameHidden") AS "isPrivate",
-             SUM(d."amountCents") AS "totalAmountCents",
-             COUNT(*) AS "donationCount",
-             MAX(d."confirmedAt") AS "latestConfirmedAt",
+      WITH leaderboard AS (
+        SELECT d."userId",
+               (d."anonymous" OR d."nameHidden") AS "isPrivate",
+               SUM(d."amountCents") AS "totalAmountCents",
+               COUNT(*) AS "donationCount",
+               MAX(d."confirmedAt") AS "latestConfirmedAt"
+        FROM "Donation" d
+        WHERE d."status" = 'PAID' AND d."confirmedAt" >= ${since}
+        GROUP BY d."userId", (d."anonymous" OR d."nameHidden")
+      )
+      SELECT leaderboard."userId",
+             leaderboard."isPrivate",
+             leaderboard."totalAmountCents",
+             leaderboard."donationCount",
+             leaderboard."latestConfirmedAt",
              (
                SELECT m."message" FROM "Donation" m
                WHERE m."status" = 'PAID'
                  AND m."confirmedAt" >= ${since}
-                 AND m."userId" = d."userId"
-                 AND (m."anonymous" OR m."nameHidden") = (d."anonymous" OR d."nameHidden")
+                 AND m."userId" = leaderboard."userId"
+                 AND (m."anonymous" OR m."nameHidden") = leaderboard."isPrivate"
                  AND NOT m."messageHidden"
                  AND NULLIF(BTRIM(m."message"), '') IS NOT NULL
                ORDER BY m."confirmedAt" DESC
                LIMIT 1
              ) AS "latestMessage"
-      FROM "Donation" d
-      WHERE d."status" = 'PAID' AND d."confirmedAt" >= ${since}
-      GROUP BY d."userId", (d."anonymous" OR d."nameHidden")
-      ORDER BY SUM(d."amountCents") DESC, MAX(d."confirmedAt") DESC
+      FROM leaderboard
+      ORDER BY leaderboard."totalAmountCents" DESC, leaderboard."latestConfirmedAt" DESC
       LIMIT ${limit}
     `);
     if (aggregates.length === 0) return [];

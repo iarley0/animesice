@@ -43,6 +43,9 @@ const MAX_RAW_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_PAGES = 100;
 const MAX_CHAPTER_BYTES = 40 * 1024 * 1024;
 const MAX_WORK_PAGES_PER_RUN = 25;
+const MAX_FAILURE_DETAILS = 10;
+const MAX_FAILURE_DETAIL_LENGTH = 240;
+const MANGALIVRE_CURSOR_KEY = 'manga.autoIngest.mangalivreCursor';
 const DEFAULT_MAX_CHAPTERS = 6;
 
 export type FetchBytes = (url: string, maxBytes: number) => Promise<Buffer>;
@@ -82,8 +85,12 @@ export async function fetchBytesSafe(
 export interface AutoIngestSummary {
   imported: number;
   skipped: number;
+  failureCount: number;
   failures: string[];
+  failuresTruncated: boolean;
   mangalivreDiscovered?: number;
+  mangalivreAttempted?: number;
+  mangalivrePagesFetched?: number;
   mangalivreImported?: number;
 }
 
@@ -103,7 +110,21 @@ function maxChaptersPerRun(): number {
 
 function errorText(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
-  return text.length > 200 ? `${text.slice(0, 200)}…` : text;
+  const safe = text
+    .replace(/https?:\/\/\S+/g, '[url]')
+    .replace(/[\r\n\t]/g, ' ');
+  return safe.length > MAX_FAILURE_DETAIL_LENGTH
+    ? `${safe.slice(0, MAX_FAILURE_DETAIL_LENGTH - 1)}…`
+    : safe;
+}
+
+function recordFailure(summary: AutoIngestSummary, detail: string): void {
+  summary.failureCount = (summary.failureCount ?? 0) + 1;
+  if (summary.failures.length < MAX_FAILURE_DETAILS) {
+    summary.failures.push(errorText(detail));
+  } else {
+    summary.failuresTruncated = true;
+  }
 }
 
 @Injectable()
@@ -221,7 +242,9 @@ export class MangaAutoIngestService {
     const summary: AutoIngestSummary = {
       imported: 0,
       skipped: 0,
+      failureCount: 0,
       failures: [],
+      failuresTruncated: false,
     };
     if (!autoIngestEnabled()) return summary;
 
@@ -259,7 +282,10 @@ export class MangaAutoIngestService {
           if (outcome === 'imported') summary.imported += 1;
           else summary.skipped += 1;
         } catch (error) {
-          summary.failures.push(`${id}: ${errorText(error)}`);
+          recordFailure(
+            summary,
+            `auto-ingest: seed ${id}: ${errorText(error)}`,
+          );
         }
       }
       if (summary.imported >= importBudget || attempts >= attemptBudget) {
@@ -304,137 +330,206 @@ export class MangaAutoIngestService {
           });
         }
       } catch (error) {
-        summary.failures.push(`mangalivre: sitemap: ${errorText(error)}`);
+        recordFailure(
+          summary,
+          `auto-ingest: mangalivre sitemap: ${errorText(error)}`,
+        );
       }
 
       summary.mangalivreDiscovered = candidates.length;
       summary.mangalivreImported = 0;
+      summary.mangalivreAttempted = 0;
+      summary.mangalivrePagesFetched = 0;
 
       const slugs = candidates.map((candidate) => candidate.slug);
-      const mangaRows = await this.prisma.manga.findMany({
-        where: { slug: { in: slugs } },
-        select: { id: true, slug: true, enabled: true },
-      });
-      const mangaIds = mangaRows.map((row) => row.id);
-      const grouped = await this.prisma.mangaChapter.groupBy({
-        by: ['mangaId'],
-        where: { mangaId: { in: mangaIds } },
-        _count: { id: true },
-      });
-      const countByMangaId = new Map(
-        grouped.map((group) => [group.mangaId, group._count.id]),
-      );
-      const countBySlug = new Map<string, number>();
+      let mangaRows: Array<{ id: string; slug: string; enabled: boolean }> = [];
+      let mangaLookupFailed = false;
+      try {
+        mangaRows = await this.prisma.manga.findMany({
+          where: { slug: { in: slugs } },
+          select: { id: true, slug: true, enabled: true },
+        });
+      } catch (error) {
+        mangaLookupFailed = true;
+        recordFailure(
+          summary,
+          `auto-ingest: manga lookup: ${errorText(error)}`,
+        );
+      }
       const mangaIdBySlug = new Map<string, string>();
       const enabledBySlug = new Map<string, boolean>();
       for (const row of mangaRows) {
-        countBySlug.set(row.slug, countByMangaId.get(row.id) ?? 0);
         mangaIdBySlug.set(row.slug, row.id);
         enabledBySlug.set(row.slug, row.enabled);
       }
-      const orderedCandidates = [...candidates].sort((a, b) => {
-        const byCount =
-          (countBySlug.get(a.slug) ?? 0) - (countBySlug.get(b.slug) ?? 0);
-        if (byCount !== 0) return byCount;
-        if (a.configured !== b.configured) return a.configured ? -1 : 1;
-        return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
-      });
+      const discoveredCandidates = candidates
+        .filter((candidate) => !candidate.configured)
+        .sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
+      const configuredCandidates = candidates.filter(
+        (candidate) => candidate.configured,
+      );
+      let cursorSlug: string | null = null;
+      try {
+        const cursor = await this.prisma.siteSetting.findUnique({
+          where: { key: MANGALIVRE_CURSOR_KEY },
+          select: { value: true },
+        });
+        cursorSlug = cursor?.value ?? null;
+      } catch (error) {
+        recordFailure(summary, `auto-ingest: cursor read: ${errorText(error)}`);
+      }
+      const nextIndex = cursorSlug
+        ? discoveredCandidates.findIndex(
+            (candidate) => candidate.slug > cursorSlug,
+          )
+        : 0;
+      const rotationStart = nextIndex < 0 ? 0 : nextIndex;
+      const orderedCandidates = [
+        ...configuredCandidates,
+        ...discoveredCandidates.slice(rotationStart),
+        ...discoveredCandidates.slice(0, rotationStart),
+      ];
 
+      let visitedCandidates = 0;
+      let lastVisitedDiscovered: string | undefined;
       let workPagesFetched = 0;
-      for (const candidate of orderedCandidates) {
-        if (
-          summary.imported >= importBudget ||
-          attempts >= attemptBudget ||
-          workPagesFetched >= MAX_WORK_PAGES_PER_RUN
-        ) {
-          break;
+      try {
+        if (mangaLookupFailed && discoveredCandidates.length > 0) {
+          lastVisitedDiscovered = discoveredCandidates[rotationStart]!.slug;
         }
-        if (enabledBySlug.get(candidate.slug) === false) {
-          summary.skipped += 1;
-          continue;
-        }
-        workPagesFetched += 1;
-        let chapters: MangalivreChapterRef[];
-        let workMetadata: MangaMetadata;
-        try {
-          const listHtml = (
-            await fetchBytes(candidate.workUrl, MAX_HTML_BYTES)
-          ).toString('utf8');
-          chapters = parseMangalivreChapterList(
-            listHtml,
-            candidate.workUrl,
-            candidate.language,
-          );
-          workMetadata = parseMangalivreWorkMetadata(
-            listHtml,
-            candidate.slug,
-            candidate.language,
-          );
-        } catch (error) {
-          summary.failures.push(
-            `${candidate.slug}:${candidate.language}: listagem: ${errorText(error)}`,
-          );
-          continue;
-        }
-
-        if (chapters.length === 0) {
-          summary.failures.push(
-            `${candidate.slug}:${candidate.language}: listagem: nenhum capítulo encontrado`,
-          );
-          continue;
-        }
-
-        const mangaId = mangaIdBySlug.get(candidate.slug);
-        let existingChapterIds = new Set<string>();
-        if (mangaId) {
-          const rows = await this.prisma.mangaChapter.findMany({
-            where: { mangaId },
-            select: { id: true },
-          });
-          existingChapterIds = new Set(rows.map((row) => row.id));
-        }
-        const missingChapter = chapters.find(
-          (chapter) =>
-            !existingChapterIds.has(
-              this.chapterId(chapter.number, chapter.language, candidate.slug),
-            ),
-        );
-        if (!missingChapter) {
-          summary.skipped += 1;
-          continue;
-        }
-
-        attempts += 1;
-        try {
-          const outcome = await this.importMangalivreChapter(
-            candidate,
-            missingChapter,
-            workMetadata,
-            fetchBytes,
-          );
-          if (outcome === 'imported') {
-            summary.imported += 1;
-            summary.mangalivreImported = (summary.mangalivreImported ?? 0) + 1;
-          } else {
-            summary.skipped += 1;
+        for (const candidate of mangaLookupFailed ? [] : orderedCandidates) {
+          if (
+            summary.imported >= importBudget ||
+            attempts >= attemptBudget ||
+            visitedCandidates >= MAX_WORK_PAGES_PER_RUN
+          ) {
+            break;
           }
-        } catch (error) {
-          const id = this.chapterId(
-            missingChapter.number,
-            missingChapter.language,
-            candidate.slug,
+          visitedCandidates += 1;
+          if (!candidate.configured) lastVisitedDiscovered = candidate.slug;
+          if (enabledBySlug.get(candidate.slug) === false) {
+            summary.skipped += 1;
+            continue;
+          }
+          summary.mangalivreAttempted = (summary.mangalivreAttempted ?? 0) + 1;
+          let chapters: MangalivreChapterRef[];
+          let workMetadata: MangaMetadata;
+          try {
+            const listHtml = (
+              await fetchBytes(candidate.workUrl, MAX_HTML_BYTES)
+            ).toString('utf8');
+            workPagesFetched += 1;
+            summary.mangalivrePagesFetched = workPagesFetched;
+            chapters = parseMangalivreChapterList(
+              listHtml,
+              candidate.workUrl,
+              candidate.language,
+            );
+            workMetadata = parseMangalivreWorkMetadata(
+              listHtml,
+              candidate.slug,
+              candidate.language,
+            );
+          } catch (error) {
+            recordFailure(
+              summary,
+              `auto-ingest: ${candidate.slug}:${candidate.language}: listagem: ${errorText(error)}`,
+            );
+            continue;
+          }
+
+          if (chapters.length === 0) {
+            recordFailure(
+              summary,
+              `auto-ingest: ${candidate.slug}:${candidate.language}: listagem: nenhum capítulo encontrado`,
+            );
+            continue;
+          }
+
+          const mangaId = mangaIdBySlug.get(candidate.slug);
+          let existingChapterIds = new Set<string>();
+          try {
+            if (mangaId) {
+              const rows = await this.prisma.mangaChapter.findMany({
+                where: { mangaId },
+                select: { id: true },
+              });
+              existingChapterIds = new Set(rows.map((row) => row.id));
+            }
+          } catch (error) {
+            recordFailure(
+              summary,
+              `auto-ingest: ${candidate.slug}: chapter lookup: ${errorText(error)}`,
+            );
+            continue;
+          }
+          const missingChapter = chapters.find(
+            (chapter) =>
+              !existingChapterIds.has(
+                this.chapterId(
+                  chapter.number,
+                  chapter.language,
+                  candidate.slug,
+                ),
+              ),
           );
-          summary.failures.push(`${id}: ${errorText(error)}`);
+          if (!missingChapter) {
+            summary.skipped += 1;
+            continue;
+          }
+
+          attempts += 1;
+          try {
+            const outcome = await this.importMangalivreChapter(
+              candidate,
+              missingChapter,
+              workMetadata,
+              fetchBytes,
+            );
+            if (outcome === 'imported') {
+              summary.imported += 1;
+              summary.mangalivreImported =
+                (summary.mangalivreImported ?? 0) + 1;
+            } else {
+              summary.skipped += 1;
+            }
+          } catch (error) {
+            const id = this.chapterId(
+              missingChapter.number,
+              missingChapter.language,
+              candidate.slug,
+            );
+            recordFailure(summary, `auto-ingest: ${id}: ${errorText(error)}`);
+          }
+        }
+      } finally {
+        if (lastVisitedDiscovered) {
+          try {
+            await this.prisma.siteSetting.upsert({
+              where: { key: MANGALIVRE_CURSOR_KEY },
+              update: { value: lastVisitedDiscovered },
+              create: {
+                key: MANGALIVRE_CURSOR_KEY,
+                value: lastVisitedDiscovered,
+              },
+            });
+          } catch (error) {
+            recordFailure(
+              summary,
+              `auto-ingest: cursor write: ${errorText(error)}`,
+            );
+          }
         }
       }
     }
 
-    if (summary.imported > 0 || summary.failures.length > 0) {
+    if (summary.imported > 0 || summary.failureCount > 0) {
+      const { failures, ...counts } = summary;
       this.logger.log(
         JSON.stringify({
           event: 'manga-auto-ingest.completed',
-          ...summary,
-          failures: summary.failures.length,
+          ...counts,
+          failureDetails: failures,
         }),
       );
     }

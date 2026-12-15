@@ -69,6 +69,7 @@ describe('MangaAutoIngestService', () => {
   let existingChapters: Set<string>;
   let mangaExists: boolean;
   let mangaOverrides: Map<string, { enabled: boolean } | null>;
+  let cursorSlug: string | null;
   let importResult: { id: string } | null;
   let routes: Map<string, Buffer>;
   let failingUrls: Set<string>;
@@ -125,6 +126,7 @@ describe('MangaAutoIngestService', () => {
     existingChapters = new Set<string>();
     mangaExists = true;
     mangaOverrides = new Map();
+    cursorSlug = null;
     importResult = { id: 'created' };
     failingUrls = new Set();
     routes = new Map();
@@ -142,6 +144,7 @@ describe('MangaAutoIngestService', () => {
         ),
         findMany: jest.fn(async ({ where }: { where: { mangaId: string } }) => {
           const slug = where.mangaId.replace(/^manga-/, '');
+          if (slug === 'a-db-error') throw new Error('chapter lookup failed');
           return [...existingChapters]
             .filter((id) => id.split(':')[0] === slug)
             .map((id) => ({ id }));
@@ -163,6 +166,15 @@ describe('MangaAutoIngestService', () => {
           },
         ),
       },
+      siteSetting: {
+        findUnique: jest.fn(async () =>
+          cursorSlug ? { value: cursorSlug } : null,
+        ),
+        upsert: jest.fn(async ({ update }: { update: { value: string } }) => {
+          cursorSlug = update.value;
+          return {};
+        }),
+      },
       manga: {
         findUnique: jest.fn(async ({ where }: { where: { slug: string } }) => {
           const slug = where.slug;
@@ -177,8 +189,11 @@ describe('MangaAutoIngestService', () => {
             : null;
         }),
         findMany: jest.fn(
-          async ({ where }: { where: { slug: { in: string[] } } }) =>
-            where.slug.in
+          async ({ where }: { where: { slug: { in: string[] } } }) => {
+            if (where.slug.in.includes('a-manga-error')) {
+              throw new Error('manga lookup failed');
+            }
+            return where.slug.in
               .filter((slug) => {
                 if (mangaOverrides.has(slug)) {
                   return mangaOverrides.get(slug) !== null;
@@ -189,7 +204,8 @@ describe('MangaAutoIngestService', () => {
                 id: `manga-${slug}`,
                 slug,
                 enabled: mangaOverrides.get(slug)?.enabled ?? true,
-              })),
+              }));
+          },
         ),
       },
     };
@@ -231,7 +247,13 @@ describe('MangaAutoIngestService', () => {
 
     const summary = await service.run(fetchBytes, [work], []);
 
-    expect(summary).toEqual({ imported: 1, skipped: 0, failures: [] });
+    expect(summary).toEqual({
+      imported: 1,
+      skipped: 0,
+      failureCount: 0,
+      failures: [],
+      failuresTruncated: false,
+    });
     const [slug, metadata] = importSeedChapter.mock.calls[0] as unknown[];
     expect(slug).toBe('obra-teste');
     expect(metadata).toEqual({
@@ -257,8 +279,12 @@ describe('MangaAutoIngestService', () => {
     expect(summary).toEqual({
       imported: 1,
       skipped: 0,
+      failureCount: 0,
       failures: [],
+      failuresTruncated: false,
       mangalivreDiscovered: 1,
+      mangalivreAttempted: 1,
+      mangalivrePagesFetched: 1,
       mangalivreImported: 1,
     });
     expect(importSeedChapter).toHaveBeenCalledTimes(1);
@@ -312,8 +338,12 @@ describe('MangaAutoIngestService', () => {
     expect(summary).toEqual({
       imported: 0,
       skipped: 1,
+      failureCount: 0,
       failures: [],
+      failuresTruncated: false,
       mangalivreDiscovered: 1,
+      mangalivreAttempted: 0,
+      mangalivrePagesFetched: 0,
       mangalivreImported: 0,
     });
     expect(importSeedChapter).not.toHaveBeenCalled();
@@ -337,8 +367,12 @@ describe('MangaAutoIngestService', () => {
     expect(summary).toEqual({
       imported: 0,
       skipped: 1,
+      failureCount: 0,
       failures: [],
+      failuresTruncated: false,
       mangalivreDiscovered: 1,
+      mangalivreAttempted: 1,
+      mangalivrePagesFetched: 1,
       mangalivreImported: 0,
     });
     expect(importSeedChapter).not.toHaveBeenCalled();
@@ -365,7 +399,7 @@ describe('MangaAutoIngestService', () => {
     expect(importSeedChapter.mock.calls[0]![0]).toBe('naruto');
   });
 
-  it('orders MangaLivre candidates by depth so a work with no chapters runs first', async () => {
+  it('prioritizes configured MangaLivre works before discovered works', async () => {
     existingChapters.add('one-piece:1:pt-br');
     prepareMangalivre([
       { suffix: '1', title: 'Capitulo 1' },
@@ -377,16 +411,39 @@ describe('MangaAutoIngestService', () => {
 
     expect(summary.imported).toBe(2);
     expect(summary.mangalivreDiscovered).toBe(2);
+    expect(summary.mangalivreAttempted).toBe(2);
+    expect(summary.mangalivrePagesFetched).toBe(2);
     expect(summary.mangalivreImported).toBe(2);
     expect(summary.failures).toEqual([]);
     expect(
       importSeedChapter.mock.calls.map((call: unknown[]) => call[0]),
-    ).toEqual(['naruto', 'one-piece']);
+    ).toEqual(['one-piece', 'naruto']);
     expect(
       importSeedChapter.mock.calls.map(
         (call: unknown[]) => (call[1] as { number: number }).number,
       ),
-    ).toEqual([1, 2]);
+    ).toEqual([2, 1]);
+  });
+
+  it('bounds failure samples while retaining the full failure count', async () => {
+    prepareMangalivre();
+    const slugs = Array.from({ length: 12 }, (_, index) => `obra-${index}`);
+    routes.set(
+      ML_SITEMAP_URL,
+      mangalivreSitemapXml([
+        ML_WORK_URL,
+        ...slugs.map((slug) => `https://mangalivre.to/manga/${slug}/`),
+      ]),
+    );
+
+    const summary = await service.run(fetchBytes, [], [onePiece]);
+
+    expect(summary.failureCount).toBe(12);
+    expect(summary.failures).toHaveLength(10);
+    expect(summary.failuresTruncated).toBe(true);
+    expect(summary.failures.every((failure) => failure.length <= 240)).toBe(
+      true,
+    );
   });
 
   it('discovers MangaLivre works from the sitemap deduping against the configured work', async () => {
@@ -396,6 +453,8 @@ describe('MangaAutoIngestService', () => {
     const summary = await service.run(fetchBytes, [], [onePiece]);
 
     expect(summary.mangalivreDiscovered).toBe(2);
+    expect(summary.mangalivreAttempted).toBe(2);
+    expect(summary.mangalivrePagesFetched).toBe(2);
     expect(summary.mangalivreImported).toBe(2);
     expect(summary.imported).toBe(2);
     expect(summary.failures).toEqual([]);
@@ -426,6 +485,8 @@ describe('MangaAutoIngestService', () => {
 
     expect(summary.imported).toBe(0);
     expect(summary.mangalivreDiscovered).toBe(1);
+    expect(summary.mangalivreAttempted).toBe(1);
+    expect(summary.mangalivrePagesFetched).toBe(0);
     expect(summary.mangalivreImported).toBe(0);
     expect(summary.failures).toHaveLength(1);
     expect(summary.failures[0]).toContain('one-piece:pt-BR: listagem');
@@ -456,7 +517,7 @@ describe('MangaAutoIngestService', () => {
     expect(summary.mangalivreImported).toBe(1);
     expect(
       summary.failures.some((failure) =>
-        failure.includes('mangalivre: sitemap'),
+        failure.includes('mangalivre sitemap'),
       ),
     ).toBe(true);
     expect(importSeedChapter).toHaveBeenCalledTimes(1);
@@ -524,79 +585,100 @@ describe('MangaAutoIngestService', () => {
     expect(fetchedUrls).not.toContain(ML_WORK_URL);
   });
 
-  it('fetches at most 25 MangaLivre work pages per run', async () => {
-    routes.set(ML_SITEMAP_URL, Buffer.from('<urlset></urlset>'));
-
+  it('prioritizes configured works and rotates discovered work pages across runs', async () => {
     const workUrlFor = (slug: string) => `https://mangalivre.to/manga/${slug}/`;
-    const completeSlugs = Array.from(
+    const discoveredSlugs = Array.from(
       { length: 26 },
-      (_, i) => `obra-${String(i + 1).padStart(2, '0')}`,
+      (_, index) => `obra-${String(index).padStart(2, '0')}`,
     );
-    const missingSlug = 'obra-missing';
-    const missingWorkUrl = workUrlFor(missingSlug);
-    const missingImg =
-      'https://mangalivre.to/wp-content/uploads/WP-manga/data/manga_obra-missing/abc123/006.webp';
-
-    for (const slug of completeSlugs) {
+    existingChapters.add('one-piece:1:pt-br');
+    prepareMangalivre();
+    routes.set(
+      ML_SITEMAP_URL,
+      mangalivreSitemapXml(discoveredSlugs.map(workUrlFor)),
+    );
+    for (const slug of discoveredSlugs) {
       existingChapters.add(`${slug}:1:pt-br`);
       routes.set(
         workUrlFor(slug),
-        mangalivreListHtml(
-          [{ suffix: '1', title: 'Capitulo 1' }],
-          slug,
-          `Obra ${slug}`,
-        ),
+        mangalivreListHtml([{ suffix: '1', title: 'Capitulo 1' }], slug),
       );
     }
-    for (const n of [1, 2, 3, 4, 5]) {
-      existingChapters.add(`${missingSlug}:${n}:pt-br`);
-    }
+
+    const first = await service.run(fetchBytes, [], [onePiece]);
+    const firstPages = (fetchBytes as unknown as jest.Mock).mock.calls
+      .map((call: unknown[]) => call[0])
+      .filter(
+        (url: unknown) => typeof url === 'string' && url.includes('/manga/'),
+      );
+    expect(firstPages).toHaveLength(25);
+    expect(firstPages[0]).toBe(ML_WORK_URL);
+    expect(first.mangalivreDiscovered).toBe(27);
+    expect(cursorSlug).toBe('obra-23');
+
+    (fetchBytes as jest.Mock).mockClear();
+    const second = await service.run(fetchBytes, [], [onePiece]);
+    const secondPages = (fetchBytes as unknown as jest.Mock).mock.calls
+      .map((call: unknown[]) => call[0])
+      .filter(
+        (url: unknown) => typeof url === 'string' && url.includes('/manga/'),
+      );
+    expect(secondPages).toHaveLength(25);
+    expect(secondPages.slice(0, 4)).toEqual([
+      ML_WORK_URL,
+      workUrlFor('obra-24'),
+      workUrlFor('obra-25'),
+      workUrlFor('obra-00'),
+    ]);
+    expect(second.mangalivreAttempted).toBe(25);
+    expect(second.mangalivrePagesFetched).toBe(25);
+  });
+
+  it('advances the cursor after a failing discovered candidate', async () => {
+    const firstUrl = 'https://mangalivre.to/manga/a-first/';
+    const nextUrl = 'https://mangalivre.to/manga/b-next/';
+    prepareMangalivre();
+    routes.set(ML_SITEMAP_URL, mangalivreSitemapXml([firstUrl, nextUrl]));
+    routes.set(nextUrl, mangalivreListHtml([], 'b-next', 'Next'));
+    failingUrls.add(firstUrl);
+
+    routes.set(ML_WORK_URL, mangalivreListHtml([]));
+    const summary = await service.run(fetchBytes, [], [onePiece]);
+
+    expect(summary.failureCount).toBe(3);
+    expect(cursorSlug).toBe('b-next');
+    expect(fetchBytes).toHaveBeenCalledWith(firstUrl, expect.any(Number));
+    expect(fetchBytes).toHaveBeenCalledWith(nextUrl, expect.any(Number));
+  });
+
+  it('advances the cursor when a discovered chapter lookup rejects', async () => {
+    const failingUrl = 'https://mangalivre.to/manga/a-db-error/';
+    const nextUrl = 'https://mangalivre.to/manga/b-next/';
+    prepareMangalivre();
+    routes.set(ML_SITEMAP_URL, mangalivreSitemapXml([failingUrl, nextUrl]));
     routes.set(
-      missingWorkUrl,
-      mangalivreListHtml(
-        [1, 2, 3, 4, 5, 6].map((n) => ({
-          suffix: String(n),
-          title: `Capitulo ${n}`,
-        })),
-        missingSlug,
-        'Obra Missing',
-      ),
+      failingUrl,
+      mangalivreListHtml([{ suffix: '1', title: 'Capitulo 1' }], 'a-db-error'),
     );
-    routes.set(
-      `${missingWorkUrl}capitulo-6/`,
-      mangalivreChapterHtml([missingImg]),
-    );
-    routes.set(missingImg, png);
+    routes.set(nextUrl, mangalivreListHtml([], 'b-next', 'Next'));
+    existingChapters.add('one-piece:1:pt-br');
 
-    const sources: MangalivreSourceDef[] = [
-      ...completeSlugs.map((slug) => ({
-        slug,
-        workUrl: workUrlFor(slug),
-        language: 'pt-BR',
-      })),
-      { slug: missingSlug, workUrl: missingWorkUrl, language: 'pt-BR' },
-    ];
+    await service.run(fetchBytes, [], [onePiece]);
 
-    const summary = await service.run(fetchBytes, [], sources);
+    expect(cursorSlug).toBe('b-next');
+    expect(fetchBytes).toHaveBeenCalledWith(nextUrl, expect.any(Number));
+  });
 
-    expect(summary.imported).toBe(0);
-    expect(summary.skipped).toBe(25);
-    expect(summary.mangalivreDiscovered).toBe(27);
-    expect(summary.mangalivreImported).toBe(0);
-    expect(summary.failures).toEqual([]);
-    expect(importSeedChapter).not.toHaveBeenCalled();
-    const fetchedUrls = (fetchBytes as unknown as jest.Mock).mock.calls.map(
-      (call: unknown[]) => call[0],
-    );
-    expect(
-      fetchedUrls.filter(
-        (url) =>
-          typeof url === 'string' &&
-          url.startsWith('https://mangalivre.to/manga/'),
-      ),
-    ).toHaveLength(25);
-    expect(fetchedUrls).not.toContain(missingWorkUrl);
-    expect(fetchedUrls).not.toContain(workUrlFor(completeSlugs[25]!));
+  it('advances the cursor when MangaLivre catalog lookup rejects', async () => {
+    const failingUrl = 'https://mangalivre.to/manga/a-manga-error/';
+    const nextUrl = 'https://mangalivre.to/manga/b-next/';
+    routes.set(ML_SITEMAP_URL, mangalivreSitemapXml([failingUrl, nextUrl]));
+
+    await service.run(fetchBytes, [], [onePiece]);
+
+    expect(cursorSlug).toBe('a-manga-error');
+    expect(fetchBytes).not.toHaveBeenCalledWith(failingUrl, expect.any(Number));
+    expect(fetchBytes).not.toHaveBeenCalledWith(nextUrl, expect.any(Number));
   });
 
   it('counts a configured slug only once when sitemap variants collapse to it', async () => {
@@ -645,7 +727,9 @@ describe('MangaAutoIngestService', () => {
     expect(await service.run(fetchBytes, [], [])).toEqual({
       imported: 0,
       skipped: 0,
+      failureCount: 0,
       failures: [],
+      failuresTruncated: false,
     });
     expect(fetchBytes).not.toHaveBeenCalled();
 
@@ -654,7 +738,9 @@ describe('MangaAutoIngestService', () => {
     expect(await service.run(fetchBytes, [], [])).toEqual({
       imported: 0,
       skipped: 0,
+      failureCount: 0,
       failures: [],
+      failuresTruncated: false,
     });
     expect(fetchBytes).not.toHaveBeenCalled();
   });

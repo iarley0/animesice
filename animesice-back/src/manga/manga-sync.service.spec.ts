@@ -121,9 +121,35 @@ describe('MangaSyncService', () => {
     expect(result.lastRunAt).toEqual(expect.any(String));
     expect(Number.isNaN(Date.parse(result.lastRunAt!))).toBe(false);
     expect(values.get('manga.sync.lastResult')).toBe(
-      JSON.stringify({ imported: 2, skipped: 3, failures: 1 }),
+      JSON.stringify({
+        imported: 2,
+        skipped: 3,
+        failures: 1,
+        failureDetails: ['seed: bad'],
+        failuresTruncated: false,
+      }),
     );
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('parses legacy status and bounds persisted failure details', async () => {
+    values.set(
+      'manga.sync.lastResult',
+      JSON.stringify({
+        imported: 0,
+        skipped: 0,
+        failures: 12,
+        failureDetails: Array.from({ length: 12 }, () => 'x'.repeat(300)),
+        failuresTruncated: true,
+      }),
+    );
+
+    const result = (await service.status()).lastResult;
+
+    expect(result?.failureDetails).toHaveLength(10);
+    expect(result?.failureDetails?.[0]).toHaveLength(240);
+    expect(result?.failures).toBe(12);
+    expect(result?.failuresTruncated).toBe(true);
   });
 
   it('parses valid mangalivre stats from the persisted result and omits malformed ones', async () => {
@@ -133,6 +159,7 @@ describe('MangaSyncService', () => {
         imported: 1,
         skipped: 2,
         failures: 0,
+        failuresTruncated: false,
         mangalivre: { discovered: 149, imported: 3 },
       }),
     );
@@ -140,6 +167,7 @@ describe('MangaSyncService', () => {
       imported: 1,
       skipped: 2,
       failures: 0,
+      failuresTruncated: false,
       mangalivre: { discovered: 149, imported: 3 },
     });
 
@@ -180,6 +208,8 @@ describe('MangaSyncService', () => {
       skipped: 0,
       failures: [],
       mangalivreDiscovered: 149,
+      mangalivreAttempted: 0,
+      mangalivrePagesFetched: 0,
       mangalivreImported: 2,
     });
 
@@ -189,14 +219,28 @@ describe('MangaSyncService', () => {
       imported: 4,
       skipped: 3,
       failures: 1,
-      mangalivre: { discovered: 149, imported: 2 },
+      failureDetails: ['seed: bad'],
+      failuresTruncated: false,
+      mangalivre: {
+        discovered: 149,
+        attempted: 0,
+        pagesFetched: 0,
+        imported: 2,
+      },
     });
     expect(values.get('manga.sync.lastResult')).toBe(
       JSON.stringify({
         imported: 4,
         skipped: 3,
         failures: 1,
-        mangalivre: { discovered: 149, imported: 2 },
+        failureDetails: ['seed: bad'],
+        failuresTruncated: false,
+        mangalivre: {
+          discovered: 149,
+          attempted: 0,
+          pagesFetched: 0,
+          imported: 2,
+        },
       }),
     );
   });
@@ -215,6 +259,8 @@ describe('MangaSyncService', () => {
       imported: 6,
       skipped: 42,
       failures: 2,
+      failureDetails: ['seed: bad', 'pepper-and-carrot:5:pt-br: boom'],
+      failuresTruncated: false,
     });
   });
 
@@ -229,7 +275,11 @@ describe('MangaSyncService', () => {
 
     const manual = await service.execute('manual');
     expect(seed.run).toHaveBeenCalledTimes(1);
-    expect(manual.lastResult).toEqual({ imported: 2, skipped: 3, failures: 1 });
+    expect(manual.lastResult).toMatchObject({
+      imported: 2,
+      skipped: 3,
+      failures: 1,
+    });
   });
 
   it('blocks all automatic work when the environment opts out and rejects manual work', async () => {
@@ -274,7 +324,7 @@ describe('MangaSyncService', () => {
     expect((await pending).running).toBe(false);
   });
 
-  it('retries a failed run on the next tick despite a 1440-minute interval', async () => {
+  it('respects the interval after failure while manual execution bypasses it', async () => {
     values.set('manga.sync.intervalMinutes', '1440');
     seed.run
       .mockRejectedValueOnce(new Error('transient catalog failure'))
@@ -287,13 +337,20 @@ describe('MangaSyncService', () => {
       lastResult: { imported: 0, skipped: 0, failures: 1 },
     });
 
-    const retried = await service.execute('tick');
+    const paused = await service.execute('tick');
 
-    expect(seed.run).toHaveBeenCalledTimes(2);
-    expect(retried).toMatchObject({
-      running: false,
-      lastResult: { imported: 1, skipped: 0, failures: 0 },
+    expect(seed.run).toHaveBeenCalledTimes(1);
+    expect(paused.lastResult).toMatchObject({
+      imported: 0,
+      skipped: 0,
+      failures: 1,
     });
+    expect((await service.execute('manual')).lastResult).toMatchObject({
+      imported: 1,
+      skipped: 0,
+      failures: 0,
+    });
+    expect(seed.run).toHaveBeenCalledTimes(2);
   });
 
   it('keeps automatic retry paused when disabled, even after a failed run', async () => {
@@ -319,10 +376,20 @@ describe('MangaSyncService', () => {
 
     expect(result).toMatchObject({
       running: false,
-      lastResult: { imported: 0, skipped: 0, failures: 1 },
+      lastResult: {
+        imported: 0,
+        skipped: 0,
+        failures: 1,
+        failureDetails: ['seed: catalog failed'],
+      },
     });
     expect(values.get('manga.sync.lastResult')).toBe(
-      JSON.stringify({ imported: 0, skipped: 0, failures: 1 }),
+      JSON.stringify({
+        imported: 0,
+        skipped: 0,
+        failures: 1,
+        failureDetails: ['seed: catalog failed'],
+      }),
     );
   });
 });
