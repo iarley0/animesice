@@ -68,6 +68,7 @@ import {
   UpsertSetWishlistDto,
   OrphanSetWishlistDto,
   type AdjustGachaPointsDto,
+  type ResetGachaPointsDto,
 } from '@/gacha/dto/gacha.dto';
 import { isUserPaidVipActive, readVipPerksConfig } from '@/vip/vip.entitlement';
 
@@ -1370,6 +1371,23 @@ export class GachaService {
     };
   }
 
+  /**
+   * Componentes persistidos normalizados: nenhum fica abaixo de -SUM(rankedValue),
+   * ou seja, o efetivo nunca é negativo nem carrega "dívida" escondida que
+   * absorva ganhos futuros depois que a soma diminui (burn/reroll). Ajuste e
+   * reset gravam sempre a partir daqui — bateu em 0, zerou e acabou.
+   */
+  private clampedGachaComponents(
+    rankedSum: number,
+    globalBase?: number | null,
+    rankAdjustment?: number | null,
+  ) {
+    return {
+      globalPoints: Math.max(globalBase ?? 0, -rankedSum),
+      rankPointsAdjustment: Math.max(rankAdjustment ?? 0, -rankedSum),
+    };
+  }
+
   async adminGachaPoints(userId: string) {
     const [user, sums] = await this.prisma.$transaction([
       this.prisma.user.findUnique({
@@ -1437,10 +1455,18 @@ export class GachaService {
           _sum: { rankedValue: true },
         });
         const rankedSum = sums._sum.rankedValue ?? 0;
-        const before = this.effectiveGachaPoints(
+        // Normaliza antes de mexer: componente abaixo de -SUM (dívida criada
+        // por queda posterior da soma) volta ao piso e é regravado assim, sem
+        // absorver ganhos futuros. O delta só sai do saldo efetivo atual.
+        const components = this.clampedGachaComponents(
           rankedSum,
           user.globalPoints,
           user.rankPointsAdjustment,
+        );
+        const before = this.effectiveGachaPoints(
+          rankedSum,
+          components.globalPoints,
+          components.rankPointsAdjustment,
         );
         if (action === 'REMOVE') {
           if (affectsRank && amount > before.rankPoints) {
@@ -1454,23 +1480,20 @@ export class GachaService {
             );
           }
         }
+        const nextComponents = {
+          globalPoints: components.globalPoints + (affectsGlobal ? delta : 0),
+          rankPointsAdjustment:
+            components.rankPointsAdjustment + (affectsRank ? delta : 0),
+        };
         await tx.user.update({
           where: { id: userId },
-          data: {
-            ...(affectsRank
-              ? { rankPointsAdjustment: { increment: delta } }
-              : {}),
-            ...(affectsGlobal ? { globalPoints: { increment: delta } } : {}),
-          },
+          data: nextComponents,
         });
-        const after = {
-          rankPoints: affectsRank
-            ? Math.max(0, rankedSum + (user.rankPointsAdjustment ?? 0) + delta)
-            : before.rankPoints,
-          globalPoints: affectsGlobal
-            ? Math.max(0, (user.globalPoints ?? 0) + rankedSum + delta)
-            : before.globalPoints,
-        };
+        const after = this.effectiveGachaPoints(
+          rankedSum,
+          nextComponents.globalPoints,
+          nextComponents.rankPointsAdjustment,
+        );
         await tx.gachaAdminChange.create({
           data: {
             adminId,
@@ -1482,6 +1505,75 @@ export class GachaService {
           },
         });
         return { userId, action, target, amount, delta, ...after };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  /**
+   * Zera os pontos de UM usuário (botão "Zerar pontos" no admin de jogadores):
+   * rankedValue de todas as cartas volta a 0 e os dois componentes persistidos
+   * vão a 0 — efetivo 0/0 limpo, sem componente negativo. O valor das cartas
+   * não muda; só o placar/rank. Registrado em GachaAdminChange.
+   */
+  async resetGachaPoints(
+    userId: string,
+    adminId: string,
+    dto: ResetGachaPointsDto,
+  ) {
+    const reason = typeof dto?.reason === 'string' ? dto.reason.trim() : '';
+    if (!reason) {
+      throw new BadRequestException('Motivo do ajuste é obrigatório.');
+    }
+    return this.prisma.$transaction(
+      async (tx) => {
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          select: {
+            id: true,
+            globalPoints: true,
+            rankPointsAdjustment: true,
+          },
+        });
+        if (!user) throw new NotFoundException('Usuário não encontrado.');
+        const sums = await tx.userCard.aggregate({
+          where: { userId },
+          _sum: { rankedValue: true },
+        });
+        const rankedSum = sums._sum.rankedValue ?? 0;
+        const before = this.effectiveGachaPoints(
+          rankedSum,
+          user.globalPoints,
+          user.rankPointsAdjustment,
+        );
+        const cardsReset = await tx.userCard.updateMany({
+          where: { userId, rankedValue: { not: 0 } },
+          data: { rankedValue: 0 },
+        });
+        await tx.user.update({
+          where: { id: userId },
+          data: { globalPoints: 0, rankPointsAdjustment: 0 },
+        });
+        await tx.gachaAdminChange.create({
+          data: {
+            adminId,
+            action: 'RESET_GACHA_POINTS',
+            reason,
+            before: { userId, rankedSum, ...before },
+            after: {
+              userId,
+              rankPoints: 0,
+              globalPoints: 0,
+              cardsReset: cardsReset.count,
+            },
+          },
+        });
+        return {
+          userId,
+          rankPoints: 0,
+          globalPoints: 0,
+          cardsReset: cardsReset.count,
+        };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -4605,6 +4697,10 @@ export class GachaService {
       this.prisma.user.findMany({
         where: { rankPointsAdjustment: { not: 0 } },
         select: userSelect,
+        // Maiores ajustes primeiro: com take limitado, quem tem mais ajuste
+        // é quem tem chance de entrar no placar — sem orderBy a escolha era
+        // arbitrária do banco.
+        orderBy: { rankPointsAdjustment: 'desc' },
         take: safeLimit * 2,
       }),
     ]);

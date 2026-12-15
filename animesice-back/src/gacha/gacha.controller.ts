@@ -48,6 +48,7 @@ import {
   CreateGachaSkinDto,
   UpdateGachaSkinDto,
   AdjustGachaPointsDto,
+  ResetGachaPointsDto,
 } from '@/gacha/dto/gacha.dto';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '@/auth/optional-jwt-auth.guard';
@@ -1394,6 +1395,23 @@ export class GachaController {
     @Body() dto: AdjustGachaPointsDto,
   ) {
     return this.gachaService.adjustGachaPoints(userId, req.user.id, dto);
+  }
+
+  @Post('admin/users/:userId/gacha-points-reset')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'SUPERADMIN')
+  @Audit('RESET_GACHA_POINTS', 'User')
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary:
+      'Zerar rank e Global Points de um usuário (rankedValue das cartas a 0, com log de auditoria)',
+  })
+  adminResetGachaPoints(
+    @Param('userId') userId: string,
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: ResetGachaPointsDto,
+  ) {
+    return this.gachaService.resetGachaPoints(userId, req.user.id, dto);
   }
 
   @Get('recent')

@@ -304,6 +304,14 @@ export class AdjustGachaPointsDto {
   reason!: string;
 }
 
+export class ResetGachaPointsDto {
+  @ApiProperty({ description: 'Motivo do reset (registrado no log).' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(280)
+  reason!: string;
+}
+
 export class BurnGachaCardDto {
   @ApiProperty({ description: 'ID da UserCard (sua) a queimar.' })
   @IsString()

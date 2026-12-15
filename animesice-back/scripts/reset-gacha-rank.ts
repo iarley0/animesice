@@ -2,11 +2,14 @@
 /**
  * reset-gacha-rank.ts — reset ÚNICO do placar de pontos do gacha.
  *
- * Antes de zerar, salva o total atual de cada usuário (SUM de
- * UserCard.rankedValue, mesma definição do placar) em User.global_points
- * (coluna "global_points"); depois zera rankedValue de todas as cartas.
- * O Global Points efetivo passa a ser global_points + SUM(rankedValue), e o
- * rank efetivo volta a contar só o que for ganho depois do reset.
+ * Antes de zerar, soma o total atual de cada usuário (SUM de
+ * UserCard.rankedValue, mesma definição do placar) ao User.global_points
+ * já existente (coluna "global_points") — aditivo de propósito: um ajuste
+ * GLOBAL de admin feito entre o deploy da migration e esta execução é
+ * preservado, não sobrescrito. Depois zera rankedValue de todas as cartas
+ * (e o ajuste de rank, que é o reset do placar). O Global Points efetivo
+ * passa a ser global_points + SUM(rankedValue), e o rank efetivo volta a
+ * contar só o que for ganho depois do reset.
  *
  * Idempotência: um marcador em SiteSetting
  * (gacha_rank_reset_global_points_v1) é gravado na MESMA transação do
@@ -85,7 +88,7 @@ async function main() {
 
     const usersUpdated = await tx.$executeRaw`
       UPDATE "User" AS u
-      SET "global_points" = COALESCE(
+      SET "global_points" = u."global_points" + COALESCE(
             (SELECT SUM(c."rankedValue") FROM "UserCard" AS c WHERE c."userId" = u.id),
             0
           ),
