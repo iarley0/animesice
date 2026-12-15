@@ -257,6 +257,53 @@ export class ApplyRankingDto {
   userCardId!: string;
 }
 
+export const GACHA_POINTS_ADJUSTMENT_ACTIONS = ['GRANT', 'REMOVE'] as const;
+export type GachaPointsAdjustmentAction =
+  (typeof GACHA_POINTS_ADJUSTMENT_ACTIONS)[number];
+
+export const GACHA_POINTS_ADJUSTMENT_TARGETS = [
+  'RANK',
+  'GLOBAL',
+  'BOTH',
+] as const;
+export type GachaPointsAdjustmentTarget =
+  (typeof GACHA_POINTS_ADJUSTMENT_TARGETS)[number];
+
+export class AdjustGachaPointsDto {
+  @ApiProperty({
+    description: 'GRANT = dar pontos; REMOVE = retirar pontos.',
+    enum: GACHA_POINTS_ADJUSTMENT_ACTIONS,
+  })
+  @IsIn(GACHA_POINTS_ADJUSTMENT_ACTIONS)
+  action!: GachaPointsAdjustmentAction;
+
+  @ApiProperty({
+    description: 'Quantidade inteira positiva de pontos.',
+    minimum: 1,
+    maximum: 2_147_483_647,
+  })
+  @IsInt()
+  @Min(1)
+  @Max(2_147_483_647)
+  amount!: number;
+
+  @ApiProperty({
+    description:
+      'Contadores afetados: RANK (só o rank), GLOBAL (só Global Points) ou BOTH (padrão).',
+    enum: GACHA_POINTS_ADJUSTMENT_TARGETS,
+    required: false,
+  })
+  @IsOptional()
+  @IsIn(GACHA_POINTS_ADJUSTMENT_TARGETS)
+  target?: GachaPointsAdjustmentTarget;
+
+  @ApiProperty({ description: 'Motivo do ajuste (registrado no log).' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(280)
+  reason!: string;
+}
+
 export class BurnGachaCardDto {
   @ApiProperty({ description: 'ID da UserCard (sua) a queimar.' })
   @IsString()

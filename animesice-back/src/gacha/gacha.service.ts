@@ -62,9 +62,12 @@ import { WishlistService } from '@/gacha/wishlist.service';
 import { NotificationService } from '@/notification/notification.service';
 import { releaseTrade } from '@/gacha/trade-escrow';
 import {
+  GACHA_POINTS_ADJUSTMENT_ACTIONS,
+  GACHA_POINTS_ADJUSTMENT_TARGETS,
   UpsertCardWishlistDto,
   UpsertSetWishlistDto,
   OrphanSetWishlistDto,
+  type AdjustGachaPointsDto,
 } from '@/gacha/dto/gacha.dto';
 import { isUserPaidVipActive, readVipPerksConfig } from '@/vip/vip.entitlement';
 
@@ -1345,6 +1348,143 @@ export class GachaService {
         reason.trim(),
       );
     });
+  }
+
+  /**
+   * Pontos efetivos de rank/Global Points a partir da soma de rankedValue.
+   * Rank = SUM(rankedValue) + ajuste manual; Global = base persistida
+   * (snapshot no reset + ajustes GLOBAL/BOTH) + SUM(rankedValue). Assim todo
+   * ganho de rankedValue (pull, apply-ranking, foil, roleta, mercado) soma
+   * nos dois contadores sem tocar nos pontos de criação de carta, e o reset
+   * (scripts/reset-gacha-rank.ts) só zera rankedValue após o snapshot.
+   * Usuário sem cartas/ajustes lê 0 nos dois — nunca null.
+   */
+  private effectiveGachaPoints(
+    rankedSum: number,
+    globalBase?: number | null,
+    rankAdjustment?: number | null,
+  ) {
+    return {
+      rankPoints: Math.max(0, rankedSum + (rankAdjustment ?? 0)),
+      globalPoints: Math.max(0, (globalBase ?? 0) + rankedSum),
+    };
+  }
+
+  async adminGachaPoints(userId: string) {
+    const [user, sums] = await this.prisma.$transaction([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, globalPoints: true, rankPointsAdjustment: true },
+      }),
+      this.prisma.userCard.aggregate({
+        where: { userId },
+        _sum: { rankedValue: true },
+      }),
+    ]);
+    if (!user) throw new NotFoundException('Usuário não encontrado.');
+    return {
+      userId,
+      ...this.effectiveGachaPoints(
+        sums._sum.rankedValue ?? 0,
+        user.globalPoints,
+        user.rankPointsAdjustment,
+      ),
+    };
+  }
+
+  async adjustGachaPoints(
+    userId: string,
+    adminId: string,
+    dto: AdjustGachaPointsDto,
+  ) {
+    const action = dto?.action;
+    const amount = dto?.amount;
+    const target = dto?.target ?? 'BOTH';
+    if (
+      !(GACHA_POINTS_ADJUSTMENT_ACTIONS as readonly string[]).includes(
+        action,
+      ) ||
+      !Number.isSafeInteger(amount) ||
+      amount < 1 ||
+      amount > 2_147_483_647 ||
+      !(GACHA_POINTS_ADJUSTMENT_TARGETS as readonly string[]).includes(target)
+    ) {
+      throw new BadRequestException(
+        'Informe ação (GRANT/REMOVE), quantidade inteira positiva e contador válido (RANK, GLOBAL ou BOTH).',
+      );
+    }
+    const reason = typeof dto.reason === 'string' ? dto.reason.trim() : '';
+    if (!reason) {
+      throw new BadRequestException('Motivo do ajuste é obrigatório.');
+    }
+    const delta = action === 'GRANT' ? amount : -amount;
+    const affectsRank = target === 'RANK' || target === 'BOTH';
+    const affectsGlobal = target === 'GLOBAL' || target === 'BOTH';
+
+    return this.prisma.$transaction(
+      async (tx) => {
+        const user = await tx.user.findUnique({
+          where: { id: userId },
+          select: {
+            id: true,
+            globalPoints: true,
+            rankPointsAdjustment: true,
+          },
+        });
+        if (!user) throw new NotFoundException('Usuário não encontrado.');
+        const sums = await tx.userCard.aggregate({
+          where: { userId },
+          _sum: { rankedValue: true },
+        });
+        const rankedSum = sums._sum.rankedValue ?? 0;
+        const before = this.effectiveGachaPoints(
+          rankedSum,
+          user.globalPoints,
+          user.rankPointsAdjustment,
+        );
+        if (action === 'REMOVE') {
+          if (affectsRank && amount > before.rankPoints) {
+            throw new BadRequestException(
+              `Pontos de rank insuficientes: saldo atual ${before.rankPoints}.`,
+            );
+          }
+          if (affectsGlobal && amount > before.globalPoints) {
+            throw new BadRequestException(
+              `Global Points insuficientes: saldo atual ${before.globalPoints}.`,
+            );
+          }
+        }
+        await tx.user.update({
+          where: { id: userId },
+          data: {
+            ...(affectsRank
+              ? { rankPointsAdjustment: { increment: delta } }
+              : {}),
+            ...(affectsGlobal ? { globalPoints: { increment: delta } } : {}),
+          },
+        });
+        const after = {
+          rankPoints: affectsRank
+            ? Math.max(0, rankedSum + (user.rankPointsAdjustment ?? 0) + delta)
+            : before.rankPoints,
+          globalPoints: affectsGlobal
+            ? Math.max(0, (user.globalPoints ?? 0) + rankedSum + delta)
+            : before.globalPoints,
+        };
+        await tx.gachaAdminChange.create({
+          data: {
+            adminId,
+            action:
+              action === 'GRANT' ? 'GRANT_GACHA_POINTS' : 'REMOVE_GACHA_POINTS',
+            reason,
+            before: { userId, target, amount, ...before },
+            after: { userId, target, amount, delta, ...after },
+          },
+        });
+        return { userId, action, target, amount, delta, ...after };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 
   async shop(userId: string) {
@@ -2676,34 +2816,43 @@ export class GachaService {
           : sort === 'edition'
             ? { edition: 'asc' }
             : { value: 'desc' };
-    const [pulls, total, stats, owner] = await this.prisma.$transaction([
-      this.prisma.userCard.findMany({
-        where,
-        skip: (safePage - 1) * safeLimit,
-        take: safeLimit,
-        orderBy,
-        select: PULL_SELECT,
-      }),
-      this.prisma.userCard.count({ where }),
-      this.prisma.userCard.aggregate({
-        where,
-        _sum: { value: true },
-      }),
-      this.prisma.user.findUnique({
-        where: { id: ownerId },
-        select: {
-          pinnedCollectionIds: true,
-          gachaCollectionProgress: {
-            where: { reward100At: { not: null } },
-            select: {
-              collectionId: true,
-              version: true,
-              collection: { select: { name: true } },
+    const [pulls, total, stats, owner, rankedSums] =
+      await this.prisma.$transaction([
+        this.prisma.userCard.findMany({
+          where,
+          skip: (safePage - 1) * safeLimit,
+          take: safeLimit,
+          orderBy,
+          select: PULL_SELECT,
+        }),
+        this.prisma.userCard.count({ where }),
+        this.prisma.userCard.aggregate({
+          where,
+          _sum: { value: true },
+        }),
+        this.prisma.user.findUnique({
+          where: { id: ownerId },
+          select: {
+            globalPoints: true,
+            rankPointsAdjustment: true,
+            pinnedCollectionIds: true,
+            gachaCollectionProgress: {
+              where: { reward100At: { not: null } },
+              select: {
+                collectionId: true,
+                version: true,
+                collection: { select: { name: true } },
+              },
             },
           },
-        },
-      }),
-    ]);
+        }),
+        // Rank/Global do dono: soma de TODAS as cartas (sem o filtro
+        // rarity/busca da listagem), mesma definição do placar em ranking().
+        this.prisma.userCard.aggregate({
+          where: { userId: ownerId },
+          _sum: { rankedValue: true },
+        }),
+      ]);
 
     const medals = (owner?.gachaCollectionProgress ?? [])
       .filter((progress) =>
@@ -2718,7 +2867,16 @@ export class GachaService {
 
     return {
       data: pulls.map(presentPull),
-      stats: { total, totalValue: stats._sum.value ?? 0, medals },
+      stats: {
+        total,
+        totalValue: stats._sum.value ?? 0,
+        ...this.effectiveGachaPoints(
+          rankedSums._sum.rankedValue ?? 0,
+          owner?.globalPoints,
+          owner?.rankPointsAdjustment,
+        ),
+        medals,
+      },
       meta: {
         total,
         page: safePage,
@@ -4426,49 +4584,83 @@ export class GachaService {
 
   async ranking(limit = 20) {
     const safeLimit = Math.min(Math.max(limit, 1), 50);
-    const sums = await this.prisma.userCard.groupBy({
-      by: ['userId'],
-      _sum: { rankedValue: true },
-      _count: { _all: true },
-      orderBy: { _sum: { rankedValue: 'desc' } },
-      take: safeLimit * 2,
-    });
-    if (sums.length === 0) return [];
+    const userSelect = {
+      id: true,
+      name: true,
+      userName: true,
+      avatar: true,
+      rankPointsAdjustment: true,
+      privacySettings: { select: { showGacha: true } },
+    } as const;
+    const [sums, adjustedUsers] = await Promise.all([
+      this.prisma.userCard.groupBy({
+        by: ['userId'],
+        _sum: { rankedValue: true },
+        _count: { _all: true },
+        orderBy: { _sum: { rankedValue: 'desc' } },
+        take: safeLimit * 2,
+      }),
+      // Quem só tem ajuste manual de admin (ex.: pontos dados a usuário sem
+      // cartas) não aparece no groupBy — entra no placar com pulls 0.
+      this.prisma.user.findMany({
+        where: { rankPointsAdjustment: { not: 0 } },
+        select: userSelect,
+        take: safeLimit * 2,
+      }),
+    ]);
+    if (sums.length === 0 && adjustedUsers.length === 0) return [];
 
     const users = await this.prisma.user.findMany({
       where: { id: { in: sums.map((sum) => sum.userId) } },
-      select: {
-        id: true,
-        name: true,
-        userName: true,
-        avatar: true,
-        privacySettings: { select: { showGacha: true } },
-      },
+      select: userSelect,
     });
     const byId = new Map(users.map((user) => [user.id, user]));
+    const visible = (
+      user: { privacySettings: { showGacha: boolean } | null } | undefined,
+    ) => !!user && !(user.privacySettings && !user.privacySettings.showGacha);
+    const presentUser = (user: (typeof users)[number]) => ({
+      id: user.id,
+      name: user.name,
+      userName: user.userName,
+      avatar: user.avatar,
+    });
 
-    return sums
-      .flatMap((sum) => {
-        const user = byId.get(sum.userId);
-        if (
-          !user ||
-          (user.privacySettings && !user.privacySettings.showGacha)
-        ) {
-          return [];
-        }
-        return [
-          {
-            user: {
-              id: user.id,
-              name: user.name,
-              userName: user.userName,
-              avatar: user.avatar,
-            },
-            totalValue: sum._sum.rankedValue ?? 0,
-            pulls: sum._count._all,
-          },
-        ];
-      })
+    const entries = sums.flatMap((sum) => {
+      const user = byId.get(sum.userId);
+      if (!visible(user) || !user) return [];
+      const rankPoints = this.effectiveGachaPoints(
+        sum._sum.rankedValue ?? 0,
+        0,
+        user.rankPointsAdjustment,
+      ).rankPoints;
+      // Rank zerado (ex.: logo após o reset) não ocupa o placar.
+      if (rankPoints <= 0) return [];
+      return [
+        {
+          user: presentUser(user),
+          totalValue: rankPoints,
+          pulls: sum._count._all,
+        },
+      ];
+    });
+    for (const user of adjustedUsers) {
+      if (byId.has(user.id) || !visible(user)) continue;
+      const rankPoints = this.effectiveGachaPoints(
+        0,
+        0,
+        user.rankPointsAdjustment,
+      ).rankPoints;
+      if (rankPoints <= 0) continue;
+      entries.push({
+        user: presentUser(user),
+        totalValue: rankPoints,
+        pulls: 0,
+      });
+    }
+    // O groupBy ordena pela soma bruta; com ajustes manuais a ordem final é
+    // a do rank efetivo (empates mantêm a ordem de entrada, estável no V8).
+    return entries
+      .sort((a, b) => b.totalValue - a.totalValue)
       .slice(0, safeLimit);
   }
 
