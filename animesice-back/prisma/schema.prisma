@@ -227,6 +227,16 @@ model User {
   gachaBypasses             GachaBypass[]
   gachaListings             GachaListing[]
   legacyPointsBalance       Int                        @default(0) @map("pointsBalance")
+  /// Base do Global Points: snapshot do placar (SUM de rankedValue) no reset
+  /// do rank + ajustes manuais de admin (GLOBAL/BOTH). Global efetivo =
+  /// globalPoints + SUM(rankedValue); todo ganho de rankedValue soma no rank e
+  /// no global, e o reset só zera rankedValue — nunca esta base. Ajuste manual
+  /// nunca deixa o componente abaixo de -SUM(rankedValue) (efetivo mínimo 0,
+  /// sem dívida escondida); o reset por usuário zera os dois componentes.
+  globalPoints              Int                        @default(0) @map("global_points")
+  /// Ajuste manual de admin sobre o rank (RANK/BOTH). Rank efetivo =
+  /// SUM(rankedValue) + rankPointsAdjustment, com mínimo 0 (nunca negativo).
+  rankPointsAdjustment      Int                        @default(0) @map("rank_points_adjustment")
   crystalBalance            Int                        @default(0)
   crystalReserved           Int                        @default(0)
   gachaMarketBlockedAt      DateTime?                  @db.Timestamptz(6)

@@ -47,6 +47,8 @@ import {
   ToggleCrystalCodeDto,
   CreateGachaSkinDto,
   UpdateGachaSkinDto,
+  AdjustGachaPointsDto,
+  ResetGachaPointsDto,
 } from '@/gacha/dto/gacha.dto';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '@/auth/optional-jwt-auth.guard';
@@ -1365,6 +1367,51 @@ export class GachaController {
     @Body() body: { delta: number; reason: string },
   ) {
     return this.gachaService.adjustCrystals(userId, body.delta, body.reason);
+  }
+
+  @Get('admin/users/:userId/gacha-points')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'SUPERADMIN')
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary: 'Pontos de rank e Global Points efetivos de um usuário (admin)',
+  })
+  adminGachaPoints(@Param('userId') userId: string) {
+    return this.gachaService.adminGachaPoints(userId);
+  }
+
+  @Post('admin/users/:userId/gacha-points-adjustment')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'SUPERADMIN')
+  @Audit('ADJUST_GACHA_POINTS', 'User')
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary:
+      'Dar ou retirar pontos de rank/Global Points (admin, com log de auditoria)',
+  })
+  adminAdjustGachaPoints(
+    @Param('userId') userId: string,
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: AdjustGachaPointsDto,
+  ) {
+    return this.gachaService.adjustGachaPoints(userId, req.user.id, dto);
+  }
+
+  @Post('admin/users/:userId/gacha-points-reset')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('ADMIN', 'SUPERADMIN')
+  @Audit('RESET_GACHA_POINTS', 'User')
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({
+    summary:
+      'Zerar rank e Global Points de um usuário (rankedValue das cartas a 0, com log de auditoria)',
+  })
+  adminResetGachaPoints(
+    @Param('userId') userId: string,
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: ResetGachaPointsDto,
+  ) {
+    return this.gachaService.resetGachaPoints(userId, req.user.id, dto);
   }
 
   @Get('recent')

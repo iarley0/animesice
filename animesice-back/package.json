@@ -46,6 +46,8 @@
     "backfill:anilist:dry": "ts-node scripts/backfill-anilist-id.ts --dry --limit 10",
     "backfill:gacha-values": "ts-node scripts/backfill-gacha-values.ts",
     "backfill:gacha-values:dry": "ts-node scripts/backfill-gacha-values.ts --dry",
+    "reset:gacha-rank": "ts-node scripts/reset-gacha-rank.ts",
+    "reset:gacha-rank:dry": "ts-node scripts/reset-gacha-rank.ts --dry",
     "backfill:gacha-catalog-sets:apply": "ts-node scripts/backfill-gacha-catalog-sets.ts --apply",
     "backfill:gacha-catalog-sets:dry": "ts-node scripts/backfill-gacha-catalog-sets.ts",
     "sync:gacha-anime-relations:apply": "ts-node scripts/sync-gacha-anime-relations.ts --apply",
