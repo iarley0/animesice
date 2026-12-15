@@ -74,6 +74,10 @@ import type {
   GachaCollectionProgress,
   GachaEngagementPilotDashboard,
   GachaRankingEntry,
+  GachaPointsBalance,
+  GachaPointsAdjustmentResult,
+  GachaPointsAdjustmentAction,
+  GachaPointsAdjustmentTarget,
   GachaEncyclopedia,
   GachaEncyclopediaOwner,
   GachaWishlistResponse,
@@ -1743,6 +1747,26 @@ export const api = {
     request<{ count: number }>(`/gacha/admin/users/${userId}/reset-roll`, {
       method: "POST",
     }),
+  adminGetGachaPoints: (userId: string) =>
+    request<GachaPointsBalance>(
+      `/gacha/admin/users/${encodeURIComponent(userId)}/gacha-points`,
+    ),
+  adminAdjustGachaPoints: (
+    userId: string,
+    body: {
+      action: GachaPointsAdjustmentAction;
+      amount: number;
+      target: GachaPointsAdjustmentTarget;
+      reason: string;
+    },
+  ) =>
+    request<GachaPointsAdjustmentResult>(
+      `/gacha/admin/users/${encodeURIComponent(userId)}/gacha-points-adjustment`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
 
   // --- Gacha ---
   gachaRollAnimation: () =>

@@ -14,6 +14,8 @@ export function ProfileGacha({
   items,
   total,
   totalValue,
+  rankPoints,
+  globalPoints,
   medals,
   isPrivate,
   loading,
@@ -21,10 +23,16 @@ export function ProfileGacha({
   items: GachaPull[];
   total: number;
   totalValue: number;
+  /** Pontos de rank efetivos; sem o prop (compat), cai para totalValue. */
+  rankPoints?: number;
+  /** Global Points efetivos; sem cartas/pontos, exibe 0. */
+  globalPoints?: number;
   medals: Array<{ id: string; name: string; version: number }>;
   isPrivate: boolean;
   loading: boolean;
 }) {
+  const rank = rankPoints ?? totalValue;
+  const global = globalPoints ?? 0;
   const [preview, setPreview] = useState<GachaPull | null>(null);
 
   if (isPrivate) {
@@ -55,7 +63,11 @@ export function ProfileGacha({
   if (items.length === 0) {
     return (
       <section>
-        <SectionLabel level={2}>Cartas</SectionLabel>
+        <SectionLabel level={2}>
+          Cartas <span className="shelf-label-data">{total}</span>{" "}
+          <span className="shelf-label-data">{rank} pts de rank</span>{" "}
+          <span className="shelf-label-data">Global Points: {global}</span>
+        </SectionLabel>
         <p className="text-body-sm text-mist-soft">Nenhuma carta ainda.</p>
       </section>
     );
@@ -68,7 +80,8 @@ export function ProfileGacha({
       )}
       <SectionLabel level={2}>
         Cartas <span className="shelf-label-data">{total}</span>{" "}
-        <span className="shelf-label-data">{totalValue} pts</span>
+        <span className="shelf-label-data">{rank} pts de rank</span>{" "}
+        <span className="shelf-label-data">Global Points: {global}</span>
       </SectionLabel>
       {medals.length > 0 && (
         <ul

@@ -8,7 +8,12 @@ import { PaginationControls } from "@/components/ui/PaginationControls";
 import { SearchField } from "@/components/ui/SearchField";
 import { GachaAdminTabs } from "@/components/admin/GachaAdminTabs";
 import { GACHA_FOILS, GACHA_TIERS } from "@/components/gacha/GachaCard";
-import type { AdminGachaCard, GachaPull } from "@/types";
+import type {
+  AdminGachaCard,
+  GachaPointsAdjustmentAction,
+  GachaPointsAdjustmentTarget,
+  GachaPull,
+} from "@/types";
 
 /** Extraído do antigo workspace "users" do monolito /admin/gacha. */
 export default function AdminGachaJogadoresPage() {
@@ -42,6 +47,15 @@ export default function AdminGachaJogadoresPage() {
   const [grantFoil, setGrantFoil] = useState("");
   const [grantCondition, setGrantCondition] = useState("");
   const [granting, setGranting] = useState(false);
+  const [pointsBalance, setPointsBalance] = useState<{
+    rankPoints: number;
+    globalPoints: number;
+  } | null>(null);
+  const [pointsAmount, setPointsAmount] = useState("");
+  const [pointsTarget, setPointsTarget] =
+    useState<GachaPointsAdjustmentTarget>("BOTH");
+  const [pointsReason, setPointsReason] = useState("");
+  const [pointsSaving, setPointsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const SEARCH_DEBOUNCE_MS = 250;
@@ -60,6 +74,14 @@ export default function AdminGachaJogadoresPage() {
     setSelectedUser(id);
     setUserPage(page);
     setUserCardsVersion((v) => v + 1);
+    // Trocar de usuário limpa o formulário de pontos; paginar as cartas do
+    // mesmo usuário mantém o saldo já carregado em tela.
+    if (id !== selectedUser) {
+      setPointsBalance(null);
+      setPointsAmount("");
+      setPointsReason("");
+      setPointsTarget("BOTH");
+    }
   }
 
   function onUserSearch(value: string) {
@@ -110,6 +132,30 @@ export default function AdminGachaJogadoresPage() {
       cancelled = true;
     };
   }, [selectedUser, userPage, userCardsVersion]);
+
+  useEffect(() => {
+    if (!selectedUser) return;
+    let cancelled = false;
+    api
+      .adminGetGachaPoints(selectedUser)
+      .then((res) => {
+        if (!cancelled) {
+          setPointsBalance({
+            rankPoints: res.rankPoints ?? 0,
+            globalPoints: res.globalPoints ?? 0,
+          });
+        }
+      })
+      .catch((e) => {
+        if (!cancelled)
+          setError(
+            e instanceof ApiError ? e.message : "Erro ao carregar pontos do usuário.",
+          );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedUser]);
 
   useEffect(() => {
     const query = grantSearch.trim();
@@ -174,6 +220,81 @@ export default function AdminGachaJogadoresPage() {
       setError(
         e instanceof ApiError ? e.message : "Erro ao conceder giros da roleta.",
       );
+    }
+  }
+
+  async function adjustPoints(action: GachaPointsAdjustmentAction) {
+    if (!selectedUser || pointsSaving) return;
+    const raw = pointsAmount.trim();
+    if (!/^\d+$/.test(raw)) {
+      setError("Informe uma quantidade inteira positiva.");
+      return;
+    }
+    const amount = Number(raw);
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      setError("Informe uma quantidade inteira positiva.");
+      return;
+    }
+    const reason = pointsReason.trim();
+    if (!reason) {
+      setError("Motivo do ajuste é obrigatório.");
+      return;
+    }
+    if (action === "REMOVE" && pointsBalance) {
+      if (
+        (pointsTarget === "RANK" || pointsTarget === "BOTH") &&
+        amount > pointsBalance.rankPoints
+      ) {
+        setError(
+          `Saldo de rank insuficiente: ${pointsBalance.rankPoints} pts.`,
+        );
+        return;
+      }
+      if (
+        (pointsTarget === "GLOBAL" || pointsTarget === "BOTH") &&
+        amount > pointsBalance.globalPoints
+      ) {
+        setError(
+          `Global Points insuficientes: ${pointsBalance.globalPoints}.`,
+        );
+        return;
+      }
+    }
+    const targetLabel =
+      pointsTarget === "BOTH"
+        ? "rank e Global Points"
+        : pointsTarget === "RANK"
+          ? "rank"
+          : "Global Points";
+    const verb = action === "GRANT" ? "Dar" : "Retirar";
+    if (
+      !window.confirm(
+        `${verb} ${amount} pontos (${targetLabel}) ${action === "GRANT" ? "para" : "de"} o usuário selecionado?`,
+      )
+    )
+      return;
+    setPointsSaving(true);
+    setError(null);
+    try {
+      const res = await api.adminAdjustGachaPoints(selectedUser, {
+        action,
+        amount,
+        target: pointsTarget,
+        reason,
+      });
+      setPointsBalance({
+        rankPoints: res.rankPoints ?? 0,
+        globalPoints: res.globalPoints ?? 0,
+      });
+      setPointsAmount("");
+      toast(
+        `Pontos atualizados. Rank: ${res.rankPoints} pts · Global Points: ${res.globalPoints}.`,
+        "success",
+      );
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Erro ao ajustar pontos.");
+    } finally {
+      setPointsSaving(false);
     }
   }
 
@@ -254,7 +375,7 @@ export default function AdminGachaJogadoresPage() {
         <div>
           <h1 className="font-display text-display-xl text-snow">Jogadores do Gacha</h1>
           <p className="mt-1 text-body-sm text-mist">
-            Inspecionar coleção, conceder cartas, resetar roll e ajustar valores com override.
+            Inspecionar coleção, conceder cartas, resetar roll, gerenciar pontos e ajustar valores com override.
           </p>
         </div>
         <GachaAdminTabs current="/admin/gacha/jogadores" />
@@ -467,6 +588,105 @@ export default function AdminGachaJogadoresPage() {
               <p className="font-mono text-caption text-mist">
                 {userCardsMeta.total} cartas · página {userCardsMeta.page} de {userCardsMeta.totalPages}
               </p>
+            </div>
+
+            <div className="border border-hairline p-4 space-y-3">
+              <h3 className="font-display text-snow">Pontos do gacha</h3>
+              <p className="text-body-sm text-mist" aria-live="polite">
+                Rank:{" "}
+                <strong className="text-snow">
+                  {pointsBalance ? `${pointsBalance.rankPoints} pts` : "—"}
+                </strong>{" "}
+                · Global Points:{" "}
+                <strong className="text-snow">
+                  {pointsBalance ? pointsBalance.globalPoints : "—"}
+                </strong>
+              </p>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <label
+                  className="grid gap-1 text-caption text-mist"
+                  htmlFor="points-target"
+                >
+                  Contadores
+                  <select
+                    id="points-target"
+                    className="field"
+                    value={pointsTarget}
+                    disabled={pointsSaving}
+                    onChange={(e) =>
+                      setPointsTarget(
+                        e.target.value as GachaPointsAdjustmentTarget,
+                      )
+                    }
+                  >
+                    <option value="BOTH">Ambos (rank + Global Points)</option>
+                    <option value="RANK">Só rank</option>
+                    <option value="GLOBAL">Só Global Points</option>
+                  </select>
+                </label>
+
+                <label
+                  className="grid gap-1 text-caption text-mist"
+                  htmlFor="points-amount"
+                >
+                  Quantidade
+                  <input
+                    id="points-amount"
+                    className="field"
+                    type="number"
+                    inputMode="numeric"
+                    min={1}
+                    step={1}
+                    placeholder="Ex.: 100"
+                    value={pointsAmount}
+                    disabled={pointsSaving}
+                    onChange={(e) => setPointsAmount(e.target.value)}
+                  />
+                </label>
+
+                <label
+                  className="grid gap-1 text-caption text-mist"
+                  htmlFor="points-reason"
+                >
+                  Motivo
+                  <input
+                    id="points-reason"
+                    className="field"
+                    type="text"
+                    maxLength={280}
+                    placeholder="Registrado no log do ajuste"
+                    value={pointsReason}
+                    disabled={pointsSaving}
+                    onChange={(e) => setPointsReason(e.target.value)}
+                  />
+                </label>
+              </div>
+
+              <p className="text-caption text-mist">
+                “Ambos” soma/diminui nos dois contadores; retirar nunca deixa
+                o saldo abaixo de 0. Cada ajuste é registrado com admin,
+                usuário, quantidade e motivo.
+              </p>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  className="admin-tab min-h-11 text-ice border-ice/30"
+                  disabled={pointsSaving}
+                  onClick={() => void adjustPoints("GRANT")}
+                >
+                  Dar pontos
+                </button>
+                <button
+                  type="button"
+                  className="admin-tab min-h-11 text-signal border-signal/30"
+                  disabled={pointsSaving}
+                  onClick={() => void adjustPoints("REMOVE")}
+                >
+                  Retirar pontos
+                </button>
+              </div>
             </div>
 
             <div className="space-y-2">
