@@ -282,6 +282,24 @@ describe('MangaSyncService', () => {
     });
   });
 
+  it('does not apply the persisted interval to a boot sync retry', async () => {
+    values.set('manga.sync.intervalMinutes', '1440');
+    values.set('manga.sync.lastRunAt', new Date().toISOString());
+    values.set(
+      'manga.sync.lastResult',
+      JSON.stringify({ imported: 0, skipped: 0, failures: 1 }),
+    );
+
+    const result = await service.execute('boot');
+
+    expect(seed.run).toHaveBeenCalledTimes(1);
+    expect(result.lastResult).toMatchObject({
+      imported: 2,
+      skipped: 3,
+      failures: 1,
+    });
+  });
+
   it('blocks all automatic work when the environment opts out and rejects manual work', async () => {
     process.env.WT_MANGA_ENABLED = 'false';
 

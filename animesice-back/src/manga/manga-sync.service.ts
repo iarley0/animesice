@@ -179,7 +179,7 @@ export class MangaSyncService {
       }
       if (trigger !== 'manual' && !state.enabled)
         return { ...state, running: false };
-      if (trigger !== 'manual' && state.lastRunAt) {
+      if (trigger === 'tick' && state.lastRunAt) {
         const last = Date.parse(state.lastRunAt);
         if (
           Number.isFinite(last) &&
