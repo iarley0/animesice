@@ -16,6 +16,7 @@
     "check:roll-anim-source": "node scripts/check-roll-anim-source.mjs",
     "check:trade-up": "node --experimental-strip-types scripts/check-trade-up-logic.mjs",
     "check:ampulheta": "node --experimental-strip-types scripts/check-ampulheta-eter.mjs",
+    "check:skip-times": "node --experimental-strip-types scripts/check-skip-times.mjs",
     "render:gacha": "node scripts/remotion/render-gacha.mjs",
     "predev": "bun run check:gacha-foils && bun run check:roll-anim-config && bun run check:roll-anim-source && bun run check:event-theme && bun run check:ampulheta",
     "start": "next start",

@@ -378,6 +378,8 @@ export function WatchClient({
             posterUrl={source.thumbnailUrl ?? episode.thumbnailUrl ?? undefined}
             animeSlug={slug}
             episodeNumber={episode.number}
+            malId={episode.anime.malId}
+            anilistId={episode.anime.anilistId}
             nextEpisode={adjacent?.next}
             animeTitle={episode.anime.title}
             getStartAt={getStartAt}

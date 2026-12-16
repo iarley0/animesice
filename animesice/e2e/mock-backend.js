@@ -280,6 +280,8 @@ const server = http.createServer((req, res) => {
       anime: {
         id: `anime-${slug}`,
         slug,
+        malId: slug === 'skip-segments' ? 20 : undefined,
+        anilistId: slug === 'skip-segments-anilist' ? 123 : undefined,
         title: slug === 'slow-stream' ? 'Anime com stream lento' : 'Anime E2E',
         synopsis: 'Sinopse de teste.',
         coverImage: null,
@@ -301,6 +303,17 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === 'GET' && (p === '/api/stream/source/async' || p === '/stream/source/async')) {
+    if (parsed.query.anime === 'skip-segments' || parsed.query.anime === 'skip-segments-anilist') {
+      return json(res, {
+        animeSlug: parsed.query.anime,
+        episodeNumber: Number(parsed.query.episode || 1),
+        src: '/icons/crystal_animation_h264.mp4',
+        rawVideoUrl: null,
+        embedUrl: null,
+        reextracted: false,
+        thumbnailUrl: null,
+      });
+    }
     if (parsed.query.anime === 'cached-stream') {
       return json(res, {
         animeSlug: 'cached-stream', episodeNumber: 1,

@@ -7,6 +7,13 @@ import type Hls from "hls.js";
 import { safeImageSrc } from "@/lib/url";
 import { api, isProxyEmbed, API_URL } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import {
+  findActiveSkipSegment,
+  normalizeSkipSegments,
+  skipSegmentLabel,
+  skipTargetTime,
+  type SkipSegment,
+} from "@/lib/skip-times";
 
 interface VideoPlayerProps {
   /** URL da mídia. Já vem envolvida pelo proxy de mídia backend
@@ -19,6 +26,8 @@ interface VideoPlayerProps {
   /** Para rastreamento de progresso */
   animeSlug?: string;
   episodeNumber?: number;
+  malId?: number | null;
+  anilistId?: number | null;
   nextEpisode?: number | null;
   /** Título para acessibilidade do iframe */
   animeTitle?: string;
@@ -62,6 +71,8 @@ export function VideoPlayer({
   embedUrl,
   animeSlug,
   episodeNumber,
+  malId,
+  anilistId,
   nextEpisode,
   animeTitle,
   getStartAt,
@@ -113,6 +124,8 @@ export function VideoPlayer({
       posterUrl={posterUrl}
       animeSlug={animeSlug}
       episodeNumber={episodeNumber}
+      malId={malId}
+      anilistId={anilistId}
       nextEpisode={nextEpisode}
       animeTitle={animeTitle}
       getStartAt={getStartAt}
@@ -235,6 +248,8 @@ function NativeVideoPlayer({
   posterUrl,
   animeSlug,
   episodeNumber,
+  malId,
+  anilistId,
   nextEpisode,
   animeTitle,
   getStartAt,
@@ -245,6 +260,8 @@ function NativeVideoPlayer({
   posterUrl?: string;
   animeSlug?: string;
   episodeNumber?: number;
+  malId?: number | null;
+  anilistId?: number | null;
   nextEpisode?: number | null;
   animeTitle?: string;
   getStartAt?: () => number;
@@ -258,6 +275,101 @@ function NativeVideoPlayer({
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [watchToast, setWatchToast] = useState(0);
   const [nextEpisodeCountdown, setNextEpisodeCountdown] = useState<number | null>(null);
+  const skipSegmentsRef = useRef<SkipSegment[]>([]);
+  const fetchedSkipKeyRef = useRef<string | null>(null);
+  const [activeSkip, setActiveSkip] = useState<SkipSegment | null>(null);
+
+  const syncActiveSkip = useCallback(() => {
+    const video = videoRef.current;
+    const next = video
+      ? findActiveSkipSegment(skipSegmentsRef.current, video.currentTime)
+      : null;
+    setActiveSkip((prev) =>
+      prev?.type === next?.type &&
+      prev?.start === next?.start &&
+      prev?.end === next?.end
+        ? prev
+        : next,
+    );
+  }, []);
+
+  useEffect(() => {
+    skipSegmentsRef.current = [];
+    fetchedSkipKeyRef.current = null;
+    setActiveSkip(null);
+  }, [malId, anilistId, episodeNumber]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || fatalError || episodeNumber == null || episodeNumber < 1) {
+      return;
+    }
+
+    const validMal =
+      typeof malId === "number" && Number.isSafeInteger(malId) && malId > 0
+        ? malId
+        : null;
+    const validAnilist =
+      typeof anilistId === "number" &&
+      Number.isSafeInteger(anilistId) &&
+      anilistId > 0
+        ? anilistId
+        : null;
+    const idKey = validMal ? "malId" : validAnilist ? "anilistId" : null;
+    const idValue = validMal ?? validAnilist;
+    if (!idKey || !idValue) return;
+
+    const controller = new AbortController();
+    const loadSkipTimes = async () => {
+      if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+      const duration = Math.ceil(video.duration);
+      const key = `${idKey}:${idValue}:${episodeNumber}:${duration}`;
+      if (fetchedSkipKeyRef.current === key) return;
+      fetchedSkipKeyRef.current = key;
+
+      try {
+        const response = await fetch(
+          `/api/skip-times?${idKey}=${idValue}&episode=${episodeNumber}&duration=${duration}`,
+          { signal: controller.signal },
+        );
+        if (!response.ok || controller.signal.aborted) return;
+        const payload: unknown = await response.json();
+        if (controller.signal.aborted) return;
+        skipSegmentsRef.current = normalizeSkipSegments(payload);
+        syncActiveSkip();
+      } catch {
+        // Ignora falhas de marcação para manter a reprodução intacta.
+      }
+    };
+
+    const onLoadedMetadata = () => {
+      void loadSkipTimes();
+      syncActiveSkip();
+    };
+    video.addEventListener("loadedmetadata", onLoadedMetadata);
+    video.addEventListener("timeupdate", syncActiveSkip);
+    video.addEventListener("seeked", syncActiveSkip);
+    if (video.readyState >= HTMLMediaElement.HAVE_METADATA) {
+      onLoadedMetadata();
+    }
+
+    return () => {
+      controller.abort();
+      video.removeEventListener("loadedmetadata", onLoadedMetadata);
+      video.removeEventListener("timeupdate", syncActiveSkip);
+      video.removeEventListener("seeked", syncActiveSkip);
+    };
+  }, [malId, anilistId, episodeNumber, retryAttempt, fatalError, syncActiveSkip]);
+
+  const handleSkip = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const segment =
+      activeSkip ?? findActiveSkipSegment(skipSegmentsRef.current, video.currentTime);
+    if (!segment) return;
+    video.currentTime = skipTargetTime(segment, video.duration);
+    syncActiveSkip();
+  }, [activeSkip, syncActiveSkip]);
 
   useEffect(() => {
     if (nextEpisodeCountdown === null || !animeSlug || nextEpisode == null) return;
@@ -537,6 +649,29 @@ function NativeVideoPlayer({
           onTimeUpdate?.(event.currentTarget.currentTime)
         }
       />
+      {activeSkip && (
+        <button
+          type="button"
+          onClick={handleSkip}
+          className="absolute bottom-16 right-3 z-20 inline-flex min-h-11 items-center gap-2 rounded-md border border-ice/50 bg-ink/90 px-4 font-mono text-caption font-semibold text-snow shadow-lg backdrop-blur-sm transition-colors motion-reduce:transition-none hover:border-ice hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice sm:bottom-20"
+        >
+          {skipSegmentLabel(activeSkip.type)}
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <polygon points="5 4 15 12 5 20 5 4" />
+            <line x1="19" y1="5" x2="19" y2="19" />
+          </svg>
+        </button>
+      )}
       {nextEpisodeCountdown !== null && nextEpisode != null && (
         <div className="absolute inset-x-3 top-1/2 z-10 mx-auto flex w-fit -translate-y-1/2 flex-col items-center gap-2 rounded-lg border border-hairline bg-ink/90 px-5 py-4 text-center shadow-xl backdrop-blur-sm">
           <p className="text-body-sm text-snow">
