@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  GACHA_TIERS,
   CARD_TRADE_UP_COUNT,
   SKIN_TRADE_UP_COUNT,
   getTradeUpNextRarity,
@@ -8,6 +9,10 @@ import {
   validateSkinTradeUpSelection,
   formatTradeUpError,
 } from "../src/components/gacha/trade-up-helpers.ts";
+import {
+  TRADE_UP_EFFECTS,
+  TRADE_UP_RARITY_PALETTE,
+} from "../src/components/gacha/trade-up-shaders.ts";
 
 console.log("Checking Trade-up domain logic...");
 
@@ -121,5 +126,30 @@ assert.match(formatTradeUpError(errSkinPool, "SKIN"), /catálogo de skins/i);
 
 const errEconomy = { statusCode: 403, message: "Economia bloqueada por saldo negativo ou revisão." };
 assert.match(formatTradeUpError(errEconomy, "CARD"), /Economia bloqueada/i);
+
+// 5. Shader palette & effect progression invariants
+const hexColorPattern = /^#[0-9a-f]{6}$/i;
+for (const tier of GACHA_TIERS) {
+  const palette = TRADE_UP_RARITY_PALETTE[tier];
+  assert.ok(palette, `Paleta ausente para ${tier}`);
+  assert.match(palette.cor, hexColorPattern, `cor inválida para ${tier}`);
+  assert.match(palette.cor2, hexColorPattern, `cor2 inválida para ${tier}`);
+  assert.ok(TRADE_UP_EFFECTS[tier], `Efeitos ausentes para ${tier}`);
+}
+
+const targetTiers = GACHA_TIERS.slice(1);
+for (let i = 1; i < targetTiers.length; i += 1) {
+  const prev = TRADE_UP_EFFECTS[targetTiers[i - 1]];
+  const curr = TRADE_UP_EFFECTS[targetTiers[i]];
+  assert.ok(curr.particulas >= prev.particulas, `particulas deve crescer até ${targetTiers[i]}`);
+  assert.ok(curr.suspense >= prev.suspense, `suspense deve crescer até ${targetTiers[i]}`);
+  assert.ok(curr.bloom >= prev.bloom, `bloom deve crescer até ${targetTiers[i]}`);
+  assert.ok(curr.ondas >= prev.ondas, `ondas deve crescer até ${targetTiers[i]}`);
+  assert.ok(curr.tremor >= prev.tremor, `tremor deve crescer até ${targetTiers[i]}`);
+}
+
+assert.equal(TRADE_UP_EFFECTS.GALACTICA.galaxia, 1);
+assert.equal(TRADE_UP_EFFECTS.GALACTICA.aneis, 3);
+assert.equal(TRADE_UP_EFFECTS.GALACTICA.arco, 1);
 
 console.log("All Trade-up logic checks passed successfully!");

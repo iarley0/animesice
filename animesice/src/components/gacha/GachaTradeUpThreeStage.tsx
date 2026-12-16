@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 import { GachaCard, gachaConditionLabel } from "./GachaCard";
 import { api } from "@/lib/api";
 import { useRollAudio } from "@/lib/use-roll-audio";
@@ -11,15 +12,16 @@ import {
   GACHA_RARITY_COLORS,
   GACHA_RARITY_LABELS,
   GACHA_TIERS,
+  getTradeUpNextRarity,
   type GachaTier,
 } from "./trade-up-helpers";
+import { TRADE_UP_RARITY_PALETTE } from "./trade-up-shaders";
 import type {
   GachaPull,
   GachaTradeUpCardResult,
   GachaTradeUpCardsResponse,
   SocialUser,
 } from "@/types";
-import type { RefObject } from "react";
 import type {
   TradeUpAnimation,
   TradeUpCardVisual,
@@ -95,8 +97,103 @@ function toResultVisual(result: GachaTradeUpCardResult): TradeUpResultVisual {
   return {
     imagem: safeImageSrc(result.card.image) ?? null,
     nome: result.card.name,
+    condicao: result.conditionLabel ?? gachaConditionLabel(result.condition),
+    foil: result.foil,
+    edicao: result.edition,
     imagemOculta: result.card.imageHidden,
   };
+}
+
+interface ResultMetaProps {
+  conditionLabel: string;
+  cardResult: GachaTradeUpCardResult;
+  variant: "hud" | "fallback";
+  accentColor: string;
+  continueButtonRef: RefObject<HTMLButtonElement | null>;
+  onFinish: (reset: boolean) => void;
+}
+
+function ResultDetailsAndActions({
+  conditionLabel,
+  cardResult,
+  variant,
+  accentColor,
+  continueButtonRef,
+  onFinish,
+}: ResultMetaProps) {
+  const pillClass =
+    variant === "hud"
+      ? "rounded border border-white/15 bg-[#070a14]/80 px-2.5 py-0.5 text-mist backdrop-blur-sm"
+      : "border border-hairline bg-panel px-2.5 py-1 text-mist";
+  const valuePillClass =
+    variant === "hud"
+      ? "rounded border border-white/15 bg-[#070a14]/80 px-2.5 py-0.5 text-ice backdrop-blur-sm"
+      : "border border-hairline bg-panel px-2.5 py-1 text-ice";
+
+  return (
+    <>
+      <div
+        className={`flex flex-wrap justify-center font-mono text-caption ${
+          variant === "hud" ? "mt-2.5 gap-1.5" : "mt-2 gap-2"
+        }`}
+      >
+        <span className={pillClass}>
+          Condição: <strong className="text-snow">{conditionLabel}</strong>
+        </span>
+        <span className={pillClass}>
+          Foil: <strong className="text-snow">{cardResult.foil}</strong>
+        </span>
+        <span className={pillClass}>
+          Edição: <strong className="text-snow">#{cardResult.edition}</strong>
+        </span>
+        <span className={valuePillClass}>
+          {cardResult.value.toLocaleString("pt-BR")} crystals
+        </span>
+      </div>
+      <p
+        className={
+          variant === "hud"
+            ? "mt-2 text-caption text-mist/85"
+            : "mt-3 text-caption text-mist"
+        }
+      >
+        A carta foi adicionada ao seu inventário.
+      </p>
+      <div
+        className={`flex flex-wrap justify-center gap-3 ${
+          variant === "hud" ? "pointer-events-auto mt-4" : "mt-5"
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => onFinish(true)}
+          className="btn-ice min-h-11 px-6 text-caption font-bold"
+        >
+          Fazer outro Trade-up
+        </button>
+        <button
+          ref={continueButtonRef}
+          type="button"
+          onClick={() => onFinish(false)}
+          style={
+            variant === "hud"
+              ? {
+                  borderColor: accentColor,
+                  boxShadow: `0 0 18px -4px ${accentColor}`,
+                }
+              : undefined
+          }
+          className={
+            variant === "hud"
+              ? "btn-ghost min-h-11 rounded border bg-[#0a0c18]/85 px-6 text-caption font-bold text-snow backdrop-blur-sm transition hover:bg-panel"
+              : "btn-ghost min-h-11 rounded border border-hairline bg-panel/80 px-5 text-caption text-snow"
+          }
+        >
+          Continuar
+        </button>
+      </div>
+    </>
+  );
 }
 
 export function GachaTradeUpThreeStage({
@@ -113,7 +210,9 @@ export function GachaTradeUpThreeStage({
   const sceneRef = useRef<HTMLDivElement>(null);
   const animationRef = useRef<TradeUpAnimation | null>(null);
   const skipRequestedRef = useRef(false);
+  const closingRef = useRef(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const continueButtonRef = useRef<HTMLButtonElement>(null);
   const reduceMotion = usePrefersReducedMotion();
   const { enabled, toggle, sfx } = useRollAudio();
   const sfxRef = useRef(sfx);
@@ -123,33 +222,38 @@ export function GachaTradeUpThreeStage({
   const [animationFailed, setAnimationFailed] = useState(false);
   const [skipRequested, setSkipRequested] = useState(false);
   const [backTexture, setBackTexture] = useState<string | null>(null);
-  const [backTextureLoaded, setBackTextureLoaded] = useState(false);
+  const [backTextureLoaded, setBackTextureLoaded] = useState(
+    () => !sourceCards[0]?.user?.gachaCardBack,
+  );
+
   const sourceRarity = sourceCards[0]?.card.rarity ?? "RARA";
-  const sourceRarityId = isGachaTier(sourceRarity) ? sourceRarity : "RARA";
+  const sourceRarityId: GachaTier = isGachaTier(sourceRarity) ? sourceRarity : "RARA";
+  const expectedTargetRarity = getTradeUpNextRarity(sourceRarityId);
   const resultRarity = cardResult?.card.rarity;
-  const resultRarityId =
-    resultRarity && isGachaTier(resultRarity) ? resultRarity : "INCOMUM";
+  const resultRarityId: GachaTier =
+    resultRarity && isGachaTier(resultRarity)
+      ? resultRarity
+      : expectedTargetRarity && isGachaTier(expectedTargetRarity)
+        ? expectedTargetRarity
+        : "INCOMUM";
+  const palette = TRADE_UP_RARITY_PALETTE[resultRarityId];
 
   const sourceVisuals = useMemo(
     () => sourceCards.map(toTradeUpVisual),
     [sourceCards],
   );
-  const resultVisualPromise = useMemo(
-    () => {
-      const promise = request.then((response) =>
-        toResultVisual(response.result),
-      );
-      void promise.catch(() => {});
-      return promise;
-    },
-    [request],
-  );
+  const resultVisualPromise = useMemo(() => {
+    const promise = request.then((response) => toResultVisual(response.result));
+    void promise.catch(() => {});
+    return promise;
+  }, [request]);
   const synthesizedPull = useMemo(
     () => (cardResult ? createResultPull(cardResult, currentUser) : null),
     [cardResult, currentUser],
   );
 
   const close = useCallback(() => {
+    closingRef.current = true;
     animationRef.current?.dispose();
     animationRef.current = null;
     onClose();
@@ -157,6 +261,7 @@ export function GachaTradeUpThreeStage({
 
   const finish = useCallback(
     (reset: boolean) => {
+      closingRef.current = true;
       animationRef.current?.continuar();
       animationRef.current?.dispose();
       animationRef.current = null;
@@ -180,12 +285,10 @@ export function GachaTradeUpThreeStage({
     ) => {
       setPhase(nextPhase);
       const power = GACHA_TIERS.indexOf(info.destino) / (GACHA_TIERS.length - 1);
-      if (nextPhase === "entrada") sfxRef.current.charge(2.4);
+      if (nextPhase === "entrada") sfxRef.current.tick(1);
+      if (nextPhase === "carga") sfxRef.current.charge(2.4);
       if (nextPhase === "fusao") sfxRef.current.tick(3);
-      if (nextPhase === "suspense") {
-        sfxRef.current.tick(4);
-        sfxRef.current.tick(5);
-      }
+      if (nextPhase === "suspense") sfxRef.current.tick(4);
       if (nextPhase === "revelacao") sfxRef.current.impact(power);
       if (nextPhase === "final") {
         if (info.destino === "GALACTICA") sfxRef.current.galacticChime();
@@ -194,6 +297,24 @@ export function GachaTradeUpThreeStage({
     },
     [],
   );
+
+  const handlePointerMove = useCallback(
+    (event: ReactPointerEvent<HTMLDialogElement>) => {
+      const container = sceneRef.current;
+      const animation = animationRef.current;
+      if (!container || !animation) return;
+      const rect = container.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      const ny = ((event.clientY - rect.top) / rect.height) * 2 - 1;
+      animation.setPointer(nx, ny);
+    },
+    [],
+  );
+
+  const handlePointerLeave = useCallback(() => {
+    animationRef.current?.resetPointer();
+  }, []);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -209,7 +330,11 @@ export function GachaTradeUpThreeStage({
 
   useEffect(() => {
     const key = sourceCards[0]?.user?.gachaCardBack;
-    if (!key) return;
+    if (!key) {
+      setBackTexture(null);
+      setBackTextureLoaded(true);
+      return;
+    }
     let active = true;
     void api
       .gachaCardBackSvg(key)
@@ -230,10 +355,6 @@ export function GachaTradeUpThreeStage({
     return () => {
       active = false;
     };
-  }, [sourceCards]);
-
-  useEffect(() => {
-    if (!sourceCards[0]?.user?.gachaCardBack) setBackTextureLoaded(true);
   }, [sourceCards]);
 
   useEffect(() => {
@@ -264,7 +385,7 @@ export function GachaTradeUpThreeStage({
         if (!cancelled) setPhase("final");
       })
       .catch(() => {
-        if (!cancelled) setAnimationFailed(true);
+        if (!cancelled && !closingRef.current) setAnimationFailed(true);
       });
 
     return () => {
@@ -287,6 +408,15 @@ export function GachaTradeUpThreeStage({
   }, [error]);
 
   const revealed = phase === "final" || animationFailed;
+  const showInteractiveReveal =
+    revealed && !error && !animationFailed && Boolean(cardResult);
+
+  useEffect(() => {
+    if (showInteractiveReveal) {
+      continueButtonRef.current?.focus({ preventScroll: true });
+    }
+  }, [showInteractiveReveal]);
+
   const phaseLabel: Record<TradeUpPhase, string> = {
     entrada: "Preparando as quatro cartas para a fusão.",
     carga: "Energia acumulando enquanto o servidor conclui a troca.",
@@ -298,11 +428,17 @@ export function GachaTradeUpThreeStage({
       : "Trade-up concluído.",
   };
 
+  const resultCondition = cardResult
+    ? (cardResult.conditionLabel ?? gachaConditionLabel(cardResult.condition))
+    : "";
+
   return (
     <dialog
       ref={dialogRef}
       aria-labelledby="trade-up-reveal-title"
       aria-describedby="trade-up-reveal-status"
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
       onCancel={(event) => {
         event.preventDefault();
         if (revealed || error) close();
@@ -319,7 +455,7 @@ export function GachaTradeUpThreeStage({
           skip();
         }
       }}
-      className="fixed inset-0 z-50 m-0 h-dvh w-screen max-h-none max-w-none overflow-hidden border-none bg-ink/95 p-0 text-snow backdrop:bg-ink/80"
+      className="fixed inset-0 z-50 m-0 h-dvh w-screen max-h-none max-w-none overflow-hidden border-none bg-[#03040a] p-0 text-snow backdrop:bg-ink/85"
     >
       <h2 id="trade-up-reveal-title" className="sr-only">
         Resultado do Trade-up de cartas
@@ -334,21 +470,22 @@ export function GachaTradeUpThreeStage({
       </p>
 
       <div ref={sceneRef} className="absolute inset-0" aria-hidden="true" />
-      <header className="absolute inset-x-0 top-0 z-10 flex items-center justify-between p-4 sm:p-6">
+
+      <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between p-4 sm:p-6">
         <button
           type="button"
           onClick={toggle}
           aria-label={enabled ? "Desativar áudio da forja" : "Ativar áudio da forja"}
-          className="btn-ghost inline-flex min-h-11 items-center rounded border border-hairline bg-panel/80 px-3 text-caption font-bold text-mist hover:text-snow"
+          className="btn-ghost pointer-events-auto inline-flex min-h-11 items-center rounded border border-hairline bg-panel/80 px-3 text-caption font-bold text-mist backdrop-blur-sm hover:text-snow"
         >
           {enabled ? "Som: ligado" : "Som: desligado"}
         </button>
-        <div className="flex items-center gap-2">
+        <div className="pointer-events-auto flex items-center gap-2">
           {!revealed && !error && !skipRequested && (
             <button
               type="button"
               onClick={skip}
-              className="btn-ghost min-h-11 rounded border border-hairline bg-panel/80 px-4 text-caption font-bold text-snow"
+              className="btn-ghost min-h-11 rounded border border-hairline bg-panel/80 px-4 text-caption font-bold text-snow backdrop-blur-sm"
             >
               Pular animação
             </button>
@@ -358,7 +495,7 @@ export function GachaTradeUpThreeStage({
             type="button"
             onClick={close}
             aria-label="Fechar animação do Trade-up"
-            className="btn-ghost flex min-h-11 min-w-11 items-center justify-center rounded border border-hairline bg-panel/80 text-snow"
+            className="btn-ghost flex min-h-11 min-w-11 items-center justify-center rounded border border-hairline bg-panel/80 text-snow backdrop-blur-sm"
           >
             <span aria-hidden="true">✕</span>
           </button>
@@ -382,13 +519,42 @@ export function GachaTradeUpThreeStage({
             Voltar à seleção
           </button>
         </section>
-      ) : revealed && cardResult && synthesizedPull ? (
+      ) : revealed && !animationFailed && cardResult ? (
+        <section
+          aria-label="Resultado do Trade-up"
+          className={`pointer-events-none absolute inset-x-0 bottom-0 z-10 flex flex-col items-center bg-gradient-to-t from-[#03040a]/95 via-[#03040a]/75 to-transparent px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-14 text-center ${
+            reduceMotion ? "" : "animate-fade"
+          }`}
+        >
+          <p className="font-mono text-caption font-bold uppercase tracking-[0.2em] text-mist">
+            Trade-up concluído
+          </p>
+          <h3
+            className="mt-1 font-display text-[clamp(1.75rem,5.2vmin,3.25rem)] font-black uppercase leading-none tracking-[0.16em]"
+            style={{
+              color: palette.cor2,
+              textShadow: `0 0 14px ${palette.cor}, 0 0 34px ${palette.cor}, 0 2px 4px #000`,
+            }}
+          >
+            {GACHA_RARITY_LABELS[resultRarityId]}
+          </h3>
+          <h4 className="mt-1.5 font-display text-body-lg font-bold text-snow drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+            {cardResult.card.name}
+          </h4>
+          <ResultDetailsAndActions
+            conditionLabel={resultCondition}
+            cardResult={cardResult}
+            variant="hud"
+            accentColor={palette.cor}
+            continueButtonRef={continueButtonRef}
+            onFinish={finish}
+          />
+        </section>
+      ) : revealed && animationFailed && cardResult && synthesizedPull ? (
         <section className="absolute inset-0 z-10 flex flex-col items-center justify-center overflow-y-auto px-4 pb-8 pt-20 text-center">
-          {animationFailed && (
-            <p className="mb-3 rounded border border-ice/30 bg-panel/80 px-3 py-2 text-caption text-mist">
-              A animação não ficou disponível; o resultado foi preservado.
-            </p>
-          )}
+          <p className="mb-3 rounded border border-ice/30 bg-panel/80 px-3 py-2 text-caption text-mist">
+            A animação não ficou disponível; o resultado foi preservado.
+          </p>
           <p className="font-mono text-caption font-bold uppercase tracking-[0.18em] text-ice">
             Trade-up concluído
           </p>
@@ -409,45 +575,17 @@ export function GachaTradeUpThreeStage({
           <h4 className="mt-4 font-display text-body-lg font-bold text-snow">
             {cardResult.card.name}
           </h4>
-          <div className="mt-2 flex flex-wrap justify-center gap-2 font-mono text-caption">
-            <span className="border border-hairline bg-panel px-2.5 py-1 text-mist">
-              Condição:{" "}
-              <strong className="text-snow">
-                {cardResult.conditionLabel ?? gachaConditionLabel(cardResult.condition)}
-              </strong>
-            </span>
-            <span className="border border-hairline bg-panel px-2.5 py-1 text-mist">
-              Foil: <strong className="text-snow">{cardResult.foil}</strong>
-            </span>
-            <span className="border border-hairline bg-panel px-2.5 py-1 text-mist">
-              Edição: <strong className="text-snow">#{cardResult.edition}</strong>
-            </span>
-            <span className="border border-hairline bg-panel px-2.5 py-1 text-ice">
-              {cardResult.value.toLocaleString("pt-BR")} crystals
-            </span>
-          </div>
-          <p className="mt-3 text-caption text-mist">
-            A carta foi adicionada ao seu inventário.
-          </p>
-          <div className="mt-5 flex flex-wrap justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => finish(true)}
-              className="btn-ice min-h-11 px-6 text-caption font-bold"
-            >
-              Fazer outro Trade-up
-            </button>
-            <button
-              type="button"
-              onClick={() => finish(false)}
-              className="btn-ghost min-h-11 rounded border border-hairline bg-panel/80 px-5 text-caption text-snow"
-            >
-              Continuar
-            </button>
-          </div>
+          <ResultDetailsAndActions
+            conditionLabel={resultCondition}
+            cardResult={cardResult}
+            variant="fallback"
+            accentColor={GACHA_RARITY_COLORS[resultRarityId]}
+            continueButtonRef={continueButtonRef}
+            onFinish={finish}
+          />
         </section>
       ) : !cardResult ? (
-        <div className="absolute inset-x-4 bottom-8 z-10 text-center">
+        <div className="pointer-events-none absolute inset-x-4 bottom-8 z-10 text-center">
           <p className="font-mono text-caption uppercase tracking-[0.16em] text-mist">
             {phase === "carga" || skipRequested
               ? "Aguardando a resposta segura do servidor…"

@@ -7,7 +7,9 @@ declare module "three" {
   export const GreaterDepth: number;
   export const DynamicDrawUsage: number;
   export const HalfFloatType: number;
+  export const UnsignedByteType: number;
   export const LinearFilter: number;
+  export const FrontSide: number;
 
   export const MathUtils: {
     degToRad(degrees: number): number;
@@ -60,6 +62,7 @@ declare module "three" {
     clone(): Color;
     multiplyScalar(s: number): this;
     lerp(color: Color, alpha: number): this;
+    getHexString(): string;
   }
 
   export class Plane {
@@ -118,6 +121,14 @@ declare module "three" {
     constructor(canvas: HTMLCanvasElement);
   }
 
+  export class DataTexture extends Texture {
+    constructor(
+      data?: ArrayBufferView | null,
+      width?: number,
+      height?: number,
+    );
+  }
+
   export class TextureLoader {
     setCrossOrigin(crossOrigin: string): this;
     load(
@@ -155,6 +166,11 @@ declare module "three" {
     toneMapping: number;
     toneMappingExposure: number;
     clippingPlanes: Plane[];
+    capabilities: {
+      isWebGL2: boolean;
+      maxSamples: number;
+      getMaxAnisotropy(): number;
+    };
     constructor(parameters?: {
       canvas?: HTMLCanvasElement;
       antialias?: boolean;
@@ -197,6 +213,7 @@ declare module "three" {
     setIndex(index: number[]): void;
     clearGroups(): void;
     setAttribute(name: string, attribute: BufferAttribute): this;
+    setDrawRange(start: number, count: number): void;
     dispose(): void;
   }
 

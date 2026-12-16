@@ -400,3 +400,31 @@ test("a mesma página permite repetir o fluxo sem reutilizar a animação anteri
   }
   expect(calls).toBe(3);
 });
+
+test("animação WebGL completa progride até a revelação sem fallback", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await setupTradeUp(page, "COMUM", undefined, CARD_ART_URL);
+  await page.route("**/gacha/economy/trade-up/cards", (route) =>
+    route.fulfill({
+      json: resultFor("INCOMUM", "received-webgl", CARD_ART_URL),
+    }),
+  );
+
+  const reveal = await confirmCards(page);
+  const canvas = reveal.locator("canvas");
+  await expect(canvas).toBeVisible();
+
+  await expect(
+    reveal.getByRole("heading", { name: "INCOMUM", exact: true }),
+  ).toBeVisible({ timeout: 25000 });
+  await expect(
+    reveal.getByRole("heading", { name: "Carta obtida INCOMUM" }),
+  ).toBeVisible();
+  await expect(
+    reveal.getByRole("button", { name: "Fazer outro Trade-up" }),
+  ).toBeVisible();
+  await expect(
+    reveal.getByRole("button", { name: "Continuar" }),
+  ).toBeVisible();
+  await expect(reveal.getByText(/animação não ficou disponível/)).toHaveCount(0);
+});
