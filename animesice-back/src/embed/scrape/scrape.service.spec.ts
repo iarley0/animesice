@@ -1523,6 +1523,51 @@ describe('ScrapeService (cobertura de recuperação)', () => {
     ).toEqual([]);
   });
 
+  it('resolveCandidateUrlsForSource filtra URLs com conflito de episódio ou temporada', async () => {
+    const { svc, af } = build();
+    af.resolveEpisodeUrls!.mockResolvedValueOnce([
+      'https://meusanimes.blog/e/show-episodio-9/',
+      'https://meusanimes.blog/e/show-1-episodio-10/',
+      'https://meusanimes.blog/e/show-2nd-season-episodio-10/',
+    ]);
+
+    expect(
+      await svc.resolveCandidateUrlsForSource('meusanimes', 'show', 10, 2),
+    ).toEqual(['https://meusanimes.blog/e/show-2nd-season-episodio-10/']);
+  });
+
+  it('scrapeEpisodeFromRankedSources não extrai URLs conflitantes filtradas pelo resolver', async () => {
+    const { svc, af, ta } = build();
+    af.resolveEpisodeUrls!.mockResolvedValueOnce([
+      'https://meusanimes.blog/e/show-1-episodio-10/',
+    ]);
+    ta.resolveEpisodeUrls!.mockResolvedValueOnce([
+      'https://animesonline.cloud/episodio/show-2nd-season-episodio-10/',
+    ]);
+    const spy = jest.spyOn(svc, 'scrapeEpisodeVideo').mockResolvedValue({
+      videos: ['https://cdn.animesonline/v.mp4'],
+      iframes: [],
+      cloudflare: false,
+    });
+
+    const resolved = await svc.scrapeEpisodeFromRankedSources('show', 10, 2);
+
+    expect(resolved).toEqual({
+      videoUrl: 'https://cdn.animesonline/v.mp4',
+      sourceId: 'animesonline',
+      pageUrl:
+        'https://animesonline.cloud/episodio/show-2nd-season-episodio-10/',
+    });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(spy).toHaveBeenCalledWith(
+      'https://animesonline.cloud/episodio/show-2nd-season-episodio-10/',
+      'animesonline',
+      false,
+      false,
+      undefined,
+    );
+  });
+
   describe('fontes novas (topanimes / animesorion)', () => {
     function buildWithNewSources() {
       process.env.SCRAPE_CACHE_TTL_MS = '600000';

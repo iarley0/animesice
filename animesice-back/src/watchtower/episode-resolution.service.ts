@@ -10,6 +10,7 @@
  */
 import { Injectable } from '@nestjs/common';
 import type { AudioType } from '@prisma/client';
+import { episodeUrlIdentityConflict } from '@/common/episode-identity';
 import { probeMediaUrlDead } from '@/common/media-probe';
 import { ScrapeService } from '@/embed/scrape/scrape.service';
 import { NotificationService } from '@/notification/notification.service';
@@ -149,8 +150,25 @@ export class EpisodeResolution {
         .catch(() => undefined);
       await this.unpublishIfFullyBroken(anime.id);
 
-      const { candidates } =
+      const rustFallbackConflict =
         input.rustFallbackUrl && input.rustFallbackSourceId
+          ? episodeUrlIdentityConflict(
+              input.rustFallbackUrl,
+              anime.slug,
+              input.episodeNumber,
+              season,
+            )
+          : null;
+      if (rustFallbackConflict) {
+        console.error(
+          `[WATCHTOWER] rustFallbackUrl descartada por conflito (${rustFallbackConflict}) source=${input.rustFallbackSourceId} slug=${anime.slug} s=${season} ep=${input.episodeNumber}`,
+        );
+      }
+
+      const { candidates } =
+        input.rustFallbackUrl &&
+        input.rustFallbackSourceId &&
+        !rustFallbackConflict
           ? await this.extractExact(
               input.rustFallbackSourceId,
               input.rustFallbackUrl,
@@ -302,7 +320,24 @@ export class EpisodeResolution {
 
     if (episodeUrl) {
       const explicit = this.explicitCandidate(episodeUrl);
-      if (explicit && !(await this.health.isDisabled(explicit.sourceId))) {
+      const explicitConflict = explicit
+        ? episodeUrlIdentityConflict(
+            episodeUrl,
+            animeSlug,
+            episodeNumber,
+            season,
+          )
+        : null;
+      if (explicitConflict && explicit) {
+        console.error(
+          `[WATCHTOWER] episodeUrl explícita descartada por conflito (${explicitConflict}) source=${explicit.sourceId} slug=${animeSlug} s=${season} ep=${episodeNumber}`,
+        );
+      }
+      if (
+        explicit &&
+        !explicitConflict &&
+        !(await this.health.isDisabled(explicit.sourceId))
+      ) {
         const status = await this.probeExists(explicit.url);
         if (status !== 'missing') out.push(explicit);
       }
@@ -336,6 +371,18 @@ export class EpisodeResolution {
       const inconclusive: SourceCandidate[] = [];
 
       for (const url of urls) {
+        const conflict = episodeUrlIdentityConflict(
+          url,
+          animeSlug,
+          episodeNumber,
+          season,
+        );
+        if (conflict) {
+          console.error(
+            `[WATCHTOWER] candidata descartada por conflito (${conflict}) source=${sourceId} slug=${animeSlug} s=${season} ep=${episodeNumber}`,
+          );
+          continue;
+        }
         const status = await this.probeExists(url);
         if (status === 'ok') ok.push({ sourceId, url });
         else if (status === 'blocked') blocked.push({ sourceId, url });

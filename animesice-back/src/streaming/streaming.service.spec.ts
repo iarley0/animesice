@@ -1136,6 +1136,158 @@ describe('StreamingService.getSource', () => {
     expect(scrapeService.scrapeEpisodeVideo).toHaveBeenCalledTimes(1);
   });
 
+  it('doSingleScrape ignora mapping persistido com coordenada de episódio divergente', async () => {
+    const { prisma, scrapeService, svc } = makeMocks();
+    prisma.anime.findUnique.mockResolvedValue({
+      id: 'a1',
+      slug: 'kusuriya-no-hitorigoto-3',
+    });
+    prisma.episode.findUnique.mockResolvedValue({
+      id: 'ep-1',
+      number: 10,
+      videoUrl: null,
+      embedUrl: null,
+      thumbnailUrl: null,
+    });
+    prisma.episodeSource.findMany.mockResolvedValue([
+      {
+        sourceId: 'animesonline',
+        pageUrl: 'https://animesonline.cloud/kusuriya-episodio-9/',
+      },
+    ]);
+    scrapeService.scrapeEpisodeFromRankedSources.mockResolvedValue(null);
+
+    await expect(
+      svc.getSource(
+        'kusuriya-no-hitorigoto-3',
+        10,
+        'https://api.animesice.app',
+      ),
+    ).rejects.toThrow(NotFoundException);
+
+    expect(scrapeService.scrapeEpisodeVideo).not.toHaveBeenCalled();
+    expect(scrapeService.scrapeEpisodeFromRankedSources).toHaveBeenCalledWith(
+      'kusuriya-no-hitorigoto-3',
+      10,
+      1,
+      undefined,
+      expect.any(Function),
+    );
+  });
+
+  it('doSingleScrape ignora season mapping incompatível e mantém season desconhecida', async () => {
+    const { prisma, scrapeService, svc } = makeMocks();
+    prisma.anime.findUnique.mockResolvedValue({
+      id: 'a1',
+      slug: 'kusuriya-no-hitorigoto-3',
+    });
+    prisma.episode.findUnique.mockResolvedValue({
+      id: 'ep-1',
+      number: 10,
+      videoUrl: null,
+      embedUrl: null,
+      thumbnailUrl: null,
+    });
+    prisma.episodeSource.findMany.mockResolvedValue([
+      {
+        sourceId: 'animesonline',
+        pageUrl: 'https://animesonline.cloud/kusuriya-2nd-season-episodio-10/',
+      },
+      {
+        sourceId: 'animesonline-alt',
+        pageUrl:
+          'https://animesonline.cloud/anilist-alias-2nd-season-episodio-10/',
+      },
+      {
+        sourceId: 'meusanimes',
+        pageUrl: 'https://meusanimes.blog/e/kusuriya-episodio-10/',
+      },
+    ]);
+    scrapeService.scrapeEpisodeVideo.mockResolvedValue({
+      videos: ['https://cdn.example.com/v.mp4'],
+      playerTokens: [],
+    });
+
+    const result = await svc.getSource(
+      'kusuriya-no-hitorigoto-3',
+      10,
+      'https://api.animesice.app',
+    );
+
+    expect(result.rawVideoUrl).toBe('https://cdn.example.com/v.mp4');
+    expect(scrapeService.scrapeEpisodeVideo).toHaveBeenCalledTimes(1);
+    expect(scrapeService.scrapeEpisodeVideo).toHaveBeenCalledWith(
+      'https://meusanimes.blog/e/kusuriya-episodio-10/',
+      'meusanimes',
+      false,
+      true,
+      undefined,
+    );
+  });
+
+  it('doSingleScrape rejeita fallback ranqueado com conflito de temporada sem persistir', async () => {
+    const { prisma, scrapeService, svc } = makeMocks();
+    prisma.anime.findUnique.mockResolvedValue({
+      id: 'a1',
+      slug: 'show',
+    });
+    prisma.episode.findUnique.mockResolvedValue({
+      id: 'ep-1',
+      number: 10,
+      videoUrl: null,
+      embedUrl: null,
+      thumbnailUrl: null,
+    });
+    scrapeService.scrapeEpisodeFromRankedSources.mockResolvedValue({
+      videoUrl: 'https://cdn.example.com/wrong.mp4',
+      sourceId: 'meusanimes',
+      pageUrl: 'https://meusanimes.blog/e/show-1-episodio-10/',
+    });
+
+    await expect(
+      svc.getSource('show', 10, 'https://api.animesice.app', 2),
+    ).rejects.toThrow(NotFoundException);
+
+    expect(prisma.episodeSource.upsert).not.toHaveBeenCalled();
+    expect(prisma.episode.update).not.toHaveBeenCalled();
+  });
+
+  it('getAvailableSources filtra fontes conflitantes usando season > 1', async () => {
+    const { prisma, svc } = makeMocks();
+    prisma.anime.findUnique.mockResolvedValue({
+      id: 'a1',
+      slug: 'show',
+    });
+    prisma.episode.findUnique.mockResolvedValue({
+      id: 'ep-1',
+      number: 10,
+      videoUrl: 'https://cdn.example.com/live.mp4',
+      embedUrl: null,
+      thumbnailUrl: null,
+    });
+    prisma.episodeSource.findMany.mockResolvedValue([
+      {
+        sourceId: 'animesonline',
+        pageUrl: 'https://animesonline.cloud/show-1-episodio-10/',
+      },
+      {
+        sourceId: 'topanimes',
+        pageUrl: 'https://topanimes.net/episodio/show-2nd-season-episodio-10/',
+      },
+    ]);
+
+    const result = await svc.getSource(
+      'show',
+      10,
+      'https://api.animesice.app',
+      2,
+    );
+
+    expect(result.availableSources).toEqual([
+      { id: 'topanimes', label: 'Top Animes' },
+    ]);
+  });
+
   it('doSingleScrape falha na URL persistida e usa scrapeEpisodeFromRankedSources como fallback, persistindo EpisodeSource e republicando anime', async () => {
     const { prisma, scrapeService, svc } = makeMocks();
     prisma.anime.findUnique.mockResolvedValue({
@@ -1485,6 +1637,11 @@ describe('StreamingService.getSourceAsync & Job Lease Lifecycle', () => {
     });
     prisma.episodeSource.findMany.mockResolvedValue([
       {
+        sourceId: 'meusanimes',
+        pageUrl: 'https://meusanimes.blog/e/anime-episodio-2/',
+        audio: 'DUBLADO',
+      },
+      {
         sourceId: 'disabled',
         pageUrl: 'https://disabled.example/e1',
         audio: 'DUBLADO',
@@ -1497,6 +1654,10 @@ describe('StreamingService.getSourceAsync & Job Lease Lifecycle', () => {
     const result = await svc.getSourceAsync('anime', 1, 1, true);
 
     expect(result?.availableSources).toEqual([]);
+    expect(scrapeService.isSourceDisabled).not.toHaveBeenCalledWith(
+      'meusanimes',
+      'https://meusanimes.blog/e/anime-episodio-2/',
+    );
     expect(prisma.episodeSource.findMany).toHaveBeenCalledWith({
       where: {
         episodeId: 'ep-1',

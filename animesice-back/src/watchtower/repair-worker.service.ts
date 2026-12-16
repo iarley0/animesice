@@ -11,6 +11,7 @@
  */
 import { Injectable, Optional } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
+import { episodeUrlIdentityConflict } from '@/common/episode-identity';
 import { probeMediaUrlDead, signedExpiryDead } from '@/common/media-probe';
 import { EpisodeResolution } from './episode-resolution.service';
 import { JobsService } from './jobs.service';
@@ -40,6 +41,25 @@ function rustCanRepair(url: string | null | undefined): boolean {
   } catch {
     return false;
   }
+}
+
+function hasEligibleRustSource(
+  sources: Array<{ pageUrl: string; verifiedAt: Date | null }>,
+  animeSlug: string,
+  episodeNumber: number,
+  season: number,
+): boolean {
+  return sources.some(
+    (source) =>
+      source.verifiedAt !== null &&
+      rustCanRepair(source.pageUrl) &&
+      !episodeUrlIdentityConflict(
+        source.pageUrl,
+        animeSlug,
+        episodeNumber,
+        season,
+      ),
+  );
 }
 
 @Injectable()
@@ -117,6 +137,7 @@ export class RepairWorker {
         animeId: true,
         number: true,
         season: true,
+        anime: { select: { slug: true } },
         sources: { select: { pageUrl: true, verifiedAt: true } },
       },
     });
@@ -141,9 +162,11 @@ export class RepairWorker {
           animeId: ep.animeId,
           episodeNumber: ep.number,
           season: ep.season ?? 1,
-          rustEligible: ep.sources.some(
-            (source) =>
-              source.verifiedAt !== null && rustCanRepair(source.pageUrl),
+          rustEligible: hasEligibleRustSource(
+            ep.sources,
+            ep.anime?.slug ?? '',
+            ep.number,
+            ep.season ?? 1,
           ),
         },
         priority: PRIORITY.REPAIR,
@@ -187,6 +210,7 @@ export class RepairWorker {
         number: true,
         season: true,
         videoUrl: true,
+        anime: { select: { slug: true } },
         sources: { select: { pageUrl: true, verifiedAt: true } },
       },
     });
@@ -212,9 +236,11 @@ export class RepairWorker {
             animeId: ep.animeId,
             episodeNumber: ep.number,
             season: ep.season ?? 1,
-            rustEligible: ep.sources.some(
-              (source) =>
-                source.verifiedAt !== null && rustCanRepair(source.pageUrl),
+            rustEligible: hasEligibleRustSource(
+              ep.sources,
+              ep.anime?.slug ?? '',
+              ep.number,
+              ep.season ?? 1,
             ),
           },
           priority: PRIORITY.REPAIR,

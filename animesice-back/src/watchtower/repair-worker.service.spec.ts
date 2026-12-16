@@ -289,6 +289,52 @@ describe('RepairWorker', () => {
     expect(byKey.get('repair:a1:1:3')).toBe(false);
   });
 
+  it('marca rustEligible=false quando a única fonte Rust conflita com episódio/temporada', async () => {
+    m.brokenEps.push(
+      {
+        id: 'ep-wrong-season',
+        animeId: 'a1',
+        number: 10,
+        season: 1,
+        anime: { slug: 'kusuriya-3' },
+        sources: [
+          {
+            pageUrl: 'https://meusanimes.blog/e/kusuriya-1-episodio-10/',
+            verifiedAt: new Date(),
+          },
+        ],
+      },
+      {
+        id: 'ep-wrong-number',
+        animeId: 'a1',
+        number: 11,
+        season: 2,
+        anime: { slug: 'show' },
+        sources: [
+          {
+            pageUrl: 'https://animesonline.cloud/episodio/show-episodio-10/',
+            verifiedAt: new Date(),
+          },
+        ],
+      },
+    );
+    const worker = new RepairWorker(
+      m.prisma as any,
+      { enqueue: m.enqueue, enqueueMany: m.enqueueMany } as any,
+    );
+    await worker.sweep();
+
+    const payloads = m.enqueueMany.mock.calls[0]![0] as Array<{
+      dedupeKey: string;
+      payload: { rustEligible: boolean };
+    }>;
+    const byKey = new Map(
+      payloads.map((p) => [p.dedupeKey, p.payload.rustEligible]),
+    );
+    expect(byKey.get('repair:a1:1:10')).toBe(false);
+    expect(byKey.get('repair:a1:2:11')).toBe(false);
+  });
+
   it('atrasa o sweep quando o backlog de REPAIR já atingiu o cap', async () => {
     process.env.WT_REPAIR_MAX_PENDING = '10';
     m.prisma.watchtowerJob.count = jest.fn(async () => 10) as any;

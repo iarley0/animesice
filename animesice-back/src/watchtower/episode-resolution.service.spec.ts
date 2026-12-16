@@ -188,6 +188,19 @@ describe('EpisodeResolution', () => {
       ]);
     });
 
+    it('candidates ignora conflito explícito de episódio sem fazer probe', async () => {
+      m.health.rankedSources.mockResolvedValue(['topanimes']);
+      m.scrape.resolveCandidateUrlsForSource.mockResolvedValue([
+        'https://topanimes.net/episodio/slug-qualquer-episodio-5/',
+      ]);
+      global.fetch = jest.fn() as any;
+
+      const result = await m.resolution.candidates('slug-qualquer', 4);
+
+      expect(result).toEqual([]);
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
     it('candidates exclui fonte cuja URL retorna 404 em todos os templates', async () => {
       global.fetch = jest.fn(async () => ({ status: 404 }) as any);
       const result = await m.resolution.candidates('solo-leveling', 1);
@@ -214,6 +227,113 @@ describe('EpisodeResolution', () => {
         'https://meusanimes.blog/e/bleach-dublado-2-episodio-7/',
       );
       expect(urls).toContain('https://meusanimes.blog/e/bleach-episodio-7/');
+    });
+
+    it('candidates valida marcador de temporada contra slug local, não contra payload season', async () => {
+      m.health.rankedSources.mockResolvedValue(['topanimes']);
+      m.scrape.resolveCandidateUrlsForSource.mockResolvedValue([
+        'https://topanimes.net/anilist-alias-2nd-season-episodio-10/',
+        'https://topanimes.net/anilist-alias-3rd-season-episodio-10/',
+      ]);
+      global.fetch = jest.fn(async () => ({ status: 200 }) as any);
+
+      const result = await m.resolution.candidates(
+        'kusuriya-no-hitorigoto-3-dublado',
+        10,
+        1,
+      );
+
+      expect(result).toEqual([
+        {
+          sourceId: 'topanimes',
+          url: 'https://topanimes.net/anilist-alias-3rd-season-episodio-10/',
+        },
+      ]);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('candidates ignora episodeUrl explícita conflitante sem fazer probe', async () => {
+      m.health.rankedSources.mockResolvedValue([]);
+      global.fetch = jest.fn() as any;
+
+      const result = await m.resolution.candidates(
+        'show',
+        10,
+        2,
+        'https://meusanimes.blog/e/show-1-episodio-10/',
+      );
+
+      expect(result).toEqual([]);
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('candidates valida season > 1 quando animeSlug não tem sufixo de temporada', async () => {
+      m.health.rankedSources.mockResolvedValue(['topanimes']);
+      m.scrape.resolveCandidateUrlsForSource.mockResolvedValue([
+        'https://topanimes.net/episodio/show-1-episodio-10/',
+        'https://topanimes.net/episodio/show-2nd-season-episodio-10/',
+      ]);
+      global.fetch = jest.fn(async () => ({ status: 200 }) as any);
+
+      const result = await m.resolution.candidates('show', 10, 2);
+
+      expect(result).toEqual([
+        {
+          sourceId: 'topanimes',
+          url: 'https://topanimes.net/episodio/show-2nd-season-episodio-10/',
+        },
+      ]);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('resolveAndPublish em repair ignora rustFallbackUrl conflitante e faz extract normal', async () => {
+      m.episodeStore.set('a1:2:10', {
+        id: 'ep-1',
+        animeId: 'a1',
+        season: 2,
+        number: 10,
+        videoUrl: null,
+        embedUrl: null,
+      });
+      m.animeStore.set('a1', {
+        id: 'a1',
+        slug: 'show',
+        coverImage: null,
+        audio: 'LEGENDADO',
+      });
+      const extractExactSpy = jest
+        .spyOn(m.resolution, 'extractExact')
+        .mockResolvedValue({ candidates: [], triedSources: [] });
+      const extractSpy = jest.spyOn(m.resolution, 'extract').mockResolvedValue({
+        candidates: [
+          {
+            videoUrl: 'https://cdn.test/v.mp4',
+            sourceId: 'topanimes',
+            embedUrl:
+              'https://topanimes.net/episodio/show-2nd-season-episodio-10/',
+          },
+        ],
+        triedSources: ['topanimes'],
+      });
+      jest.spyOn(mediaProbe, 'probeMediaUrlDead').mockResolvedValue(false);
+
+      await m.resolution.resolveAndPublish({
+        animeId: 'a1',
+        episodeNumber: 10,
+        season: 2,
+        mode: 'repair',
+        rustFallbackUrl: 'https://meusanimes.blog/e/show-1-episodio-10/',
+        rustFallbackSourceId: 'meusanimes',
+      });
+
+      expect(extractExactSpy).not.toHaveBeenCalled();
+      expect(extractSpy).toHaveBeenCalledWith(
+        'show',
+        10,
+        2,
+        undefined,
+        'LEGENDADO',
+      );
     });
 
     it('candidates prioriza episodeUrl explícito e descarta se retornar 404', async () => {

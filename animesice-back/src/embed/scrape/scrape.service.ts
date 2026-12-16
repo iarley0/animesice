@@ -1,3 +1,4 @@
+import { episodeUrlIdentityConflict } from '@/common/episode-identity';
 import { probeMediaUrlDead } from '@/common/media-probe';
 // src/embed/scrape/scrape.service.ts
 import {
@@ -791,17 +792,31 @@ export class ScrapeService implements OnModuleInit {
       season,
       ua: UA_DESKTOP,
     };
+    let urls: string[] = [];
     if (typeof source.resolveEpisodeUrls === 'function') {
       try {
-        return await source.resolveEpisodeUrls(query);
+        urls = await source.resolveEpisodeUrls(query);
       } catch {
         return [];
       }
+    } else if (typeof source.templateUrls === 'function') {
+      urls = source.templateUrls(query);
     }
-    if (typeof source.templateUrls === 'function') {
-      return source.templateUrls(query);
-    }
-    return [];
+    return urls.filter((url) => {
+      const conflict = episodeUrlIdentityConflict(
+        url,
+        animeSlug,
+        episodeNumber,
+        season,
+      );
+      if (conflict) {
+        dbg(
+          `[SCRAPE] candidato descartado por conflito (${conflict}) source=${sourceId} slug=${animeSlug} s=${season} ep=${episodeNumber}`,
+        );
+        return false;
+      }
+      return true;
+    });
   }
 
   /**

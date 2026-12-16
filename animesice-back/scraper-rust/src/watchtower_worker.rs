@@ -233,13 +233,279 @@ fn source_matches_host(source_id: &str, url: &str) -> bool {
     }
 }
 
-fn episode_path_matches(url: &str, episode_number: i32) -> bool {
-    let Ok(parsed) = Url::parse(url) else {
-        return false;
+const MAX_BARE_SEASON: i32 = 20;
+const MAX_EXPLICIT_SEASON: i32 = 50;
+
+fn parse_ascii_i32(value: &str) -> Option<i32> {
+    if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    value.parse::<i32>().ok()
+}
+
+fn percent_decode_path(path: &str) -> String {
+    let bytes = path.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return path.to_owned();
+            }
+            let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) else {
+                return path.to_owned();
+            };
+            let Ok(decoded) = u8::from_str_radix(hex, 16) else {
+                return path.to_owned();
+            };
+            out.push(decoded);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| path.to_owned())
+}
+
+fn episode_path(url: &str) -> String {
+    let raw_path = Url::parse(url)
+        .map(|parsed| parsed.path().to_owned())
+        .unwrap_or_else(|_| url.split(['?', '#']).next().unwrap_or_default().to_owned());
+    percent_decode_path(&raw_path)
+        .trim_end_matches('/')
+        .to_ascii_lowercase()
+}
+
+fn extract_episodio_coordinates(path: &str) -> Vec<i32> {
+    let bytes = path.as_bytes();
+    let mut coords = Vec::new();
+    let mut offset = 0;
+    let needle = "episodio-";
+    while let Some(rel) = path[offset..].find(needle) {
+        let start = offset + rel;
+        let valid_before = start == 0 || matches!(bytes[start - 1], b'-' | b'_' | b'/');
+        let digits_start = start + needle.len();
+        let mut digits_end = digits_start;
+        while digits_end < bytes.len() && bytes[digits_end].is_ascii_digit() {
+            digits_end += 1;
+        }
+        let valid_after = digits_end == bytes.len()
+            || matches!(bytes[digits_end], b'-' | b'_' | b'/' | b'.');
+        if valid_before && digits_end > digits_start && valid_after {
+            if let Some(num) = parse_ascii_i32(&path[digits_start..digits_end]) {
+                coords.push(num);
+            }
+        }
+        offset = start + 1;
+    }
+    coords
+}
+
+fn strip_episodio_suffix(slug: &str) -> &str {
+    let bytes = slug.as_bytes();
+    let mut offset = 0;
+    let needle = "episodio-";
+    while let Some(rel) = slug[offset..].find(needle) {
+        let start = offset + rel;
+        let before_len = if start == 0 {
+            Some(0)
+        } else if matches!(bytes[start - 1], b'-' | b'_') {
+            Some(start - 1)
+        } else {
+            None
+        };
+        let digits_start = start + needle.len();
+        let mut digits_end = digits_start;
+        while digits_end < bytes.len() && bytes[digits_end].is_ascii_digit() {
+            digits_end += 1;
+        }
+        let valid_after =
+            digits_end == bytes.len() || matches!(bytes[digits_end], b'-' | b'_' | b'.');
+        if let Some(cut) = before_len {
+            if digits_end > digits_start && valid_after {
+                return &slug[..cut];
+            }
+        }
+        offset = start + 1;
+    }
+    slug
+}
+
+fn parse_x_coordinate(slug: &str) -> Option<(&str, i32, i32)> {
+    let (stem, coords) = slug.rsplit_once('-')?;
+    let (season_str, ep_str) = coords.split_once('x')?;
+    let season = parse_ascii_i32(season_str)?;
+    let episode = parse_ascii_i32(ep_str)?;
+    if !(1..=MAX_EXPLICIT_SEASON).contains(&season) {
+        return None;
+    }
+    Some((stem, season, episode))
+}
+
+fn strip_trailing_modifiers(mut slug: &str) -> &str {
+    loop {
+        if let Some(rest) = slug
+            .strip_suffix("-dublado")
+            .or_else(|| slug.strip_suffix("-legendado"))
+        {
+            slug = rest;
+            continue;
+        }
+        let mut stripped = None;
+        for tag in ["-part-", "-cour-", "-parte-"] {
+            if let Some((prefix, digits)) = slug.rsplit_once(tag) {
+                if parse_ascii_i32(digits).is_some() {
+                    stripped = Some(prefix);
+                    break;
+                }
+            }
+        }
+        if let Some(prefix) = stripped {
+            slug = prefix;
+            continue;
+        }
+        break;
+    }
+    slug
+}
+
+fn ordinal_season(value: &str) -> Option<i32> {
+    ["st", "nd", "rd", "th"].iter().find_map(|suffix| {
+        value
+            .strip_suffix(suffix)
+            .and_then(parse_ascii_i32)
+            .filter(|number| (1..=MAX_EXPLICIT_SEASON).contains(number))
+    })
+}
+
+fn explicit_season(slug: &str) -> Option<i32> {
+    let cleaned = strip_trailing_modifiers(slug);
+    let season_head = if cleaned.ends_with("-season") {
+        Some(cleaned)
+    } else if let Some((head, tail)) = cleaned.rsplit_once('-') {
+        (parse_ascii_i32(tail).is_some() && head.ends_with("-season")).then_some(head)
+    } else {
+        None
     };
-    let path = parsed.path().trim_end_matches('/');
-    let suffix = format!("-episodio-{episode_number}");
-    path.to_ascii_lowercase().ends_with(&suffix)
+
+    if let Some(head) = season_head {
+        if let Some(without_season) = head.strip_suffix("-season") {
+            if let Some((_, token)) = without_season.rsplit_once('-') {
+                if let Some(value) = ordinal_season(token) {
+                    return Some(value);
+                }
+                if let Some(value) =
+                    parse_ascii_i32(token).filter(|n| (1..=MAX_EXPLICIT_SEASON).contains(n))
+                {
+                    return Some(value);
+                }
+            }
+        }
+    }
+
+    if let Some((_, after)) = cleaned.rsplit_once("-season-") {
+        let season_digits = if parse_ascii_i32(after).is_some() {
+            Some(after)
+        } else if let Some((first, second)) = after.split_once('-') {
+            (parse_ascii_i32(first).is_some() && parse_ascii_i32(second).is_some())
+                .then_some(first)
+        } else {
+            None
+        };
+        if let Some(value) = season_digits
+            .and_then(parse_ascii_i32)
+            .filter(|n| (1..=MAX_EXPLICIT_SEASON).contains(n))
+        {
+            return Some(value);
+        }
+    }
+
+    None
+}
+
+fn bare_season(slug: &str, min_season: i32) -> Option<i32> {
+    let cleaned = strip_trailing_modifiers(slug);
+    let (_, suffix) = cleaned.rsplit_once('-')?;
+    let value = parse_ascii_i32(suffix)?;
+    (min_season..=MAX_BARE_SEASON)
+        .contains(&value)
+        .then_some(value)
+}
+
+fn franchise_season(slug: &str) -> Option<i32> {
+    let lower = slug.to_ascii_lowercase();
+    if let Some(explicit) = explicit_season(&lower).filter(|n| *n > 1) {
+        return Some(explicit);
+    }
+    bare_season(&lower, 2)
+}
+
+fn source_season(
+    slug: &str,
+    has_episode_marker: bool,
+    x_coordinate: Option<(&str, i32, i32)>,
+) -> Option<i32> {
+    if let Some((stem, x_season, _)) = x_coordinate {
+        if x_season == 1 {
+            if let Some(stem_season) = explicit_season(stem).or_else(|| bare_season(stem, 2)) {
+                return Some(stem_season);
+            }
+        }
+        return Some(x_season);
+    }
+
+    if !has_episode_marker {
+        return None;
+    }
+    let pre_episode = strip_episodio_suffix(slug);
+    if let Some(explicit) = explicit_season(pre_episode) {
+        return Some(explicit);
+    }
+
+    let bare = bare_season(pre_episode, 1);
+    if bare == Some(1) {
+        let cleaned = strip_trailing_modifiers(pre_episode);
+        let inner_stem = cleaned.strip_suffix("-1").unwrap_or(cleaned);
+        if let Some(inner_season) =
+            explicit_season(inner_stem).or_else(|| bare_season(inner_stem, 2))
+        {
+            return Some(inner_season);
+        }
+    }
+    bare
+}
+
+fn episode_url_identity_conflict(
+    url: &str,
+    anime_slug: &str,
+    episode_number: i32,
+    season: Option<i32>,
+) -> Option<&'static str> {
+    let path = episode_path(url);
+    let episode_coordinates = extract_episodio_coordinates(&path);
+    let slug = path.rsplit('/').next().unwrap_or_default();
+    let x_coordinate = parse_x_coordinate(slug);
+
+    if episode_coordinates
+        .iter()
+        .any(|coord| *coord != episode_number)
+        || x_coordinate.is_some_and(|(_, _, ep)| ep != episode_number)
+    {
+        return Some("episode");
+    }
+
+    let expected_season =
+        franchise_season(anime_slug).or_else(|| season.filter(|s| *s > 1));
+    let found_season = source_season(slug, !episode_coordinates.is_empty(), x_coordinate);
+    if expected_season.is_some()
+        && found_season.is_some()
+        && expected_season != found_season
+    {
+        Some("season")
+    } else {
+        None
+    }
 }
 
 fn is_public_ip(ip: IpAddr) -> bool {
@@ -399,12 +665,17 @@ async fn candidates(
         .get("season")
         .and_then(Value::as_i64)
         .unwrap_or(1) as i32;
+    let expected_season = job
+        .payload
+        .get("season")
+        .and_then(Value::as_i64)
+        .map(|season| season as i32);
     let mut out = Vec::new();
     let mut seen = HashSet::new();
     let rows = client
         .query(
             r#"
-            SELECT source."sourceId", source."pageUrl"
+            SELECT source."sourceId", source."pageUrl", anime."slug" AS "animeSlug"
             FROM "EpisodeSource" source
             JOIN "Episode" episode ON episode."id" = source."episodeId"
             JOIN "Anime" anime ON anime."id" = episode."animeId"
@@ -416,21 +687,38 @@ async fn candidates(
             &[&anime_id, &season, &number],
         )
         .await?;
+    let mut saw_supported_mapping = false;
     for row in rows {
         let source_id: String = row.get("sourceId");
         let page_url: String = row.get("pageUrl");
-        if rust_source_host(&page_url)
-            && source_matches_host(&source_id, &page_url)
-            && episode_path_matches(&page_url, number)
-            && seen.insert(page_url.clone())
-        {
-            out.push(Candidate {
-                source_id,
-                page_url,
-            });
+        let anime_slug: String = row.get("animeSlug");
+        if rust_source_host(&page_url) && source_matches_host(&source_id, &page_url) {
+            saw_supported_mapping = true;
+            if let Some(conflict) =
+                episode_url_identity_conflict(&page_url, &anime_slug, number, expected_season)
+            {
+                log_event(
+                    "repair_source_identity_conflict",
+                    json!({
+                        "jobId": job.id,
+                        "sourceId": source_id,
+                        "animeSlug": anime_slug,
+                        "episodeNumber": number,
+                        "season": expected_season,
+                        "conflict": conflict,
+                    }),
+                );
+                continue;
+            }
+            if seen.insert(page_url.clone()) {
+                out.push(Candidate {
+                    source_id,
+                    page_url,
+                });
+            }
         }
     }
-    let _ = episode;
+    let _ = (episode, saw_supported_mapping);
     Ok(out)
 }
 
@@ -692,6 +980,29 @@ async fn handoff_browser_required(
     Ok(())
 }
 
+async fn handoff_no_valid_mapping(
+    client: &Client,
+    job: &Job,
+) -> Result<(), tokio_postgres::Error> {
+    let fallback = json!({
+        "rustFallbackAt": SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(),
+        "rustFallbackReason": "no_verified_supported_episode_mapping",
+    });
+    client
+        .execute(
+            r#"UPDATE "WatchtowerJob" SET
+                 "payload" = jsonb_set("payload", '{rustEligible}', 'false'::jsonb, true) || $4,
+                 "status" = 'PENDING', "nextRunAt" = NOW(), "lockedBy" = NULL,
+                 "lockedAt" = NULL, "lastError" = 'rust_no_verified_supported_episode_mapping',
+                 "updatedAt" = NOW()
+               WHERE "id" = $1 AND "lockedBy" = $2 AND "status" = 'RUNNING'
+                 AND "lockedAt" > NOW() - ($3 * INTERVAL '1 second')"#,
+            &[&job.id, &job.locked_by, &LEASE_VALID_FOR_SECONDS, &fallback],
+        )
+        .await?;
+    Ok(())
+}
+
 async fn process_job(client: &mut Client, job: &Job) -> Result<(), tokio_postgres::Error> {
     let Some(episode) = fetch_episode(client, job).await? else {
         enqueue_scan_and_complete(client, job).await?;
@@ -721,7 +1032,8 @@ async fn process_job(client: &mut Client, job: &Job) -> Result<(), tokio_postgre
     }
     let candidates = candidates(client, job, &episode).await?;
     if candidates.is_empty() {
-        fail_job(client, job, "rust_no_verified_supported_episode_mapping").await?;
+        handoff_no_valid_mapping(client, job).await?;
+        log_event("repair_no_valid_mapping_handed_to_node", json!({"jobId": job.id}));
         return Ok(());
     }
 
@@ -916,5 +1228,184 @@ async fn main() {
             }
             _ = sleep(Duration::from_millis(10)) => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::episode_url_identity_conflict;
+    use serde::Deserialize;
+
+    fn episode_path_matches(
+        url: &str,
+        episode_number: i32,
+        payload_season: Option<i32>,
+        anime_slug: &str,
+    ) -> bool {
+        episode_url_identity_conflict(url, anime_slug, episode_number, payload_season).is_none()
+    }
+
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct EpisodeIdentityFixture {
+        name: String,
+        url: String,
+        anime_slug: String,
+        episode_number: i32,
+        season: Option<i32>,
+        expected: Option<String>,
+    }
+
+    #[test]
+    fn shared_episode_identity_fixtures_match_typescript() {
+        let raw = include_str!("../../src/common/episode-identity.fixtures.json");
+        let fixtures: Vec<EpisodeIdentityFixture> =
+            serde_json::from_str(raw).expect("valid fixture json");
+        assert!(!fixtures.is_empty());
+        for fixture in fixtures {
+            let actual = episode_url_identity_conflict(
+                &fixture.url,
+                &fixture.anime_slug,
+                fixture.episode_number,
+                fixture.season,
+            );
+            assert_eq!(
+                actual,
+                fixture.expected.as_deref(),
+                "fixture mismatch for '{}': url={} slug={} ep={} season={:?}",
+                fixture.name,
+                fixture.url,
+                fixture.anime_slug,
+                fixture.episode_number,
+                fixture.season
+            );
+            assert_eq!(
+                episode_path_matches(
+                    &fixture.url,
+                    fixture.episode_number,
+                    fixture.season,
+                    &fixture.anime_slug
+                ),
+                fixture.expected.is_none(),
+                "episode_path_matches mismatch for '{}'",
+                fixture.name
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_explicit_episode_and_season_conflicts() {
+        assert!(!episode_path_matches(
+            "https://source.test/episodio/show-episodio-11/",
+            10,
+            Some(1),
+            "show",
+        ));
+        assert!(!episode_path_matches(
+            "https://source.test/episodio/show-3rd-season-episodio-10/",
+            10,
+            Some(2),
+            "show",
+        ));
+        assert!(!episode_path_matches(
+            "https://source.test/episodio/show-3-episodio-10/",
+            10,
+            Some(2),
+            "show",
+        ));
+        assert!(!episode_path_matches(
+            "https://source.test/episodios/show-3x10/",
+            10,
+            Some(2),
+            "show",
+        ));
+    }
+
+    #[test]
+    fn accepts_matching_coordinates_and_unknown_identity() {
+        assert!(episode_path_matches(
+            "https://source.test/episodio/show-3rd-season-episodio-10/",
+            10,
+            Some(3),
+            "show",
+        ));
+        assert!(episode_path_matches(
+            "https://source.test/episodio/show-3-episodio-10/",
+            10,
+            Some(3),
+            "show",
+        ));
+        assert!(episode_path_matches(
+            "https://source.test/episodios/show-3x10/",
+            10,
+            Some(3),
+            "show",
+        ));
+        assert!(episode_path_matches(
+            "https://source.test/episode/show/10",
+            10,
+            Some(3),
+            "show",
+        ));
+        assert!(episode_path_matches(
+            "https://source.test/episodios/show-3x10/",
+            10,
+            None,
+            "show",
+        ));
+    }
+
+    #[test]
+    fn franchise_slug_season_takes_precedence_over_internal_season() {
+        assert!(!episode_path_matches(
+            "https://source.test/episodio/show-3rd-season-episodio-10/",
+            10,
+            Some(1),
+            "show-2-dublado",
+        ));
+        assert!(!episode_path_matches(
+            "https://source.test/episodio/show-3rd-season-episodio-10/",
+            10,
+            Some(3),
+            "show-2-dublado",
+        ));
+        assert!(!episode_path_matches(
+            "https://source.test/episodio/alias-3rd-season-episodio-10/",
+            10,
+            Some(1),
+            "show-2-dublado",
+        ));
+    }
+
+    #[test]
+    fn payload_season_only_applies_when_greater_than_one() {
+        assert!(episode_path_matches(
+            "https://source.test/episodio/show-2nd-season-episodio-10/",
+            10,
+            Some(1),
+            "show-dublado",
+        ));
+        assert!(!episode_path_matches(
+            "https://source.test/episodio/show-3rd-season-episodio-10/",
+            10,
+            Some(2),
+            "show-dublado",
+        ));
+    }
+
+    #[test]
+    fn anime_slug_season_can_identify_target_season() {
+        assert!(episode_path_matches(
+            "https://source.test/episodio/show-3rd-season-episodio-10/",
+            10,
+            Some(1),
+            "show-3-dublado",
+        ));
+        assert!(episode_path_matches(
+            "https://source.test/episodio/show-3rd-season-episodio-10/",
+            10,
+            None,
+            "show-3rd-season-dublado",
+        ));
     }
 }

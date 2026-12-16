@@ -16,6 +16,7 @@ import {
   signedExpiryDead,
   shouldReextractMedia,
 } from '@/common/media-probe';
+import { episodeUrlIdentityConflict } from '@/common/episode-identity';
 import { refererForMediaUrl } from '@/common/url-utils';
 import {
   MEDIA_HOST_TRUST_TTL_MS,
@@ -365,6 +366,9 @@ export class StreamingService implements OnModuleDestroy {
   private async getAvailableSources(
     episodeId: string,
     audio: AudioType,
+    animeSlug: string,
+    episodeNumber: number,
+    season: number,
   ): Promise<AvailableStreamSource[]> {
     const rows = await this.prisma.episodeSource.findMany({
       where: { episodeId, audio, verifiedAt: { not: null }, lastError: null },
@@ -378,9 +382,21 @@ export class StreamingService implements OnModuleDestroy {
       meusanimes: 'Meus Animes',
       topanimes: 'Top Animes',
     };
-    const supported = rows.filter(({ sourceId, pageUrl }) =>
-      this.scrapeService.supportsSource(sourceId, pageUrl),
-    );
+    const supported = rows.filter(({ sourceId, pageUrl }) => {
+      const conflict = episodeUrlIdentityConflict(
+        pageUrl,
+        animeSlug,
+        episodeNumber,
+        season,
+      );
+      if (conflict) {
+        dbg(
+          `[STREAM] fonte descartada por conflito (${conflict}) source=${sourceId} slug=${animeSlug} s=${season} ep=${episodeNumber}`,
+        );
+        return false;
+      }
+      return this.scrapeService.supportsSource(sourceId, pageUrl);
+    });
     const available = await Promise.all(
       supported.map(async ({ sourceId, pageUrl }) =>
         (await this.scrapeService.isSourceDisabled(sourceId, pageUrl))
@@ -686,6 +702,18 @@ export class StreamingService implements OnModuleDestroy {
     );
 
     for (const source of sourceUrls) {
+      const conflict = episodeUrlIdentityConflict(
+        source.pageUrl,
+        animeSlug,
+        episodeNumber,
+        season,
+      );
+      if (conflict) {
+        dbg(
+          `[STREAM] URL persistida descartada por conflito (${conflict}) source=${source.sourceId ?? 'legacy'} slug=${animeSlug} s=${season} ep=${episodeNumber}`,
+        );
+        continue;
+      }
       if (
         selectedSourceId &&
         !this.scrapeService.supportsSource(selectedSourceId, source.pageUrl)
@@ -754,9 +782,23 @@ export class StreamingService implements OnModuleDestroy {
             async (url) => !(await probeMediaUrlDead(url, true)),
           );
         if (fallback?.videoUrl) {
-          rawVideoUrl = fallback.videoUrl;
-          winningSourceId = fallback.sourceId;
-          winningPageUrl = fallback.pageUrl;
+          const fallbackConflict = fallback.pageUrl
+            ? episodeUrlIdentityConflict(
+                fallback.pageUrl,
+                animeSlug,
+                episodeNumber,
+                season,
+              )
+            : null;
+          if (fallbackConflict) {
+            dbg(
+              `[STREAM] fallback ranqueado descartado por conflito (${fallbackConflict}) source=${fallback.sourceId} slug=${animeSlug} s=${season} ep=${episodeNumber}`,
+            );
+          } else {
+            rawVideoUrl = fallback.videoUrl;
+            winningSourceId = fallback.sourceId;
+            winningPageUrl = fallback.pageUrl;
+          }
         }
       } catch (err) {
         dbg(
@@ -917,7 +959,13 @@ export class StreamingService implements OnModuleDestroy {
       anime.published === false && anime.catalogUnpublished === true;
 
     const [availableSources, resolved] = await Promise.all([
-      this.getAvailableSources(episode.id, anime.audio),
+      this.getAvailableSources(
+        episode.id,
+        anime.audio,
+        anime.slug,
+        episodeNumber,
+        season,
+      ),
       this.resolveVideo(
         episode,
         anime.slug,
@@ -1009,6 +1057,9 @@ export class StreamingService implements OnModuleDestroy {
     const availableSources = await this.getAvailableSources(
       episode.id,
       anime.audio,
+      anime.slug,
+      episodeNumber,
+      season,
     );
     if (
       selectedSourceId &&
@@ -1523,7 +1574,13 @@ export class StreamingService implements OnModuleDestroy {
       playerEmbed,
       reextracted: true,
       apiOriginBackend,
-      availableSources: await this.getAvailableSources(episode.id, anime.audio),
+      availableSources: await this.getAvailableSources(
+        episode.id,
+        anime.audio,
+        anime.slug,
+        job.episodeNumber,
+        job.season,
+      ),
       selectedSourceId: job.sourceId ?? null,
     });
   }
