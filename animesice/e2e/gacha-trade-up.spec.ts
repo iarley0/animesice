@@ -294,7 +294,7 @@ test("pular durante o carregamento do módulo Three é aplicado ao iniciar", asy
     await expect(reveal.getByRole("button", { name: "Pular animação" }))
       .toBeVisible();
     await reveal.getByRole("button", { name: "Pular animação" }).click();
-    await page.route("**/_next/static/chunks/**", async (route) => {
+    await page.route("**/chunks/**", async (route) => {
       if (route.request().resourceType() === "script") {
         markChunkRequested();
         await chunkGate;

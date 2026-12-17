@@ -4,12 +4,12 @@ set -eu
 MOCK_BACKEND_PORT=${MOCK_BACKEND_PORT:-3001}
 E2E_APP_PORT=${E2E_APP_PORT:-3000}
 mock_backend_pid=
-next_server_pid=
+rustjx_server_pid=
 
 cleanup() {
-  if [ -n "$next_server_pid" ]; then
-    kill "$next_server_pid" 2>/dev/null || true
-    wait "$next_server_pid" 2>/dev/null || true
+  if [ -n "$rustjx_server_pid" ]; then
+    kill "$rustjx_server_pid" 2>/dev/null || true
+    wait "$rustjx_server_pid" 2>/dev/null || true
   fi
   if [ -n "$mock_backend_pid" ]; then
     kill "$mock_backend_pid" 2>/dev/null || true
@@ -30,7 +30,7 @@ MOCK_BACKEND_PORT="$MOCK_BACKEND_PORT" node -e '
   });
 '
 
-MOCK_BACKEND_PORT="$MOCK_BACKEND_PORT" node e2e/mock-backend.js \
+MOCK_BACKEND_PORT="$MOCK_BACKEND_PORT" E2E_APP_PORT="$E2E_APP_PORT" node e2e/mock-backend.js \
   >"/tmp/mock-backend-${MOCK_BACKEND_PORT}.log" 2>&1 &
 mock_backend_pid=$!
 
@@ -56,17 +56,19 @@ MOCK_BACKEND_PORT="$MOCK_BACKEND_PORT" node -e '
 
 MOCK_BACKEND_PORT="$MOCK_BACKEND_PORT" \
 INCLUDE_LOCAL_API=1 \
+PUBLIC_SITE_URL="http://localhost:${E2E_APP_PORT}" \
+PUBLIC_API_URL="http://localhost:${MOCK_BACKEND_PORT}" \
+PUBLIC_ADSENSE_SLOT=0000000001 \
 NEXT_PUBLIC_API_URL="http://localhost:${MOCK_BACKEND_PORT}" \
 NEXT_PUBLIC_ADSENSE_SLOT=0000000001 \
-bun run build >"/tmp/next-build-${E2E_APP_PORT}.log" 2>&1
+bun run build >"/tmp/rustjx-build-${E2E_APP_PORT}.log" 2>&1
 
-mkdir -p .next/standalone/.next/static .next/standalone/public
-cp -R .next/static/. .next/standalone/.next/static/
-cp -R public/. .next/standalone/public/
-
-INCLUDE_LOCAL_API=1 \
-NEXT_PUBLIC_API_URL="http://localhost:${MOCK_BACKEND_PORT}" \
+BIND_ADDR=127.0.0.1 \
 PORT="$E2E_APP_PORT" \
-node .next/standalone/server.js &
-next_server_pid=$!
-wait "$next_server_pid"
+INCLUDE_LOCAL_API=1 \
+MOCK_BACKEND_PORT="$MOCK_BACKEND_PORT" \
+PUBLIC_SITE_URL="http://localhost:${E2E_APP_PORT}" \
+PUBLIC_API_URL="http://localhost:${MOCK_BACKEND_PORT}" \
+./target/release/animesice >"/tmp/rustjx-server-${E2E_APP_PORT}.log" 2>&1 &
+rustjx_server_pid=$!
+wait "$rustjx_server_pid"

@@ -1,59 +1,82 @@
 # syntax=docker/dockerfile:1
 
 ############################
-# deps — instala dependencias com lockfile
+# deps — instala dependências JavaScript com lockfile
 ############################
-FROM node:22-alpine AS deps
-COPY --from=oven/bun:1.4.5-alpine /usr/local/bin/bun /usr/local/bin/bun
+FROM node:22-slim AS deps
+COPY --from=oven/bun:1.4.5-slim /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
 
 ############################
-# builder — build de producao (NEXT_PUBLIC_* inlined no bundle do client)
+# assets — gera dist/server.js, dist/style.css, dist/head.html, routes.rs e chunks/ ESM
 ############################
-FROM node:22-alpine AS builder
-COPY --from=oven/bun:1.4.5-alpine /usr/local/bin/bun /usr/local/bin/bun
+FROM node:22-slim AS assets
+COPY --from=oven/bun:1.4.5-slim /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
-# Variaveis publicas usadas em build-time (substituem as do .env.local local).
+# Variáveis públicas injetadas no bundle (aceita PUBLIC_* e fallback legado NEXT_PUBLIC_*).
+ARG PUBLIC_API_URL
 ARG NEXT_PUBLIC_API_URL
-ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-https://api.animesice.app/api}
+ENV PUBLIC_API_URL=${PUBLIC_API_URL:-${NEXT_PUBLIC_API_URL:-https://api.animesice.app/api}}
+ARG PUBLIC_SITE_URL
 ARG NEXT_PUBLIC_SITE_URL
-ENV NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL:-https://animesice.app}
+ENV PUBLIC_SITE_URL=${PUBLIC_SITE_URL:-${NEXT_PUBLIC_SITE_URL:-https://animesice.app}}
+ARG PUBLIC_ASSET_URL
+ARG NEXT_PUBLIC_ASSET_URL
+ENV PUBLIC_ASSET_URL=${PUBLIC_ASSET_URL:-${NEXT_PUBLIC_ASSET_URL:-https://animesice.vercel.app}}
+ARG PUBLIC_TURNSTILE_SITEKEY
 ARG NEXT_PUBLIC_TURNSTILE_SITEKEY
-ENV NEXT_PUBLIC_TURNSTILE_SITEKEY=${NEXT_PUBLIC_TURNSTILE_SITEKEY:-0x4AAAAAAEJ2yW0QjDiK6Rmj}
+ENV PUBLIC_TURNSTILE_SITEKEY=${PUBLIC_TURNSTILE_SITEKEY:-${NEXT_PUBLIC_TURNSTILE_SITEKEY:-0x4AAAAAAEJ2yW0QjDiK6Rmj}}
+ARG PUBLIC_ADSENSE_CLIENT
 ARG NEXT_PUBLIC_ADSENSE_CLIENT
-ENV NEXT_PUBLIC_ADSENSE_CLIENT=${NEXT_PUBLIC_ADSENSE_CLIENT:-ca-pub-2885915887212760}
+ENV PUBLIC_ADSENSE_CLIENT=${PUBLIC_ADSENSE_CLIENT:-${NEXT_PUBLIC_ADSENSE_CLIENT:-ca-pub-2885915887212760}}
+ARG PUBLIC_ADSENSE_SLOT
 ARG NEXT_PUBLIC_ADSENSE_SLOT
-ENV NEXT_PUBLIC_ADSENSE_SLOT=${NEXT_PUBLIC_ADSENSE_SLOT:-}
+ENV PUBLIC_ADSENSE_SLOT=${PUBLIC_ADSENSE_SLOT:-${NEXT_PUBLIC_ADSENSE_SLOT:-}}
 ARG INCLUDE_LOCAL_API
 ENV INCLUDE_LOCAL_API=${INCLUDE_LOCAL_API:-0}
+ARG EPISODE_FAST_SHELL_ENABLED
+ENV EPISODE_FAST_SHELL_ENABLED=${EPISODE_FAST_SHELL_ENABLED:-false}
 
-RUN bun run build
+RUN bun run typecheck && bun run bundle && bun run check:chunk-recovery
 
 ############################
-# runner — servidor Next standalone (minimo, pronto pra prod)
+# builder — compila o binário nativo RustJX
 ############################
-FROM node:22-alpine AS runner
+FROM rust:1-bookworm AS builder
+WORKDIR /app
+COPY Cargo.toml Cargo.lock ./
+COPY server ./server
+COPY --from=assets /app/dist ./dist
+RUN cargo build --release --locked
+
+############################
+# runner — runtime mínimo sem Node.js, Bun ou Cargo
+############################
+FROM debian:bookworm-slim AS runner
 WORKDIR /app
 
-ENV NODE_ENV=production
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --system --gid 1001 animesice \
+    && useradd --system --uid 1001 --gid 1001 --home-dir /app --no-create-home animesice
+
+ENV BIND_ADDR=0.0.0.0
 ENV PORT=3000
-ENV HOSTNAME=0.0.0.0
-ENV NEXT_TELEMETRY_DISABLED=1
+ENV RUST_LOG=info
 
-RUN addgroup --system --gid 1001 nodejs \
-    && adduser --system --uid 1001 nextjs
+COPY --from=builder --chown=animesice:animesice /app/target/release/animesice ./animesice
+COPY --from=assets --chown=animesice:animesice /app/dist/chunks ./dist/chunks
+COPY --from=assets --chown=animesice:animesice /app/public ./public
 
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["./animesice", "--healthcheck"]
 
-USER nextjs
+USER animesice
 EXPOSE 3000
 
-CMD ["node", "server.js"]
+CMD ["./animesice"]

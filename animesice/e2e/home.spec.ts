@@ -195,7 +195,7 @@ test.describe("Homepage & Shelf Navigation", () => {
   }) => {
     await page.goto("/inicio");
 
-    // NEXT_PUBLIC_ADSENSE_SLOT=0000000001 no build do e2e (playwright.config).
+    // PUBLIC_ADSENSE_SLOT=0000000001 no build do e2e (e2e/start-test-server.sh).
     const slot = page.locator("ins.adsbygoogle[data-ad-slot='0000000001']");
     await expect(slot).toHaveCount(1);
 

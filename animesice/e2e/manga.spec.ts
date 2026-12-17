@@ -8,7 +8,7 @@ const appOrigin = new URL(
 ).origin;
 const mockBackendPort = process.env.MOCK_BACKEND_PORT || "3001";
 const apiOrigin = new URL(
-  process.env.NEXT_PUBLIC_API_URL || `http://localhost:${mockBackendPort}/api`,
+  process.env.PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL || `http://localhost:${mockBackendPort}/api`,
 ).origin;
 
 /** Minimal valid 1x1 PNG (67 bytes) for real binary upload & reader rendering. */
@@ -960,7 +960,7 @@ test.describe("Manga platform E2E", () => {
   test("Watchtower integra GET, PATCH e execução manual no backend QA local", async ({ page }) => {
     test.skip(!isRealBackend, "Requer E2E_REAL_BACKEND=1 com backend QA local");
 
-    expect(isLoopback(new URL(process.env.NEXT_PUBLIC_API_URL || `http://localhost:${mockBackendPort}/api`).hostname)).toBe(true);
+    expect(isLoopback(new URL(process.env.PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL || `http://localhost:${mockBackendPort}/api`).hostname)).toBe(true);
     const adminEmail = process.env.E2E_ADMIN_EMAIL || "";
     const adminPassword = process.env.E2E_ADMIN_PASSWORD || "";
     expect(adminEmail).not.toBe("");

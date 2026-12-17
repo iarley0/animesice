@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   lint-typecheck-build:
-    name: Lint · typecheck · build
+    name: Lint · typecheck · test · build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,23 +21,25 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
       - uses: actions/cache@v4
         with:
           path: ~/.bun/install/cache
           key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
       - run: bun install --frozen-lockfile
-      - run: bun x tsc --noEmit
-      # ESLint CLI direto — `next lint` está deprecated (quebra no Next 16).
-      - run: bun x eslint app src --ext .ts,.tsx
+      - run: bun run typecheck
+      - run: bun run lint
       - run: bun run test:donations
+      - run: bun run test:vip
       - run: bun run check:skip-times
-      # Build com a API de produção (as páginas com fallback não quebram o
-      # build se a API estiver fora — o serverFetchJson tem fallbacks).
-      # NEXT_PUBLIC_API_URL precisa do sufixo /api (global prefix do backend)
-      # — api.ts normaliza mesmo sem ele, mas o build de CI testa o valor real.
+      - run: bun run test:server
+      - run: bun run test:runtime
+      # Build com a API de produção (loaders têm fallback seguro em ausência da API).
       - run: bun run build
         env:
-          NEXT_PUBLIC_API_URL: https://api.animesice.app/api
+          PUBLIC_API_URL: https://api.animesice.app/api
+          PUBLIC_SITE_URL: https://animesice.app
           INCLUDE_LOCAL_API: "0"
       - run: bun run check:chunk-recovery
