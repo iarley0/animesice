@@ -26,8 +26,8 @@ const env = {
   PORT: port,
   INCLUDE_LOCAL_API: process.env.INCLUDE_LOCAL_API || "1",
   MOCK_BACKEND_PORT: mockPort,
-  PUBLIC_API_URL: process.env.PUBLIC_API_URL || `http://localhost:${mockPort}/api`,
-  PUBLIC_SITE_URL: process.env.PUBLIC_SITE_URL || `http://${host === "0.0.0.0" ? "localhost" : host}:${port}`,
+  PUBLIC_API_URL: process.env.PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_URL || `http://localhost:${mockPort}/api`,
+  PUBLIC_SITE_URL: process.env.PUBLIC_SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || `http://${host === "0.0.0.0" ? "localhost" : host}:${port}`,
 };
 
 let serverProcess = null;

@@ -62,14 +62,18 @@ impl<K: Eq + std::hash::Hash + Clone, V: Clone> TimedCache<K, V> {
         let (value, expires_at) = self.map.get(key)?.clone();
         if now >= expires_at {
             self.map.remove(key);
+            self.order.retain(|k| k != key);
             return None;
         }
         Some(value)
     }
 
     fn insert(&mut self, key: K, value: V, ttl: Duration, now: Instant) {
-        if self.map.len() >= self.max {
+        if self.map.len() >= self.max && !self.map.contains_key(&key) {
             self.map.retain(|_, (_, exp)| now < *exp);
+            if self.map.len() < self.order.len() {
+                self.order.retain(|k| self.map.contains_key(k));
+            }
             while self.map.len() >= self.max {
                 let Some(oldest) = self.order.pop_front() else { break };
                 self.map.remove(&oldest);
@@ -106,6 +110,9 @@ impl RateLimiter {
         }
         if self.entries.len() >= MAX_RATE_ENTRIES {
             self.entries.retain(|_, entry| now < entry.reset_at);
+            if self.entries.len() < self.order.len() {
+                self.order.retain(|k| self.entries.contains_key(k));
+            }
             while self.entries.len() >= MAX_RATE_ENTRIES {
                 let Some(oldest) = self.order.pop_front() else { break };
                 self.entries.remove(&oldest);
@@ -392,6 +399,33 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::net::TcpListener;
     use tower::ServiceExt;
+
+    #[test]
+    fn expired_skip_keys_do_not_evict_fresh_results() {
+        let mut cache = TimedCache::new(2);
+        let now = Instant::now();
+        cache.insert(1, "old", SKIP_EMPTY_TTL, now);
+        cache.insert(2, "second", SKIP_HIT_TTL, now);
+        let later = now + SKIP_EMPTY_TTL;
+        assert_eq!(cache.get(&1, later), None);
+        cache.insert(1, "fresh", SKIP_HIT_TTL, later);
+        cache.insert(3, "third", SKIP_HIT_TTL, later);
+        assert_eq!(cache.get(&1, later), Some("fresh"));
+        cache.insert(4, "fourth", SKIP_HIT_TTL, later + SKIP_HIT_TTL);
+        assert_eq!(cache.order.len(), cache.map.len());
+    }
+
+    #[test]
+    fn expired_rate_windows_release_their_keys() {
+        let mut limiter = RateLimiter::new();
+        let now = Instant::now();
+        for window in 0..3 {
+            for id in 0..MAX_RATE_ENTRIES {
+                assert!(limiter.allow(format!("{window}-{id}"), now + RATE_WINDOW * window));
+            }
+            assert_eq!(limiter.order.len(), MAX_RATE_ENTRIES);
+        }
+    }
 
     #[test]
     fn sanitizes_sorts_and_deduplicates_intervals() {

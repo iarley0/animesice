@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures";
-import { blockAds } from "./helpers";
+import { blockAds, loginAs } from "./helpers";
 
 test.describe("RustJX SSR, hidratação, SPA, SEO e segurança", () => {
   test("renderiza SSR completo sem JavaScript nas rotas principais", async ({ browser }) => {
@@ -51,6 +51,38 @@ test.describe("RustJX SSR, hidratação, SPA, SEO e segurança", () => {
     await expect(page.getByRole("heading", { name: "Sua próxima história começa aqui." })).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
+
+  for (const path of ["/vip", "/doacoes"]) {
+    const vip = path === "/vip";
+    test(`mantém o PIX de ${path} se a primeira consulta de status falhar`, async ({ page }) => {
+      await blockAds(page);
+      await loginAs(page);
+      const checkoutUrl = "https://example.test/pix";
+      const api = vip ? "vip" : "donations";
+      await page.route(`**/api/${api}/${vip ? "public" : "overview"}`, route => route.fulfill({
+        json: vip ? {
+          config: { paymentAvailable: true },
+          plans: [{ packages: [{ id: "1", code: "vip", label: "VIP", priceCents: 2000, durationDays: 30 }] }],
+        } : {
+          config: { livePixAvailable: true, minAmountCents: 100, maxAmountCents: 5000, suggestedAmountsCents: [], featuredAmountCents: 2000, vipDays: 30 },
+          latest: [], leaderboards: { week: [], month: [], year: [] },
+        },
+      }));
+      await page.route(`**/api/${api}/checkout`, route => route.fulfill({
+        json: { id: "pix1", amountCents: 2000, durationDays: 30, status: "PENDING", checkoutUrl },
+      }));
+      await page.route(`**/api/${api}/${vip ? "orders" : "tx"}/pix1`, route =>
+        route.fulfill({ status: 503, json: {} }));
+
+      await page.goto(path);
+      const pay = page.getByRole("button", { name: vip ? /Pagar .* via PIX/i : /Gerar PIX/i });
+      await pay.click();
+      await expect(page).toHaveURL(`${path}?${vip ? "order" : "tx"}=pix1`);
+      await expect(page.getByText("Falha temporária ao verificar o pagamento.")).toBeVisible();
+      await expect(page.getByRole("link", { name: "Abrir pagamento PIX" })).toHaveAttribute("href", checkoutUrl);
+      await expect(pay).toHaveCount(0);
+    });
+  }
 
   test("expõe metadados SEO, feeds, imagem OG, redirects 308, 404 real e endpoints operacionais", async ({ request }) => {
     const health = await request.get("/healthz");

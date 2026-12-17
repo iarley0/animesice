@@ -111,7 +111,7 @@ export function startNavigation<P extends Page>(
     let replace = mode !== "push";
     try {
       const response = await getPage(url, signal);
-      if ((!response.ok && response.status !== 404) ||
+      if ((!response.ok && ![404, 502, 503].includes(response.status)) ||
           response.headers.get("content-type")?.split(";")[0] !== mediaType) {
         throw new Error("A rota requer navegação de documento");
       }

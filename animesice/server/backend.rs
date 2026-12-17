@@ -15,15 +15,24 @@ const MAX_JSON: usize = 8 * 1024 * 1024;
 const MAX_ENTRIES: usize = 128;
 const MAX_ENTRY: usize = 512 * 1024;
 
+#[derive(Default)]
+enum Entry {
+    #[default]
+    Empty,
+    Ready(Instant, Vec<u8>),
+    Failed(Instant, StatusCode),
+    Uncacheable(Instant),
+}
+
 // Cada chave tem sua própria fila. Invalidar remove a referência mesmo com um fetch em curso.
-type Entry = Arc<Mutex<Option<(Instant, Vec<u8>)>>>;
+type Cache = HashMap<String, Arc<Mutex<Entry>>>;
 
 #[derive(Clone)]
 pub struct Backend {
     pub client: Client,
     pub api: String,
     pub site: String,
-    cache: Arc<Mutex<HashMap<String, Entry>>>,
+    cache: Arc<Mutex<Cache>>,
 }
 
 impl Backend {
@@ -89,11 +98,35 @@ impl Backend {
             }
             cache.entry(path.to_owned()).or_default().clone()
         };
-        let mut cached = entry.lock().await;
-        if let Some((time, body)) = &*cached && time.elapsed().as_secs() < ttl {
-            return serde_json::from_slice(body).map_err(|_| StatusCode::BAD_GATEWAY);
+        let started = Instant::now();
+        // Três tentativas de 8 s mais 900 ms de espera entre tentativas.
+        let mut cached = tokio::time::timeout(Duration::from_secs(25), entry.lock()).await
+            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+        match &*cached {
+            Entry::Ready(time, body) if time.elapsed().as_secs() < ttl => {
+                return serde_json::from_slice(body).map_err(|_| StatusCode::BAD_GATEWAY);
+            }
+            // Só quem já aguardava a consulta compartilha a falha.
+            Entry::Failed(time, status) if *time >= started => return Err(*status),
+            Entry::Uncacheable(time) if *time >= started => {
+                drop(cached);
+                return read_json(self.fetch(path).await?).await.ok_or(StatusCode::BAD_GATEWAY);
+            }
+            _ => {}
         }
-        *cached = None;
+        match self.fetch_entry(path).await {
+            Ok((data, entry)) => {
+                *cached = entry;
+                Ok(data)
+            }
+            Err(status) => {
+                *cached = Entry::Failed(Instant::now(), status);
+                Err(status)
+            }
+        }
+    }
+
+    async fn fetch_entry(&self, path: &str) -> Result<(Value, Entry), StatusCode> {
         let response = self.fetch(path).await?;
         let headers = response.headers();
         let shared = !headers.contains_key(header::SET_COOKIE)
@@ -105,10 +138,12 @@ impl Backend {
             });
         let bytes = read_body(response).await.ok_or(StatusCode::BAD_GATEWAY)?;
         let data = serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_GATEWAY)?;
-        if shared && bytes.len() <= MAX_ENTRY {
-            *cached = Some((Instant::now(), bytes));
-        }
-        Ok(data)
+        let entry = if shared && bytes.len() <= MAX_ENTRY {
+            Entry::Ready(Instant::now(), bytes)
+        } else {
+            Entry::Uncacheable(Instant::now())
+        };
+        Ok((data, entry))
     }
 
     pub async fn invalidate(&self) {
@@ -159,4 +194,36 @@ pub async fn proxy(Extension(backend): Extension<Backend>, request: Request) -> 
     *response.status_mut() = status;
     *response.headers_mut() = headers;
     Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{Router, routing::get};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[tokio::test]
+    async fn simultaneous_reads_share_failed_retries_but_later_reads_recover() {
+        let hits = Arc::new(AtomicUsize::new(0));
+        let counter = hits.clone();
+        let api = Router::new().route("/api/latest", get(move || {
+            let hit = counter.fetch_add(1, Ordering::Relaxed);
+            async move {
+                let status = if hit < 3 { StatusCode::SERVICE_UNAVAILABLE } else { StatusCode::OK };
+                (status, [(header::CACHE_CONTROL, "private, no-store")], axum::Json(hit))
+            }
+        }));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let backend = Backend::new(&format!("http://{}", listener.local_addr().unwrap()), String::new()).unwrap();
+        tokio::spawn(async move { axum::serve(listener, api).await.unwrap() });
+
+        let read = || backend.get_required("/latest", 60);
+        let (a, b, c) = tokio::join!(read(), read(), read());
+        for result in [a, b, c] {
+            assert_eq!(result, Err(StatusCode::SERVICE_UNAVAILABLE));
+        }
+        assert_eq!(hits.load(Ordering::Relaxed), 3);
+        assert_eq!(read().await.unwrap(), 3);
+        assert_eq!(read().await.unwrap(), 4);
+    }
 }

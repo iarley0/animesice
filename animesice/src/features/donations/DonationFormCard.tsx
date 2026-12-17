@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import Link from "@/runtime/link";
-import { useRouter } from "@/runtime/navigation";
+import { updateQuery, useRouter } from "@/runtime/navigation";
 import { ApiError, request, type DonationCheckoutResponse, type DonationOverviewData } from "@/lib/api";
 import { formatBrlCents, validateDonationMessage } from "./logic";
 
@@ -116,7 +116,7 @@ export function DonationFormCard({
       if (!mountedRef.current || submitGenRef.current !== gen || userIdRef.current !== currentUserId) return;
       if (!onTransaction(transaction, currentUserId)) return;
       idempotencyRef.current = null;
-      router.replace(`/doacoes?tx=${encodeURIComponent(transaction.id)}`);
+      updateQuery(`/doacoes?tx=${encodeURIComponent(transaction.id)}`, true);
     } catch (cause) {
       if (submitGenRef.current === gen) setError(cause instanceof ApiError ? cause.message : "Não foi possível gerar o PIX. Tente novamente.");
     } finally {

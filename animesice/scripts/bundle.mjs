@@ -175,8 +175,11 @@ const layoutImports = [...layoutsMap]
   .map(([file, ident]) => `import ${ident} from ${JSON.stringify("./app/" + file)};`)
   .join("\n");
 
-function wrapLayouts(leafExpr, layouts) {
-  let tree = leafExpr;
+function pageTree(component, layouts) {
+  let tree = `createElement(ErrorBoundary, { resetKey: pageKey, Fallback: ErrorPage },
+    safeProps.loadError
+      ? createElement(ErrorPage, { error: new Error(safeProps.loadError), reset: () => location.reload() })
+      : createElement(${component}, { ...safeProps, key: pageKey }))`;
   for (const layout of layouts) {
     tree = `createElement(${layoutIdent(layout)}, null, ${tree})`;
   }
@@ -191,8 +194,7 @@ const serverPageImports = routeMeta
 
 const serverCases = routeMeta
   .map(({ route, layouts, pageIdent }) => {
-    const leaf = `createElement(ErrorBoundary, { resetKey: pageKey, Fallback: ErrorPage }, createElement(${pageIdent}, { ...safeProps, key: pageKey }))`;
-    const tree = wrapLayouts(leaf, layouts);
+    const tree = pageTree(pageIdent, layouts);
     return `case ${JSON.stringify(route)}: return createElement(NavigationProvider, { path: pagePath }, ${tree});`;
   })
   .join("\n    ");
@@ -223,8 +225,7 @@ const clientLoaders = routeMeta
 
 const clientLayoutCases = routeMeta
   .map(({ route, layouts }) => {
-    const leaf = `createElement(ErrorBoundary, { resetKey: pageKey, Fallback: ErrorPage }, createElement(PageComp, { ...safeProps, key: pageKey }))`;
-    const tree = wrapLayouts(leaf, layouts);
+    const tree = pageTree("PageComp", layouts);
     return `case ${JSON.stringify(route)}: return createElement(NavigationProvider, { path: pagePath }, ${tree});`;
   })
   .join("\n    ");
