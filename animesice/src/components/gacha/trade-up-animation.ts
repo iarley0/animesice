@@ -3,7 +3,7 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { isOptimizableImageUrl } from "@/lib/url";
+import { isOptimizableImageUrl, optimizedImageSrc } from "@/lib/url";
 import {
   GACHA_RARITY_LABELS,
   GACHA_TIERS,
@@ -154,7 +154,7 @@ async function loadImageWithProxy(
 ): Promise<HTMLImageElement | null> {
   if (!src) return null;
   if (src.startsWith("http") && isOptimizableImageUrl(src)) {
-    const proxied = `/_next/image?url=${encodeURIComponent(src)}&w=640&q=85`;
+    const proxied = optimizedImageSrc(src, 640, 85);
     const viaProxy = await loadRawImage(proxied);
     if (viaProxy) return viaProxy;
     return loadRawImage(src, "anonymous");

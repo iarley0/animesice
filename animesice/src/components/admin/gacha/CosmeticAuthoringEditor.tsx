@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Image from "next/image";
+import Image from "@/runtime/image";
 import { api, ApiError } from "@/lib/api";
 import {
   ART_PLATE,
@@ -84,7 +84,6 @@ function CosmeticPreview({ svg, type, guides }: { svg: string; type: CosmeticTyp
         <div className="pointer-events-none absolute border border-dashed border-ice/80" style={win} aria-hidden />
       )}
       {/* SVG fica em documento de imagem inerte, sem execucao no DOM. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={svgDataUrl(svg)} alt="" aria-hidden className="absolute inset-0 h-full w-full" />
     </div>
   );

@@ -1,17 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
+import { useRouter } from "@/runtime/navigation";
+import Link from "@/runtime/link";
 import { useAuth } from "@/lib/auth-context";
 import { api, ApiError } from "@/lib/api";
 import { isPrivileged } from "@/lib/role";
 import type { Anime, Genre } from "@/types";
 
-export default function AdminEditAnimePage({ params }: { params: Promise<{ slug: string }> }) {
+export default function AdminEditAnimePage({ params }: { params: { slug: string } }) {
   const router = useRouter();
   const { user } = useAuth();
-  const [slug, setSlug] = useState("");
+  const slug = params.slug;
   const [anime, setAnime] = useState<Anime | null>(null);
   const [loadingAnime, setLoadingAnime] = useState(true);
   const [loadErr, setLoadErr] = useState<string | null>(null);
@@ -35,10 +35,6 @@ export default function AdminEditAnimePage({ params }: { params: Promise<{ slug:
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    params.then((p) => setSlug(p.slug));
-  }, [params]);
 
   useEffect(() => {
     if (!slug || !isPrivileged(user)) return;
@@ -158,7 +154,6 @@ export default function AdminEditAnimePage({ params }: { params: Promise<{ slug:
             <input className="field" value={coverImage} onChange={(e) => setCoverImage(e.target.value)} placeholder="https://.../cover.jpg" />
             {coverImage && (
               <div className="mt-2 flex items-center gap-3 border border-hairline bg-panel/40 p-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={coverImage}
                   alt="Prévia da capa"
@@ -177,7 +172,6 @@ export default function AdminEditAnimePage({ params }: { params: Promise<{ slug:
             <input className="field" value={bannerImage} onChange={(e) => setBannerImage(e.target.value)} placeholder="https://.../banner.jpg" />
             {bannerImage && (
               <div className="mt-2 flex items-center gap-3 border border-hairline bg-panel/40 p-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={bannerImage}
                   alt="Prévia do banner"

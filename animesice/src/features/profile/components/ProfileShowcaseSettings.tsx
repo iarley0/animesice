@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
+import Image from "@/runtime/image";
 import { api, ApiError } from "@/lib/api";
 import type { GachaCollectionProgress } from "@/types";
 import { safeImageSrc } from "@/lib/url";

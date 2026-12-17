@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { api, ApiError } from "@/lib/api";
 import { SkinReveal } from "@/components/gacha/SkinReveal";
 import { RecentSkinSpins } from "@/components/gacha/RecentSkinSpins";

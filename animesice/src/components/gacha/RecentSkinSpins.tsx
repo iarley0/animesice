@@ -102,7 +102,6 @@ export function RecentSkinSpins() {
           >
             <div className="relative size-16 shrink-0 overflow-hidden border border-hairline bg-ink">
               {skinImage ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={skinImage}
                   alt=""

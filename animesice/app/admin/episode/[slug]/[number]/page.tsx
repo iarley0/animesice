@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
+import { useRouter } from "@/runtime/navigation";
+import Link from "@/runtime/link";
 import { useAuth } from "@/lib/auth-context";
 import { api, ApiError } from "@/lib/api";
 import { isPrivileged } from "@/lib/role";
@@ -15,12 +15,12 @@ import type { Episode, Anime } from "@/types";
 export default function AdminEditEpisodePage({
   params,
 }: {
-  params: Promise<{ slug: string; number: string }>;
+  params: { slug: string; number: string };
 }) {
   const { user } = useAuth();
   const router = useRouter();
-  const [slug, setSlug] = useState("");
-  const [number, setNumber] = useState<number | null>(null);
+  const slug = params.slug;
+  const number: number | null = Number(params.number);
 
   const [episode, setEpisode] = useState<(Episode & { anime: Anime }) | null>(null);
   const [videoUrl, setVideoUrl] = useState("");
@@ -32,13 +32,6 @@ export default function AdminEditEpisodePage({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-
-  useEffect(() => {
-    params.then((p) => {
-      setSlug(p.slug);
-      setNumber(Number(p.number));
-    });
-  }, [params]);
 
   useEffect(() => {
     if (!slug || number == null) return;

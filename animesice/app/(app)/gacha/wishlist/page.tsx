@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { Suspense, useEffect, useState } from "react";
-import Image from "next/image";
+import Image from "@/runtime/image";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { safeImageSrc } from "@/lib/url";

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/runtime/link";
+import { useRouter } from "@/runtime/navigation";
 import { ApiError, request, type DonationCheckoutResponse, type DonationOverviewData } from "@/lib/api";
 import { formatBrlCents, validateDonationMessage } from "./logic";
 

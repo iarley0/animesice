@@ -8,58 +8,26 @@ import {
   animeStatusLabel,
 } from "@/lib/anime-labels";
 import { PageTitle } from "@/components/ui/PageTitle";
-import Link from "next/link";
-import { redirect } from "next/navigation";
-import type { Metadata } from "next";
-import type { Anime, Genre, Paginated } from "@/types";
-import { serverFetchJson } from "@/lib/api-server";
+import Link from "@/runtime/link";
+import type { Anime, Genre } from "@/types";
 import { parsePage } from "@/lib/page";
+import { firstParam, type PageProps } from "@/runtime/page";
 
-export const revalidate = 60;
-
-export const metadata: Metadata = {
-  title: "Buscar animes — Encontre por título, gênero, ano e mais",
-  description: "Busque animes por título, gênero, ano, formato, status e mais. Encontre exatamente o que procura no AnimesIce.",
-  alternates: { canonical: "/buscar" },
-  robots: { index: false, follow: true },
-  openGraph: {
-    title: "Buscar animes | AnimesIce",
-    description: "Busque animes por título, gênero, ano, formato e mais.",
-  },
+type Data = {
+  page: number;
+  genres: Genre[] | null;
+  results: Anime[];
+  total: number;
+  totalPages: number;
+  failed: boolean;
 };
 
 const YEARS = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011, 2010, 2009, 2008, 2007, 2006, 2005, 2004, 2003, 2002, 2001, 2000];
 
-type SearchParam = string | string[] | undefined;
-
-/** Next.js 15 entrega params repetidos como string[] (ex.: checkboxes de
- * gênero marcados em conjunto, ou o form de /buscar que chegou a enviar
- * `q` duplicado). Normaliza para o primeiro valor — `.trim()`/`.includes()`
- * quebram com array. */
-function first(v: SearchParam): string | undefined {
-  return Array.isArray(v) ? v[0] : v;
-}
-
-export default async function SearchPage({
-  searchParams,
-}: {
-  searchParams: Promise<{
-    q?: SearchParam;
-    search?: SearchParam;
-    page?: SearchParam;
-    genres?: SearchParam;
-    status?: SearchParam;
-    audio?: SearchParam;
-    format?: SearchParam;
-    year?: SearchParam;
-    season?: SearchParam;
-    sort?: SearchParam;
-    adult?: SearchParam;
-  }>;
-}) {
-  const sp = await searchParams;
-  const qFromUrl = first(sp.q);
-  const searchFromUrl = first(sp.search);
+export default function SearchPage({ searchParams, data }: PageProps<Data>) {
+  const sp = searchParams;
+  const qFromUrl = firstParam(sp.q);
+  const searchFromUrl = firstParam(sp.search);
   const q = (qFromUrl ?? searchFromUrl ?? "").trim();
   const page = parsePage(sp.page);
   const limit = 24;
@@ -68,30 +36,17 @@ export default async function SearchPage({
   // espera vírgula-separado, então junta explicitamente em vez de depender
   // da coerção implícita de String().
   const genresParam = Array.isArray(sp.genres) ? sp.genres.join(",") : sp.genres;
-  const status = first(sp.status);
-  const audio = first(sp.audio);
-  const format = first(sp.format);
-  const year = first(sp.year);
-  const season = first(sp.season);
-  const sort = first(sp.sort);
-  const adultOptIn = first(sp.adult) === "1";
+  const status = firstParam(sp.status);
+  const audio = firstParam(sp.audio);
+  const format = firstParam(sp.format);
+  const year = firstParam(sp.year);
+  const season = firstParam(sp.season);
+  const sort = firstParam(sp.sort);
+  const adultOptIn = firstParam(sp.adult) === "1";
 
   // Hoisted outside the genre map — evita re-fatiar a string por item.
   const selectedGenres = new Set(genresParam?.split(",") ?? []);
   const includeAdult = adultOptIn || selectedGenres.has("hentai");
-
-  const params = new URLSearchParams();
-  params.set("page", String(page));
-  params.set("limit", String(limit));
-  if (q) params.set("search", q);
-  if (genresParam) params.set("genres", genresParam);
-  if (status) params.set("status", status);
-  if (audio) params.set("audio", audio);
-  if (format) params.set("format", format);
-  if (year) params.set("year", year);
-  if (season) params.set("season", season);
-  if (sort) params.set("sort", sort);
-  if (includeAdult) params.set("includeHentai", "1");
 
   /** Monta URL de paginação com os nomes públicos (q, não o search da API).
    *  Antes usava `params` (search=...) e a página lê q= — a busca se perdia
@@ -111,30 +66,16 @@ export default async function SearchPage({
     return `/buscar?${p.toString()}`;
   };
 
-  const [data, genreList] = await Promise.all([
-    q || genresParam || status || audio || format || year || season || sort || adultOptIn
-      ? serverFetchJson<Paginated<Anime>>(`/anime?${params.toString()}`)
-      : Promise.resolve(null),
-    serverFetchJson<Genre[]>(`/genre`),
-  ]);
-
-  const visibleGenres = (genreList ?? []).filter(
+  const visibleGenres = (data.genres ?? []).filter(
     (g) => includeAdult || g.slug !== "hentai",
   );
-  const results = data?.data ?? [];
-  const total = data?.meta?.total ?? 0;
-  const totalPages = data?.meta?.totalPages ?? 1;
-
-  // ?page=999 (gerada por crawlers ou links antigos) não é "0 resultados":
-  // redireciona para a última página real, preservando os filtros.
-  if (data && page > totalPages && totalPages > 0) {
-    redirect(pageHref(totalPages));
-  }
+  const results = data.results;
+  const total = data.total;
+  const totalPages = data.totalPages;
 
   const hasQuery = Boolean(q || genresParam || status || audio || format || year || season || sort || searchFromUrl || adultOptIn);
 
-  // Backend caiu (null do serverFetchJson) não é o mesmo que catálogo vazio.
-  const failed = hasQuery && data === null;
+  const failed = data.failed;
 
   // Collect active filters for display
   const activeFilters: string[] = [];

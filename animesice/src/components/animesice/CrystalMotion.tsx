@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import Image from "@/runtime/image";
 import { useRef, type CSSProperties } from "react";
 import { gsap, useGSAP } from "@/lib/gsap";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";

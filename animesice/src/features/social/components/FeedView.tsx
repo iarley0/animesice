@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { FeedActivityItem } from "./FeedActivityItem";

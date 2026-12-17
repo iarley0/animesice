@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "@/runtime/link";
+import { usePathname } from "@/runtime/navigation";
 import { Modal } from "@/components/common/Modal";
 import { request, type AdblockPublicConfig } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";

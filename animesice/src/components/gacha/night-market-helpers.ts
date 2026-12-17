@@ -237,16 +237,19 @@ export function computeNightMarketStats(
   };
 }
 
-const SAO_PAULO_PARTS = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/Sao_Paulo",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
+let saoPauloParts: Intl.DateTimeFormat | null = null;
+function getSaoPauloParts() {
+  return (saoPauloParts ??= new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }));
+}
 
 function formatRemainingDuration(prefix: string, diffMs: number): string {
   const totalMinutes = Math.max(1, Math.ceil(diffMs / 60_000));
@@ -293,7 +296,7 @@ export function formatNightMarketWindow(
   }
 
   const parts = Object.fromEntries(
-    SAO_PAULO_PARTS.formatToParts(now).map(({ type, value }) => [type, value]),
+    getSaoPauloParts().formatToParts(now).map(({ type, value }) => [type, value]),
   );
   const year = Number(parts.year);
   const month = Number(parts.month);

@@ -7,8 +7,8 @@ import {
   useRef,
   useState,
 } from "react";
-import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import Link from "@/runtime/link";
+import { usePathname, useRouter, useSearchParams } from "@/runtime/navigation";
 import { Modal } from "@/components/common/Modal";
 import {
   ApiError,

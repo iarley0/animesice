@@ -116,10 +116,7 @@ export function upgradeImageUrl(
 }
 
 /**
- * Verifica se a URL de imagem pertence a um dos domínios configurados em
- * `remotePatterns` no `next.config.ts`, permitindo otimização via `/_next/image`.
- * Se retornar false, a imagem deve ser renderizada com `unoptimized` para evitar
- * erro HTTP 400 ("url parameter is not allowed").
+ * Domínios aceitos pelo otimizador de imagens. O servidor também valida a URL.
  */
 export function isOptimizableImageUrl(raw: string | null | undefined): boolean {
   if (!raw) return true;
@@ -127,6 +124,7 @@ export function isOptimizableImageUrl(raw: string | null | undefined): boolean {
   if (!val || val.startsWith("/")) return true;
   try {
     const parsed = new URL(val);
+    if (parsed.protocol !== "https:" || parsed.port || parsed.username || parsed.password) return false;
     const host = parsed.hostname.toLowerCase();
     return (
       host === "cdn.myanimelist.net" ||
@@ -156,6 +154,10 @@ export function isOptimizableImageUrl(raw: string | null | undefined): boolean {
   } catch {
     return false;
   }
+}
+
+export function optimizedImageSrc(src: string, width: number, quality: number) {
+  return `/api/image?url=${encodeURIComponent(src)}&w=${width}&q=${quality}`;
 }
 
 /**

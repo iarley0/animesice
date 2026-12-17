@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "@/runtime/link";
+import { usePathname } from "@/runtime/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { request } from "@/lib/api";
 import type { MangaEntry } from "./types";
@@ -135,7 +135,6 @@ export function ContinueReadingRail() {
                         quality={80}
                       />
                     ) : (
-                      // eslint-disable-next-line @next/next/no-img-element -- SVG local: next/image recusaria otimizar
                       <img
                         src={mangaCoverUrl(null)}
                         alt={`Capa indisponível para ${manga.title}`}

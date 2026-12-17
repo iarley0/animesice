@@ -14,7 +14,6 @@ export function Avatar({ name, src, size = 32, className = "" }: AvatarProps) {
       style={{ width: size, height: size, borderRadius: "9999px" }}
     >
       {src ? (
-        // eslint-disable-next-line @next/next/no-img-element
         <img
           // Sem cache-buster aqui: a API já versiona a URL no upload
           // (`?v=<timestamp>` em user.controller). Anexar query quebrava a

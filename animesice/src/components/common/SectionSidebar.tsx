@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "@/runtime/link";
+import { usePathname } from "@/runtime/navigation";
 import type { MouseEventHandler, ReactNode } from "react";
 
 export type SidebarNavItem = {

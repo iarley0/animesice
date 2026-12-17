@@ -858,7 +858,6 @@ export function SkinReveal({ skin, onClose }: SkinRevealProps) {
                     borderColor: `${SKIN_ACCENT}80`,
                   }}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={skin.imageUrl}
                     alt={skin.name}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { api, ApiError } from "@/lib/api";
 import { CosmeticSlotPicker } from "@/components/gacha/CosmeticSlotPicker";
 import { GachaPanelGridSkeleton } from "@/components/gacha/GachaPageSkeleton";

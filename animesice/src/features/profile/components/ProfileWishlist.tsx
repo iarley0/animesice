@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { PaginationControls } from "@/components/ui/PaginationControls";
 import { useGachaWishlist } from "@/lib/use-gacha-wishlist";
 

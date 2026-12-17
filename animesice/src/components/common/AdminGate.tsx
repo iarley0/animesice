@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { useAuth } from "@/lib/auth-context";
 import { isPrivileged } from "@/lib/role";
 import { Header } from "@/components/common/Header";

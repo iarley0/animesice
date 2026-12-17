@@ -1,30 +1,12 @@
-import Link from "next/link";
-import type { Metadata } from "next";
+import Link from "@/runtime/link";
 import type { Genre } from "@/types";
-import { serverFetchJson } from "@/lib/api-server";
 import { SITE_URL } from "@/lib/site";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { escapeJsonLd } from "@/lib/url";
+import type { PageProps } from "@/runtime/page";
 
-export const revalidate = 300;
-
-export const metadata: Metadata = {
-  title: "Gêneros — Todos os gêneros de anime",
-  description:
-    "Explore todos os gêneros de anime disponíveis no AnimesIce. Encontre ações, aventuras, comédia, drama, fantasia e muito mais.",
-  alternates: { canonical: "/generos" },
-  openGraph: {
-    title: "Gêneros | AnimesIce",
-    description: "Explore todos os gêneros de anime disponíveis no AnimesIce.",
-    type: "website",
-  },
-};
-
-export default async function GenerosPage() {
-  const genres = await serverFetchJson<Genre[]>("/genre", {
-    cache: "force-cache",
-    next: { revalidate: 300, tags: ["genres"] },
-  });
+export default function GenerosPage({ data }: PageProps<{ genres: Genre[] | null }>) {
+  const genres = data.genres;
 
   // Backend fora do ar não é "não há gêneros": oferece retry em vez de
   // fingir um catálogo vazio.

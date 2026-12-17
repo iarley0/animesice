@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { api, ApiError, type RoomInfo } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 

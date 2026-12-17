@@ -1,10 +1,10 @@
 /**
  * Gera um blurDataURL SVG genérico — placeholder de carregamento para
- * next/image. Um gradiente suave na paleta do site (ink → hairline)
+ * imagens. Um gradiente suave na paleta do site (ink → hairline)
  * evita "flash" branco/imagem vazia enquanto a imagem real baixa.
  *
  * Não depende de processar cada imagem individualmente (diferente de
- * plaiceholder/sharp): é um data URI SVG base64 estático, leve (~300 bytes).
+ * plaiceholder/sharp): é um data URI SVG estático.
  */
 
 const SVG_BLUR = (w: number, h: number) => `
@@ -23,8 +23,7 @@ const SVG_BLUR = (w: number, h: number) => `
 
 const svgToDataURL = (svg: string) => {
   const minified = svg.replace(/\n\s*/g, "");
-  const encoded = Buffer.from(minified).toString("base64");
-  return `data:image/svg+xml;base64,${encoded}`;
+  return `data:image/svg+xml,${encodeURIComponent(minified)}`;
 };
 
 const post89 = svgToDataURL(SVG_BLUR(8, 12));

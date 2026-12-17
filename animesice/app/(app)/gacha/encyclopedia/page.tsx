@@ -1,9 +1,9 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
-import Link from "next/link";
-import Image from "next/image";
-import { useRouter, useSearchParams } from "next/navigation";
+import Link from "@/runtime/link";
+import Image from "@/runtime/image";
+import { useRouter, useSearchParams } from "@/runtime/navigation";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { safeImageSrc } from "@/lib/url";
@@ -673,7 +673,6 @@ function SkinCatalog() {
                     className={`overflow-hidden border bg-panel ${skin.owned ? "border-ice/50" : "border-hairline"}`}
                   >
                     <div className="relative aspect-square bg-ink">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={skin.imageUrl}
                         alt={skin.name}
