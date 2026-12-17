@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/runtime/link";
 import type { LatestChapter } from "./types";
 import { isNewMangaChapter, mangaCoverUrl } from "./helpers";
 import { blur } from "@/lib/blur";
@@ -50,7 +50,6 @@ export function MangaChapterCard({
               quality={80}
             />
           ) : (
-            // eslint-disable-next-line @next/next/no-img-element -- SVG local: next/image recusaria otimizar
             <img
               src={mangaCoverUrl(null)}
               alt={`Capa indisponível para ${manga.title}`}

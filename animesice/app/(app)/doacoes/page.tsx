@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import Link from "@/runtime/link";
+import { usePathname, useRouter, useSearchParams } from "@/runtime/navigation";
 import { request, type DonationCheckoutResponse, type DonationOverviewData, type DonationStatus } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { DonationTabs } from "@/features/donations/DonationTabs";

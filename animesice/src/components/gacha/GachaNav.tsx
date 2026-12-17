@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "@/runtime/link";
+import { usePathname } from "@/runtime/navigation";
 import { useEffect, useState } from "react";
 import { Modal } from "@/components/common/Modal";
 import { api } from "@/lib/api";
@@ -9,16 +9,19 @@ import { useAuth } from "@/lib/auth-context";
 
 const NIGHT_MARKET_HREF = "/gacha/mercado-noturno";
 const NIGHT_MARKET_CLICKED_KEY = "animesice:night-market-clicked";
-const MARKET_CLOCK = new Intl.DateTimeFormat("en-CA", {
-  timeZone: "America/Sao_Paulo",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  second: "2-digit",
-  hourCycle: "h23",
-});
+let marketClock: Intl.DateTimeFormat | null = null;
+function getMarketClock() {
+  return (marketClock ??= new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }));
+}
 
 const items = {
   spin: { href: "/gacha", label: "Girar", icon: "spin" },
@@ -150,7 +153,7 @@ export function GachaNav() {
 
       const now = new Date();
       const marketTime = Object.fromEntries(
-        MARKET_CLOCK.formatToParts(now).map(({ type, value }) => [type, value]),
+        getMarketClock().formatToParts(now).map(({ type, value }) => [type, value]),
       );
       const marketDate = Date.UTC(
         Number(marketTime.year),

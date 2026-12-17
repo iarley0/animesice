@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { useRef } from "react";
 import { GradientText } from "@/components/core/GradientText";
 
@@ -44,7 +44,6 @@ export function Wordmark({ className = "", href = "/" }: { className?: string; h
         ref={microRef}
         className="crystal-micro h-[1.15em] w-[1.15em] shrink-0"
       >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/images/animesice-mascot.svg"
           alt=""

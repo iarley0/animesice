@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/runtime/link";
 import type { Chapter, MangaProgress } from "./types";
 import { isNewMangaChapter } from "./helpers";
 
@@ -9,18 +9,21 @@ export interface MangaChapterListProps {
   progress: MangaProgress[];
 }
 
-const CHAPTER_DATE_FORMATTER = new Intl.DateTimeFormat("pt-BR", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-});
+let chapterDateFormatter: Intl.DateTimeFormat | null = null;
+function getChapterDateFormatter() {
+  return (chapterDateFormatter ??= new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }));
+}
 
 /** Data absoluta pt-BR ou `null` quando `publishedAt` falta/é inválido (nunca "Invalid Date"). */
 function chapterDate(publishedAt: string | undefined): string | null {
   if (!publishedAt) return null;
   const time = Date.parse(publishedAt);
   if (!Number.isFinite(time)) return null;
-  return CHAPTER_DATE_FORMATTER.format(new Date(time));
+  return getChapterDateFormatter().format(new Date(time));
 }
 
 type ChapterState =

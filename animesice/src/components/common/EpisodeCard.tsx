@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/runtime/link";
 import type { Episode, Anime } from "@/types";
 import { safeImageSrc, upgradeImageUrl } from "@/lib/url";
 import { blur } from "@/lib/blur";

@@ -1,23 +1,13 @@
-import { cache, type ReactNode } from "react";
-import Link from "next/link";
+import { type ReactNode } from "react";
+import Link from "@/runtime/link";
 import { AnimeCard } from "@/components/common/AnimeCard";
 import { BroadcastCard } from "@/components/common/BroadcastCard";
 import { DeferredHomeHero } from "@/components/common/DeferredHomeHero";
 import { EpisodeCard } from "@/components/common/EpisodeCard";
 import { SectionLabel } from "@/components/common/SectionLabel";
 import { Reveal, RevealStagger } from "@/components/core/Reveal";
-import { serverFetchJson } from "@/lib/api-server";
 import { isOnAir } from "@/lib/status";
-import type { Anime, Episode, Paginated } from "@/types";
-
-/* ───────────── data ───────────── */
-
-const options = { cache: "force-cache" as const, next: { revalidate: 60 } };
-
-const getAnimes = cache(() => serverFetchJson<Paginated<Anime>>("/anime?page=1&limit=12", options));
-const getLatest = cache(() => serverFetchJson<(Episode & { anime: Anime })[]>("/episode/latest?limit=12", options));
-const getTrending = cache(() => serverFetchJson<Anime[]>("/anime/trending?limit=12", options));
-const getRecent = cache(() => serverFetchJson<Anime[]>("/anime/recently-added?limit=12", options));
+import type { Anime, Episode } from "@/types";
 
 /* ───────────── helpers ───────────── */
 
@@ -74,21 +64,21 @@ function Shelf({
 
 /* ───────────── sections ───────────── */
 
-export async function TrendingHeroSection({
+export function TrendingHeroSection({
+  trending,
   belowFold = false,
   emptyState,
 }: {
+  trending: Anime[] | null;
   belowFold?: boolean;
   emptyState?: { empty: ReactNode; unavailable: ReactNode };
 }) {
-  const trending = await getTrending();
   if (trending === null) return emptyState?.unavailable ?? null;
   if (trending.length === 0) return emptyState?.empty ?? null;
   return <DeferredHomeHero animes={trending.slice(0, 6)} belowFold={belowFold} />;
 }
 
-export async function CatalogSections() {
-  const animes = (await getAnimes())?.data ?? [];
+export function CatalogSections({ animes }: { animes: Anime[] }) {
 
   const onAir = [...new Map(animes.filter((a) => isOnAir(a.status)).map((a) => [a.slug, a])).values()];
 
@@ -138,8 +128,7 @@ export async function CatalogSections() {
   );
 }
 
-export async function LatestSection() {
-  const latest = (await getLatest()) ?? [];
+export function LatestSection({ latest }: { latest: (Episode & { anime: Anime })[] }) {
   return (
     <Shelf id="shelf-latest" label="Últimos episódios" data={plural(latest.length, "novo", "novos")} className="mb-8">
       {latest.length ? (
@@ -155,8 +144,7 @@ export async function LatestSection() {
   );
 }
 
-export async function TrendingSection() {
-  const trending = (await getTrending()) ?? [];
+export function TrendingSection({ trending }: { trending: Anime[] }) {
   if (!trending.length) return null;
   return (
     <Shelf id="shelf-trending" label="Em alta agora" data="ranking">
@@ -169,8 +157,7 @@ export async function TrendingSection() {
   );
 }
 
-export async function RecentSection() {
-  const recent = (await getRecent()) ?? [];
+export function RecentSection({ recent }: { recent: Anime[] }) {
   if (!recent.length) return null;
   return (
     <Shelf id="shelf-recent" label="Acabaram de chegar" data={plural(recent.length, "título", "títulos")}>

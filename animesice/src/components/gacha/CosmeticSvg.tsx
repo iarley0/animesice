@@ -77,7 +77,6 @@ export const CosmeticSvg = memo(function CosmeticSvg({
 
   return (
     // SVG stays in an image document instead of executing in the page DOM.
-    // eslint-disable-next-line @next/next/no-img-element
     <img
       src={src}
       alt=""

@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { Avatar } from "@/components/common/Avatar";
 import type { PublicDonationItem, PublicLeaderboardEntry } from "@/lib/api";
 import { formatBrlCents } from "./logic";

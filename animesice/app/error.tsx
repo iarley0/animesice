@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { useCallback, useEffect, useState } from "react";
 import {
   CHUNK_ERROR_EVENT,

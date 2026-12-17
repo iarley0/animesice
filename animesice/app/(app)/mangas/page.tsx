@@ -1,6 +1,4 @@
-import Link from "next/link";
-import type { Metadata } from "next";
-import { serverFetchJson } from "@/lib/api-server";
+import Link from "@/runtime/link";
 import type {
   LatestChapter,
   Manga,
@@ -13,26 +11,20 @@ import { PageTitle } from "@/components/ui/PageTitle";
 import { Pagination } from "@/components/ui/Pagination";
 import { SearchField } from "@/components/ui/SearchField";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { firstParam, type PageProps } from "@/runtime/page";
 
-export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
-  title: "Mangás — AnimeSice",
-  description: "Descubra mangás, acompanhe capítulos e continue sua leitura.",
-};
-
-export default async function MangasPage({
+export default function MangasPage({
   searchParams,
-}: {
-  searchParams: Promise<{
-    q?: string;
-    genre?: string;
-    language?: string;
-    status?: string;
-    sort?: string;
-    page?: string;
-  }>;
-}) {
-  const p = await searchParams;
+  data,
+}: PageProps<{ catalog: MangaCatalog | null; latestChapters: LatestChapter[] | null }>) {
+  const p = {
+    q: firstParam(searchParams.q),
+    genre: firstParam(searchParams.genre),
+    language: firstParam(searchParams.language),
+    status: firstParam(searchParams.status),
+    sort: firstParam(searchParams.sort),
+    page: firstParam(searchParams.page),
+  };
   const validStatus = ["ONGOING", "COMPLETED", "HIATUS", "CANCELLED"];
   const validSort = ["updated", "popular", "title"];
   const requestedPage = Number(p.page);
@@ -45,32 +37,20 @@ export default async function MangasPage({
     genre: p.genre?.trim() || undefined,
     language: p.language?.trim() || undefined,
     status: validStatus.includes(p.status || "") ? p.status : undefined,
-    sort: validSort.includes(p.sort || "") ? p.sort : "updated",
+    sort: validSort.includes(p.sort || "") ? p.sort! : "updated",
     page: String(safePage),
   };
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(filters))
     if (value) query.set(key, value);
-  // Feed de capítulos recentes só na visão padrão (sem filtros q/genre/
-  // language/status e na primeira página); buscado em paralelo com o
-  // catálogo para não virar waterfall depois do SSR do catálogo.
   const showLatestChapters =
     !filters.q &&
     !filters.genre &&
     !filters.language &&
     !filters.status &&
     safePage === 1;
-  const [catalog, latestChapters] = await Promise.all([
-    serverFetchJson<MangaCatalog>(`/mangas${query.size ? `?${query}` : ""}`, {
-      cache: "no-store",
-    }),
-    showLatestChapters
-      ? serverFetchJson<LatestChapter[]>("/mangas/latest-chapters?limit=12", {
-          cache: "no-store",
-        })
-      : Promise.resolve(null),
-  ]);
-  // `serverFetchJson` nunca lança: falha de rede/HTTP vira `null`.
+  const catalog = data.catalog;
+  const latestChapters = data.latestChapters;
   const failed = catalog === null;
   const mangas: Manga[] = catalog?.items ?? [];
   const totalPages = Math.max(

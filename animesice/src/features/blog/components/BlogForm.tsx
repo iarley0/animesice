@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/runtime/link";
+import { useRouter } from "@/runtime/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { BlogPost, BlogPostInput } from "@/features/blog/types";

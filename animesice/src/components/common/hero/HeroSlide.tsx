@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { LazyMotion, domAnimation } from "motion/react";
 import * as m from "motion/react-m";
-import Image from "next/image";
+import Image from "@/runtime/image";
 import { upgradeImageUrl } from "@/lib/url";
 import type { Anime } from "@/types";
 import { useHeroParallax } from "./hero-parallax";

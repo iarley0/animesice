@@ -9,8 +9,8 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import Image from "next/image";
-import Link from "next/link";
+import Image from "@/runtime/image";
+import Link from "@/runtime/link";
 import { gsap } from "@/lib/gsap";
 import { useRollAudio } from "@/lib/use-roll-audio";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";

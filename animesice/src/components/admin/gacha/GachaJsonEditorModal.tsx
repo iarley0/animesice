@@ -403,7 +403,6 @@ export function GachaJsonEditorModal({
                     >
                       <div className="h-12 w-12 shrink-0 bg-black/40 border border-hairline overflow-hidden rounded flex items-center justify-center text-mist">
                         {item.image ? (
-                          // eslint-disable-next-line @next/next/no-img-element
                           <img
                             src={item.image}
                             alt=""

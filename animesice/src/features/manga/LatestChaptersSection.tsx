@@ -1,14 +1,8 @@
-import { serverFetchJson } from "@/lib/api-server";
 import type { LatestChapter } from "./types";
 import { isLatestChapter } from "./helpers";
 import { MangaChapterCard } from "./MangaChapterCard";
 import { SectionLabel } from "@/components/common/SectionLabel";
 import { Reveal, RevealStagger } from "@/components/core/Reveal";
-
-const HOME_FEED_OPTIONS = {
-  cache: "force-cache" as const,
-  next: { revalidate: 60 },
-};
 
 /**
  * Prateleira "Últimos capítulos de mangá" — servidor, no molde das seções
@@ -21,23 +15,14 @@ const HOME_FEED_OPTIONS = {
  * (ex.: /mangas dispara catálogo e feed juntos, sem waterfall) e só passar
  * o resultado; omitido, a seção busca sozinha (uso na home, sob Suspense).
  */
-export async function LatestChaptersSection({
+export function LatestChaptersSection({
   items,
-  limit = 12,
   className = "mb-8",
 }: {
   items?: LatestChapter[] | null;
-  limit?: number;
   className?: string;
 }) {
-  const resolved =
-    items !== undefined
-      ? items
-      : await serverFetchJson<LatestChapter[]>(
-          `/mangas/latest-chapters?limit=${limit}`,
-          HOME_FEED_OPTIONS,
-        );
-  const chapters = (resolved ?? []).filter(isLatestChapter);
+  const chapters = (items ?? []).filter(isLatestChapter);
   if (chapters.length === 0) return null;
 
   return (

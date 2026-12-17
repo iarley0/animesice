@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { useEffect, useRef, useState } from "react";
 import { gsap, useGSAP } from "@/lib/gsap";
 import { SectionLink } from "./SectionLink";

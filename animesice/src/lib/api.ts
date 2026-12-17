@@ -138,7 +138,7 @@ function normalizeApiUrl(raw: string | undefined): string {
   return base.endsWith("/api") ? base : `${base}/api`;
 }
 
-export const API_URL = normalizeApiUrl(process.env.NEXT_PUBLIC_API_URL);
+export const API_URL = normalizeApiUrl(process.env.PUBLIC_API_URL);
 
 export interface User {
   id: string;

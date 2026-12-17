@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type Lenis from "lenis";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/runtime/navigation";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 
 /**

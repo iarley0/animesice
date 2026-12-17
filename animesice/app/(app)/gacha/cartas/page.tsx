@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import {
@@ -297,7 +297,7 @@ export default function GachaCollectionPage() {
 
   async function handleReroll(
     useProtection = false,
-    operationId = crypto.randomUUID(),
+    operationId: string = crypto.randomUUID(),
     retryUncertain = false,
   ) {
     if (

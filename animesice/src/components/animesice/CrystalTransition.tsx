@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/runtime/navigation";
 import { CrystalMotion } from "@/components/animesice/CrystalMotion";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 

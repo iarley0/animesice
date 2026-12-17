@@ -1,21 +1,21 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { BlogPost } from "@/features/blog/types";
 import { BlogForm } from "./BlogForm";
 
-export default function AdminEditBlogPost({ params }: { params: Promise<{ id: string }> }) {
+export default function AdminEditBlogPost({ params }: { params: { id: string } }) {
   const [post, setPost] = useState<BlogPost | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    params
-      .then(({ id }) => api.adminGetBlogPost(id))
+    api
+      .adminGetBlogPost(params.id)
       .then(setPost)
       .catch((cause) => setError(cause instanceof ApiError ? cause.message : "Não foi possível carregar o artigo."));
-  }, [params]);
+  }, [params.id]);
 
   return (
     <div className="mx-auto max-w-4xl">

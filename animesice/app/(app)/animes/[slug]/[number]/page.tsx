@@ -1,7 +1,3 @@
-import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { cache } from "react";
-import { serverFetchJson, serverStreamSourceAsync } from "@/lib/api-server";
 import type { Episode, Anime } from "@/types";
 
 import { WatchClient } from "@/components/common/WatchClient";
@@ -50,65 +46,34 @@ function toIso8601Duration(raw: string | null | undefined): string {
   return "PT24M";
 }
 
-export const revalidate = 300;
+type StreamSource =
+  | {
+      src: string;
+      embedUrl?: string;
+      thumbnailUrl?: string;
+      availableSources?: { id: string; label: string }[];
+      selectedSourceId?: string | null;
+    }
+  | {
+      jobId: string;
+      status: string;
+      message?: string;
+      availableSources?: { id: string; label: string }[];
+      selectedSourceId?: string | null;
+    }
+  | null;
 
-const getEpisode = cache((slug: string, number: string) =>
-  serverFetchJson<Episode & { anime: Anime }>(`/episode/${slug}/${number}`, {
-    cache: "force-cache",
-    next: { revalidate: 300, tags: [`episode:${slug}:${number}`] },
-  }),
-);
-
-export async function generateMetadata({
+export default function WatchPage({
   params,
+  data,
 }: {
-  params: Promise<{ slug: string; number: string }>;
-}): Promise<Metadata> {
-  const { slug, number } = await params;
-  const ep = await getEpisode(slug, number);
-  if (!ep) return {};
-
-  const title = `${ep.anime.title} — Episódio ${ep.number}`;
-  const audioText = ep.anime.audio === "DUBLADO" ? "dublado" : "legendado";
-  const description = `Assistir ${ep.anime.title} episódio ${ep.number} ${audioText} online em HD no AnimesIce. ${ep.anime.synopsis?.slice(0, 80) ?? ""}`;
-  const thumbnailUrl = safeImageSrc(ep.thumbnailUrl, slug, ep.number);
-
-  return {
-    title,
-    description: description.slice(0, 160),
-    alternates: { canonical: `/animes/${slug}` },
-    openGraph: {
-      title,
-      description: description.slice(0, 160),
-      type: "video.episode",
-      ...(thumbnailUrl ? { images: [{ url: thumbnailUrl }] } : {}),
-    },
-    twitter: {
-      card: "summary_large_image",
-      title,
-      description: description.slice(0, 160),
-      ...(thumbnailUrl ? { images: [thumbnailUrl] } : {}),
-    },
-  };
-}
-
-export default async function WatchPage({
-  params,
-}: {
-  params: Promise<{ slug: string; number: string }>;
+  params: { slug: string; number: string };
+  data: { episode: Episode & { anime: Anime }; initialSource: StreamSource };
 }) {
-  const { slug, number: numberParam } = await params;
-  const number = Number(numberParam);
-  if (Number.isNaN(number)) notFound();
-
-  const fastShellEnabled = process.env.EPISODE_FAST_SHELL_ENABLED === "true";
-  const [episode, initialSource] = fastShellEnabled
-    ? [await getEpisode(slug, numberParam), null]
-    : await Promise.all([
-        getEpisode(slug, numberParam),
-        serverStreamSourceAsync(slug, number).catch(() => null),
-      ]);
-  if (!episode) notFound();
+  const { slug } = params;
+  const number = Number(params.number);
+  const episode = data.episode;
+  const initialSource = data.initialSource;
   const thumbnailUrl = safeImageSrc(
     episode.thumbnailUrl,
     slug,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
+import Image from "@/runtime/image";
 import { safeImageSrc } from "@/lib/url";
 import { Modal } from "@/components/common/Modal";
 

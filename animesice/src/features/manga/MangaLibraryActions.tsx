@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { request } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { SectionLabel } from "@/components/common/SectionLabel";

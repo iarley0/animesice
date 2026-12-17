@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/runtime/link";
 import type { InventoryFragmentStats } from "@/lib/gacha-inventory";
 
 export function GachaInventorySubnav({

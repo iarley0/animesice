@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/runtime/link";
 import * as m from "motion/react-m";
 import { isOnAir } from "@/lib/status";
 import type { Anime } from "@/types";

@@ -5,7 +5,7 @@
  */
 
 export const TURNSTILE_SITEKEY =
-  process.env.NEXT_PUBLIC_TURNSTILE_SITEKEY || "0x4AAAAAAEJ2yW0QjDiK6Rmj";
+  process.env.PUBLIC_TURNSTILE_SITEKEY || "0x4AAAAAAEJ2yW0QjDiK6Rmj";
 
 /** Shape mínimo da API global do Turnstile usada pelo app. */
 export interface TurnstileRenderer {

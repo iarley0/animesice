@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState, useRef, use } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState, useRef } from "react";
+import Link from "@/runtime/link";
+import { useRouter } from "@/runtime/navigation";
 import { api, ApiError, isProxyEmbed, type RoomInfo, type RoomMessageItem, type StreamSource } from "@/lib/api";
 import { resolveAsyncSource } from "@/lib/resolve-async-source";
 import { useAuth } from "@/lib/auth-context";
@@ -42,9 +42,9 @@ function mergeMessages(
 export default function RoomPage({
   params,
 }: {
-  params: Promise<{ slug: string }>;
+  params: { slug: string };
 }) {
-  const { slug } = use(params);
+  const { slug } = params;
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const [room, setRoom] = useState<RoomInfo | null>(null);
@@ -172,7 +172,7 @@ export default function RoomPage({
   useEffect(() => {
     if (!slug || !user || !room) return;
 
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
+    const apiUrl = process.env.PUBLIC_API_URL || "http://localhost:3001";
     const origin = apiUrl.replace(/\/api\/?$/, "");
     const socket = io(`${origin}/room`, {
       withCredentials: true,

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Image from "next/image";
-import Link from "next/link";
+import Image from "@/runtime/image";
+import Link from "@/runtime/link";
 import { SpotlightCard } from "@/components/core/SpotlightCard";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { Modal } from "@/components/common/Modal";
@@ -598,7 +598,6 @@ function OwnedCardPreview({
                 >
                   <span className="flex aspect-square items-center justify-center overflow-hidden bg-panel text-center text-[10px] text-mist">
                     {baseImage ? (
-                      // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={baseImage}
                         alt="Arte original"
@@ -627,7 +626,6 @@ function OwnedCardPreview({
                         : "border-hairline hover:border-ice/60"
                     }`}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={skin.imageUrl}
                       alt=""

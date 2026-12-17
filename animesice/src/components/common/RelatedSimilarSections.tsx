@@ -1,20 +1,7 @@
-import { Suspense } from "react";
-import { serverFetchJson } from "@/lib/api-server";
 import type { Anime } from "@/types";
 import { AnimeCard } from "@/components/common/AnimeCard";
 
-async function RelatedSimilar({ slug }: { slug: string }) {
-  const [related, similar] = await Promise.all([
-    serverFetchJson<Anime[]>(`/anime/${slug}/related`, {
-      cache: "force-cache",
-      next: { revalidate: 300, tags: [`related:${slug}`] },
-    }),
-    serverFetchJson<Anime[]>(`/recommendation/similar/${slug}?limit=12`, {
-      cache: "force-cache",
-      next: { revalidate: 300, tags: [`similar:${slug}`] },
-    }),
-  ]);
-
+function RelatedSimilar({ related, similar }: { related: Anime[] | null; similar: Anime[] | null }) {
   const relatedAnimes = related ?? [];
   const similarAnimes = (similar ?? [])
     .filter((s) => !relatedAnimes.some((r) => r.id === s.id))
@@ -50,23 +37,6 @@ async function RelatedSimilar({ slug }: { slug: string }) {
   );
 }
 
-function RelatedSimilarFallback() {
-  return (
-    <section className="mt-10">
-      <h2 className="shelf-label">Você também pode gostar</h2>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-        {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="skeleton" style={{ aspectRatio: "2 / 3" }} />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-export function RelatedSimilarSections({ slug }: { slug: string }) {
-  return (
-    <Suspense fallback={<RelatedSimilarFallback />}>
-      <RelatedSimilar slug={slug} />
-    </Suspense>
-  );
+export function RelatedSimilarSections(props: { related: Anime[] | null; similar: Anime[] | null }) {
+  return <RelatedSimilar {...props} />;
 }
