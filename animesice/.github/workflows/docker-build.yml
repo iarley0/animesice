@@ -30,8 +30,8 @@ jobs:
           push: true
           tags: ${{ secrets.DOCKERHUB_REPO }}:latest
           build-args: |
-            NEXT_PUBLIC_API_URL=https://api.animesice.app/api
-            NEXT_PUBLIC_SITE_URL=https://animesice.app
-            NEXT_PUBLIC_ADSENSE_SLOT=${{ secrets.NEXT_PUBLIC_ADSENSE_SLOT || '' }}
+            PUBLIC_API_URL=https://api.animesice.app/api
+            PUBLIC_SITE_URL=https://animesice.app
+            PUBLIC_ADSENSE_SLOT=${{ secrets.PUBLIC_ADSENSE_SLOT || secrets.NEXT_PUBLIC_ADSENSE_SLOT || '' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

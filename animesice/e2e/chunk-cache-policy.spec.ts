@@ -1,8 +1,8 @@
 import { expect, test } from "./fixtures";
 
-test("missing Next chunks are never cached as immutable", async ({ request }) => {
+test("missing RustJX chunks are never cached as immutable", async ({ request }) => {
   const response = await request.get(
-    `/_next/static/chunks/missing-${Date.now()}.js`,
+    `/chunks/missing-${Date.now()}.js`,
   );
 
   expect(response.status()).toBe(404);

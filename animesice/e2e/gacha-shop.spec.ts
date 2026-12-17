@@ -225,7 +225,7 @@ test("mercado preserva oferta com erro e só confirma cancelamento concluído", 
   await page.route("**/gacha/economy/market/visit", (route) =>
     route.fulfill({ json: {} }),
   );
-  await page.route(/test-market|\/_next\/image/, route => route.fulfill({ path: "public/images/logo.png", contentType: "image/png" }));
+  await page.route(/test-market|\/api\/image/, route => route.fulfill({ path: "public/images/logo.png", contentType: "image/png" }));
   await page.goto("/gacha/mercado");
   await expect(
     page.getByRole("heading", { name: "Cartas no mercado" }),
