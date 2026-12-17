@@ -1,0 +1,162 @@
+use std::{collections::HashMap, sync::Arc, time::{Duration, Instant}};
+
+use axum::{
+    Extension,
+    body::Body,
+    extract::Request,
+    http::{StatusCode, header},
+    response::Response,
+};
+use reqwest::{Client, Url};
+use serde_json::Value;
+use tokio::sync::Mutex;
+
+const MAX_JSON: usize = 8 * 1024 * 1024;
+const MAX_ENTRIES: usize = 128;
+const MAX_ENTRY: usize = 512 * 1024;
+
+// Cada chave tem sua própria fila. Invalidar remove a referência mesmo com um fetch em curso.
+type Entry = Arc<Mutex<Option<(Instant, Vec<u8>)>>>;
+
+#[derive(Clone)]
+pub struct Backend {
+    pub client: Client,
+    pub api: String,
+    pub site: String,
+    cache: Arc<Mutex<HashMap<String, Entry>>>,
+}
+
+impl Backend {
+    pub fn new(api: &str, site: String) -> Result<Self, Box<dyn std::error::Error>> {
+        let mut base = Url::parse(api.trim())?;
+        if !matches!(base.scheme(), "https" | "http")
+            || !base.username().is_empty() || base.password().is_some()
+            || base.query().is_some() || base.fragment().is_some()
+        {
+            return Err("API_URL deve ser uma base HTTP(S) sem credenciais ou query".into());
+        }
+        let mut path = base.path().trim_end_matches('/').to_owned();
+        if !path.ends_with("/api") {
+            path.push_str("/api");
+        }
+        base.set_path(&path);
+        let client = Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(4))
+            .timeout(Duration::from_secs(15))
+            .pool_max_idle_per_host(16)
+            .build()?;
+        Ok(Self { client, api: base.into(), site, cache: Default::default() })
+    }
+
+    fn url(&self, path: &str) -> Option<Url> {
+        let url = Url::parse(&format!("{}{path}", self.api)).ok()?;
+        (path.starts_with('/') && url.as_str().starts_with(&format!("{}/", self.api))
+            && url.fragment().is_none()).then_some(url)
+    }
+
+    async fn fetch(&self, path: &str) -> Result<reqwest::Response, StatusCode> {
+        let url = self.url(path).ok_or(StatusCode::BAD_REQUEST)?;
+        for attempt in 0..=2 {
+            if attempt > 0 {
+                tokio::time::sleep(Duration::from_millis(300 * attempt)).await;
+            }
+            match self.client.get(url.clone()).timeout(Duration::from_secs(8)).send().await {
+                Ok(r) if r.status().is_success() => return Ok(r),
+                Ok(r) if r.status() == StatusCode::NOT_FOUND => return Err(StatusCode::NOT_FOUND),
+                Ok(r) if !matches!(r.status().as_u16(), 429 | 500 | 502 | 503 | 504) => return Err(StatusCode::BAD_GATEWAY),
+                _ => {}
+            }
+        }
+        tracing::warn!("API indisponível após três tentativas de leitura");
+        Err(StatusCode::SERVICE_UNAVAILABLE)
+    }
+
+    pub async fn get(&self, path: &str, ttl: u64) -> Option<Value> {
+        self.get_required(path, ttl).await.ok()
+    }
+
+    pub async fn get_required(&self, path: &str, ttl: u64) -> Result<Value, StatusCode> {
+        if ttl == 0 || path.len() > 2048 {
+            return read_json(self.fetch(path).await?).await.ok_or(StatusCode::BAD_GATEWAY);
+        }
+        let entry = {
+            let mut cache = self.cache.lock().await;
+            if cache.len() >= MAX_ENTRIES && !cache.contains_key(path)
+                && let Some(key) = cache.keys().next().cloned()
+            {
+                cache.remove(&key);
+            }
+            cache.entry(path.to_owned()).or_default().clone()
+        };
+        let mut cached = entry.lock().await;
+        if let Some((time, body)) = &*cached && time.elapsed().as_secs() < ttl {
+            return serde_json::from_slice(body).map_err(|_| StatusCode::BAD_GATEWAY);
+        }
+        *cached = None;
+        let response = self.fetch(path).await?;
+        let headers = response.headers();
+        let shared = !headers.contains_key(header::SET_COOKIE)
+            && headers.get_all(header::CACHE_CONTROL).iter().all(|value| {
+                value.to_str().is_ok_and(|s| !s.split(',').any(|part| {
+                    matches!(part.split('=').next().unwrap_or("").trim().to_ascii_lowercase().as_str(),
+                        "private" | "no-store" | "no-cache")
+                }))
+            });
+        let bytes = read_body(response).await.ok_or(StatusCode::BAD_GATEWAY)?;
+        let data = serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_GATEWAY)?;
+        if shared && bytes.len() <= MAX_ENTRY {
+            *cached = Some((Instant::now(), bytes));
+        }
+        Ok(data)
+    }
+
+    pub async fn invalidate(&self) {
+        self.cache.lock().await.clear();
+    }
+}
+
+pub async fn read_body(mut response: reqwest::Response) -> Option<Vec<u8>> {
+    if response.content_length().is_some_and(|size| size > MAX_JSON as u64) {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if bytes.len() + chunk.len() > MAX_JSON {
+            return None;
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    Some(bytes)
+}
+
+pub async fn read_json(response: reqwest::Response) -> Option<Value> {
+    serde_json::from_slice(&read_body(response).await?).ok()
+}
+
+// Preview local com cookies first-party. Nunca replica Host ou cabeçalhos de proxy.
+pub async fn proxy(Extension(backend): Extension<Backend>, request: Request) -> Result<Response, StatusCode> {
+    let (parts, body) = request.into_parts();
+    let path = parts.uri.path_and_query().and_then(|p| p.as_str().strip_prefix("/api"))
+        .ok_or(StatusCode::BAD_REQUEST)?;
+    let url = backend.url(path).ok_or(StatusCode::BAD_REQUEST)?;
+    let mut outbound = backend.client.request(parts.method, url).timeout(Duration::from_secs(300));
+    for (key, value) in &parts.headers {
+        if matches!(key.as_str(), "accept" | "authorization" | "cookie" | "content-type" |
+            "origin" | "referer" | "range" | "if-range" | "if-none-match" | "if-modified-since" |
+            "user-agent" | "sec-fetch-site" | "x-csrf-token") {
+            outbound = outbound.header(key, value);
+        }
+    }
+    let mut source = outbound.body(reqwest::Body::wrap_stream(body.into_data_stream()))
+        .send().await.map_err(|_| StatusCode::BAD_GATEWAY)?;
+    let mut headers = std::mem::take(source.headers_mut());
+    for key in ["connection", "transfer-encoding", "keep-alive", "upgrade", "trailer"] {
+        headers.remove(key);
+    }
+    let status = source.status();
+    let mut response = Response::new(Body::from_stream(source.bytes_stream()));
+    *response.status_mut() = status;
+    *response.headers_mut() = headers;
+    Ok(response)
+}
