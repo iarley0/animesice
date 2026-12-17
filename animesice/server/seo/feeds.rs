@@ -14,19 +14,19 @@ pub fn legacy_posts() -> &'static [Value] {
     &POSTS
 }
 
-pub async fn posts(backend: &Backend) -> Vec<Value> {
+pub async fn posts(backend: &Backend) -> Option<Vec<Value>> {
     let mut response = backend.get("/blog-posts?published=true&page=1&limit=100", 900)
-        .await.unwrap_or_default();
+        .await?;
     if response.is_object() {
         response = response["data"].take();
     }
     if let Value::Array(mut list) = response {
         list.retain(|post| post["published"] != false && !text(&post["slug"]).is_empty());
         if !list.is_empty() {
-            return list;
+            return Some(list);
         }
     }
-    legacy_posts().to_vec()
+    None
 }
 
 pub async fn robots(Extension(backend): Extension<Backend>) -> String {
@@ -83,9 +83,9 @@ async fn sitemap_xml(backend: &Backend) -> Result<String, StatusCode> {
         url_item(&mut body, &format!("{site}{path}"), "daily", priority, "");
     }
     let (posts, genres) = tokio::join!(posts(backend), backend.get("/genre", 3600));
-    for post in posts {
-        if let Some(slug) = slug(&post) {
-            let date = post["updatedAt"].as_str().unwrap_or(published(&post));
+    for post in posts.as_deref().unwrap_or_else(|| legacy_posts()) {
+        if let Some(slug) = slug(post) {
+            let date = post["updatedAt"].as_str().unwrap_or(published(post));
             url_item(&mut body, &format!("{site}/blog/{slug}"), "monthly", 0.5, date);
         }
     }
@@ -142,9 +142,11 @@ fn render_rss(site: &str, posts: &[Value]) -> String {
 }
 
 pub async fn rss(Extension(backend): Extension<Backend>) -> impl IntoResponse {
+    let posts = posts(&backend).await;
+    let cache = if posts.is_some() { "public, s-maxage=900, stale-while-revalidate=86400" } else { "no-store" };
     ([(header::CONTENT_TYPE, "application/rss+xml; charset=utf-8"),
-      (header::CACHE_CONTROL, "public, s-maxage=900, stale-while-revalidate=86400")],
-        render_rss(&backend.site, &posts(&backend).await))
+      (header::CACHE_CONTROL, cache)],
+        render_rss(&backend.site, posts.as_deref().unwrap_or_else(|| legacy_posts())))
 }
 
 #[cfg(test)]

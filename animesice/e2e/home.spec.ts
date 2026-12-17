@@ -60,7 +60,7 @@ test.describe("Homepage & Shelf Navigation", () => {
     });
 
     await page.goto("/");
-    await page.getByRole("link", { name: /Explorar animes/ }).first().click();
+    await page.getByRole("link", { name: "Explorar catálogo", exact: true }).click();
     const profileLink = page
       .locator('a[href="/configuracoes"]')
       .filter({ hasText: "Viewer" })

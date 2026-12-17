@@ -554,10 +554,50 @@ mod tests {
                 }
                 (StatusCode::UNAUTHORIZED, Json(json!({ "message": "Unauthorized" }))).into_response()
             }));
+        serve_api(app).await
+    }
+
+    async fn serve_api(app: Router) -> SocketAddr {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
         addr
+    }
+
+    #[tokio::test]
+    async fn partial_pages_and_loader_errors_are_not_shared() {
+        let addr = serve_api(Router::new()
+            .route("/api/anime/trending", get(|| async { Json(json!([])) }))
+            .route("/api/anime/parcial", get(|| async {
+                Json(json!({"id":"a1", "title":"Anime Parcial", "slug":"parcial", "status":"LANCAMENTO"}))
+            }))
+            .fallback(|| async { StatusCode::BAD_REQUEST })).await;
+        let (app, _) = build_router(Some("https://animesice.app"), Some(&format!("http://{addr}/api"))).unwrap();
+        for accept in ["text/html", "application/vnd.rustjx.page+json"] {
+            for path in ["/inicio", "/animes/parcial", "/blog", "/blog/melhores-animes-2026"] {
+                let req = axum::http::Request::builder().uri(path).header(header::ACCEPT, accept).body(Body::empty()).unwrap();
+                let res = app.clone().oneshot(req).await.unwrap();
+                assert_eq!(res.status(), StatusCode::OK, "{path}");
+                assert!(res.headers()[header::CACHE_CONTROL].to_str().unwrap().contains("no-store"), "{path}");
+                if accept != "text/html" {
+                    let data: serde_json::Value = serde_json::from_slice(&to_bytes(res.into_body(), 1024 * 1024).await.unwrap()).unwrap();
+                    assert_eq!(data["sessionIndependent"], false, "{path}");
+                }
+            }
+            for path in ["/animes/falha", "/animes/falha/1", "/generos/falha", "/mangas/falha"] {
+                let req = axum::http::Request::builder().uri(path).header(header::ACCEPT, accept).body(Body::empty()).unwrap();
+                let res = app.clone().oneshot(req).await.unwrap();
+                assert_eq!(res.status(), StatusCode::BAD_GATEWAY, "{path}");
+                assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
+                let body = to_bytes(res.into_body(), 1024 * 1024).await.unwrap();
+                if accept == "text/html" {
+                    assert!(std::str::from_utf8(&body).unwrap().contains("Tentar novamente"), "{path}");
+                } else {
+                    let data: serde_json::Value = serde_json::from_slice(&body).unwrap();
+                    assert!(data["props"]["loadError"].is_string(), "{path}");
+                }
+            }
+        }
     }
 
     #[tokio::test]
@@ -592,6 +632,9 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(res.status(), StatusCode::OK, "expected 200 for {uri}");
+            if matches!(uri, "/inicio" | "/animes/teste") {
+                assert!(res.headers()[header::CACHE_CONTROL].to_str().unwrap().starts_with("public,"), "{uri}");
+            }
             assert!(res.headers().contains_key(header::CONTENT_SECURITY_POLICY));
             assert_eq!(res.headers()["x-frame-options"], "SAMEORIGIN");
             assert_eq!(res.headers()["x-content-type-options"], "nosniff");

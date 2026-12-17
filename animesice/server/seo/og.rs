@@ -110,21 +110,13 @@ fn wrap_lines(text: &str, px: f32, max_width: f32, max_lines: usize) -> Vec<Stri
 }
 
 fn crop_cover(src: &DynamicImage) -> RgbImage {
-    let sw = src.width().max(1);
-    let sh = src.height().max(1);
-    let scale = (WIDTH as f64 / sw as f64).max(HEIGHT as f64 / sh as f64);
-    let rw = (sw as f64 * scale).ceil().max(WIDTH as f64) as u32;
-    let rh = (sh as f64 * scale).ceil().max(HEIGHT as f64) as u32;
-    let resized = src.resize_exact(rw, rh, FilterType::Triangle).to_rgb8();
-    let x_off = (rw - WIDTH) / 2;
-    let y_off = (rh - HEIGHT) / 2;
-    let mut canvas = RgbImage::new(WIDTH, HEIGHT);
-    for y in 0..HEIGHT {
-        for x in 0..WIDTH {
-            canvas.put_pixel(x, y, *resized.get_pixel(x + x_off, y + y_off));
-        }
-    }
-    canvas
+    // Recortar primeiro evita ampliar uma faixa estreita até bilhões de pixels.
+    let (sw, sh) = (src.width(), src.height());
+    let w = ((sh * WIDTH + HEIGHT / 2) / HEIGHT).clamp(1, sw);
+    let h = ((sw * HEIGHT + WIDTH / 2) / WIDTH).clamp(1, sh);
+    src.crop_imm((sw - w) / 2, (sh - h) / 2, w, h)
+        .resize_exact(WIDTH, HEIGHT, FilterType::Triangle)
+        .into_rgb8()
 }
 
 fn encode_png(canvas: RgbImage) -> Result<Vec<u8>, StatusCode> {
@@ -315,6 +307,23 @@ pub async fn image(Extension(backend): Extension<Backend>, Path(slug): Path<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cover_resize_only_samples_the_center_crop() {
+        for (w, h) in [(40, 4096), (4096, 21)] {
+            let mut src = RgbImage::new(w, h);
+            let x = (w - 40) / 2;
+            let y = (h - 21) / 2;
+            for row in y..y + 21 {
+                for col in x..x + 40 {
+                    src.put_pixel(col, row, Rgb([255; 3]));
+                }
+            }
+            let cover = crop_cover(&DynamicImage::ImageRgb8(src));
+            assert_eq!(cover.dimensions(), (WIDTH, HEIGHT));
+            assert_eq!(cover.get_pixel(0, 0).0, [255; 3]);
+        }
+    }
 
     #[test]
     fn renders_valid_1200x630_png_for_fallback_and_anime() {

@@ -5,7 +5,7 @@ use axum::{
     http::{HeaderValue, StatusCode, Uri, header},
     response::{IntoResponse, Redirect, Response},
 };
-use rustjx::Page;
+use rustjx::{Metadata, Page};
 use serde_json::{Map, Value, json};
 use std::{collections::HashMap, time::Duration};
 
@@ -114,6 +114,14 @@ fn temp_redirect(target: &str) -> Response {
         .into_response()
 }
 
+async fn load_error(page: Page, path: &str, status: StatusCode) -> Response {
+    let props = json!({ "path": path, "loadError": "Não foi possível carregar esta página. Tente novamente." });
+    let meta = Metadata { robots: Some("noindex".into()), ..Metadata::title("Sinal interrompido | AnimesIce") };
+    let mut response = page.render(props, meta).await;
+    *response.status_mut() = status;
+    response
+}
+
 pub async fn render(
     mut page: Page,
     Extension(backend): Extension<Backend>,
@@ -147,7 +155,9 @@ pub async fn render(
                 backend.get("/mangas?sort=popular&page=1", 60),
                 backend.get("/mangas/latest-chapters?limit=12", 60),
             );
-            if trending.is_some() || animes_res.is_some() || latest.is_some() {
+            if trending.is_some() && animes_res.is_some() && latest.is_some()
+                && recent.is_some() && mangas_res.is_some() && latest_chapters.is_some()
+            {
                 page = page.session_independent();
                 public_cache = Some("public, s-maxage=60, stale-while-revalidate=300");
             }
@@ -319,7 +329,7 @@ pub async fn render(
             let res = match backend.get_required(&format!("/genre/{enc}/animes?page={page_num}&limit=24{hentai}"), 0).await {
                 Ok(val) => val,
                 Err(StatusCode::NOT_FOUND) => return page.not_found().await,
-                Err(status) => return (status, [(header::CACHE_CONTROL, "no-store")]).into_response(),
+                Err(status) => return load_error(page, path, status).await,
             };
             if !res["genre"].is_object() {
                 return page.not_found().await;
@@ -352,10 +362,12 @@ pub async fn render(
             let anime = match anime_res {
                 Ok(val) if val.is_object() => val,
                 Ok(_) | Err(StatusCode::NOT_FOUND) => return page.not_found().await,
-                Err(status) => return (status, [(header::CACHE_CONTROL, "no-store")]).into_response(),
+                Err(status) => return load_error(page, path, status).await,
             };
-            page = page.session_independent();
-            public_cache = Some("public, s-maxage=300, stale-while-revalidate=600");
+            if related.is_some() && similar.is_some() {
+                page = page.session_independent();
+                public_cache = Some("public, s-maxage=300, stale-while-revalidate=600");
+            }
             json!({ "anime": anime, "related": related, "similar": similar })
         }
         "/animes/{slug}/{number}" => {
@@ -380,7 +392,7 @@ pub async fn render(
             let episode = match episode_res {
                 Ok(val) if val.is_object() => val,
                 Ok(_) | Err(StatusCode::NOT_FOUND) => return page.not_found().await,
-                Err(status) => return (status, [(header::CACHE_CONTROL, "no-store")]).into_response(),
+                Err(status) => return load_error(page, path, status).await,
             };
             if fast_shell {
                 page = page.session_independent();
@@ -423,9 +435,11 @@ pub async fn render(
         }
         "/blog" => {
             let posts = seo::posts(&backend).await;
-            page = page.session_independent();
-            public_cache = Some("public, s-maxage=900, stale-while-revalidate=3600");
-            json!({ "posts": posts })
+            if posts.is_some() {
+                page = page.session_independent();
+                public_cache = Some("public, s-maxage=900, stale-while-revalidate=3600");
+            }
+            json!({ "posts": posts.as_deref().unwrap_or_else(|| seo::legacy_posts()) })
         }
         "/blog/{slug}" => {
             let Some(slug) = params.get("slug").and_then(|s| safe_segment(s)) else {
@@ -433,14 +447,16 @@ pub async fn render(
             };
             let enc = encode_segment(slug);
             let post = match backend.get(&format!("/blog-posts/slug/{enc}"), 900).await {
-                Some(val) if val.is_object() && val["slug"].is_string() => Some(val),
+                Some(val) if val.is_object() && val["slug"].is_string() => {
+                    page = page.session_independent();
+                    public_cache = Some("public, s-maxage=900, stale-while-revalidate=3600");
+                    Some(val)
+                }
                 _ => seo::legacy_posts().iter().find(|p| p["slug"].as_str() == Some(slug)).cloned(),
             };
             let Some(post) = post else {
                 return page.not_found().await;
             };
-            page = page.session_independent();
-            public_cache = Some("public, s-maxage=900, stale-while-revalidate=3600");
             json!({ "post": post })
         }
         "/mangas" => {
@@ -481,7 +497,7 @@ pub async fn render(
             let manga = match backend.get_required(&format!("/mangas/{}", encode_segment(slug)), 0).await {
                 Ok(val) if val.is_object() => val,
                 Ok(_) | Err(StatusCode::NOT_FOUND) => return page.not_found().await,
-                Err(status) => return (status, [(header::CACHE_CONTROL, "no-store")]).into_response(),
+                Err(status) => return load_error(page, path, status).await,
             };
             json!({ "manga": manga })
         }
