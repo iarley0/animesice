@@ -1,3 +1,4 @@
+import { OptionalJwtAuthGuard } from '@/auth/optional-jwt-auth.guard';
 import {
   Controller,
   Get,
@@ -25,6 +26,11 @@ import type { AuthenticatedRequest } from '@/common/interfaces/request.interface
 export class RoomController {
   constructor(private readonly roomService: RoomService) {}
 
+  @Get()
+  @UseGuards(OptionalJwtAuthGuard)
+  lobby(@Req() req: AuthenticatedRequest) {
+    return this.roomService.lobby(req.user?.id);
+  }
   @Post()
   @UseGuards(JwtAuthGuard, VerifiedGuard)
   @ApiBearerAuth('JWT-auth')

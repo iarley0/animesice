@@ -60,6 +60,47 @@ function mapPublicVipAuthor<T extends VipEntitlementInput>(
 export class RoomService {
   constructor(private readonly prisma: PrismaService) {}
 
+  readonly online = new Map<string, number>();
+  async lobby(userId?: string) {
+    const where = { expiresAt: { gt: new Date() } };
+    const select = {
+      slug: true,
+      id: true,
+      animeSlug: true,
+      episodeNumber: true,
+      scheduledAt: true,
+      maxParticipants: true,
+    };
+    const [rooms, recent] = await Promise.all([
+      this.prisma.room.findMany({
+        where: { ...where, isPublic: true },
+        select,
+        orderBy: { lastActivityAt: 'desc' },
+        take: 100,
+      }),
+      userId
+        ? this.prisma.roomVisit.findMany({
+            where: { userId, room: where },
+            select: { room: { select } },
+            orderBy: { updatedAt: 'desc' },
+            take: 10,
+          })
+        : [],
+    ]);
+    const describe = (room: (typeof rooms)[number]) => ({
+      ...room,
+      participants: this.online.get(room.id) ?? 0,
+      status:
+        room.scheduledAt && room.scheduledAt > new Date()
+          ? 'Agendada'
+          : 'Ativa',
+    });
+    return {
+      rooms: rooms.map(describe),
+      recent: recent.map((v) => describe(v.room)),
+    };
+  }
+
   async createRoom(userId: string, dto: CreateRoomDto) {
     const anime = await this.prisma.anime.findUnique({
       where: { slug: dto.animeSlug },
@@ -78,7 +119,10 @@ export class RoomService {
     }
 
     const slug = generateRoomSlug();
-    const expiresAt = new Date();
+    const scheduledAt = dto.scheduledAt ? new Date(dto.scheduledAt) : null;
+    if (scheduledAt && scheduledAt <= new Date())
+      throw new BadRequestException('Escolha uma data futura.');
+    const expiresAt = new Date(scheduledAt?.getTime() ?? Date.now());
     expiresAt.setHours(expiresAt.getHours() + ROOM_TTL_HOURS);
 
     try {
@@ -86,6 +130,8 @@ export class RoomService {
         data: {
           slug,
           creatorId: userId,
+          isPublic: dto.isPublic ?? false,
+          scheduledAt,
           animeSlug: dto.animeSlug,
           episodeNumber: dto.episodeNumber,
           maxParticipants: dto.maxParticipants ?? DEFAULT_MAX_PARTICIPANTS,
@@ -108,6 +154,8 @@ export class RoomService {
           data: {
             slug: generateRoomSlug(),
             creatorId: userId,
+            isPublic: dto.isPublic ?? false,
+            scheduledAt,
             animeSlug: dto.animeSlug,
             episodeNumber: dto.episodeNumber,
             maxParticipants: dto.maxParticipants ?? DEFAULT_MAX_PARTICIPANTS,
@@ -135,6 +183,9 @@ export class RoomService {
         id: true,
         slug: true,
         creatorId: true,
+        scheduledAt: true,
+        isPublic: true,
+        queue: true,
         animeSlug: true,
         episodeNumber: true,
         maxParticipants: true,
@@ -259,6 +310,10 @@ export class RoomService {
           {
             expiresAt: { gt: now },
             lastActivityAt: { lt: inactivityCutoff },
+            OR: [
+              { scheduledAt: null },
+              { scheduledAt: { lt: inactivityCutoff } },
+            ],
           },
         ],
       },

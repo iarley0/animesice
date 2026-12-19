@@ -1,3 +1,7 @@
+import { Req, UseGuards } from '@nestjs/common';
+import { OptionalJwtAuthGuard } from '@/auth/optional-jwt-auth.guard';
+import type { AuthenticatedRequest } from '@/common/interfaces/request.interface';
+import { RandomDto, TrendsDto } from './discovery.dto';
 import {
   Controller,
   Get,
@@ -79,8 +83,18 @@ export class AnimeController {
   @ApiOperation({ summary: 'Anime aleatório' })
   @ApiResponse({ status: 200, description: 'Anime aleatório retornado' })
   @ApiResponse({ status: 404, description: 'Nenhum anime cadastrado' })
-  findRandom() {
-    return this.animeService.findRandom();
+  @UseGuards(OptionalJwtAuthGuard)
+  @Header('Cache-Control', 'private, no-store')
+  findRandom(
+    @Query() filters: RandomDto = {},
+    @Req() req?: AuthenticatedRequest,
+  ) {
+    return this.animeService.findRandom(filters, req?.user?.id);
+  }
+
+  @Get('tendencias')
+  trends(@Query() filters: TrendsDto) {
+    return this.animeService.trends(filters);
   }
 
   @Get('top')

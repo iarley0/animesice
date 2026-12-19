@@ -55,6 +55,7 @@ describe('RoomGateway', () => {
 
   const mocks = {
     roomService: {
+      online: new Map<string, number>(),
       getRoomBySlug: jest.fn(),
       getMessages: jest.fn(),
       createMessage: jest.fn(),
@@ -70,6 +71,7 @@ describe('RoomGateway', () => {
       get: jest.fn(),
     },
     prisma: {
+      roomVisit: { upsert: jest.fn() },
       user: { findUnique: jest.fn() },
     },
   };

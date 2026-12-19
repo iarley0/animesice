@@ -135,6 +135,7 @@ enum WishlistPriority {
 }
 
 model User {
+  roomVisits                RoomVisit[]
   communityXp               CommunityXpEvent[]
   communityLists            CommunityList[]
   communityContributions    CommunityListItem[]
@@ -515,6 +516,7 @@ model PasswordResetToken {
 }
 
 model Anime {
+  episodeViews            EpisodeView[]
   communityItems          CommunityListItem[]
   id                      String                        @id @default(uuid())
   slug                    String                        @unique
@@ -831,16 +833,20 @@ model AdminNotification {
 }
 
 model Room {
-  id              String   @id @default(uuid())
-  slug            String   @unique
+  isPublic        Boolean     @default(false)
+  scheduledAt     DateTime?
+  queue           Int[]       @default([])
+  visits          RoomVisit[]
+  id              String      @id @default(uuid())
+  slug            String      @unique
   creatorId       String
-  creator         User     @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  creator         User        @relation(fields: [creatorId], references: [id], onDelete: Cascade)
   animeSlug       String
   episodeNumber   Int
-  maxParticipants Int      @default(20)
+  maxParticipants Int         @default(20)
   expiresAt       DateTime
-  lastActivityAt  DateTime @default(now())
-  createdAt       DateTime @default(now())
+  lastActivityAt  DateTime    @default(now())
+  createdAt       DateTime    @default(now())
 
   messages RoomMessage[]
 
@@ -2326,4 +2332,24 @@ model CommunityXpEvent {
   @@id([userId, action, source])
   @@index([createdAt])
   @@index([userId, action, createdAt])
+}
+
+model EpisodeView {
+  id        BigInt   @id @default(autoincrement())
+  animeId   String
+  anime     Anime    @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([createdAt, animeId])
+}
+
+model RoomVisit {
+  roomId    String
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  updatedAt DateTime @updatedAt
+
+  @@id([roomId, userId])
+  @@index([userId, updatedAt])
 }
