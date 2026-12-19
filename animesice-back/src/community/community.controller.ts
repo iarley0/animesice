@@ -46,6 +46,11 @@ export class CommunityController {
   }
   // --- Anime requests (public read, auth write) ---
 
+  @Get('comunidade/me/envios') @UseGuards(JwtAuthGuard) mine(
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.communityService.mine(req.user.id);
+  }
   @Get('anime-requests')
   @ApiOperation({ summary: 'Listar pedidos de anime' })
   listRequests(

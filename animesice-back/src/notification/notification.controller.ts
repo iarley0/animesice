@@ -1,3 +1,4 @@
+import { IsBoolean, IsEnum } from 'class-validator';
 import {
   Controller,
   Get,
@@ -15,6 +16,11 @@ import { DEFAULT_PAGE } from '@/common/constants';
 import type { AuthenticatedRequest } from '@/common/interfaces/request.interface';
 import { NotificationType, NotificationChannel } from '@prisma/client';
 
+class PreferenceDto {
+  @IsEnum(NotificationType) typeId!: NotificationType;
+  @IsEnum(NotificationChannel) channel!: NotificationChannel;
+  @IsBoolean() enabled!: boolean;
+}
 @ApiTags('notification')
 @Controller('notification')
 @UseGuards(JwtAuthGuard)
@@ -61,11 +67,7 @@ export class NotificationController {
   updatePreference(
     @Req() req: AuthenticatedRequest,
     @Body()
-    body: {
-      typeId: NotificationType;
-      channel: NotificationChannel;
-      enabled: boolean;
-    },
+    body: PreferenceDto,
   ) {
     return this.notificationService.updatePreference(
       req.user.id,

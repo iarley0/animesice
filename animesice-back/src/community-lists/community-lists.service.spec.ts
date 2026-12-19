@@ -25,7 +25,10 @@ const prisma = {
     findMany: jest.fn().mockResolvedValue([{ id: 'a' }, { id: 'b' }]),
   },
 };
-const service = new CommunityListsService(prisma as unknown as PrismaService);
+const service = new CommunityListsService(
+  prisma as unknown as PrismaService,
+  { create: jest.fn() } as any,
+);
 it('hides private lists', async () => {
   await expect(service.getBySlug('test', 'other')).rejects.toThrow(
     NotFoundException,

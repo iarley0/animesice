@@ -29,6 +29,7 @@ function makePrisma() {
     notification,
     notificationPreference,
     userAnimeList,
+    favorite: { findMany: jest.fn().mockResolvedValue([]) },
     comment,
     $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
   };
@@ -185,6 +186,22 @@ describe('NotificationService', () => {
   });
 
   describe('notifyNewEpisode', () => {
+    it('includes favorites once and honors opt-outs', async () => {
+      const { svc, prisma } = build();
+      const viewer = { userId: 'a', user: { notificationPreferences: [] } };
+      prisma.favorite.findMany.mockResolvedValue([
+        viewer,
+        {
+          userId: 'b',
+          user: { notificationPreferences: [{ enabled: false }] },
+        },
+      ]);
+      prisma.userAnimeList.findMany.mockResolvedValue([viewer]);
+      await svc.notifyNewEpisode('anime', 'Anime', 1, 'slug');
+      expect(prisma.notification.createMany).toHaveBeenCalledWith({
+        data: [expect.objectContaining({ userId: 'a' })],
+      });
+    });
     it('deve retornar count 0 sem espectadores', async () => {
       const { svc } = build();
       const result = await svc.notifyNewEpisode('a1', 'Anime', 1, 'slug');

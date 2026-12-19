@@ -1,3 +1,4 @@
+import { NotificationService } from '@/notification/notification.service';
 import { TtlCache } from '@/common/ttl-cache';
 import {
   BadRequestException,
@@ -64,7 +65,10 @@ const LIST_PUBLIC_SELECT = {
 
 @Injectable()
 export class CommunityListsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationService,
+  ) {}
 
   private slugify(input: string): string {
     return (
@@ -494,6 +498,16 @@ export class CommunityListsService {
       create: { listId: list.id, userId: target.id },
       update: {},
     });
+    await this.notifications
+      .create({
+        userId: target.id,
+        type: 'LIST_INVITE',
+        actorId: userId,
+        targetId: list.id,
+        title: 'Você pode editar uma lista',
+        linkUrl: '/comunidade/listas/' + slug,
+      })
+      .catch(() => undefined);
     return this.getBySlug(slug, userId);
   }
 
