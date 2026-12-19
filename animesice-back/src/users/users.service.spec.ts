@@ -101,6 +101,11 @@ describe('UsersService', () => {
       expect(result).not.toHaveProperty('supporterVipUntil');
       expect(result).not.toHaveProperty('vipExpiresAt');
       expect(result).not.toHaveProperty('vipAccumulatedDays');
+      const select = prisma.user.findUnique.mock.calls[0][0].select;
+      expect(select).not.toHaveProperty('discordUserId');
+      expect(select).not.toHaveProperty('discordUsername');
+      expect(result).not.toHaveProperty('discordUserId');
+      expect(result).not.toHaveProperty('discordUsername');
     });
 
     it('mantém fundo vipOnly e estilos quando VIP está ativo', async () => {
