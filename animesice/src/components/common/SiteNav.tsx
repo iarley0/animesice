@@ -128,6 +128,7 @@ export function SiteNav() {
           icon: "discord",
         },
         { href: "/comunidade/feed", title: "Feed", icon: "feed" },
+        { href: "/comunidade/listas", title: "Listas", icon: "feed" },
         { href: "/vip", title: "VIP", icon: "vip" },
         { href: "/doacoes", title: "Doações", icon: "doacoes" },
         { href: "/gacha", title: "Gacha", icon: "gacha" },

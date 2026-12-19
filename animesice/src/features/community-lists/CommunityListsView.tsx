@@ -1,0 +1,214 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { PaginationControls } from "@/components/ui/PaginationControls";
+import Link from "next/link";
+import { api } from "@/lib/api";
+import type { CommunityListSummary } from "@/types";
+import { PageTitle } from "@/components/ui/PageTitle";
+import { Avatar } from "@/components/common/Avatar";
+import { displayName } from "@/lib/displayName";
+
+const SORTS = [
+  { value: "recent", label: "Recentes" },
+  { value: "views", label: "Mais vistas" },
+  { value: "saved", label: "Mais salvas" },
+  { value: "liked", label: "Mais curtidas" },
+] as const;
+
+export function CommunityListsView() {
+  const [items, setItems] = useState<CommunityListSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [sort, setSort] = useState<string>("recent");
+  const [q, setQ] = useState("");
+  const [query, setQuery] = useState("");
+  const [tag, setTag] = useState("");
+  const [activeTag, setActiveTag] = useState("");
+  const [type, setType] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    api
+      .listCommunityLists({
+        page,
+        limit: 20,
+        sort,
+        q: query || undefined,
+        tag: activeTag || undefined,
+        type: type || undefined,
+      })
+      .then((res) => {
+        if (!cancelled) {
+          setItems(res.data);
+          setTotalPages(res.meta.totalPages || 1);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setItems([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [page, sort, query, activeTag, type]);
+
+  return (
+    <div className="mx-auto max-w-shelf px-4 py-6">
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <PageTitle text="Listas da comunidade" badge="curadoria" />
+        <Link href="/comunidade/listas/nova" className="btn-ghost">
+          Criar lista
+        </Link>
+      </div>
+      <p className="mb-4 max-w-2xl text-body-sm text-mist">
+        Listas públicas feitas pela comunidade para descobrir animes e filmes
+        por tema, humor e curadoria real. Critérios de ordenação são
+        transparentes: recentes, mais vistas, mais salvas ou mais curtidas.
+      </p>
+
+      <div className="mb-5 flex flex-wrap gap-3">
+        <form
+          className="flex flex-wrap gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setPage(1);
+            setQuery(q.trim());
+            setActiveTag(tag.trim());
+          }}
+        >
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar listas..."
+            className="field min-w-[180px]"
+          />
+          <input
+            value={tag}
+            onChange={(e) => setTag(e.target.value)}
+            placeholder="Tag"
+            className="field w-28"
+          />
+          <button className="btn-ghost" type="submit">
+            Buscar
+          </button>
+        </form>
+        <div className="flex flex-wrap gap-2">
+          {[
+            { value: "", label: "Todos" },
+            { value: "TV", label: "Anime" },
+            { value: "MOVIE", label: "Filme" },
+          ].map((t) => (
+            <button
+              key={t.label}
+              type="button"
+              onClick={() => {
+                setType(t.value);
+                setPage(1);
+              }}
+              className={`border px-3 py-2 font-mono text-caption uppercase tracking-wider ${type === t.value ? "border-ice text-ice" : "border-hairline text-mist hover:text-snow"}`}
+            >
+              {t.label}
+            </button>
+          ))}
+          {SORTS.map((s) => (
+            <button
+              key={s.value}
+              type="button"
+              onClick={() => {
+                setSort(s.value);
+                setPage(1);
+              }}
+              className={`border px-3 py-2 font-mono text-caption uppercase tracking-wider ${sort === s.value ? "border-ice text-ice" : "border-hairline text-mist hover:text-snow"}`}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {loading ? (
+        <p className="text-body-sm text-mist">Carregando listas...</p>
+      ) : items.length === 0 ? (
+        <div className="border border-hairline bg-panel p-8 text-center">
+          <p className="font-display text-xl text-snow">
+            Nenhuma lista encontrada.
+          </p>
+          <p className="mt-2 text-body-sm text-mist">
+            Seja o primeiro a criar uma curadoria e ajudar a comunidade a
+            descobrir algo bom.
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {items.map((list) => (
+            <Link
+              key={list.id}
+              href={`/comunidade/listas/${list.slug}`}
+              className="group border border-hairline bg-panel p-4 transition-colors hover:border-ice/40"
+            >
+              <div className="mb-3 grid grid-cols-4 gap-1 overflow-hidden">
+                {(list.items ?? []).slice(0, 4).map((it, i) => (
+                  <div key={i} className="aspect-[3/4] bg-slate/40">
+                    {it.anime.coverImage ? (
+                      <img
+                        src={it.anime.coverImage}
+                        alt=""
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                    ) : null}
+                  </div>
+                ))}
+                {Array.from({
+                  length: Math.max(0, 4 - (list.items?.length ?? 0)),
+                }).map((_, i) => (
+                  <div key={`e${i}`} className="aspect-[3/4] bg-slate/20" />
+                ))}
+              </div>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-xl text-snow group-hover:text-ice">
+                    {list.title}
+                  </h2>
+                  {list.description ? (
+                    <p className="mt-1 line-clamp-2 text-body-sm text-mist">
+                      {list.description}
+                    </p>
+                  ) : null}
+                </div>
+                <span className="border border-hairline px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-mist">
+                  {list.isPublic ? "Pública" : "Privada"}
+                </span>
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-body-sm text-mist">
+                <span className="inline-flex items-center gap-2">
+                  <Avatar
+                    name={displayName(list.owner)}
+                    src={list.owner.avatar}
+                    size={20}
+                  />
+                  {displayName(list.owner)}
+                </span>
+                <span>{list._count.items} títulos</span>
+                <span>{list.views} views</span>
+                <span>{list._count.saves} salvos</span>
+              </div>
+            </Link>
+          ))}
+        </div>
+      )}
+
+      <PaginationControls
+        label="Listas"
+        page={page}
+        totalPages={totalPages}
+        onPageChange={setPage}
+      />
+    </div>
+  );
+}

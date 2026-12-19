@@ -1409,6 +1409,47 @@ export const api = {
     return request<Paginated<UserSearchResult>>(`/users?${qs.toString()}`);
   },
 
+  // --- Community Lists ("Listas") ---
+  listCommunityLists: (params: { page?: number; limit?: number; sort?: string; q?: string; tag?: string; type?: string } = {}) => {
+    const sp = new URLSearchParams();
+    if (params.page) sp.set("page", String(params.page));
+    if (params.limit) sp.set("limit", String(params.limit));
+    if (params.sort) sp.set("sort", params.sort);
+    if (params.q) sp.set("q", params.q);
+    if (params.tag) sp.set("tag", params.tag);
+    if (params.type) sp.set("type", params.type);
+    const qs = sp.toString();
+    return request<import("@/types").CommunityListListResponse>(`/community-lists${qs ? `?${qs}` : ""}`);
+  },
+  getCommunityList: (slug: string) =>
+    request<import("@/types").CommunityListDetail>(`/community-lists/${encodeURIComponent(slug)}`),
+  getUserCommunityLists: (userName: string, page = 1, limit = 20) =>
+    request<import("@/types").CommunityListListResponse>(`/community-lists/user/${encodeURIComponent(userName)}?page=${page}&limit=${limit}`),
+  getMyCommunityLists: (page = 1, limit = 20) =>
+    request<import("@/types").CommunityListListResponse>(`/community-lists/me?page=${page}&limit=${limit}`),
+  createCommunityList: (body: { title: string; description?: string; isPublic?: boolean; isCollaborative?: boolean; tags?: string[] }) =>
+    request<import("@/types").CommunityListSummary>(`/community-lists`, { method: "POST", body: JSON.stringify(body) }),
+  updateCommunityList: (slug: string, body: { title?: string; description?: string; isPublic?: boolean; isCollaborative?: boolean; tags?: string[] }) =>
+    request<import("@/types").CommunityListSummary>(`/community-lists/${encodeURIComponent(slug)}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteCommunityList: (slug: string) =>
+    request<{ ok: boolean }>(`/community-lists/${encodeURIComponent(slug)}`, { method: "DELETE" }),
+  addCommunityListItem: (slug: string, body: { animeId: string; note?: string }) =>
+    request<import("@/types").CommunityListDetail>(`/community-lists/${encodeURIComponent(slug)}/items`, { method: "POST", body: JSON.stringify(body) }),
+  removeCommunityListItem: (slug: string, itemId: string) =>
+    request<import("@/types").CommunityListDetail>(`/community-lists/${encodeURIComponent(slug)}/items/${encodeURIComponent(itemId)}`, { method: "DELETE" }),
+  reorderCommunityListItems: (slug: string, itemIds: string[]) =>
+    request<import("@/types").CommunityListDetail>(`/community-lists/${encodeURIComponent(slug)}/reorder`, { method: "POST", body: JSON.stringify({ itemIds }) }),
+  toggleCommunityListLike: (slug: string) =>
+    request<{ liked: boolean }>(`/community-lists/${encodeURIComponent(slug)}/like`, { method: "POST" }),
+  toggleCommunityListSave: (slug: string) =>
+    request<{ saved: boolean }>(`/community-lists/${encodeURIComponent(slug)}/save`, { method: "POST" }),
+  editCommunityNote: (slug: string, id: string, note: string) =>
+    request<import("@/types").CommunityListDetail>(`/community-lists/${encodeURIComponent(slug)}/items/${encodeURIComponent(id)}`, {method:"PATCH", body:JSON.stringify({note})}),
+  addCommunityListCollaborator: (slug: string, userName: string) =>
+    request<import("@/types").CommunityListDetail>(`/community-lists/${encodeURIComponent(slug)}/collaborators`, { method: "POST", body: JSON.stringify({ userName }) }),
+  removeCommunityListCollaborator: (slug: string, userId: string) =>
+    request<import("@/types").CommunityListDetail>(`/community-lists/${encodeURIComponent(slug)}/collaborators/${encodeURIComponent(userId)}`, { method: "DELETE" }),
+
   // --- Moderation ---
   createReport: (body: {
     targetType: "COMMENT" | "ROOM_MESSAGE" | "USER" | "ANIME";

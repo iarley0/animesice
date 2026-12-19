@@ -30,6 +30,7 @@ import {
   ProfileStats,
   ProfileTaste,
   ProfileWishlist,
+  ProfileLists,
   type ProfileTab,
 } from "@/features/profile/public-page";
 import { buildTaste } from "@/features/profile";
@@ -622,6 +623,10 @@ export default function PublicProfilePage({
 
           {activeTab === "wishlist" && (
             <ProfileWishlist userId={profile.id} />
+          )}
+
+          {activeTab === "lists" && (
+            <ProfileLists userName={profile.userName || profile.id} />
           )}
 
           {activeTab === "following" && (
