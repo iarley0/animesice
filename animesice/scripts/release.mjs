@@ -13,10 +13,10 @@ if (process.argv.slice(2).some(arg => arg !== '--dry-run')) {
 
 const run = (command, args) => execFileSync(command, args, { cwd: root, encoding: 'utf8' }).trim();
 const currentPackage = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const bump = run('conventional-recommended-bump', ['--preset', 'angular', '--tag-prefix', 'v']);
+const bump = run('conventional-recommended-bump', ['--preset', 'angular', '--tag-prefix', 'front-v', '--commit-path', '.']);
 
 if (!bump) {
-  console.log('No release is recommended by the commits since the latest v* tag.');
+  console.log('No release is recommended by the commits since the latest front-v* tag.');
   process.exit(0);
 }
 
@@ -33,7 +33,7 @@ const nextVersion = bump === 'major'
   : bump === 'minor'
     ? `${major}.${minor + 1}.0`
     : `${major}.${minor}.${patch + 1}`;
-const tag = `v${nextVersion}`;
+const tag = `front-v${nextVersion}`;
 const tempDir = mkdtempSync(join(tmpdir(), 'animesice-release-'));
 
 try {
@@ -65,7 +65,10 @@ try {
     run('git', ['commit', '-m', `chore(release): ${nextVersion} [skip ci]`, '-m', notes]);
     run('git', ['tag', '-a', tag, '-m', `Release ${tag}`]);
     run('git', ['push', '--atomic', 'origin', 'HEAD:refs/heads/main', `refs/tags/${tag}`]);
-    run('gh', ['release', 'create', tag, '--title', tag, '--notes', notes, '--verify-tag']);
+    const ghArgs = ['release', 'create', tag, '--title', `Frontend ${tag}`, '--notes', notes, '--verify-tag'];
+    const targetRepo = process.env.GH_REPO || process.env.GITHUB_REPOSITORY;
+    if (targetRepo) ghArgs.push('--repo', targetRepo);
+    run('gh', ghArgs);
     console.log(`Created GitHub Release ${tag}.`);
   }
 } finally {
