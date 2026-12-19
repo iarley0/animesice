@@ -55,7 +55,11 @@ struct TimedCache<K, V> {
 
 impl<K: Eq + std::hash::Hash + Clone, V: Clone> TimedCache<K, V> {
     fn new(max: usize) -> Self {
-        Self { map: HashMap::new(), order: VecDeque::new(), max }
+        Self {
+            map: HashMap::new(),
+            order: VecDeque::new(),
+            max,
+        }
     }
 
     fn get(&mut self, key: &K, now: Instant) -> Option<V> {
@@ -75,7 +79,9 @@ impl<K: Eq + std::hash::Hash + Clone, V: Clone> TimedCache<K, V> {
                 self.order.retain(|k| self.map.contains_key(k));
             }
             while self.map.len() >= self.max {
-                let Some(oldest) = self.order.pop_front() else { break };
+                let Some(oldest) = self.order.pop_front() else {
+                    break;
+                };
                 self.map.remove(&oldest);
             }
         }
@@ -98,7 +104,10 @@ struct RateLimiter {
 
 impl RateLimiter {
     fn new() -> Self {
-        Self { entries: HashMap::new(), order: VecDeque::new() }
+        Self {
+            entries: HashMap::new(),
+            order: VecDeque::new(),
+        }
     }
 
     fn allow(&mut self, key: String, now: Instant) -> bool {
@@ -114,14 +123,22 @@ impl RateLimiter {
                 self.order.retain(|k| self.entries.contains_key(k));
             }
             while self.entries.len() >= MAX_RATE_ENTRIES {
-                let Some(oldest) = self.order.pop_front() else { break };
+                let Some(oldest) = self.order.pop_front() else {
+                    break;
+                };
                 self.entries.remove(&oldest);
             }
         }
         if !self.entries.contains_key(&key) {
             self.order.push_back(key.clone());
         }
-        self.entries.insert(key, RateEntry { count: 1, reset_at: now + RATE_WINDOW });
+        self.entries.insert(
+            key,
+            RateEntry {
+                count: 1,
+                reset_at: now + RATE_WINDOW,
+            },
+        );
         true
     }
 }
@@ -172,7 +189,10 @@ fn parse_positive_int(raw: Option<&Vec<String>>, max: u64) -> Option<u64> {
     }
     let val = values[0].as_str();
     let bytes = val.as_bytes();
-    if bytes.is_empty() || !(b'1'..=b'9').contains(&bytes[0]) || !bytes[1..].iter().all(u8::is_ascii_digit) {
+    if bytes.is_empty()
+        || !(b'1'..=b'9').contains(&bytes[0])
+        || !bytes[1..].iter().all(u8::is_ascii_digit)
+    {
         return None;
     }
     let parsed = val.parse::<u64>().ok()?;
@@ -184,27 +204,33 @@ pub struct OptionalClientAddr(Option<SocketAddr>);
 impl<S: Send + Sync> FromRequestParts<S> for OptionalClientAddr {
     type Rejection = std::convert::Infallible;
     async fn from_request_parts(parts: &mut Parts, _state: &S) -> Result<Self, Self::Rejection> {
-        Ok(Self(parts.extensions.get::<ConnectInfo<SocketAddr>>().map(|c| c.0)))
+        Ok(Self(
+            parts
+                .extensions
+                .get::<ConnectInfo<SocketAddr>>()
+                .map(|c| c.0),
+        ))
     }
 }
 
 fn client_key(headers: &HeaderMap, addr: Option<SocketAddr>) -> String {
-    if let Some(first) = headers
-        .get("x-forwarded-for")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.split(',').next())
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        return first.to_owned();
-    }
-    if let Some(real_ip) = headers
+    // Prefer x-real-ip (definido pelo proxy confiável) e só então o primeiro IP de
+    // XFF. Valida como IP para evitar spoofing trivial por header arbitrário quando
+    // exposto direto; em deploy atrás de proxy (Caddy/Nginx) o proxy deve sobrescrever.
+    let header_ip = headers
         .get("x-real-ip")
         .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(',').next())
+        .or_else(|| {
+            headers
+                .get("x-forwarded-for")
+                .and_then(|v| v.to_str().ok())
+                .and_then(|s| s.split(',').next())
+        })
         .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        return real_ip.to_owned();
+        .filter(|s| !s.is_empty() && s.len() <= 64 && s.parse::<std::net::IpAddr>().is_ok());
+    if let Some(ip) = header_ip {
+        return ip.to_owned();
     }
     addr.map_or_else(|| "local".to_owned(), |info| info.ip().to_string())
 }
@@ -213,26 +239,47 @@ pub fn sanitize_results(raw: &[Value], duration: u64) -> Vec<SkipSegment> {
     let max_duration = duration as f64;
     let mut valid = Vec::new();
     for item in raw {
-        let Some(obj) = item.as_object() else { continue };
+        let Some(obj) = item.as_object() else {
+            continue;
+        };
         let kind = match obj.get("skipType").and_then(Value::as_str) {
             Some("op") => "op",
             Some("ed") => "ed",
             _ => continue,
         };
-        let Some(interval) = obj.get("interval").and_then(Value::as_object) else { continue };
-        let Some(start) = interval.get("startTime").and_then(Value::as_f64) else { continue };
-        let Some(end) = interval.get("endTime").and_then(Value::as_f64) else { continue };
-        if start.is_finite() && end.is_finite() && start >= 0.0 && start < end && end <= max_duration {
+        let Some(interval) = obj.get("interval").and_then(Value::as_object) else {
+            continue;
+        };
+        let Some(start) = interval.get("startTime").and_then(Value::as_f64) else {
+            continue;
+        };
+        let Some(end) = interval.get("endTime").and_then(Value::as_f64) else {
+            continue;
+        };
+        if start.is_finite()
+            && end.is_finite()
+            && start >= 0.0
+            && start < end
+            && end <= max_duration
+        {
             valid.push(SkipSegment { kind, start, end });
         }
     }
-    valid.sort_by(|a, b| a.start.total_cmp(&b.start).then_with(|| a.end.total_cmp(&b.end)));
+    valid.sort_by(|a, b| {
+        a.start
+            .total_cmp(&b.start)
+            .then_with(|| a.end.total_cmp(&b.end))
+    });
 
     let mut deduped = Vec::with_capacity(valid.len());
     let mut last_op: Option<f64> = None;
     let mut last_ed: Option<f64> = None;
     for seg in valid {
-        let last = if seg.kind == "op" { &mut last_op } else { &mut last_ed };
+        let last = if seg.kind == "op" {
+            &mut last_op
+        } else {
+            &mut last_ed
+        };
         if last.is_some_and(|prev| seg.start < prev) {
             continue;
         }
@@ -261,7 +308,10 @@ async fn resolve_mal_id(state: &State, id: u64) -> LookupOutcome {
         "query": "query($id:Int!){Media(id:$id,type:ANIME){idMal}}",
         "variables": { "id": id }
     });
-    let Ok(res) = state.0.client.post(&state.0.anilist_url)
+    let Ok(res) = state
+        .0
+        .client
+        .post(&state.0.anilist_url)
         .header(header::CONTENT_TYPE, "application/json")
         .json(&body)
         .timeout(UPSTREAM_TIMEOUT)
@@ -276,7 +326,11 @@ async fn resolve_mal_id(state: &State, id: u64) -> LookupOutcome {
     let Some(payload) = crate::backend::read_json(res).await else {
         return LookupOutcome::Error;
     };
-    if payload.get("errors").and_then(Value::as_array).is_some_and(|arr| !arr.is_empty()) {
+    if payload
+        .get("errors")
+        .and_then(Value::as_array)
+        .is_some_and(|arr| !arr.is_empty())
+    {
         return LookupOutcome::Error;
     }
     let Some(data) = payload.get("data").and_then(Value::as_object) else {
@@ -288,7 +342,12 @@ async fn resolve_mal_id(state: &State, id: u64) -> LookupOutcome {
 
     let now = Instant::now();
     if media.is_null() {
-        state.0.mal_cache.lock().await.insert(id, MalLookup::Missing, MAL_MISSING_TTL, now);
+        state
+            .0
+            .mal_cache
+            .lock()
+            .await
+            .insert(id, MalLookup::Missing, MAL_MISSING_TTL, now);
         return LookupOutcome::Missing;
     }
     let Some(media_obj) = media.as_object() else {
@@ -298,11 +357,21 @@ async fn resolve_mal_id(state: &State, id: u64) -> LookupOutcome {
         return LookupOutcome::Error;
     };
     if id_mal.is_null() {
-        state.0.mal_cache.lock().await.insert(id, MalLookup::Missing, MAL_MISSING_TTL, now);
+        state
+            .0
+            .mal_cache
+            .lock()
+            .await
+            .insert(id, MalLookup::Missing, MAL_MISSING_TTL, now);
         return LookupOutcome::Missing;
     }
     if let Some(mal_id) = id_mal.as_u64().filter(|n| *n > 0 && *n <= MAX_INT32) {
-        state.0.mal_cache.lock().await.insert(id, MalLookup::Hit(mal_id), MAL_HIT_TTL, now);
+        state
+            .0
+            .mal_cache
+            .lock()
+            .await
+            .insert(id, MalLookup::Hit(mal_id), MAL_HIT_TTL, now);
         return LookupOutcome::Hit(mal_id);
     }
     LookupOutcome::Error
@@ -315,7 +384,9 @@ pub async fn get(
     raw: RawQuery,
 ) -> Response {
     let mut params: HashMap<String, Vec<String>> = HashMap::new();
-    for (k, v) in url::form_urlencoded::parse(raw.0.as_deref().unwrap_or("").as_bytes()).into_owned() {
+    for (k, v) in
+        url::form_urlencoded::parse(raw.0.as_deref().unwrap_or("").as_bytes()).into_owned()
+    {
         params.entry(k).or_default().push(v);
     }
 
@@ -352,18 +423,43 @@ pub async fn get(
     };
 
     let cache_key = format!("{mal_id}:{episode}:{duration}");
-    if let Some(cached) = state.0.skip_cache.lock().await.get(&cache_key, Instant::now()) {
-        let cache = if cached.is_empty() { EMPTY_CACHE } else { HIT_CACHE };
+    if let Some(cached) = state
+        .0
+        .skip_cache
+        .lock()
+        .await
+        .get(&cache_key, Instant::now())
+    {
+        let cache = if cached.is_empty() {
+            EMPTY_CACHE
+        } else {
+            HIT_CACHE
+        };
         return json_list(StatusCode::OK, cached, cache);
     }
 
-    let url = format!("{}/v2/skip-times/{mal_id}/{episode}?types=op&types=ed&episodeLength={duration}", state.0.aniskip_url);
-    let Ok(res) = state.0.client.get(&url).timeout(UPSTREAM_TIMEOUT).send().await else {
+    let url = format!(
+        "{}/v2/skip-times/{mal_id}/{episode}?types=op&types=ed&episodeLength={duration}",
+        state.0.aniskip_url
+    );
+    let Ok(res) = state
+        .0
+        .client
+        .get(&url)
+        .timeout(UPSTREAM_TIMEOUT)
+        .send()
+        .await
+    else {
         return json_list(StatusCode::OK, Vec::new(), NO_STORE_CACHE);
     };
 
     if res.status() == StatusCode::NOT_FOUND {
-        state.0.skip_cache.lock().await.insert(cache_key, Vec::new(), SKIP_EMPTY_TTL, Instant::now());
+        state.0.skip_cache.lock().await.insert(
+            cache_key,
+            Vec::new(),
+            SKIP_EMPTY_TTL,
+            Instant::now(),
+        );
         return json_list(StatusCode::OK, Vec::new(), EMPTY_CACHE);
     }
     if !res.status().is_success() {
@@ -373,7 +469,12 @@ pub async fn get(
         return json_list(StatusCode::OK, Vec::new(), NO_STORE_CACHE);
     };
     if payload.get("found") == Some(&Value::Bool(false)) {
-        state.0.skip_cache.lock().await.insert(cache_key, Vec::new(), SKIP_EMPTY_TTL, Instant::now());
+        state.0.skip_cache.lock().await.insert(
+            cache_key,
+            Vec::new(),
+            SKIP_EMPTY_TTL,
+            Instant::now(),
+        );
         return json_list(StatusCode::OK, Vec::new(), EMPTY_CACHE);
     }
     let Some(results) = payload
@@ -386,16 +487,33 @@ pub async fn get(
     };
 
     let times = sanitize_results(results, duration);
-    let ttl = if times.is_empty() { SKIP_EMPTY_TTL } else { SKIP_HIT_TTL };
-    let cache = if times.is_empty() { EMPTY_CACHE } else { HIT_CACHE };
-    state.0.skip_cache.lock().await.insert(cache_key, times.clone(), ttl, Instant::now());
+    let ttl = if times.is_empty() {
+        SKIP_EMPTY_TTL
+    } else {
+        SKIP_HIT_TTL
+    };
+    let cache = if times.is_empty() {
+        EMPTY_CACHE
+    } else {
+        HIT_CACHE
+    };
+    state
+        .0
+        .skip_cache
+        .lock()
+        .await
+        .insert(cache_key, times.clone(), ttl, Instant::now());
     json_list(StatusCode::OK, times, cache)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use axum::{Router, body::to_bytes, routing::{get as axum_get, post as axum_post}};
+    use axum::{
+        Router,
+        body::to_bytes,
+        routing::{get as axum_get, post as axum_post},
+    };
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::net::TcpListener;
     use tower::ServiceExt;
@@ -443,8 +561,16 @@ mod tests {
         assert_eq!(
             sanitize_results(&raw, 1440),
             vec![
-                SkipSegment { kind: "op", start: 0.0, end: 90.5 },
-                SkipSegment { kind: "ed", start: 1290.0, end: 1380.0 },
+                SkipSegment {
+                    kind: "op",
+                    start: 0.0,
+                    end: 90.5
+                },
+                SkipSegment {
+                    kind: "ed",
+                    start: 1290.0,
+                    end: 1380.0
+                },
             ]
         );
     }
@@ -477,11 +603,11 @@ mod tests {
         let addr = listener.local_addr().unwrap();
         tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
 
-        let state = State::with_upstreams(
-            &format!("http://{addr}/anilist"),
-            &format!("http://{addr}"),
-        );
-        let app = Router::new().route("/api/skip-times", axum_get(get)).with_state(state);
+        let state =
+            State::with_upstreams(&format!("http://{addr}/anilist"), &format!("http://{addr}"));
+        let app = Router::new()
+            .route("/api/skip-times", axum_get(get))
+            .with_state(state);
 
         // Invalid query rejected with 400 and no-store
         for bad in [
@@ -493,7 +619,12 @@ mod tests {
         ] {
             let res = app
                 .clone()
-                .oneshot(axum::http::Request::builder().uri(format!("/api/skip-times?{bad}")).body(axum::body::Body::empty()).unwrap())
+                .oneshot(
+                    axum::http::Request::builder()
+                        .uri(format!("/api/skip-times?{bad}"))
+                        .body(axum::body::Body::empty())
+                        .unwrap(),
+                )
                 .await
                 .unwrap();
             assert_eq!(res.status(), StatusCode::BAD_REQUEST, "failed on {bad}");

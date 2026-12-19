@@ -1,4 +1,8 @@
-use std::{collections::HashMap, sync::Arc, time::{Duration, Instant}};
+use std::{
+    collections::HashMap,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 use axum::{
     Extension,
@@ -39,8 +43,10 @@ impl Backend {
     pub fn new(api: &str, site: String) -> Result<Self, Box<dyn std::error::Error>> {
         let mut base = Url::parse(api.trim())?;
         if !matches!(base.scheme(), "https" | "http")
-            || !base.username().is_empty() || base.password().is_some()
-            || base.query().is_some() || base.fragment().is_some()
+            || !base.username().is_empty()
+            || base.password().is_some()
+            || base.query().is_some()
+            || base.fragment().is_some()
         {
             return Err("API_URL deve ser uma base HTTP(S) sem credenciais ou query".into());
         }
@@ -55,29 +61,45 @@ impl Backend {
             .timeout(Duration::from_secs(15))
             .pool_max_idle_per_host(16)
             .build()?;
-        Ok(Self { client, api: base.into(), site, cache: Default::default() })
+        Ok(Self {
+            client,
+            api: base.into(),
+            site,
+            cache: Default::default(),
+        })
     }
 
     fn url(&self, path: &str) -> Option<Url> {
         let url = Url::parse(&format!("{}{path}", self.api)).ok()?;
-        (path.starts_with('/') && url.as_str().starts_with(&format!("{}/", self.api))
-            && url.fragment().is_none()).then_some(url)
+        (path.starts_with('/')
+            && url.as_str().starts_with(&format!("{}/", self.api))
+            && url.fragment().is_none())
+        .then_some(url)
     }
 
     async fn fetch(&self, path: &str) -> Result<reqwest::Response, StatusCode> {
         let url = self.url(path).ok_or(StatusCode::BAD_REQUEST)?;
-        for attempt in 0..=2 {
+        // Budget total ~10.5s (2 tentativas * 5s + 1 espera) para caber no timeout por request.
+        for attempt in 0..=1 {
             if attempt > 0 {
-                tokio::time::sleep(Duration::from_millis(300 * attempt)).await;
+                tokio::time::sleep(Duration::from_millis(250)).await;
             }
-            match self.client.get(url.clone()).timeout(Duration::from_secs(8)).send().await {
+            match self
+                .client
+                .get(url.clone())
+                .timeout(Duration::from_secs(5))
+                .send()
+                .await
+            {
                 Ok(r) if r.status().is_success() => return Ok(r),
                 Ok(r) if r.status() == StatusCode::NOT_FOUND => return Err(StatusCode::NOT_FOUND),
-                Ok(r) if !matches!(r.status().as_u16(), 429 | 500 | 502 | 503 | 504) => return Err(StatusCode::BAD_GATEWAY),
+                Ok(r) if !matches!(r.status().as_u16(), 429 | 500 | 502 | 503 | 504) => {
+                    return Err(StatusCode::BAD_GATEWAY);
+                }
                 _ => {}
             }
         }
-        tracing::warn!("API indisponível após três tentativas de leitura");
+        tracing::warn!("API indisponível após tentativas de leitura");
         Err(StatusCode::SERVICE_UNAVAILABLE)
     }
 
@@ -87,11 +109,14 @@ impl Backend {
 
     pub async fn get_required(&self, path: &str, ttl: u64) -> Result<Value, StatusCode> {
         if ttl == 0 || path.len() > 2048 {
-            return read_json(self.fetch(path).await?).await.ok_or(StatusCode::BAD_GATEWAY);
+            return read_json(self.fetch(path).await?)
+                .await
+                .ok_or(StatusCode::BAD_GATEWAY);
         }
         let entry = {
             let mut cache = self.cache.lock().await;
-            if cache.len() >= MAX_ENTRIES && !cache.contains_key(path)
+            if cache.len() >= MAX_ENTRIES
+                && !cache.contains_key(path)
                 && let Some(key) = cache.keys().next().cloned()
             {
                 cache.remove(&key);
@@ -99,18 +124,41 @@ impl Backend {
             cache.entry(path.to_owned()).or_default().clone()
         };
         let started = Instant::now();
-        // Três tentativas de 8 s mais 900 ms de espera entre tentativas.
-        let mut cached = tokio::time::timeout(Duration::from_secs(25), entry.lock()).await
+        // Budget por request (abaixo do timeout do cliente/proxy): 2 tentativas * 5s
+        // + 250ms de espera = ~10.25s de fetch; lock espera com folga limitada.
+        let mut cached = tokio::time::timeout(Duration::from_secs(15), entry.lock())
+            .await
             .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
         match &*cached {
             Entry::Ready(time, body) if time.elapsed().as_secs() < ttl => {
                 return serde_json::from_slice(body).map_err(|_| StatusCode::BAD_GATEWAY);
             }
+            // Serve stale em falha/transiente do upstream em vez de hard-fail.
+            Entry::Ready(_, body) => match self.fetch_entry(path).await {
+                Ok((data, entry)) => {
+                    *cached = entry;
+                    return Ok(data);
+                }
+                Err(status)
+                    if matches!(
+                        status,
+                        StatusCode::BAD_GATEWAY | StatusCode::SERVICE_UNAVAILABLE
+                    ) =>
+                {
+                    return serde_json::from_slice(body).map_err(|_| status);
+                }
+                Err(status) => {
+                    *cached = Entry::Failed(Instant::now(), status);
+                    return Err(status);
+                }
+            },
             // Só quem já aguardava a consulta compartilha a falha.
             Entry::Failed(time, status) if *time >= started => return Err(*status),
             Entry::Uncacheable(time) if *time >= started => {
                 drop(cached);
-                return read_json(self.fetch(path).await?).await.ok_or(StatusCode::BAD_GATEWAY);
+                return read_json(self.fetch(path).await?)
+                    .await
+                    .ok_or(StatusCode::BAD_GATEWAY);
             }
             _ => {}
         }
@@ -131,10 +179,19 @@ impl Backend {
         let headers = response.headers();
         let shared = !headers.contains_key(header::SET_COOKIE)
             && headers.get_all(header::CACHE_CONTROL).iter().all(|value| {
-                value.to_str().is_ok_and(|s| !s.split(',').any(|part| {
-                    matches!(part.split('=').next().unwrap_or("").trim().to_ascii_lowercase().as_str(),
-                        "private" | "no-store" | "no-cache")
-                }))
+                value.to_str().is_ok_and(|s| {
+                    !s.split(',').any(|part| {
+                        matches!(
+                            part.split('=')
+                                .next()
+                                .unwrap_or("")
+                                .trim()
+                                .to_ascii_lowercase()
+                                .as_str(),
+                            "private" | "no-store" | "no-cache"
+                        )
+                    })
+                })
             });
         let bytes = read_body(response).await.ok_or(StatusCode::BAD_GATEWAY)?;
         let data = serde_json::from_slice(&bytes).map_err(|_| StatusCode::BAD_GATEWAY)?;
@@ -152,7 +209,10 @@ impl Backend {
 }
 
 pub async fn read_body(mut response: reqwest::Response) -> Option<Vec<u8>> {
-    if response.content_length().is_some_and(|size| size > MAX_JSON as u64) {
+    if response
+        .content_length()
+        .is_some_and(|size| size > MAX_JSON as u64)
+    {
         return None;
     }
     let mut bytes = Vec::new();
@@ -170,23 +230,54 @@ pub async fn read_json(response: reqwest::Response) -> Option<Value> {
 }
 
 // Preview local com cookies first-party. Nunca replica Host ou cabeçalhos de proxy.
-pub async fn proxy(Extension(backend): Extension<Backend>, request: Request) -> Result<Response, StatusCode> {
+pub async fn proxy(
+    Extension(backend): Extension<Backend>,
+    request: Request,
+) -> Result<Response, StatusCode> {
     let (parts, body) = request.into_parts();
-    let path = parts.uri.path_and_query().and_then(|p| p.as_str().strip_prefix("/api"))
+    let path = parts
+        .uri
+        .path_and_query()
+        .and_then(|p| p.as_str().strip_prefix("/api"))
         .ok_or(StatusCode::BAD_REQUEST)?;
     let url = backend.url(path).ok_or(StatusCode::BAD_REQUEST)?;
-    let mut outbound = backend.client.request(parts.method, url).timeout(Duration::from_secs(300));
+    let mut outbound = backend
+        .client
+        .request(parts.method, url)
+        .timeout(Duration::from_secs(300));
     for (key, value) in &parts.headers {
-        if matches!(key.as_str(), "accept" | "authorization" | "cookie" | "content-type" |
-            "origin" | "referer" | "range" | "if-range" | "if-none-match" | "if-modified-since" |
-            "user-agent" | "sec-fetch-site" | "x-csrf-token") {
+        if matches!(
+            key.as_str(),
+            "accept"
+                | "authorization"
+                | "cookie"
+                | "content-type"
+                | "origin"
+                | "referer"
+                | "range"
+                | "if-range"
+                | "if-none-match"
+                | "if-modified-since"
+                | "user-agent"
+                | "sec-fetch-site"
+                | "x-csrf-token"
+        ) {
             outbound = outbound.header(key, value);
         }
     }
-    let mut source = outbound.body(reqwest::Body::wrap_stream(body.into_data_stream()))
-        .send().await.map_err(|_| StatusCode::BAD_GATEWAY)?;
+    let mut source = outbound
+        .body(reqwest::Body::wrap_stream(body.into_data_stream()))
+        .send()
+        .await
+        .map_err(|_| StatusCode::BAD_GATEWAY)?;
     let mut headers = std::mem::take(source.headers_mut());
-    for key in ["connection", "transfer-encoding", "keep-alive", "upgrade", "trailer"] {
+    for key in [
+        "connection",
+        "transfer-encoding",
+        "keep-alive",
+        "upgrade",
+        "trailer",
+    ] {
         headers.remove(key);
     }
     let status = source.status();
@@ -206,15 +297,31 @@ mod tests {
     async fn simultaneous_reads_share_failed_retries_but_later_reads_recover() {
         let hits = Arc::new(AtomicUsize::new(0));
         let counter = hits.clone();
-        let api = Router::new().route("/api/latest", get(move || {
-            let hit = counter.fetch_add(1, Ordering::Relaxed);
-            async move {
-                let status = if hit < 3 { StatusCode::SERVICE_UNAVAILABLE } else { StatusCode::OK };
-                (status, [(header::CACHE_CONTROL, "private, no-store")], axum::Json(hit))
-            }
-        }));
+        let api = Router::new().route(
+            "/api/latest",
+            get(move || {
+                let hit = counter.fetch_add(1, Ordering::Relaxed);
+                async move {
+                    // 2 tentativas por fetch: falha enquanto hit < 2.
+                    let status = if hit < 2 {
+                        StatusCode::SERVICE_UNAVAILABLE
+                    } else {
+                        StatusCode::OK
+                    };
+                    (
+                        status,
+                        [(header::CACHE_CONTROL, "private, no-store")],
+                        axum::Json(hit),
+                    )
+                }
+            }),
+        );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let backend = Backend::new(&format!("http://{}", listener.local_addr().unwrap()), String::new()).unwrap();
+        let backend = Backend::new(
+            &format!("http://{}", listener.local_addr().unwrap()),
+            String::new(),
+        )
+        .unwrap();
         tokio::spawn(async move { axum::serve(listener, api).await.unwrap() });
 
         let read = || backend.get_required("/latest", 60);
@@ -222,8 +329,10 @@ mod tests {
         for result in [a, b, c] {
             assert_eq!(result, Err(StatusCode::SERVICE_UNAVAILABLE));
         }
-        assert_eq!(hits.load(Ordering::Relaxed), 3);
+        // Leituras simultâneas compartilham a mesma tentativa (2 hits); leituras
+        // posteriores recuperam (endpoint é no-store/uncacheable, então refaz fetch).
+        assert_eq!(hits.load(Ordering::Relaxed), 2);
+        assert_eq!(read().await.unwrap(), 2);
         assert_eq!(read().await.unwrap(), 3);
-        assert_eq!(read().await.unwrap(), 4);
     }
 }

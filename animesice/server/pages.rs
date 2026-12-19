@@ -27,7 +27,8 @@ fn encode_segment(raw: &str) -> String {
 }
 
 fn safe_segment(raw: &str) -> Option<&str> {
-    (!raw.is_empty() && !matches!(raw, "." | "..") && !raw.contains(['/', '\\', '\0'])).then_some(raw)
+    (!raw.is_empty() && !matches!(raw, "." | "..") && !raw.contains(['/', '\\', '\0']))
+        .then_some(raw)
 }
 
 fn parse_query(raw: Option<&str>) -> (HashMap<String, Vec<String>>, Value) {
@@ -40,7 +41,10 @@ fn parse_query(raw: Option<&str>) -> (HashMap<String, Vec<String>>, Value) {
         if vals.len() == 1 {
             obj.insert(k.clone(), Value::String(vals[0].clone()));
         } else {
-            obj.insert(k.clone(), Value::Array(vals.iter().cloned().map(Value::String).collect()));
+            obj.insert(
+                k.clone(),
+                Value::Array(vals.iter().cloned().map(Value::String).collect()),
+            );
         }
     }
     (map, Value::Object(obj))
@@ -71,18 +75,34 @@ fn parse_episode_number(raw: &str) -> Option<&str> {
 }
 
 fn is_catalog_manga(value: &Value) -> bool {
-    let Some(obj) = value.as_object() else { return false };
-    let non_empty = |k: &str| obj.get(k).and_then(Value::as_str).is_some_and(|s| !s.is_empty());
-    let str_list = |k: &str| obj.get(k).and_then(Value::as_array).is_some_and(|a| a.iter().all(Value::is_string));
-    let opt_str = |k: &str| matches!(obj.get(k), None | Some(Value::Null) | Some(Value::String(_)));
+    let Some(obj) = value.as_object() else {
+        return false;
+    };
+    let non_empty = |k: &str| {
+        obj.get(k)
+            .and_then(Value::as_str)
+            .is_some_and(|s| !s.is_empty())
+    };
+    let str_list = |k: &str| {
+        obj.get(k)
+            .and_then(Value::as_array)
+            .is_some_and(|a| a.iter().all(Value::is_string))
+    };
+    let opt_str = |k: &str| {
+        matches!(
+            obj.get(k),
+            None | Some(Value::Null) | Some(Value::String(_))
+        )
+    };
     non_empty("slug")
         && non_empty("title")
         && obj.get("synopsis").is_some_and(Value::is_string)
         && str_list("genres")
         && str_list("languages")
-        && obj.get("status").and_then(Value::as_str).is_some_and(|s| {
-            matches!(s, "ONGOING" | "COMPLETED" | "HIATUS" | "CANCELLED")
-        })
+        && obj
+            .get("status")
+            .and_then(Value::as_str)
+            .is_some_and(|s| matches!(s, "ONGOING" | "COMPLETED" | "HIATUS" | "CANCELLED"))
         && opt_str("coverUrl")
         && opt_str("author")
 }
@@ -109,14 +129,20 @@ fn paginated_items(value: &Option<Value>) -> (Value, u64, u64) {
 fn temp_redirect(target: &str) -> Response {
     (
         StatusCode::TEMPORARY_REDIRECT,
-        [(header::LOCATION, target), (header::CACHE_CONTROL, "no-store")],
+        [
+            (header::LOCATION, target),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
     )
         .into_response()
 }
 
 async fn load_error(page: Page, path: &str, status: StatusCode) -> Response {
     let props = json!({ "path": path, "loadError": "Não foi possível carregar esta página. Tente novamente." });
-    let meta = Metadata { robots: Some("noindex".into()), ..Metadata::title("Sinal interrompido | AnimesIce") };
+    let meta = Metadata {
+        robots: Some("noindex".into()),
+        ..Metadata::title("Sinal interrompido | AnimesIce")
+    };
     let mut response = page.render(props, meta).await;
     *response.status_mut() = status;
     response
@@ -155,13 +181,19 @@ pub async fn render(
                 backend.get("/mangas?sort=popular&page=1", 60),
                 backend.get("/mangas/latest-chapters?limit=12", 60),
             );
-            if trending.is_some() && animes_res.is_some() && latest.is_some()
-                && recent.is_some() && mangas_res.is_some() && latest_chapters.is_some()
+            if trending.is_some()
+                && animes_res.is_some()
+                && latest.is_some()
+                && recent.is_some()
+                && mangas_res.is_some()
+                && latest_chapters.is_some()
             {
                 page = page.session_independent();
                 public_cache = Some("public, s-maxage=60, stale-while-revalidate=300");
             }
-            let animes = animes_res.and_then(|v| v["data"].as_array().cloned()).unwrap_or_default();
+            let animes = animes_res
+                .and_then(|v| v["data"].as_array().cloned())
+                .unwrap_or_default();
             let popular_mangas: Vec<Value> = mangas_res
                 .and_then(|v| v["items"].as_array().cloned())
                 .unwrap_or_default()
@@ -179,7 +211,9 @@ pub async fn render(
         }
         "/animes" => {
             let page_num = parse_page(first(&query_map, "page"));
-            let res = backend.get(&format!("/anime?page={page_num}&limit=24&sort=rating"), 300).await;
+            let res = backend
+                .get(&format!("/anime?page={page_num}&limit=24&sort=rating"), 300)
+                .await;
             let (animes, total, total_pages) = paginated_items(&res);
             if res.is_some() && page_num > total_pages && total_pages > 0 {
                 return temp_redirect(&format!("/animes?page={total_pages}"));
@@ -199,7 +233,10 @@ pub async fn render(
         "/lancamentos" => {
             let page_num = parse_page(first(&query_map, "page"));
             let res = backend
-                .get(&format!("/anime?page={page_num}&limit=24&status=LANCAMENTO&sort=rating"), 300)
+                .get(
+                    &format!("/anime?page={page_num}&limit=24&status=LANCAMENTO&sort=rating"),
+                    300,
+                )
                 .await;
             let (animes, total, total_pages) = paginated_items(&res);
             if res.is_some() && page_num > total_pages && total_pages > 0 {
@@ -224,7 +261,10 @@ pub async fn render(
                 .trim()
                 .to_owned();
             let page_num = parse_page(first(&query_map, "page"));
-            let genres_param = query_map.get("genres").map(|vals| vals.join(",")).unwrap_or_default();
+            let genres_param = query_map
+                .get("genres")
+                .map(|vals| vals.join(","))
+                .unwrap_or_default();
             let status = first(&query_map, "status").unwrap_or("").to_owned();
             let audio = first(&query_map, "audio").unwrap_or("").to_owned();
             let format = first(&query_map, "format").unwrap_or("").to_owned();
@@ -249,15 +289,33 @@ pub async fn render(
                     let mut ser = url::form_urlencoded::Serializer::new(String::new());
                     ser.append_pair("page", &page_num.to_string());
                     ser.append_pair("limit", "24");
-                    if !q.is_empty() { ser.append_pair("search", &q); }
-                    if !genres_param.is_empty() { ser.append_pair("genres", &genres_param); }
-                    if !status.is_empty() { ser.append_pair("status", &status); }
-                    if !audio.is_empty() { ser.append_pair("audio", &audio); }
-                    if !format.is_empty() { ser.append_pair("format", &format); }
-                    if !year.is_empty() { ser.append_pair("year", &year); }
-                    if !season.is_empty() { ser.append_pair("season", &season); }
-                    if !sort.is_empty() { ser.append_pair("sort", &sort); }
-                    if include_adult { ser.append_pair("includeHentai", "1"); }
+                    if !q.is_empty() {
+                        ser.append_pair("search", &q);
+                    }
+                    if !genres_param.is_empty() {
+                        ser.append_pair("genres", &genres_param);
+                    }
+                    if !status.is_empty() {
+                        ser.append_pair("status", &status);
+                    }
+                    if !audio.is_empty() {
+                        ser.append_pair("audio", &audio);
+                    }
+                    if !format.is_empty() {
+                        ser.append_pair("format", &format);
+                    }
+                    if !year.is_empty() {
+                        ser.append_pair("year", &year);
+                    }
+                    if !season.is_empty() {
+                        ser.append_pair("season", &season);
+                    }
+                    if !sort.is_empty() {
+                        ser.append_pair("sort", &sort);
+                    }
+                    if include_adult {
+                        ser.append_pair("includeHentai", "1");
+                    }
                     ser.finish()
                 };
                 Some(format!("/anime?{qs}"))
@@ -266,22 +324,42 @@ pub async fn render(
             };
 
             let (search_res, genres) = match search_path {
-                Some(ref api_path) => tokio::join!(backend.get(api_path, 0), backend.get("/genre", 300)),
+                Some(ref api_path) => {
+                    tokio::join!(backend.get(api_path, 0), backend.get("/genre", 300))
+                }
                 None => (None, backend.get("/genre", 300).await),
             };
             let (results, total, total_pages) = paginated_items(&search_res);
             if search_res.is_some() && page_num > total_pages && total_pages > 0 {
                 let mut ser = url::form_urlencoded::Serializer::new(String::new());
                 ser.append_pair("page", &total_pages.to_string());
-                if !q.is_empty() { ser.append_pair("q", &q); }
-                if !genres_param.is_empty() { ser.append_pair("genres", &genres_param); }
-                if !status.is_empty() { ser.append_pair("status", &status); }
-                if !audio.is_empty() { ser.append_pair("audio", &audio); }
-                if !format.is_empty() { ser.append_pair("format", &format); }
-                if !year.is_empty() { ser.append_pair("year", &year); }
-                if !season.is_empty() { ser.append_pair("season", &season); }
-                if !sort.is_empty() { ser.append_pair("sort", &sort); }
-                if adult_opt_in { ser.append_pair("adult", "1"); }
+                if !q.is_empty() {
+                    ser.append_pair("q", &q);
+                }
+                if !genres_param.is_empty() {
+                    ser.append_pair("genres", &genres_param);
+                }
+                if !status.is_empty() {
+                    ser.append_pair("status", &status);
+                }
+                if !audio.is_empty() {
+                    ser.append_pair("audio", &audio);
+                }
+                if !format.is_empty() {
+                    ser.append_pair("format", &format);
+                }
+                if !year.is_empty() {
+                    ser.append_pair("year", &year);
+                }
+                if !season.is_empty() {
+                    ser.append_pair("season", &season);
+                }
+                if !sort.is_empty() {
+                    ser.append_pair("sort", &sort);
+                }
+                if adult_opt_in {
+                    ser.append_pair("adult", "1");
+                }
                 return temp_redirect(&format!("/buscar?{}", ser.finish()));
             }
             json!({
@@ -304,7 +382,9 @@ pub async fn render(
                 }
                 ser.finish()
             };
-            let calendar = backend.get(&format!("/anime/calendar/myanimelist?{qs}"), 300).await;
+            let calendar = backend
+                .get(&format!("/anime/calendar/myanimelist?{qs}"), 300)
+                .await;
             if calendar.is_some() {
                 page = page.session_independent();
                 public_cache = Some("public, s-maxage=300, stale-while-revalidate=600");
@@ -325,8 +405,18 @@ pub async fn render(
             };
             let page_num = parse_page(first(&query_map, "page"));
             let enc = encode_segment(slug);
-            let hentai = if slug == "hentai" { "&includeHentai=1" } else { "" };
-            let res = match backend.get_required(&format!("/genre/{enc}/animes?page={page_num}&limit=24{hentai}"), 0).await {
+            let hentai = if slug == "hentai" {
+                "&includeHentai=1"
+            } else {
+                ""
+            };
+            let res = match backend
+                .get_required(
+                    &format!("/genre/{enc}/animes?page={page_num}&limit=24{hentai}"),
+                    0,
+                )
+                .await
+            {
                 Ok(val) => val,
                 Err(StatusCode::NOT_FOUND) => return page.not_found().await,
                 Err(status) => return load_error(page, path, status).await,
@@ -394,6 +484,10 @@ pub async fn render(
                 Ok(_) | Err(StatusCode::NOT_FOUND) => return page.not_found().await,
                 Err(status) => return load_error(page, path, status).await,
             };
+            // Default (fast_shell=false): busca source no SSR para TTFB/primeiro paint
+            // melhor, resposta private/no-store (dados de sessão/stream). fast_shell=true:
+            // shell público cacheável; o player resolve source no client.
+            // Controlado por EPISODE_FAST_SHELL_ENABLED (default: false).
             if fast_shell {
                 page = page.session_independent();
                 public_cache = Some("public, s-maxage=300, stale-while-revalidate=600");
@@ -426,7 +520,9 @@ pub async fn render(
             return Redirect::permanent(&target).into_response();
         }
         "/comunidade/feed" => {
-            let feed = backend.get("/social/feed?page=1&limit=20&scope=global", 30).await;
+            let feed = backend
+                .get("/social/feed?page=1&limit=20&scope=global", 30)
+                .await;
             if feed.is_some() {
                 page = page.session_independent();
                 public_cache = Some("public, s-maxage=30, stale-while-revalidate=120");
@@ -452,7 +548,10 @@ pub async fn render(
                     public_cache = Some("public, s-maxage=900, stale-while-revalidate=3600");
                     Some(val)
                 }
-                _ => seo::legacy_posts().iter().find(|p| p["slug"].as_str() == Some(slug)).cloned(),
+                _ => seo::legacy_posts()
+                    .iter()
+                    .find(|p| p["slug"].as_str() == Some(slug))
+                    .cloned(),
             };
             let Some(post) = post else {
                 return page.not_found().await;
@@ -460,20 +559,41 @@ pub async fn render(
             json!({ "post": post })
         }
         "/mangas" => {
-            let q = first(&query_map, "q").map(str::trim).filter(|s| !s.is_empty());
-            let genre = first(&query_map, "genre").map(str::trim).filter(|s| !s.is_empty());
-            let language = first(&query_map, "language").map(str::trim).filter(|s| !s.is_empty());
-            let status = first(&query_map, "status").filter(|s| matches!(*s, "ONGOING" | "COMPLETED" | "HIATUS" | "CANCELLED"));
-            let sort = first(&query_map, "sort").filter(|s| matches!(*s, "updated" | "popular" | "title")).unwrap_or("updated");
+            let q = first(&query_map, "q")
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let genre = first(&query_map, "genre")
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let language = first(&query_map, "language")
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+            let status = first(&query_map, "status")
+                .filter(|s| matches!(*s, "ONGOING" | "COMPLETED" | "HIATUS" | "CANCELLED"));
+            let sort = first(&query_map, "sort")
+                .filter(|s| matches!(*s, "updated" | "popular" | "title"))
+                .unwrap_or("updated");
             let page_num = parse_page(first(&query_map, "page"));
-            let show_latest = q.is_none() && genre.is_none() && language.is_none() && status.is_none() && page_num == 1;
+            let show_latest = q.is_none()
+                && genre.is_none()
+                && language.is_none()
+                && status.is_none()
+                && page_num == 1;
 
             let qs = {
                 let mut ser = url::form_urlencoded::Serializer::new(String::new());
-                if let Some(q) = q { ser.append_pair("q", q); }
-                if let Some(genre) = genre { ser.append_pair("genre", genre); }
-                if let Some(language) = language { ser.append_pair("language", language); }
-                if let Some(status) = status { ser.append_pair("status", status); }
+                if let Some(q) = q {
+                    ser.append_pair("q", q);
+                }
+                if let Some(genre) = genre {
+                    ser.append_pair("genre", genre);
+                }
+                if let Some(language) = language {
+                    ser.append_pair("language", language);
+                }
+                if let Some(status) = status {
+                    ser.append_pair("status", status);
+                }
                 ser.append_pair("sort", sort);
                 ser.append_pair("page", &page_num.to_string());
                 ser.finish()
@@ -494,7 +614,10 @@ pub async fn render(
             let Some(slug) = params.get("slug").and_then(|s| safe_segment(s)) else {
                 return page.not_found().await;
             };
-            let manga = match backend.get_required(&format!("/mangas/{}", encode_segment(slug)), 0).await {
+            let manga = match backend
+                .get_required(&format!("/mangas/{}", encode_segment(slug)), 0)
+                .await
+            {
                 Ok(val) if val.is_object() => val,
                 Ok(_) | Err(StatusCode::NOT_FOUND) => return page.not_found().await,
                 Err(status) => return load_error(page, path, status).await,
@@ -514,7 +637,10 @@ pub async fn render(
         if route != "/" && route != "/inicio" {
             page = page.client_cache(Duration::from_secs(30));
         }
-    } else if matches!(route, "/buscar" | "/aleatorio" | "/mangas" | "/mangas/{slug}") {
+    } else if matches!(
+        route,
+        "/buscar" | "/aleatorio" | "/mangas" | "/mangas/{slug}"
+    ) {
         page = page.cache_control(HeaderValue::from_static("no-store"));
     } else {
         page = page.cache_control(HeaderValue::from_static("private, no-store"));

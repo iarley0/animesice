@@ -4,7 +4,16 @@ mod images;
 mod pages;
 mod seo;
 
-use std::{collections::HashMap, env, future::IntoFuture, io::{self, ErrorKind, Write}, net::{IpAddr, SocketAddr}, process::ExitCode, sync::{LazyLock, OnceLock}, time::{Duration, Instant}};
+use std::{
+    collections::HashMap,
+    env,
+    future::IntoFuture,
+    io::{self, ErrorKind, Write},
+    net::{IpAddr, SocketAddr},
+    process::ExitCode,
+    sync::{LazyLock, OnceLock},
+    time::{Duration, Instant},
+};
 
 use axum::{
     Extension, Router,
@@ -21,7 +30,11 @@ use pages::PageConfig;
 use regex::Regex;
 use rustjx::{App, Assets, RedirectKind};
 use serde::Deserialize;
-use tower_http::{catch_panic::CatchPanicLayer, compression::{CompressionLayer, CompressionLevel}, services::ServeDir};
+use tower_http::{
+    catch_panic::CatchPanicLayer,
+    compression::{CompressionLayer, CompressionLevel},
+    services::ServeDir,
+};
 use url::Url;
 
 #[derive(Deserialize)]
@@ -105,8 +118,12 @@ fn default_false() -> String {
 }
 
 fn non_empty_env(keys: &[&str]) -> Option<String> {
-    keys.iter()
-        .find_map(|key| env::var(key).ok().map(|v| v.trim().to_owned()).filter(|v| !v.is_empty()))
+    keys.iter().find_map(|key| {
+        env::var(key)
+            .ok()
+            .map(|v| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+    })
 }
 
 #[derive(Clone)]
@@ -117,7 +134,13 @@ struct Policy {
 }
 
 impl Policy {
-    fn new(include_local_api: bool, mock_port: u16, asset_url: &str, site: &Url, api_url: &str) -> Result<Self, Box<dyn std::error::Error>> {
+    fn new(
+        include_local_api: bool,
+        mock_port: u16,
+        asset_url: &str,
+        site: &Url,
+        api_url: &str,
+    ) -> Result<Self, Box<dyn std::error::Error>> {
         let assets = Url::parse(asset_url)?;
         let mut local = if include_local_api {
             format!(" http://localhost:{mock_port} http://127.0.0.1:{mock_port}")
@@ -140,7 +163,13 @@ impl Policy {
         } else {
             ""
         };
-        // Monetag usa parceiros HTTPS dinâmicos. O editor de animação do admin compila com Function.
+        // CSP intencionalmente ampla em script/style/img/connect/frame por compat com
+        // ad networks (Monetag/AdSense) de parceiros HTTPS dinâmicos; sem `https:` eles
+        // não renderizam. Vetores críticos permanecem fechados: object-src none,
+        // base-uri/form-action self, frame-ancestors self. O editor de animação do
+        // admin compila com Function (gated SUPERADMIN) => exige 'unsafe-eval'.
+        // Tradeoff de migração: antes (Next) havia allowlist explícita; aqui priorizamos
+        // paridade funcional de ads/embeds. Apertar para allowlist quando houver inventário.
         let csp = format!(
             "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; \
              style-src 'self' 'unsafe-inline' data: https:; img-src 'self' blob: data: https:{local}; \
@@ -151,7 +180,10 @@ impl Policy {
         );
         Ok(Self {
             site: site.origin().ascii_serialization(),
-            asset_host: assets.host_str().filter(|host| Some(*host) != site.host_str()).map(str::to_owned),
+            asset_host: assets
+                .host_str()
+                .filter(|host| Some(*host) != site.host_str())
+                .map(str::to_owned),
             csp: csp.parse()?,
         })
     }
@@ -159,12 +191,29 @@ impl Policy {
     fn redirect(&self, request: &Request) -> Option<Redirect> {
         let uri = request.uri();
         let path = uri.path();
-        let host = request.headers().get(header::HOST).and_then(|h| h.to_str().ok()?.parse::<Authority>().ok());
+        let host = request
+            .headers()
+            .get(header::HOST)
+            .and_then(|h| h.to_str().ok()?.parse::<Authority>().ok());
         if let (Some(asset), Some(host)) = (&self.asset_host, host)
             && host.host().eq_ignore_ascii_case(asset)
-            && !["/chunks/", "/assets/", "/icons/", "/images/", "/fonts/", "/api/", "/favicon.ico"].iter().any(|p| path.starts_with(p))
+            && ![
+                "/chunks/",
+                "/assets/",
+                "/icons/",
+                "/images/",
+                "/fonts/",
+                "/api/",
+                "/favicon.ico",
+            ]
+            .iter()
+            .any(|p| path.starts_with(p))
         {
-            return Some(Redirect::permanent(&format!("{}{}", self.site, uri.path_and_query()?)));
+            return Some(Redirect::permanent(&format!(
+                "{}{}",
+                self.site,
+                uri.path_and_query()?
+            )));
         }
         let target = normalized_path(uri)?;
         Some(Redirect::permanent(&target))
@@ -200,7 +249,8 @@ async fn policy(State(policy): State<Policy>, request: Request, next: Next) -> R
     let method = request.method().clone();
     let route = request.extensions().get::<MatchedPath>().cloned();
     let immutable = ["/chunks/", "/icons/", "/images/", "/assets/", "/fonts/"]
-        .iter().any(|prefix| request.uri().path().starts_with(prefix));
+        .iter()
+        .any(|prefix| request.uri().path().starts_with(prefix));
     let mut response = match policy.redirect(&request) {
         Some(redirect) => redirect.into_response(),
         None => next.run(request).await,
@@ -212,7 +262,10 @@ async fn policy(State(policy): State<Policy>, request: Request, next: Next) -> R
         ("x-frame-options", "SAMEORIGIN"),
         ("x-content-type-options", "nosniff"),
         ("referrer-policy", "strict-origin-when-cross-origin"),
-        ("permissions-policy", "camera=(), microphone=(), geolocation=()"),
+        (
+            "permissions-policy",
+            "camera=(), microphone=(), geolocation=()",
+        ),
         ("cross-origin-opener-policy", "same-origin-allow-popups"),
     ] {
         headers.insert(name, HeaderValue::from_static(value));
@@ -220,7 +273,11 @@ async fn policy(State(policy): State<Policy>, request: Request, next: Next) -> R
     if status.is_client_error() || status.is_server_error() {
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     } else if immutable && status.is_success() {
-        headers.entry(header::CACHE_CONTROL).or_insert(HeaderValue::from_static("public, max-age=31536000, immutable"));
+        headers
+            .entry(header::CACHE_CONTROL)
+            .or_insert(HeaderValue::from_static(
+                "public, max-age=31536000, immutable",
+            ));
     }
     tracing::info!(%method, route = route.as_ref().map_or("page", MatchedPath::as_str),
         status = status.as_u16(), elapsed_ms = start.elapsed().as_millis() as u64);
@@ -286,11 +343,18 @@ fn hoist_stylesheet_link(html: &str) -> (String, String) {
 async fn document(request: Request, next: Next) -> Result<Response, StatusCode> {
     let head = request.method() == Method::HEAD;
     let response = next.run(request).await;
-    if head || !response.headers().get(header::CONTENT_TYPE).is_some_and(|value| value.as_bytes().starts_with(b"text/html")) {
+    if head
+        || !response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .is_some_and(|value| value.as_bytes().starts_with(b"text/html"))
+    {
         return Ok(response);
     }
     let (mut parts, body) = response.into_parts();
-    let bytes = to_bytes(body, 32 * 1024 * 1024).await.map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+    let bytes = to_bytes(body, 32 * 1024 * 1024)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let html = std::str::from_utf8(&bytes).map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
     let view = extract_props_view(html);
     let (html_without_css, stylesheet_link) = hoist_stylesheet_link(html);
@@ -322,7 +386,13 @@ fn build_router(
     let config: PublicConfig = serde_json::from_str(include_str!("../dist/public.json"))?;
     let raw_site = site_override
         .map(str::to_owned)
-        .or_else(|| non_empty_env(&["PUBLIC_SITE_URL", "RUSTJX_PUBLIC_URL", "NEXT_PUBLIC_SITE_URL"]))
+        .or_else(|| {
+            non_empty_env(&[
+                "PUBLIC_SITE_URL",
+                "RUSTJX_PUBLIC_URL",
+                "NEXT_PUBLIC_SITE_URL",
+            ])
+        })
         .unwrap_or(config.public_site_url);
     let mut site = Url::parse(&raw_site)?;
     if site.host_str() == Some("www.animesice.app") {
@@ -332,16 +402,34 @@ fn build_router(
     let api = api_override
         .map(str::to_owned)
         .or_else(|| non_empty_env(&["API_URL", "PUBLIC_API_URL", "NEXT_PUBLIC_API_URL"]))
-        .unwrap_or_else(|| if local { "http://api:3000/api".into() } else { config.public_api_url });
-    let include_local_api = non_empty_env(&["INCLUDE_LOCAL_API"]).unwrap_or(config.include_local_api) == "1" || local;
-    let mock_port = non_empty_env(&["MOCK_BACKEND_PORT"]).unwrap_or(config.mock_backend_port).parse::<u16>()?;
-    let fast_shell = non_empty_env(&["EPISODE_FAST_SHELL_ENABLED"]).unwrap_or(config.episode_fast_shell_enabled) == "true";
+        .unwrap_or_else(|| {
+            if local {
+                "http://api:3000/api".into()
+            } else {
+                config.public_api_url
+            }
+        });
+    let include_local_api =
+        non_empty_env(&["INCLUDE_LOCAL_API"]).unwrap_or(config.include_local_api) == "1" || local;
+    let mock_port = non_empty_env(&["MOCK_BACKEND_PORT"])
+        .unwrap_or(config.mock_backend_port)
+        .parse::<u16>()?;
+    let fast_shell = non_empty_env(&["EPISODE_FAST_SHELL_ENABLED"])
+        .unwrap_or(config.episode_fast_shell_enabled)
+        == "true";
 
-    let policy_state = Policy::new(include_local_api, mock_port, &config.public_asset_url, &site, &api)?;
+    let policy_state = Policy::new(
+        include_local_api,
+        mock_port,
+        &config.public_asset_url,
+        &site,
+        &api,
+    )?;
     let backend = Backend::new(&api, policy_state.site.clone())?;
 
     if let Err(msg) = ICU_INIT.get_or_init(|| {
-        v8::icu::set_common_data_78(deno_core_icudata::ICU_DATA).map_err(|_| "Falha ao inicializar ICU")
+        v8::icu::set_common_data_78(deno_core_icudata::ICU_DATA)
+            .map_err(|_| "Falha ao inicializar ICU")
     }) {
         return Err((*msg).into());
     }
@@ -357,7 +445,9 @@ fn build_router(
         app = app.redirect(from, to, RedirectKind::Permanent);
     }
     let revalidator = app.revalidator();
-    let pages = app.try_into_router(site)?.layer(middleware::from_fn(document));
+    let pages = app
+        .try_into_router(site)?
+        .layer(middleware::from_fn(document));
     let mut router = api::router().merge(seo::router()).merge(images::router());
     if local {
         router = router.route("/api/{*path}", any(backend::proxy));
@@ -365,7 +455,11 @@ fn build_router(
     let router = router
         .route("/healthz", get(|| async { "ok" }))
         .nest_service("/chunks", ServeDir::new("dist/chunks"))
-        .fallback_service(ServeDir::new("public").append_index_html_on_directories(false).fallback(pages))
+        .fallback_service(
+            ServeDir::new("public")
+                .append_index_html_on_directories(false)
+                .fallback(pages),
+        )
         .layer(Extension(backend))
         .layer(Extension(PageConfig { fast_shell }))
         .layer(Extension(revalidator.clone()))
@@ -383,7 +477,10 @@ fn router() -> Result<(Router, rustjx::Revalidator), Box<dyn std::error::Error>>
 async fn run_healthcheck() -> bool {
     let port = non_empty_env(&["PORT"]).unwrap_or_else(|| "3000".into());
     let url = format!("http://127.0.0.1:{port}/healthz");
-    let Ok(client) = reqwest::Client::builder().timeout(Duration::from_secs(3)).build() else {
+    let Ok(client) = reqwest::Client::builder()
+        .timeout(Duration::from_secs(3))
+        .build()
+    else {
         return false;
     };
     let Ok(response) = client.get(url).send().await else {
@@ -415,15 +512,19 @@ async fn run_server() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(unix)]
     let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let (stop, stopped) = tokio::sync::oneshot::channel();
-    let server = axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(async move {
-            #[cfg(unix)]
-            tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = term.recv() => {} }
-            #[cfg(not(unix))]
-            let _ = tokio::signal::ctrl_c().await;
-            revalidator.close_streams();
-            let _ = stop.send(());
-        }).into_future();
+    let server = axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async move {
+        #[cfg(unix)]
+        tokio::select! { _ = tokio::signal::ctrl_c() => {}, _ = term.recv() => {} }
+        #[cfg(not(unix))]
+        let _ = tokio::signal::ctrl_c().await;
+        revalidator.close_streams();
+        let _ = stop.send(());
+    })
+    .into_future();
     tokio::select! {
         result = server => result?,
         _ = async { let _ = stopped.await; tokio::time::sleep(Duration::from_secs(30)).await } => {
@@ -436,7 +537,11 @@ async fn run_server() -> Result<(), Box<dyn std::error::Error>> {
 #[tokio::main]
 async fn main() -> ExitCode {
     if env::args().nth(1).as_deref() == Some("--healthcheck") {
-        return if run_healthcheck().await { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+        return if run_healthcheck().await {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
     }
     if let Err(err) = run_server().await {
         eprintln!("{err}");
@@ -572,26 +677,62 @@ mod tests {
                 Json(json!({"id":"a1", "title":"Anime Parcial", "slug":"parcial", "status":"LANCAMENTO"}))
             }))
             .fallback(|| async { StatusCode::BAD_REQUEST })).await;
-        let (app, _) = build_router(Some("https://animesice.app"), Some(&format!("http://{addr}/api"))).unwrap();
+        let (app, _) = build_router(
+            Some("https://animesice.app"),
+            Some(&format!("http://{addr}/api")),
+        )
+        .unwrap();
         for accept in ["text/html", "application/vnd.rustjx.page+json"] {
-            for path in ["/inicio", "/animes/parcial", "/blog", "/blog/melhores-animes-2026"] {
-                let req = axum::http::Request::builder().uri(path).header(header::ACCEPT, accept).body(Body::empty()).unwrap();
+            for path in [
+                "/inicio",
+                "/animes/parcial",
+                "/blog",
+                "/blog/melhores-animes-2026",
+            ] {
+                let req = axum::http::Request::builder()
+                    .uri(path)
+                    .header(header::ACCEPT, accept)
+                    .body(Body::empty())
+                    .unwrap();
                 let res = app.clone().oneshot(req).await.unwrap();
                 assert_eq!(res.status(), StatusCode::OK, "{path}");
-                assert!(res.headers()[header::CACHE_CONTROL].to_str().unwrap().contains("no-store"), "{path}");
+                assert!(
+                    res.headers()[header::CACHE_CONTROL]
+                        .to_str()
+                        .unwrap()
+                        .contains("no-store"),
+                    "{path}"
+                );
                 if accept != "text/html" {
-                    let data: serde_json::Value = serde_json::from_slice(&to_bytes(res.into_body(), 1024 * 1024).await.unwrap()).unwrap();
+                    let data: serde_json::Value = serde_json::from_slice(
+                        &to_bytes(res.into_body(), 1024 * 1024).await.unwrap(),
+                    )
+                    .unwrap();
                     assert_eq!(data["sessionIndependent"], false, "{path}");
                 }
             }
-            for path in ["/animes/falha", "/animes/falha/1", "/generos/falha", "/mangas/falha"] {
-                let req = axum::http::Request::builder().uri(path).header(header::ACCEPT, accept).body(Body::empty()).unwrap();
+            for path in [
+                "/animes/falha",
+                "/animes/falha/1",
+                "/generos/falha",
+                "/mangas/falha",
+            ] {
+                let req = axum::http::Request::builder()
+                    .uri(path)
+                    .header(header::ACCEPT, accept)
+                    .body(Body::empty())
+                    .unwrap();
                 let res = app.clone().oneshot(req).await.unwrap();
                 assert_eq!(res.status(), StatusCode::BAD_GATEWAY, "{path}");
                 assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
                 let body = to_bytes(res.into_body(), 1024 * 1024).await.unwrap();
                 if accept == "text/html" {
-                    assert!(std::str::from_utf8(&body).unwrap().contains("Tentar novamente"), "{path}");
+                    assert!(
+                        std::str::from_utf8(&body)
+                            .unwrap()
+                            .contains("Tentar novamente"),
+                        "{path}"
+                    );
                 } else {
                     let data: serde_json::Value = serde_json::from_slice(&body).unwrap();
                     assert!(data["props"]["loadError"].is_string(), "{path}");
@@ -606,7 +747,8 @@ mod tests {
         let (app, _revalidator) = build_router(
             Some("https://animesice.app"),
             Some(&format!("http://{addr}/api")),
-        ).expect("build_router with V8 snapshot");
+        )
+        .expect("build_router with V8 snapshot");
 
         // 1. SSR across key public and dynamic pages + security headers
         for (uri, needle) in [
@@ -628,26 +770,58 @@ mod tests {
         ] {
             let res = app
                 .clone()
-                .oneshot(axum::http::Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .oneshot(
+                    axum::http::Request::builder()
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
                 .await
                 .unwrap();
             assert_eq!(res.status(), StatusCode::OK, "expected 200 for {uri}");
             if matches!(uri, "/inicio" | "/animes/teste") {
-                assert!(res.headers()[header::CACHE_CONTROL].to_str().unwrap().starts_with("public,"), "{uri}");
+                assert!(
+                    res.headers()[header::CACHE_CONTROL]
+                        .to_str()
+                        .unwrap()
+                        .starts_with("public,"),
+                    "{uri}"
+                );
             }
             assert!(res.headers().contains_key(header::CONTENT_SECURITY_POLICY));
             assert_eq!(res.headers()["x-frame-options"], "SAMEORIGIN");
             assert_eq!(res.headers()["x-content-type-options"], "nosniff");
-            assert_eq!(res.headers()["referrer-policy"], "strict-origin-when-cross-origin");
-            let body = String::from_utf8(to_bytes(res.into_body(), 4 * 1024 * 1024).await.unwrap().to_vec()).unwrap();
+            assert_eq!(
+                res.headers()["referrer-policy"],
+                "strict-origin-when-cross-origin"
+            );
+            let body = String::from_utf8(
+                to_bytes(res.into_body(), 4 * 1024 * 1024)
+                    .await
+                    .unwrap()
+                    .to_vec(),
+            )
+            .unwrap();
             assert!(body.contains(needle), "missing {needle} in {uri}");
             assert!(body.contains("ANIMESICE_CHUNK_RECOVERY_EXHAUSTED"));
             assert!(body.contains("rel=\"modulepreload\""));
-            assert!(body.contains(&format!(r#"<script type="module" src="{}"></script>"#, CHUNK_MANIFEST.entry)), "missing module entrypoint in {uri}");
-            assert!(!body.contains(r#"<script defer src="/assets/rustjx-v1-"#), "unexpected legacy bootstrap script in {uri}");
+            assert!(
+                body.contains(&format!(
+                    r#"<script type="module" src="{}"></script>"#,
+                    CHUNK_MANIFEST.entry
+                )),
+                "missing module entrypoint in {uri}"
+            );
+            assert!(
+                !body.contains(r#"<script defer src="/assets/rustjx-v1-"#),
+                "unexpected legacy bootstrap script in {uri}"
+            );
             if uri == "/animes/teste" {
                 for chunk in &CHUNK_MANIFEST.views["/animes/{slug}"] {
-                    assert!(body.contains(&format!(r#"rel="modulepreload" href="{chunk}""#)), "missing route preload {chunk}");
+                    assert!(
+                        body.contains(&format!(r#"rel="modulepreload" href="{chunk}""#)),
+                        "missing route preload {chunk}"
+                    );
                 }
             }
         }
@@ -665,40 +839,98 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(nav.status(), StatusCode::OK);
-        assert!(nav.headers()[header::CONTENT_TYPE].to_str().unwrap().starts_with("application/vnd.rustjx.page+json"));
-        let nav_json: serde_json::Value = serde_json::from_slice(&to_bytes(nav.into_body(), 1024 * 1024).await.unwrap()).unwrap();
+        assert!(
+            nav.headers()[header::CONTENT_TYPE]
+                .to_str()
+                .unwrap()
+                .starts_with("application/vnd.rustjx.page+json")
+        );
+        let nav_json: serde_json::Value =
+            serde_json::from_slice(&to_bytes(nav.into_body(), 1024 * 1024).await.unwrap()).unwrap();
         assert_eq!(nav_json["view"], "/animes/{slug}");
         assert_eq!(nav_json["props"]["data"]["anime"]["title"], "Anime Teste");
         assert!(nav_json["head"].as_str().unwrap().contains("Anime Teste"));
 
         // 3. Real 404s + no-store (unknown route, missing anime/genre/manga/blog)
-        for missing_uri in ["/rota-inexistente-xyz", "/animes/missing", "/generos/missing", "/mangas/missing", "/blog/missing"] {
+        for missing_uri in [
+            "/rota-inexistente-xyz",
+            "/animes/missing",
+            "/generos/missing",
+            "/mangas/missing",
+            "/blog/missing",
+        ] {
             let res = app
                 .clone()
-                .oneshot(axum::http::Request::builder().uri(missing_uri).body(Body::empty()).unwrap())
+                .oneshot(
+                    axum::http::Request::builder()
+                        .uri(missing_uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
                 .await
                 .unwrap();
-            assert_eq!(res.status(), StatusCode::NOT_FOUND, "expected 404 for {missing_uri}");
+            assert_eq!(
+                res.status(),
+                StatusCode::NOT_FOUND,
+                "expected 404 for {missing_uri}"
+            );
             assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
         }
 
         // 4. Permanent 308 & temporary 307 redirects
         for (from, expected_status, expected_loc) in [
             ("/login", StatusCode::PERMANENT_REDIRECT, "/entrar"),
-            ("/users/foo", StatusCode::PERMANENT_REDIRECT, "/usuarios/foo"),
-            ("/perfil/123", StatusCode::PERMANENT_REDIRECT, "/usuarios/123"),
-            ("/animes/foo-2nd-season?ep=1", StatusCode::PERMANENT_REDIRECT, "/animes/foo-2?ep=1"),
-            ("/animes/?page=2", StatusCode::PERMANENT_REDIRECT, "/animes?page=2"),
-            ("/animes?page=99", StatusCode::TEMPORARY_REDIRECT, "/animes?page=1"),
-            ("/aleatorio", StatusCode::TEMPORARY_REDIRECT, "/animes/teste"),
+            (
+                "/users/foo",
+                StatusCode::PERMANENT_REDIRECT,
+                "/usuarios/foo",
+            ),
+            (
+                "/perfil/123",
+                StatusCode::PERMANENT_REDIRECT,
+                "/usuarios/123",
+            ),
+            (
+                "/animes/foo-2nd-season?ep=1",
+                StatusCode::PERMANENT_REDIRECT,
+                "/animes/foo-2?ep=1",
+            ),
+            (
+                "/animes/?page=2",
+                StatusCode::PERMANENT_REDIRECT,
+                "/animes?page=2",
+            ),
+            (
+                "/animes?page=99",
+                StatusCode::TEMPORARY_REDIRECT,
+                "/animes?page=1",
+            ),
+            (
+                "/aleatorio",
+                StatusCode::TEMPORARY_REDIRECT,
+                "/animes/teste",
+            ),
         ] {
             let res = app
                 .clone()
-                .oneshot(axum::http::Request::builder().uri(from).body(Body::empty()).unwrap())
+                .oneshot(
+                    axum::http::Request::builder()
+                        .uri(from)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
                 .await
                 .unwrap();
-            assert_eq!(res.status(), expected_status, "unexpected status for {from}");
-            assert_eq!(res.headers()[header::LOCATION], expected_loc, "unexpected location for {from}");
+            assert_eq!(
+                res.status(),
+                expected_status,
+                "unexpected status for {from}"
+            );
+            assert_eq!(
+                res.headers()[header::LOCATION],
+                expected_loc,
+                "unexpected location for {from}"
+            );
         }
 
         // Asset host canonical redirect for non-asset routes
@@ -709,61 +941,137 @@ mod tests {
             .unwrap();
         let asset_res = app.clone().oneshot(asset_req).await.unwrap();
         assert_eq!(asset_res.status(), StatusCode::PERMANENT_REDIRECT);
-        assert_eq!(asset_res.headers()[header::LOCATION], "https://animesice.app/inicio?ref=1");
+        assert_eq!(
+            asset_res.headers()[header::LOCATION],
+            "https://animesice.app/inicio?ref=1"
+        );
 
         // 5. Health, SEO feeds, OpenGraph PNG, image optimizer, stream-source, and admin auth/CSRF
-        let health = app.clone().oneshot(axum::http::Request::builder().uri("/healthz").body(Body::empty()).unwrap()).await.unwrap();
+        let health = app
+            .clone()
+            .oneshot(
+                axum::http::Request::builder()
+                    .uri("/healthz")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(health.status(), StatusCode::OK);
 
         for (seo_uri, ctype_prefix, needle) in [
-            ("/robots.txt", "text/plain", "Sitemap: https://animesice.app/sitemap.xml"),
-            ("/sitemap.xml", "application/xml", "https://animesice.app/animes/teste"),
+            (
+                "/robots.txt",
+                "text/plain",
+                "Sitemap: https://animesice.app/sitemap.xml",
+            ),
+            (
+                "/sitemap.xml",
+                "application/xml",
+                "https://animesice.app/animes/teste",
+            ),
             ("/blog/rss", "application/rss+xml", "AnimesIce Blog"),
         ] {
-            let res = app.clone().oneshot(axum::http::Request::builder().uri(seo_uri).body(Body::empty()).unwrap()).await.unwrap();
+            let res = app
+                .clone()
+                .oneshot(
+                    axum::http::Request::builder()
+                        .uri(seo_uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
             assert_eq!(res.status(), StatusCode::OK, "expected 200 for {seo_uri}");
-            assert!(res.headers()[header::CONTENT_TYPE].to_str().unwrap().starts_with(ctype_prefix));
-            let text = String::from_utf8(to_bytes(res.into_body(), 1024 * 1024).await.unwrap().to_vec()).unwrap();
+            assert!(
+                res.headers()[header::CONTENT_TYPE]
+                    .to_str()
+                    .unwrap()
+                    .starts_with(ctype_prefix)
+            );
+            let text = String::from_utf8(
+                to_bytes(res.into_body(), 1024 * 1024)
+                    .await
+                    .unwrap()
+                    .to_vec(),
+            )
+            .unwrap();
             assert!(text.contains(needle), "missing {needle} in {seo_uri}");
         }
 
-        let og = app.clone().oneshot(axum::http::Request::builder().uri("/animes/teste/opengraph-image").body(Body::empty()).unwrap()).await.unwrap();
+        let og = app
+            .clone()
+            .oneshot(
+                axum::http::Request::builder()
+                    .uri("/animes/teste/opengraph-image")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(og.status(), StatusCode::OK);
         assert_eq!(og.headers()[header::CONTENT_TYPE], "image/png");
         let og_bytes = to_bytes(og.into_body(), 2 * 1024 * 1024).await.unwrap();
         assert!(og_bytes.starts_with(b"\x89PNG\r\n\x1a\n"));
 
-        let unauth_reval = app.clone().oneshot(
-            axum::http::Request::builder().method("POST").uri("/api/admin/revalidate").body(Body::empty()).unwrap()
-        ).await.unwrap();
+        let unauth_reval = app
+            .clone()
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/admin/revalidate")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(unauth_reval.status(), StatusCode::UNAUTHORIZED);
 
-        let csrf_reval = app.clone().oneshot(
-            axum::http::Request::builder()
-                .method("POST")
-                .uri("/api/admin/revalidate")
-                .header(header::COOKIE, "admin_ok=1")
-                .header(header::ORIGIN, "https://evil.test")
-                .body(Body::empty())
-                .unwrap()
-        ).await.unwrap();
+        let csrf_reval = app
+            .clone()
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/admin/revalidate")
+                    .header(header::COOKIE, "admin_ok=1")
+                    .header(header::ORIGIN, "https://evil.test")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(csrf_reval.status(), StatusCode::FORBIDDEN);
 
-        let ok_reval = app.clone().oneshot(
-            axum::http::Request::builder()
-                .method("POST")
-                .uri("/api/admin/revalidate")
-                .header(header::COOKIE, "admin_ok=1")
-                .header(header::ORIGIN, "https://animesice.app")
-                .header("sec-fetch-site", "same-origin")
-                .body(Body::empty())
-                .unwrap()
-        ).await.unwrap();
+        let ok_reval = app
+            .clone()
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/api/admin/revalidate")
+                    .header(header::COOKIE, "admin_ok=1")
+                    .header(header::ORIGIN, "https://animesice.app")
+                    .header("sec-fetch-site", "same-origin")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(ok_reval.status(), StatusCode::OK);
 
         // Ensure private/admin pages are never publicly cached
-        let admin_res = app.oneshot(axum::http::Request::builder().uri("/admin").body(Body::empty()).unwrap()).await.unwrap();
+        let admin_res = app
+            .oneshot(
+                axum::http::Request::builder()
+                    .uri("/admin")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
         assert_eq!(admin_res.status(), StatusCode::OK);
-        assert_eq!(admin_res.headers()[header::CACHE_CONTROL], "private, no-store");
+        assert_eq!(
+            admin_res.headers()[header::CACHE_CONTROL],
+            "private, no-store"
+        );
     }
 }
