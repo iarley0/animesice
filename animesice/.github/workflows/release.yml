@@ -2,16 +2,18 @@
 # Triggers only after CI completes successfully (workflow_run), which avoids
 # releasing a red tree. The release script reads conventional commits since
 # the latest v* tag and creates a GitHub Release when a bump is recommended.
-name: Release
+name: Release (frontend)
 
 on:
   workflow_run:
     workflows: ['CI']
     branches: [main]
+    paths:
+      - 'animesice/**'
     types: [completed]
 
 concurrency:
-  group: release-${{ github.event.workflow_run.head_branch }}
+  group: release-frontend-${{ github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 
 permissions:
@@ -48,11 +50,14 @@ jobs:
           restore-keys: ${{ runner.os }}-bun-
 
       - run: bun install --frozen-lockfile
+        working-directory: animesice
 
       - name: Run release script
         id: release
+        working-directory: animesice
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
           git fetch origin main:refs/remotes/origin/main --tags
           if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
@@ -64,10 +69,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          before="$(git tag --list 'v*' | sort -V)"
+          before="$(git tag --list 'front-v*' | sort -V)"
           bun run release
           git fetch --tags
-          after="$(git tag --list 'v*' | sort -V)"
+          after="$(git tag --list 'front-v*' | sort -V)"
           tag="$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | tail -n 1)"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
 

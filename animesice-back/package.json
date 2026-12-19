@@ -171,14 +171,14 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/1arley/animesice-back.git"
+    "url": "git+https://github.com/iarley0/animesice.git"
   },
   "keywords": [],
   "type": "commonjs",
   "bugs": {
-    "url": "https://github.com/1arley/animesice-back/issues"
+    "url": "https://github.com/iarley0/animesice/issues"
   },
-  "homepage": "https://github.com/1arley/animesice-back#readme",
+  "homepage": "https://github.com/iarley0/animesice#readme",
   "allowScripts": {
     "@parcel/watcher@2.6.0": true,
     "@prisma/engines@7.10.1": true,
