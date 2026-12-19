@@ -135,6 +135,7 @@ enum WishlistPriority {
 }
 
 model User {
+  communityXp               CommunityXpEvent[]
   communityLists            CommunityList[]
   communityContributions    CommunityListItem[]
   communityCollaborations   CommunityListCollaborator[]
@@ -2305,4 +2306,24 @@ model CommunityListSave {
 
   @@id([listId, userId])
   @@index([userId])
+}
+
+model CommunityXpRule {
+  action String @id
+  label  String
+  points Int
+  cap    Int
+}
+
+model CommunityXpEvent {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action    String
+  source    String
+  points    Int
+  createdAt DateTime @default(now())
+
+  @@id([userId, action, source])
+  @@index([createdAt])
+  @@index([userId, action, createdAt])
 }

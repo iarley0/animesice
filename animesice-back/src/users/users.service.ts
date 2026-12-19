@@ -105,6 +105,76 @@ export class UsersService {
     return [...seen];
   }
 
+  async likes(id: string) {
+    const userId = await this.resolveUser(id);
+    const privacy = await this.getPrivacy(userId);
+    if (!privacy.profilePublic || !privacy.showActivity) return [];
+    const [comments, lists, posts] = await Promise.all([
+      this.prisma.commentLike.findMany({
+        where: { userId, comment: { status: 'VISIBLE' } },
+        take: 30,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          createdAt: true,
+          comment: {
+            select: {
+              id: true,
+              content: true,
+              anime: { select: { slug: true } },
+              episode: {
+                select: { number: true, anime: { select: { slug: true } } },
+              },
+            },
+          },
+        },
+      }),
+      this.prisma.communityListLike.findMany({
+        where: { userId, list: { isPublic: true } },
+        take: 30,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          createdAt: true,
+          list: { select: { slug: true, title: true } },
+        },
+      }),
+      this.prisma.postLike.findMany({
+        where: {
+          userId,
+          post: { status: 'VISIBLE', user: PROFILE_PUBLIC_OR_EMPTY },
+        },
+        take: 30,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          createdAt: true,
+          post: { select: { id: true, content: true } },
+        },
+      }),
+    ]);
+    return [
+      ...comments.map(({ createdAt, comment: c }) => ({
+        createdAt,
+        title: c.content,
+        href:
+          '/animes/' +
+          (c.episode
+            ? c.episode.anime.slug + '/' + c.episode.number
+            : c.anime?.slug) +
+          '#comment-' +
+          c.id,
+      })),
+      ...lists.map(({ createdAt, list }) => ({
+        createdAt,
+        title: list.title,
+        href: '/comunidade/listas/' + list.slug,
+      })),
+      ...posts.map(({ createdAt, post }) => ({
+        createdAt,
+        title: post.content,
+        href: '/comunidade/feed#post-' + post.id,
+      })),
+    ].sort((a, b) => +b.createdAt - +a.createdAt);
+  }
+
   async getPublicProfile(identifier: string) {
     const userId = await this.resolveUser(identifier);
     const privacy = await this.getPrivacy(userId);
@@ -129,6 +199,8 @@ export class UsersService {
         bio: true,
         supporterVipUntil: true,
         ...PUBLIC_VIP_USER_SELECT,
+        discordUserId: true,
+        discordUsername: true,
         myAnimeList: true,
         createdAt: true,
         _count: {

@@ -1,3 +1,4 @@
+import { ranking } from './ranking';
 import {
   Injectable,
   NotFoundException,
@@ -53,6 +54,10 @@ function serializeRequestUser<
 @Injectable()
 export class CommunityService {
   constructor(private readonly prisma: PrismaService) {}
+
+  ranking(season?: string, page?: number, userId?: string, limit?: number) {
+    return ranking(this.prisma, season, page, userId, limit);
+  }
 
   // --- Anime Requests ---
 

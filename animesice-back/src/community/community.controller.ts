@@ -1,3 +1,5 @@
+import { parsePageParam } from '@/common/constants';
+import { OptionalJwtAuthGuard } from '@/auth/optional-jwt-auth.guard';
 import {
   Controller,
   Post,
@@ -26,6 +28,22 @@ import type { AuthenticatedRequest } from '@/common/interfaces/request.interface
 export class CommunityController {
   constructor(private readonly communityService: CommunityService) {}
 
+  @Get('comunidade/ranking')
+  @UseGuards(OptionalJwtAuthGuard)
+  ranking(
+    @Req() req: AuthenticatedRequest,
+    @Query('season') season?: string,
+    @Query('page') page?: string,
+    @Query('userId') userId?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.communityService.ranking(
+      season,
+      parsePageParam(page, 1, 100000),
+      userId || req.user?.id,
+      parsePageParam(limit, 20, 50),
+    );
+  }
   // --- Anime requests (public read, auth write) ---
 
   @Get('anime-requests')
