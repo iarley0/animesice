@@ -53,6 +53,9 @@ test("episode shell is visible while the stream source is still resolving", asyn
 });
 
 test("viewer can retry after stream resolution fails", async ({ page }) => {
+  // Keep the loading shell observable even when the mocked failure is instantaneous.
+  let releaseFailure!: () => void;
+  const shellVisible = new Promise<void>((resolve) => { releaseFailure = resolve; });
   let attempts = 0;
   let refreshAttempts = 0;
   await page.context().addCookies([
@@ -67,6 +70,7 @@ test("viewer can retry after stream resolution fails", async ({ page }) => {
   });
   await page.route(/\/api\/stream\/source\/sse\?/, async (route) => {
     attempts += 1;
+    await shellVisible;
     await route.fulfill({
       status: 200,
       headers: {
@@ -79,10 +83,11 @@ test("viewer can retry after stream resolution fails", async ({ page }) => {
     });
   });
 
-  await page.goto("/animes/retry-stream/1");
+  await page.goto("/animes/retry-stream/1", { waitUntil: "domcontentloaded" });
   await expect(
     page.locator("#body-content").getByTestId("episode-player-shell").first(),
   ).toBeVisible();
+  releaseFailure();
   await expect(page.getByTestId("episode-player-error")).toBeVisible();
 
   await page.getByRole("button", { name: "Tentar novamente" }).click();
