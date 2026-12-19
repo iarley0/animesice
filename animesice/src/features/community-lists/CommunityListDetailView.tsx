@@ -1,5 +1,7 @@
 "use client";
 
+import { AdaptiveImage } from "@/components/common/AdaptiveImage";
+
 import { useEffect, useMemo, useState } from "react";
 import { UserProfilePreview } from "@/features/social/components/UserProfilePreview";
 import Link from "next/link";
@@ -135,7 +137,9 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="aspect-[3/4] bg-slate/30">
               {covers[i] ? (
-                <img
+                <AdaptiveImage
+                  width={144}
+                  height={216}
                   src={covers[i]}
                   alt=""
                   className="h-full w-full object-cover"
@@ -293,7 +297,9 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
                 className="h-24 w-16 shrink-0 bg-slate/30"
               >
                 {item.anime.coverImage ? (
-                  <img
+                  <AdaptiveImage
+                    width={144}
+                    height={216}
                     src={item.anime.coverImage}
                     alt=""
                     className="h-full w-full object-cover"

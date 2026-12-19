@@ -1,5 +1,7 @@
 "use client";
 
+import { AdaptiveImage } from "@/components/common/AdaptiveImage";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -312,7 +314,9 @@ export function EditCommunityListView({ slug }: { slug: string }) {
                 </span>
                 <div className="h-16 w-11 bg-slate/30">
                   {item.anime.coverImage ? (
-                    <img
+                    <AdaptiveImage
+                      width={144}
+                      height={216}
                       src={item.anime.coverImage}
                       alt=""
                       className="h-full w-full object-cover"

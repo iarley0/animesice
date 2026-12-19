@@ -84,7 +84,7 @@ export default function Lobby() {
         <input
           required
           name="code"
-          pattern="[a-zA-Z0-9_\\-]{1,64}"
+          pattern="[a-zA-Z0-9_\-]{1,64}"
           aria-label="Código da sala"
           placeholder="Código da sala"
           className="field"

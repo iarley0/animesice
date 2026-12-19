@@ -1,5 +1,7 @@
 "use client";
 
+import { AdaptiveImage } from "@/components/common/AdaptiveImage";
+
 import { useEffect, useState } from "react";
 import { PaginationControls } from "@/components/ui/PaginationControls";
 import Link from "next/link";
@@ -18,6 +20,7 @@ const SORTS = [
 
 export function CommunityListsView() {
   const [items, setItems] = useState<CommunityListSummary[]>([]);
+  const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -31,6 +34,7 @@ export function CommunityListsView() {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setError(false);
     api
       .listCommunityLists({
         page,
@@ -47,7 +51,7 @@ export function CommunityListsView() {
         }
       })
       .catch(() => {
-        if (!cancelled) setItems([]);
+        if (!cancelled) setError(true);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -100,7 +104,7 @@ export function CommunityListsView() {
         <div className="flex flex-wrap gap-2">
           {[
             { value: "", label: "Todos" },
-            { value: "TV", label: "Anime" },
+            { value: "ANIME", label: "Anime" },
             { value: "MOVIE", label: "Filme" },
           ].map((t) => (
             <button
@@ -131,7 +135,9 @@ export function CommunityListsView() {
         </div>
       </div>
 
-      {loading ? (
+      {error ? (
+        <p role="alert">Não foi possível buscar listas. Tente outra vez.</p>
+      ) : loading ? (
         <p className="text-body-sm text-mist">Carregando listas...</p>
       ) : items.length === 0 ? (
         <div className="border border-hairline bg-panel p-8 text-center">
@@ -155,7 +161,9 @@ export function CommunityListsView() {
                 {(list.items ?? []).slice(0, 4).map((it, i) => (
                   <div key={i} className="aspect-[3/4] bg-slate/40">
                     {it.anime.coverImage ? (
-                      <img
+                      <AdaptiveImage
+                        width={144}
+                        height={216}
                         src={it.anime.coverImage}
                         alt=""
                         className="h-full w-full object-cover"

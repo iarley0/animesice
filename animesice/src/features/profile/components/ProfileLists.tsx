@@ -1,30 +1,35 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PaginationControls } from "@/components/ui/PaginationControls";
+import { useAuth } from "@/lib/auth-context";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import type { CommunityListSummary } from "@/types";
 
-export function ProfileLists({
-  userName,
-  isSelf,
-}: {
-  userName: string;
-  isSelf?: boolean;
-}) {
+export function ProfileLists({ userName }: { userName: string }) {
+  const { user } = useAuth();
+  const isSelf = user?.id === userName || user?.userName === userName;
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(1);
+  const [error, setError] = useState(false);
   const [items, setItems] = useState<CommunityListSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setError(false);
     api
-      .getUserCommunityLists(userName, 1, 24)
+      .getUserCommunityLists(userName, page, 24)
       .then((res) => {
-        if (!cancelled) setItems(res.data ?? []);
+        if (!cancelled) {
+          setItems(res.data ?? []);
+          setPages(res.meta.totalPages);
+        }
       })
       .catch(() => {
-        if (!cancelled) setItems([]);
+        if (!cancelled) setError(true);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -32,7 +37,7 @@ export function ProfileLists({
     return () => {
       cancelled = true;
     };
-  }, [userName]);
+  }, [userName, page]);
 
   return (
     <section className="space-y-4">
@@ -44,7 +49,9 @@ export function ProfileLists({
           </Link>
         )}
       </div>
-      {loading ? (
+      {error ? (
+        <p role="alert">Não foi possível obter as listas.</p>
+      ) : loading ? (
         <p className="text-body-sm text-mist">Carregando listas...</p>
       ) : items.length === 0 ? (
         <div className="border border-hairline bg-panel p-6 text-center">
@@ -88,6 +95,12 @@ export function ProfileLists({
           ))}
         </div>
       )}
+      <PaginationControls
+        page={page}
+        totalPages={pages}
+        onPageChange={setPage}
+        label="Listas do perfil"
+      />
     </section>
   );
 }
