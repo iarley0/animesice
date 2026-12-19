@@ -233,11 +233,18 @@ export class CommunityListsService {
   }
 
   async listByUser(userName: string, viewerId?: string, page = 1, limit = 20) {
-    const user = await this.prisma.user.findUnique({
-      where: { userName },
-      select: { id: true },
+    const user = await this.prisma.user.findFirst({
+      where: { OR: [{ id: userName }, { userName }] },
+      select: {
+        id: true,
+        privacySettings: { select: { profilePublic: true } },
+      },
     });
-    if (!user) throw new NotFoundException('Usuário não encontrado.');
+    if (
+      !user ||
+      (user.id !== viewerId && user.privacySettings?.profilePublic === false)
+    )
+      throw new NotFoundException('Usuário não encontrado.');
     const safeLimit = Math.min(Math.max(limit, 1), 50);
     const safePage = Math.max(page, 1);
     const where: Prisma.CommunityListWhereInput = {
@@ -319,7 +326,8 @@ export class CommunityListsService {
     const canView =
       list.isPublic ||
       list.ownerId === viewerId ||
-      collaborators.some((c) => c.userId === viewerId);
+      (list.isCollaborative &&
+        collaborators.some((c) => c.userId === viewerId));
     if (!canView) throw new NotFoundException('Lista não encontrada.');
     if (viewer && list.isPublic && !this.views.get(list.id + viewer)) {
       this.views.set(list.id + viewer, true);
@@ -349,8 +357,7 @@ export class CommunityListsService {
       liked,
       saved,
       canEdit: viewerId
-        ? list.ownerId === viewerId ||
-          collaborators.some((c) => c.userId === viewerId)
+        ? !!this.canEdit({ ...list, collaborators }, viewerId)
         : false,
     };
   }
@@ -526,11 +533,8 @@ export class CommunityListsService {
   }
 
   async toggleLike(userId: string, slug: string) {
-    const list = await this.prisma.communityList.findUnique({
-      where: { slug },
-      select: { id: true, isPublic: true, ownerId: true },
-    });
-    if (!list || (!list.isPublic && list.ownerId !== userId))
+    const list = await this.getListOrThrow(slug);
+    if (!list.isPublic && !this.canEdit(list, userId))
       throw new NotFoundException('Lista não encontrada.');
     const key = { listId_userId: { listId: list.id, userId } };
     const existing = await this.prisma.communityListLike.findUnique({
@@ -548,11 +552,8 @@ export class CommunityListsService {
   }
 
   async toggleSave(userId: string, slug: string) {
-    const list = await this.prisma.communityList.findUnique({
-      where: { slug },
-      select: { id: true, isPublic: true, ownerId: true },
-    });
-    if (!list || (!list.isPublic && list.ownerId !== userId))
+    const list = await this.getListOrThrow(slug);
+    if (!list.isPublic && !this.canEdit(list, userId))
       throw new NotFoundException('Lista não encontrada.');
     const key = { listId_userId: { listId: list.id, userId } };
     const existing = await this.prisma.communityListSave.findUnique({
