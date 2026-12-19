@@ -1,0 +1,67 @@
+import { AnimeController } from './anime.controller';
+import { AnimeService } from './anime.service';
+import { TrendsDto } from './discovery.dto';
+import type { PrismaService } from '@/prisma/prisma.service';
+import type { AuthenticatedRequest } from '@/common/interfaces/request.interface';
+
+function setup() {
+  const db = {
+    anime: {
+      count: jest.fn().mockResolvedValue(1),
+      findMany: jest.fn().mockResolvedValue([{ id: 'a' }, { id: 'b' }]),
+    },
+    $queryRaw: jest.fn().mockResolvedValue([
+      { id: 'a', views: 2, comments: 0, additions: 0 },
+      { id: 'b', views: 1, comments: 1, additions: 1 },
+    ]),
+  };
+  const api = new AnimeController(
+    new AnimeService(db as unknown as PrismaService),
+  );
+  return { api, db };
+}
+it('keeps count and draw filters identical', async () => {
+  const { api, db } = setup();
+  await api.findRandom(
+    {
+      genre: 'drama',
+      audio: 'DUBLADO',
+      type: 'MOVIE',
+      excludeIds: 'x,y',
+      minRating: 8,
+      excludeWatched: 'true',
+      excludeInLists: 'true',
+    },
+    { user: { id: 'u' } } as AuthenticatedRequest,
+  );
+  const where = db.anime.count.mock.calls[0][0].where;
+  expect(where).toMatchObject({
+    published: true,
+    genres: { some: { slug: 'drama' } },
+    audio: 'DUBLADO',
+    format: 'MOVIE',
+    id: { notIn: ['x', 'y'] },
+    rating: { gte: 8 },
+    episodes: { none: { watchHistories: { some: { userId: 'u' } } } },
+    animeList: { none: { userId: 'u' } },
+    communityItems: { none: { list: { OR: expect.any(Array) } } },
+  });
+  expect(db.anime.findMany.mock.calls[0][0].where).toEqual(where);
+});
+it.each([
+  ['24h', 1],
+  ['7d', 7],
+  ['30d', 30],
+] as const)('scores %s from the correct instant', async (window, days) => {
+  const { api, db } = setup();
+  const result = await api.trends({
+    ...new TrendsDto(),
+    window,
+    genre: 'drama',
+    audio: 'LEGENDADO',
+  });
+  expect(result.data.map((a) => a.score)).toEqual([7, 2]);
+  expect(Date.now() - +result.start).toBeGreaterThanOrEqual(days * 86400000);
+  expect(Date.now() - +result.start).toBeLessThan(days * 86400000 + 5000);
+  expect(db.anime.findMany.mock.calls[0][0].where.audio).toBe('LEGENDADO');
+});

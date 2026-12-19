@@ -4,6 +4,7 @@ import { NotificationType, NotificationChannel } from '@prisma/client';
 
 function makePrisma() {
   const notification = {
+    findFirst: jest.fn().mockResolvedValue(null),
     findMany: jest.fn(async () => []) as jest.Mock,
     count: jest.fn(async () => 0) as jest.Mock,
     findUnique: jest.fn(async () => null) as jest.Mock,
@@ -26,6 +27,7 @@ function makePrisma() {
     findUnique: jest.fn(async () => null) as jest.Mock,
   };
   const prisma = {
+    user: { findMany: jest.fn() },
     notification,
     notificationPreference,
     userAnimeList,
@@ -360,5 +362,34 @@ describe('NotificationService', () => {
         }),
       );
     });
+  });
+  it('filters mention recipients and delivers the episode link', async () => {
+    const { svc, prisma } = build();
+    prisma.user.findMany.mockResolvedValue([{ id: 'friend' }]);
+    prisma.comment.findUnique.mockResolvedValue({
+      episode: { anime: { slug: 'ice' }, number: 2 },
+    });
+    prisma.notificationPreference.findUnique.mockResolvedValue({
+      enabled: true,
+    });
+    await svc.mentions('u', 'c', '@Snow oi @snow');
+    expect(prisma.user.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: { not: 'u' } }),
+      }),
+    );
+    expect(prisma.notification.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        type: 'MENTION',
+        linkUrl: '/animes/ice/2#comment-c',
+        userId: 'friend',
+      }),
+    });
+    prisma.notificationPreference.findUnique.mockResolvedValue({
+      enabled: false,
+    });
+    await svc.mentions('u', 'd', '@snow');
+    await svc.mentions('u', 'e', 'no mentions');
+    expect(prisma.notification.create).toHaveBeenCalledTimes(1);
   });
 });

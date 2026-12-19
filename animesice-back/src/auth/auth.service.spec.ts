@@ -27,6 +27,7 @@ describe('AuthService', () => {
       update: jest.fn(),
     },
     refreshToken: {
+      findMany: jest.fn(),
       create: jest.fn(),
       deleteMany: jest.fn(),
       findUnique: jest.fn(),
@@ -968,5 +969,20 @@ describe('AuthService', () => {
         where: { userId: 'u', family: 's' },
       });
     });
+  });
+  it('lists active devices without hashes and scopes revocation to the authenticated user', async () => {
+    const rt = mockPrismaService.refreshToken;
+    rt.findMany.mockResolvedValue([
+      { family: 'here', token: 'hidden' },
+      { family: 'away' },
+    ]);
+    const rows = await service.sessions('u', 'here');
+    expect(rows.map((r) => r.isCurrent)).toEqual([true, false]);
+    expect(rows[0]).not.toHaveProperty('token');
+    await service.revokeSessions('u', 'here', 'others');
+    expect(rt.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'u', family: { not: 'here' } },
+    });
+    await expect(service.revokeSessions('u', '', 'all')).rejects.toThrow();
   });
 });

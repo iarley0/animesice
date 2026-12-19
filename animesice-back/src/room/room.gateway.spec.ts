@@ -73,6 +73,8 @@ describe('RoomGateway', () => {
     },
     prisma: {
       refreshToken: { findFirst: jest.fn() },
+      room: { updateMany: jest.fn() },
+      episode: { findFirst: jest.fn() },
       roomVisit: { upsert: jest.fn() },
       user: { findUnique: jest.fn() },
     },
@@ -940,5 +942,56 @@ describe('RoomGateway', () => {
     addParticipant('r1', makeParticipant());
     await gateway.hostAction(socket, { slug: 'abc', action: 'next' });
     expect(mocks.roomService.getRoomBySlug).not.toHaveBeenCalled();
+  });
+  it('persists host queue edits and broadcasts the next episode', async () => {
+    const socket = makeSocket({ rooms: new Set(['room:r1']) });
+    addParticipant('r1', makeParticipant({ isHost: true }));
+    mocks.roomService.getRoomBySlug.mockResolvedValue(makeRoom({ queue: [2] }));
+    mocks.prisma.room.updateMany.mockResolvedValue({ count: 1 });
+    mocks.prisma.episode.findFirst.mockResolvedValue({ id: 'ep' });
+    await gateway.hostAction(socket, {
+      slug: 'abc',
+      action: 'add',
+      episode: 3,
+    });
+    expect(server.emit).toHaveBeenCalledWith('queueChanged', {
+      queue: [2, 3],
+      episodeNumber: 1,
+    });
+    await gateway.hostAction(socket, {
+      slug: 'abc',
+      action: 'remove',
+      episode: 2,
+    });
+    expect(server.emit).toHaveBeenCalledWith('queueChanged', {
+      queue: [],
+      episodeNumber: 1,
+    });
+    await gateway.hostAction(socket, { slug: 'abc', action: 'next' });
+    expect(server.emit).toHaveBeenCalledWith('queueChanged', {
+      queue: [],
+      episodeNumber: 2,
+    });
+    await gateway.hostAction(socket, {
+      slug: 'abc',
+      action: 'add',
+      episode: 2,
+    });
+    expect(socket.emit).toHaveBeenCalledWith('error', expect.any(Object));
+    expect(mocks.prisma.room.updateMany).toHaveBeenCalledTimes(3);
+  });
+  it('disconnects only the targeted guest', async () => {
+    const socket = makeSocket({ rooms: new Set(['room:r1']) });
+    addParticipant('r1', makeParticipant({ isHost: true }));
+    addParticipant('r1', makeParticipant({ socketId: 'guest', userId: 'e' }));
+    server.in = jest.fn().mockReturnThis();
+    server.disconnectSockets = jest.fn();
+    await gateway.hostAction(socket, {
+      slug: 'abc',
+      action: 'kick',
+      userId: 'e',
+    });
+    expect(server.in).toHaveBeenCalledWith('guest');
+    expect(server.disconnectSockets).toHaveBeenCalledWith(true);
   });
 });
