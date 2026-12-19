@@ -199,8 +199,6 @@ export class UsersService {
         bio: true,
         supporterVipUntil: true,
         ...PUBLIC_VIP_USER_SELECT,
-        discordUserId: true,
-        discordUsername: true,
         myAnimeList: true,
         createdAt: true,
         _count: {
