@@ -1176,8 +1176,14 @@ const server = http.createServer((req, res) => {
     return json(res, []);
   }
 
+  if (req.method === 'GET' && p === '/api/donations/modal')
+    return json(res, { config: { modalEnabled: false } });
+  if (req.method === 'GET' && p === '/api/vip/adblock-config')
+    return json(res, { mode: 'off' });
+
   // fallback
-  return json(res, []);
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end('[]');
 });
 
 const port = process.env.MOCK_BACKEND_PORT || 3001;
