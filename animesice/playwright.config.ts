@@ -8,8 +8,7 @@ export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
-  // CI já usa retries (navegação SPA do Next tem um race residual raro que
-  // ocasionalmente "engole" o primeiro clique na paginação; o retry cobre).
+  // CI já usa retries (navegação SPA ocasionalmente disputa com animações; o retry cobre).
   retries: process.env.CI ? 2 : 1,
   workers: Number(process.env.PLAYWRIGHT_WORKERS || 2),
   reporter: "html",
@@ -33,10 +32,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    // Start a lightweight mock backend then build + start Next.js pointing at it.
-    // The CSP (next.config.ts) relaxes connect-src for localhost:3001 ONLY when
-    // INCLUDE_LOCAL_API=1 is present at BUILD time (headers are baked into the
-    // build) — so the build must run inside this command, with the env vars set.
+    // Start the mock backend, build the RustJX release bundle/binary, and serve on appPort.
     command: `MOCK_BACKEND_PORT=${backendPort} E2E_APP_PORT=${appPort} sh e2e/start-test-server.sh`,
     url: localBaseUrl,
     reuseExistingServer: !process.env.CI,

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
+import Image from "@/runtime/image";
 import { safeImageSrc } from "@/lib/url";
 
 /** Miniatura 64px com recado curto quando a arte falha ou está ausente. */

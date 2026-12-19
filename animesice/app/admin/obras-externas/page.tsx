@@ -77,7 +77,6 @@ export default function ExternalWorksPage() {
           <input type="url" value={coverImage} onChange={(event) => setCoverImage(event.target.value)} className="admin-input mt-1 w-full" />
           {coverImage && (
             <div className="mt-2 flex items-center gap-3 border border-hairline bg-panel/40 p-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={coverImage} alt="Prévia da capa" className="h-16 w-12 border border-hairline object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />
               <span className="text-caption text-mist">Prévia da imagem manual</span>
             </div>
@@ -97,7 +96,6 @@ export default function ExternalWorksPage() {
             <input required type="url" value={characterImage} onChange={(event) => setCharacterImage(event.target.value)} className="admin-input mt-1 w-full" />
             {characterImage && (
               <div className="mt-2 flex items-center gap-3 border border-hairline bg-panel/40 p-2">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={characterImage} alt="Prévia do personagem" className="h-16 w-12 border border-hairline object-cover" onError={(e) => { e.currentTarget.style.display = "none"; }} />
                 <span className="text-caption text-mist">Prévia do personagem</span>
               </div>

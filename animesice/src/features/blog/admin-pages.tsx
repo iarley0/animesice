@@ -1,6 +1,4 @@
-import "server-only";
-
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { BlogForm } from "@/features/blog/admin-client";
 
 export function NewBlogPostPage() {

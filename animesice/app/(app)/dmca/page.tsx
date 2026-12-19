@@ -1,8 +1,3 @@
-export const metadata = {
-  title: "DMCA / Contato",
-  description: "Canal para notificações de direitos autorais e contato.",
-};
-
 export default function DmcaPage() {
   return (
     <article className="mx-auto max-w-shelf px-4 py-8" style={{ maxWidth: 720 }}>

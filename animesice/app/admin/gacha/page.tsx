@@ -1188,7 +1188,6 @@ export default function AdminGachaPage() {
                     {/* Header do Card: Checkbox + Status */}
                     <div className="relative aspect-[3/4] w-full bg-black/60 overflow-hidden">
                       {card.image ? (
-                        // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={card.image}
                           alt={card.name}
@@ -1388,7 +1387,6 @@ export default function AdminGachaPage() {
                         </td>
                         <td className="p-3">
                           {card.image ? (
-                            // eslint-disable-next-line @next/next/no-img-element
                             <img
                               src={card.image}
                               alt=""

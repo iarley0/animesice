@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import {
   CHUNK_ERROR_EVENT,
   CHUNK_RECOVERY_EXHAUSTED_EVENT,

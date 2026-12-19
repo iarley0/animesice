@@ -1,8 +1,3 @@
-export const metadata = {
-  title: "Política de Privacidade",
-  description: "Como a AnimesIce coleta e trata dados pessoais.",
-};
-
 export default function PrivacidadePage() {
   return (
     <article className="mx-auto max-w-shelf px-4 py-8" style={{ maxWidth: 720 }}>

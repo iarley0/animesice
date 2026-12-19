@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { useAuth } from "@/lib/auth-context";
 import { isPrivileged } from "@/lib/role";
 import { Wordmark } from "@/components/common/Wordmark";

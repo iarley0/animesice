@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/runtime/link";
+import { useRouter } from "@/runtime/navigation";
 import { useState } from "react";
 import { useToast } from "@/components/common/ToastProvider";
 import { isLegacyBlogPost } from "@/features/blog";

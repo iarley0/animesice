@@ -1,4 +1,4 @@
-import Image from "next/image";
+import Image from "@/runtime/image";
 import type { GachaBonusDropKind } from "@/types";
 
 /**

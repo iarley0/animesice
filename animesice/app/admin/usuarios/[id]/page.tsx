@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { isPrivileged } from "@/lib/role";
@@ -11,17 +11,13 @@ import type { AdminUserDetail } from "@/lib/api";
 export default function AdminUserDetailPage({
   params,
 }: {
-  params: Promise<{ id: string }>;
+  params: { id: string };
 }) {
   const { user } = useAuth();
-  const [id, setId] = useState<string | null>(null);
+  const id = params.id;
   const [data, setData] = useState<AdminUserDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    params.then((p) => setId(p.id));
-  }, [params]);
 
   useEffect(() => {
     if (!id || !isPrivileged(user)) return;

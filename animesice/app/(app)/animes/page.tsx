@@ -1,67 +1,21 @@
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { AnimeCard } from "@/components/common/AnimeCard";
 import { Pagination } from "@/components/ui/Pagination";
-import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import type { Anime } from "@/types";
-import { serverFetchJson } from "@/lib/api-server";
-import { parsePage } from "@/lib/page";
 import { SITE_URL } from "@/lib/site";
 import { escapeJsonLd } from "@/lib/url";
+import type { PageProps } from "@/runtime/page";
 
-export const revalidate = 300;
+type Data = {
+  page: number;
+  animes: Anime[];
+  total: number;
+  totalPages: number;
+  failed: boolean;
+};
 
-export async function generateMetadata({
-  searchParams,
-}: {
-  searchParams: Promise<{ page?: string }>;
-}): Promise<Metadata> {
-  const sp = await searchParams;
-  const page = parsePage(sp.page);
-
-  return {
-    title:
-      page > 1
-        ? `Animes - Página ${page} — Catálogo completo`
-        : "Animes — Catálogo completo de animes",
-    description:
-      "Navegue pelo catálogo completo de animes do AnimesIce. Encontre seus animes favoritos, descubra novos títulos e acompanhe as séries em lançamento.",
-    alternates: {
-      canonical: page > 1 ? `/animes?page=${page}` : "/animes",
-    },
-    openGraph: {
-      title: "Animes | AnimesIce",
-      description: "Catálogo completo de animes no AnimesIce.",
-    },
-  };
-}
-
-export default async function AnimesPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ page?: string }>;
-}) {
-  const sp = await searchParams;
-  const page = parsePage(sp.page);
-  const limit = 24;
-
-  const data = await serverFetchJson<{
-    data: Anime[];
-    meta: { total: number; totalPages: number };
-  }>(`/anime?page=${page}&limit=${limit}&sort=rating`, {
-    cache: "force-cache",
-    next: { revalidate: 300, tags: ["animes"] },
-  });
-
-  const animes = data?.data ?? [];
-  const totalPages = data?.meta.totalPages ?? 1;
-  const total = data?.meta.total ?? 0;
-  const failed = data === null;
-
-  // ?page=999 não é "0 resultados": cai na última página real.
-  if (data && page > totalPages && totalPages > 0) {
-    redirect(`/animes?page=${totalPages}`);
-  }
+export default function AnimesPage({ data }: PageProps<Data>) {
+  const { page, animes, total, totalPages, failed } = data;
 
   const jsonLd = {
     "@context": "https://schema.org",

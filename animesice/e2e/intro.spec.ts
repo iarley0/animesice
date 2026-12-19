@@ -87,7 +87,7 @@ test("waits for delayed site fonts before revealing the page", async ({ page }) 
   const fontRequested = new Promise<void>((resolve) => {
     markFontRequest = resolve;
   });
-  await page.route("**/_next/static/media/*.woff2", async (route) => {
+  await page.route("**/fonts/*.woff2", async (route) => {
     markFontRequest();
     await fontsGate;
     await route.continue();

@@ -1,16 +1,7 @@
-import type { Metadata } from "next";
-import { BlogPostContent, getBlogPostMetadata } from "@/features/blog/pages";
+import { BlogPostContent } from "@/features/blog/pages";
+import type { BlogPost } from "@/features/blog/types";
+import type { PageProps } from "@/runtime/page";
 
-export const revalidate = 900;
-
-type Props = { params: Promise<{ slug: string }> };
-
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { slug } = await params;
-  return getBlogPostMetadata(slug);
-}
-
-export default async function BlogPostPage({ params }: Props) {
-  const { slug } = await params;
-  return <BlogPostContent slug={slug} />;
+export default function BlogPostPage({ data }: PageProps<{ post: BlogPost }>) {
+  return <BlogPostContent post={data.post} />;
 }

@@ -10,7 +10,7 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { gachaConditionLabel } from "@/components/gacha/GachaCard";
 import {
   FoilExtractDialog,

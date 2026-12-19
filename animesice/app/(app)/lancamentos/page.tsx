@@ -1,58 +1,19 @@
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { AnimeCard } from "@/components/common/AnimeCard";
 import { Pagination } from "@/components/ui/Pagination";
-import type { Metadata } from "next";
-import { redirect } from "next/navigation";
 import type { Anime } from "@/types";
-import { serverFetchJson } from "@/lib/api-server";
-import { parsePage } from "@/lib/page";
-import type { AnimeFilters } from "@/types";
+import type { PageProps } from "@/runtime/page";
 
-export const revalidate = 300;
+type Data = {
+  page: number;
+  animes: Anime[];
+  total: number;
+  totalPages: number;
+  failed: boolean;
+};
 
-export async function generateMetadata({
-  searchParams,
-}: {
-  searchParams: Promise<{ page?: string }>;
-}): Promise<Metadata> {
-  const sp = await searchParams;
-  const page = parsePage(sp.page);
-
-  return {
-    title: page > 1 ? `Animes em lançamento - Página ${page}` : "Animes em lançamento — Novos episódios toda semana",
-    description: "Animes em lançamento com novos episódios toda semana. Acompanhe seus animes favoritos no AnimesIce.",
-    alternates: {
-      canonical: page > 1 ? `/lancamentos?page=${page}` : "/lancamentos",
-    },
-    openGraph: {
-      title: "Animes em lançamento | AnimesIce",
-      description: "Animes em lançamento com novos episódios toda semana.",
-    },
-  };
-}
-
-export default async function LancamentosPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ page?: string }>;
-}) {
-  const sp = await searchParams;
-  const page = parsePage(sp.page);
-  const limit = 24;
-
-  const data = await serverFetchJson<{ data: Anime[]; meta: { total: number; totalPages: number } }>(
-    `/anime?page=${page}&limit=${limit}&status=LANCAMENTO&sort=rating`,
-    { cache: "force-cache", next: { revalidate: 300, tags: ["lancamentos"] } },
-  );
-
-  const animes = data?.data ?? [];
-  const totalPages = data?.meta.totalPages ?? 1;
-  const total = data?.meta.total ?? 0;
-  const failed = data === null;
-
-  if (data && page > totalPages && totalPages > 0) {
-    redirect(`/lancamentos?page=${totalPages}`);
-  }
+export default function LancamentosPage({ data }: PageProps<Data>) {
+  const { page, animes, total, totalPages, failed } = data;
 
   return (
     <div className="mx-auto max-w-shelf px-4 py-6">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { Avatar } from "@/components/common/Avatar";
 import { useToast } from "@/components/common/ToastProvider";
 import { GachaCardGridSkeleton } from "@/components/gacha/GachaPageSkeleton";
@@ -217,7 +217,6 @@ export function GachaOwnedSkins() {
                 className={`overflow-hidden border bg-panel ${skin.equipped ? "border-ice" : "border-hairline"}`}
               >
                 <div className="relative aspect-square bg-ink">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={skin.imageUrl}
                     alt={skin.name}

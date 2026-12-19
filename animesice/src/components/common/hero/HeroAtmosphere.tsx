@@ -2,7 +2,7 @@
 
 import { useTransform, type MotionValue } from "motion/react";
 import * as m from "motion/react-m";
-import dynamic from "next/dynamic";
+import dynamic from "@/runtime/dynamic";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 
 // Aurora (WebGL via ogl) é ornamentação — carrega só no cliente e só quando

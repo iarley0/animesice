@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { Avatar } from "@/components/common/Avatar";
 import {
   VIP_AVATAR_FRAME_OPTIONS,

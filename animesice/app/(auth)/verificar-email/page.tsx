@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
+import { useRouter, useSearchParams } from "@/runtime/navigation";
+import Link from "@/runtime/link";
 import { api, ApiError } from "@/lib/api";
 import { Wordmark } from "@/components/common/Wordmark";
 

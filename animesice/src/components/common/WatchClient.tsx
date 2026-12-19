@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import Image from "next/image";
-import dynamic from "next/dynamic";
+import Link from "@/runtime/link";
+import Image from "@/runtime/image";
+import dynamic from "@/runtime/dynamic";
 import { api, ApiError, type StreamSource } from "@/lib/api";
 import { safeImageSrc } from "@/lib/url";
 import { resolveAsyncSource } from "@/lib/resolve-async-source";

@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import { usePathname } from "@/runtime/navigation";
 import { useEffect, useState } from "react";
 import { SectionSidebar, type SidebarNavGroup } from "@/components/common/SectionSidebar";
 import { Header } from "@/components/common/Header";

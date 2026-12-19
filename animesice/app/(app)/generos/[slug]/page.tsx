@@ -1,78 +1,22 @@
-import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { AnimeCard } from "@/components/common/AnimeCard";
 import { Pagination } from "@/components/ui/Pagination";
-import type { GenreAnimesResponse } from "@/types";
-import { serverFetchJson } from "@/lib/api-server";
-import { parsePage } from "@/lib/page";
+import type { Anime } from "@/types";
 import { SITE_URL } from "@/lib/site";
 import { escapeJsonLd } from "@/lib/url";
+import type { PageProps } from "@/runtime/page";
 
-export const dynamic = "force-dynamic";
+type Data = {
+  slug: string;
+  page: number;
+  genre: { id: string; name: string; slug: string };
+  animes: Anime[];
+  meta: { total: number; page: number; limit: number; totalPages: number };
+};
 
-export async function generateMetadata({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ slug: string }>;
-  searchParams: Promise<{ page?: string }>;
-}): Promise<Metadata> {
-  const { slug } = await params;
-  const sp = await searchParams;
-  const page = parsePage(sp.page);
-  const genreName = slug.replace(/-/g, " ").replace(/\b\w/g, (l) => l.toUpperCase());
-
-  const description = `Assistir animes do gênero ${genreName} online em HD. Catálogo completo com ${genreName} legendados e dublados no AnimesIce.`;
-
-  return {
-    title: page > 1 ? `${genreName} - Página ${page}` : genreName,
-    description,
-    alternates: {
-      canonical: page > 1 ? `/generos/${slug}?page=${page}` : `/generos/${slug}`,
-      types: {
-        "application/rss+xml": [
-          { title: `${genreName} RSS`, url: `/generos/${slug}/rss` },
-        ],
-      },
-    },
-    openGraph: {
-      title: `${genreName} | AnimesIce`,
-      description,
-      type: "website",
-    },
-  };
-}
-
-export default async function GenrePage({
-  params,
-  searchParams,
-}: {
-  params: Promise<{ slug: string }>;
-  searchParams: Promise<{ page?: string }>;
-}) {
-  const { slug } = await params;
-  const sp = await searchParams;
-  const page = parsePage(sp.page);
-  const limit = 24;
-
-  const data = await serverFetchJson<GenreAnimesResponse>(
-    `/genre/${slug}/animes?page=${page}&limit=${limit}${slug === "hentai" ? "&includeHentai=1" : ""}`,
-  );
-
-  // Gênero inexistente: gera 404 real. Um 200 com texto "não encontrado"
-  // vira soft-404 no Google (e, com streaming, noindex) — exatamente o que
-  // as páginas não indexadas do Search Console mostravam.
-  if (!data || !data.genre) notFound();
-
-  const { genre, data: animes, meta } = data;
+export default function GenrePage({ data }: PageProps<Data>) {
+  const { slug, page, genre, animes, meta } = data;
   const genreName = genre.name;
-
-  // ?page=999 num gênero com conteúdo não é "não anime neste gênero": cai na
-  // última página válida (gêneros realmente vazios têm totalPages 0 e seguem).
-  if (page > meta.totalPages && meta.totalPages > 0) {
-    redirect(`/generos/${slug}?page=${meta.totalPages}`);
-  }
 
   const jsonLd = {
     "@context": "https://schema.org",

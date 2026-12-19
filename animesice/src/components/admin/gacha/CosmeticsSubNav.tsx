@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "@/runtime/link";
+import { usePathname } from "@/runtime/navigation";
 
 const TYPES = [
   { href: "/admin/gacha/cosmeticos", label: "Visão geral", end: true },
