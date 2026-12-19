@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Image from "next/image";
+import Image from "@/runtime/image";
 import { GachaEssences } from "@/components/gacha/GachaEssences";
 import { GachaItemMarket } from "@/components/gacha/GachaItemMarket";
 import { ItemRewardPicker } from "@/components/gacha/ItemRewardPicker";
 import type { GachaItemAmount } from "@/types";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { api, ApiError, type User } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { GachaItemThumbnail } from "@/components/gacha/cards/GachaItemThumbnail";

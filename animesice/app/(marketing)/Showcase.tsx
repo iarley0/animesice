@@ -1,7 +1,7 @@
 "use client";
 
 import { AdaptiveImage } from "@/components/common/AdaptiveImage";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { type CSSProperties, useRef, useState } from "react";
 import s from "./page.module.css";
 

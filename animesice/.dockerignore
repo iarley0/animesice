@@ -1,19 +1,31 @@
-# Dependencias e artefatos locais
+# Dependências e artefatos locais
 node_modules
 .next
 .vercel
+dist
+target
+test-results
+playwright-report
+blob-report
+graphify-out
+media
 
-# Git e CI
+# Git, agentes e CI
 .git
 .gitignore
 .github
 .husky
+.claude
+.codex
+.morph
+.opencode
+.volibear
 
-# Env (NEXT_PUBLIC_* sao injetados via ARG/ENV no build)
+# Env (PUBLIC_* / NEXT_PUBLIC_* são injetados via ARG/ENV no build)
 .env
 .env.*
 !*.example
 
-# Frameworks offline de autoria (nao entram no bundle de producao)
+# Frameworks offline de autoria (não entram no bundle de produção)
 tools
 remotion

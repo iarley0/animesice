@@ -8,8 +8,8 @@ import {
   useRef,
   useState,
 } from "react";
-import Image from "next/image";
-import Link from "next/link";
+import Image from "@/runtime/image";
+import Link from "@/runtime/link";
 import { GachaEssences } from "@/components/gacha/GachaEssences";
 import { GachaInventorySubnav } from "@/components/gacha/GachaInventorySubnav";
 import { GachaPageSkeleton } from "@/components/gacha/GachaPageSkeleton";

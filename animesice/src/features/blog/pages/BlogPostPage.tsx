@@ -1,36 +1,12 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import type { Metadata } from "next";
+import Link from "@/runtime/link";
 import { ShareButtons } from "@/components/common/ShareButtons";
 import { blogPostDate, sanitizeBlogHtml } from "@/features/blog";
 import { BlogAdminActions } from "@/features/blog/client";
-import { blogService } from "@/features/blog/server";
+import type { BlogPost } from "@/features/blog/types";
 import { SITE_URL } from "@/lib/site";
 import { escapeJsonLd } from "@/lib/url";
 
-export async function getBlogPostMetadata(slug: string): Promise<Metadata> {
-  const post = await blogService.getPost(slug);
-  if (!post) return {};
-
-  return {
-    title: post.title,
-    description: post.description,
-    alternates: { canonical: `/blog/${post.slug}` },
-    openGraph: {
-      title: post.title,
-      description: post.description,
-      type: "article",
-      publishedTime: blogPostDate(post),
-      modifiedTime: post.updatedAt,
-      siteName: "AnimesIce",
-    },
-  };
-}
-
-export async function BlogPostContent({ slug }: { slug: string }) {
-  const post = await blogService.getPost(slug);
-  if (!post) notFound();
-
+export function BlogPostContent({ post }: { post: BlogPost }) {
   const date = blogPostDate(post);
   const jsonLd = escapeJsonLd({
     "@context": "https://schema.org",

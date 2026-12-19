@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef, useCallback } from "react";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "@/runtime/link";
+import { usePathname } from "@/runtime/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { NotificationCategoryIcon } from "@/components/common/NotificationCategoryIcon";
 import { notificationCategoryMeta } from "@/lib/notification-categories";

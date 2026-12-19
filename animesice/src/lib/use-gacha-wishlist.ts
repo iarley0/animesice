@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams } from "@/runtime/navigation";
 import { api } from "@/lib/api";
 import type { GachaWishlistResponse } from "@/types";
 

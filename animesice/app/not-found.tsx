@@ -1,6 +1,6 @@
 import React from "react";
-import Link from "next/link";
-import Image from "next/image";
+import Link from "@/runtime/link";
+import Image from "@/runtime/image";
 
 export default function NotFound() {
   return (

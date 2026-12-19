@@ -1,4 +1,3 @@
-
 export default function Loading() {
   return (
     <div data-route-loading="" className="mx-auto max-w-shelf px-4 py-6">

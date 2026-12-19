@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/runtime/navigation";
 import { API_URL, ApiError, request } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { Manga, MangaEntry } from "./types";

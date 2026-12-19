@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import Image from "next/image";
-import Link from "next/link";
+import Image from "@/runtime/image";
+import Link from "@/runtime/link";
 import { Modal } from "@/components/common/Modal";
 import {
   GachaCard,

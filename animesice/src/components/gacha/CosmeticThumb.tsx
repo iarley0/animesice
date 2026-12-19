@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import Image from "@/runtime/image";
 import { ART_PLATE, artWindow, overlayScale, parseViewBox, svgDataUrl } from "@/lib/cosmetic-svg";
 import type { CosmeticType } from "@/lib/cosmetic-svg";
 
@@ -30,7 +30,6 @@ export function CosmeticThumb({
   return (
     <div className={`relative aspect-[3/4] overflow-visible bg-ink ${className ?? ""}`}>
       {highlight && src && (
-        // eslint-disable-next-line @next/next/no-img-element
         <img
           src={src}
           alt=""
@@ -60,7 +59,6 @@ export function CosmeticThumb({
           </div>
         )}
         {src && !highlight ? (
-          // eslint-disable-next-line @next/next/no-img-element
           <img src={src} alt={alt ?? ""} className="absolute inset-0 h-full w-full object-fill" />
         ) : !src && !fallbackGlow ? (
           <span className="absolute inset-0 flex items-center justify-center px-1 text-center text-[10px] text-mist">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { useAuth } from "@/lib/auth-context";
 import { displayName } from "@/lib/displayName";
 import { Avatar } from "@/components/common/Avatar";

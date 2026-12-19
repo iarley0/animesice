@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { api, ApiError } from "@/lib/api";
 import { SearchField } from "@/components/ui/SearchField";
 import type { Anime } from "@/types";

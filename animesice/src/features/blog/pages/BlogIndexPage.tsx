@@ -1,10 +1,9 @@
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { blogPostDate } from "@/features/blog";
-import { blogService } from "@/features/blog/server";
 import { BlogAdminActions } from "@/features/blog/client";
+import type { BlogPost } from "@/features/blog/types";
 
-export async function BlogIndexPage() {
-  const posts = await blogService.listPublishedPosts();
+export function BlogIndexPage({ posts }: { posts: BlogPost[] }) {
   return (
     <div className="mx-auto max-w-shelf px-4 py-6">
       <nav className="mb-4 text-caption text-mist" aria-label="Breadcrumb">

@@ -10,8 +10,8 @@ import {
   type RefObject,
   type SetStateAction,
 } from "react";
-import Image from "next/image";
-import Link from "next/link";
+import Image from "@/runtime/image";
+import Link from "@/runtime/link";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { SearchField } from "@/components/ui/SearchField";
 import { api, ApiError } from "@/lib/api";

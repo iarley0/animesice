@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { api } from "@/lib/api";
 import { CosmeticSvg } from "@/components/gacha/CosmeticSvg";
 import { CosmeticThumb } from "@/components/gacha/CosmeticThumb";

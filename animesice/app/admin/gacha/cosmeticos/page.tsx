@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/runtime/link";
 
 /**
  * Visão geral do hub de cosméticos. Serve de mapa: cada tipo tem sub-rota

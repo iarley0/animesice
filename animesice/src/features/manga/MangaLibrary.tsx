@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { request } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";

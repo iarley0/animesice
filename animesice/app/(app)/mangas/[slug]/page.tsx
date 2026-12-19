@@ -1,6 +1,4 @@
-import Link from "next/link";
-import { notFound } from "next/navigation";
-import { serverFetchJson } from "@/lib/api-server";
+import Link from "@/runtime/link";
 import type { Chapter, Manga } from "@/features/manga/types";
 import MangaLibraryActions from "@/features/manga/MangaLibraryActions";
 import { mangaCoverUrl, mangaStatusLabel } from "@/features/manga/helpers";
@@ -8,18 +6,12 @@ import { AdaptiveImage } from "@/components/common/AdaptiveImage";
 import { PageTitle } from "@/components/ui/PageTitle";
 import { ShareButtons } from "@/components/common/ShareButtons";
 import { blur } from "@/lib/blur";
+import type { PageProps } from "@/runtime/page";
 
-export default async function MangaDetailPage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
-  const { slug } = await params;
-  const manga = await serverFetchJson<Manga & { chapters: Chapter[] }>(
-    `/mangas/${encodeURIComponent(slug)}`,
-    { cache: "no-store" },
-  );
-  if (!manga) notFound();
+export default function MangaDetailPage({
+  data,
+}: PageProps<{ manga: Manga & { chapters: Chapter[] } }>) {
+  const manga = data.manga;
   const ongoing = manga.status === "ONGOING";
   const facts: Array<[string, string]> = [
     ["Autor", manga.author || "—"],
@@ -50,7 +42,6 @@ export default async function MangaDetailPage({
                 quality={85}
               />
             ) : (
-              // eslint-disable-next-line @next/next/no-img-element -- placeholder SVG local: otimizador recusaria
               <img
                 src={mangaCoverUrl(null)}
                 alt={`Capa indisponível para ${manga.title}`}

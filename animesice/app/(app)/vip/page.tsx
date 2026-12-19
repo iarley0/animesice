@@ -7,8 +7,8 @@ import {
   useRef,
   useState,
 } from "react";
-import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import Link from "@/runtime/link";
+import { updateQuery, usePathname, useRouter, useSearchParams } from "@/runtime/navigation";
 import { Modal } from "@/components/common/Modal";
 import {
   ApiError,
@@ -173,7 +173,7 @@ function VipPageContent() {
       });
       orderState.adoptOrder(created, userId);
       idempotencyRef.current = null;
-      router.replace(`/vip?order=${encodeURIComponent(created.id)}`);
+      updateQuery(`/vip?order=${encodeURIComponent(created.id)}`, true);
     } catch (cause) {
       setCheckoutError(
         cause instanceof ApiError

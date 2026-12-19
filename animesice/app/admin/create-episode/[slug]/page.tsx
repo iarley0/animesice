@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { useAuth } from "@/lib/auth-context";
 import { api, ApiError } from "@/lib/api";
 import { isPrivileged } from "@/lib/role";
@@ -10,10 +10,10 @@ import type { Episode, Anime } from "@/types";
 export default function AdminCreateEpisodePage({
   params,
 }: {
-  params: Promise<{ slug: string }>;
+  params: { slug: string };
 }) {
   const { user } = useAuth();
-  const [slug, setSlug] = useState("");
+  const slug = params.slug;
   const [anime, setAnime] = useState<Anime | null>(null);
 
   const [number, setNumber] = useState("1");
@@ -26,10 +26,6 @@ export default function AdminCreateEpisodePage({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<Episode | null>(null);
-
-  useEffect(() => {
-    params.then((p) => setSlug(p.slug));
-  }, [params]);
 
   useEffect(() => {
     if (!slug || !isPrivileged(user)) return;

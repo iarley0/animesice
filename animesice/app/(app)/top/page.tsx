@@ -1,32 +1,12 @@
 import { AnimeCard } from "@/components/common/AnimeCard";
 import { TiltedCard } from "@/components/core/TiltedCard";
-import Link from "next/link";
-import type { Metadata } from "next";
+import Link from "@/runtime/link";
 import type { Anime } from "@/types";
 import { safeImageSrc } from "@/lib/url";
-import { serverFetchJson } from "@/lib/api-server";
+import type { PageProps } from "@/runtime/page";
 
-export const revalidate = 300;
-
-export const metadata: Metadata = {
-  title: "Top Animes — Melhores avaliados pela comunidade",
-  description: "Os animes mais bem avaliados da plataforma, ranqueados por nota da comunidade. Descubra os melhores animes para assistir.",
-  alternates: { canonical: "/top" },
-  openGraph: {
-    title: "Top Animes — Melhores avaliados | AnimesIce",
-    description: "Os animes mais bem avaliados da plataforma, ranqueados por nota da comunidade.",
-  },
-};
-
-export default async function TopPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ limit?: string }>;
-}) {
-  const sp = await searchParams;
-  const limit = Math.min(Math.max(parseInt(sp.limit ?? "30", 10) || 30, 1), 100);
-
-  const animes = await serverFetchJson<Anime[]>(`/anime/top?limit=${limit}`, { cache: "force-cache", next: { revalidate: 300, tags: ["top"] } }) ?? [];
+export default function TopPage({ data }: PageProps<{ animes: Anime[] }>) {
+  const animes = data.animes;
 
   const [first, ...rest] = animes;
   const firstCover = first ? safeImageSrc(first.coverImage, first.slug) : null;

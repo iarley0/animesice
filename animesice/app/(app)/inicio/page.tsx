@@ -1,29 +1,25 @@
-import { Suspense } from "react";
-import Link from "next/link";
-import type { Metadata } from "next";
+import Link from "@/runtime/link";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { DeferredPersonalizedRails } from "@/components/common/DeferredPersonalizedRails";
-import { CatalogSections, LatestSection, RecentSection, SectionFallback, TrendingHeroSection, TrendingSection } from "@/components/home/HomeSections";
+import { CatalogSections, LatestSection, RecentSection, TrendingHeroSection, TrendingSection } from "@/components/home/HomeSections";
 import { LatestChaptersSection } from "@/features/manga/LatestChaptersSection";
 import { MangaHero } from "@/features/manga/MangaHero";
 import { MangaTrendingRail } from "@/features/manga/MangaTrendingRail";
-import { MangaHeroSkeleton, MangaLatestChaptersSkeleton, MangaTrendingRailSkeleton } from "@/features/manga/MangaSkeletons";
 import { isBloodWarActive } from "@/lib/event-theme";
+import type { PageProps } from "@/runtime/page";
+import type { Anime, Episode } from "@/types";
+import type { LatestChapter, Manga } from "@/features/manga/types";
 
-export const revalidate = 60;
-
-export const metadata: Metadata = {
-  title: "AnimesIce — Assistir animes online em HD, legendados e dublados",
-  description: "Assistir animes online em HD, legendados e dublados. Catálogo completo com milhares de títulos, sinopses, avaliação da comunidade e episódios atualizados diariamente.",
-  alternates: { canonical: "/inicio" },
-  openGraph: {
-    title: "AnimesIce — Assistir animes online em HD, legendados e dublados",
-    description: "Assistir animes online em HD, legendados e dublados. Catálogo completo com milhares de títulos.",
-    url: "/inicio",
-  },
+type HomeData = {
+  trending: Anime[] | null;
+  animes: Anime[];
+  latest: (Episode & { anime: Anime })[];
+  recent: Anime[];
+  popularMangas: Manga[];
+  latestChapters: LatestChapter[] | null;
 };
 
-export default function HomePage() {
+export default function HomePage({ data }: PageProps<HomeData>) {
   return <>
     <div className="mx-auto max-w-shelf px-4 pb-6 pt-6 sm:pt-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
@@ -36,7 +32,7 @@ export default function HomePage() {
           Explorar catálogo <span aria-hidden="true">↗</span>
         </Link>
       </div>
-      <Suspense fallback={<SectionFallback hero />}><TrendingHeroSection /></Suspense>
+      <TrendingHeroSection trending={data.trending} />
       <nav aria-label="Descobrir animes" className="mt-4 flex flex-wrap items-center gap-2 border-b border-hairline pb-6">
         <span className="mr-3 w-full py-1 font-mono text-caption uppercase tracking-wider text-mist sm:w-auto">Por onde começar?</span>
         {[
@@ -54,10 +50,10 @@ export default function HomePage() {
     </div>
     <div className="mx-auto max-w-shelf px-4 pb-4">
       <DeferredPersonalizedRails />
-      <Suspense fallback={<SectionFallback />}><LatestSection /></Suspense>
-      <Suspense fallback={<MangaHeroSkeleton />}><MangaHero /></Suspense>
-      <Suspense fallback={<MangaTrendingRailSkeleton />}><MangaTrendingRail /></Suspense>
-      <Suspense fallback={<MangaLatestChaptersSkeleton />}><LatestChaptersSection /></Suspense>
+      <LatestSection latest={data.latest} />
+      <MangaHero mangas={data.popularMangas} />
+      <MangaTrendingRail mangas={data.popularMangas} />
+      <LatestChaptersSection items={data.latestChapters} />
       <div className="mb-10 grid gap-3 md:grid-cols-2">
         {isBloodWarActive() && (
           <Link
@@ -94,12 +90,12 @@ export default function HomePage() {
           </span>
         </Link>
       </div>
-      <Suspense fallback={<SectionFallback />}><CatalogSections /></Suspense>
+      <CatalogSections animes={data.animes} />
       {/* Publicidade entre blocos de conteúdo — nunca no topo, para não
           empurrar o catálogo para fora da primeira dobra. */}
       <AdSlot className="mb-8" />
-      <Suspense fallback={<SectionFallback />}><TrendingSection /></Suspense>
-      <Suspense fallback={<SectionFallback />}><RecentSection /></Suspense>
+      <TrendingSection trending={data.trending ?? []} />
+      <RecentSection recent={data.recent} />
     </div>
     <noscript>
       <div className="mx-auto max-w-shelf px-4 py-8 text-center">

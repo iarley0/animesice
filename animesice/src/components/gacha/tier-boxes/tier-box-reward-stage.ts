@@ -3,7 +3,7 @@ import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
 import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import type { BoxRewardVisualMeta } from "@/lib/gacha-box-reward";
-import { isOptimizableImageUrl } from "@/lib/url";
+import { isOptimizableImageUrl, optimizedImageSrc } from "@/lib/url";
 import {
   TAU,
   clamp,
@@ -487,7 +487,7 @@ export function createTierRewardStage(
       const targetMat = cardSurfaceMat;
       const textureSrc =
         imageUrl.startsWith("http") && isOptimizableImageUrl(imageUrl)
-          ? `/_next/image?url=${encodeURIComponent(imageUrl)}&w=640&q=85`
+          ? optimizedImageSrc(imageUrl, 640, 85)
           : imageUrl;
       loader.load(
         textureSrc,

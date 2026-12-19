@@ -60,7 +60,7 @@ test.describe("Homepage & Shelf Navigation", () => {
     });
 
     await page.goto("/");
-    await page.getByRole("link", { name: /Explorar animes/ }).first().click();
+    await page.getByRole("link", { name: "Explorar catálogo", exact: true }).click();
     const profileLink = page
       .locator('a[href="/configuracoes"]')
       .filter({ hasText: "Viewer" })
@@ -195,7 +195,7 @@ test.describe("Homepage & Shelf Navigation", () => {
   }) => {
     await page.goto("/inicio");
 
-    // NEXT_PUBLIC_ADSENSE_SLOT=0000000001 no build do e2e (playwright.config).
+    // PUBLIC_ADSENSE_SLOT=0000000001 no build do e2e (e2e/start-test-server.sh).
     const slot = page.locator("ins.adsbygoogle[data-ad-slot='0000000001']");
     await expect(slot).toHaveCount(1);
 
