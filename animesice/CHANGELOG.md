@@ -1,3 +1,14 @@
+# [1.29.0](https://github.com/iarley0/animesice/compare/front-v1.28.0...front-v1.29.0) (2026-12-19)
+
+### Bug Fixes
+
+* **frontend:** address review feedback for rustjx migration ([3ee77f5](https://github.com/iarley0/animesice/commit/3ee77f560f143c2d19cb04b06a7a896daa4ee0c8))
+* harden RustJX SSR fallbacks and checkout flow ([f10f736](https://github.com/iarley0/animesice/commit/f10f7360d6ddabd003402165a4f385527b0cfd76))
+
+### Features
+
+* **runtime:** add RustJX server, V8 SSR pipeline, and client runtime adapters ([bb4e7a0](https://github.com/iarley0/animesice/commit/bb4e7a03f52e095d40bf47d4183dd42d083ed76a))
+
 # [1.28.0](https://github.com/iarley0/animesice/compare/front-v1.27.1...front-v1.28.0) (2026-12-19)
 
 ### Bug Fixes
