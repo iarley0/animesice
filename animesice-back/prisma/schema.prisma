@@ -135,31 +135,36 @@ enum WishlistPriority {
 }
 
 model User {
-  supporterVipUntil          DateTime?                  @db.Timestamptz(6)
-  vipTier                    String?
-  vipExpiresAt               DateTime?                  @db.Timestamptz(6)
-  vipAccumulatedDays         Int                        @default(0)
-  vipExpiryNotifiedFor       DateTime?                  @db.Timestamptz(6)
-  vipNameStyle               String?
-  vipAvatarFrame             String?
-  discordUserId              String?                    @unique
-  discordUsername            String?
-  discordAvatar              String?
-  discordLinkedAt            DateTime?                  @db.Timestamptz(6)
-  discordRoleSyncStatus      DiscordRoleSyncStatus      @default(UNLINKED)
-  discordRoleSyncedAt        DateTime?                  @db.Timestamptz(6)
-  vipOrders                  VipOrder[]
+  communityLists            CommunityList[]
+  communityContributions    CommunityListItem[]
+  communityCollaborations   CommunityListCollaborator[]
+  communityLikes            CommunityListLike[]
+  communitySaves            CommunityListSave[]
+  supporterVipUntil         DateTime?                   @db.Timestamptz(6)
+  vipTier                   String?
+  vipExpiresAt              DateTime?                   @db.Timestamptz(6)
+  vipAccumulatedDays        Int                         @default(0)
+  vipExpiryNotifiedFor      DateTime?                   @db.Timestamptz(6)
+  vipNameStyle              String?
+  vipAvatarFrame            String?
+  discordUserId             String?                     @unique
+  discordUsername           String?
+  discordAvatar             String?
+  discordLinkedAt           DateTime?                   @db.Timestamptz(6)
+  discordRoleSyncStatus     DiscordRoleSyncStatus       @default(UNLINKED)
+  discordRoleSyncedAt       DateTime?                   @db.Timestamptz(6)
+  vipOrders                 VipOrder[]
   donations                 Donation[]
   gachaItemListings         GachaItemListing[]
   mangaEntries              MangaEntry[]
   mangaProgress             MangaProgress[]
-  id                        String                     @id @default(uuid())
-  email                     String                     @unique
+  id                        String                      @id @default(uuid())
+  email                     String                      @unique
   password                  String
   name                      String?
-  userName                  String?                    @unique
-  role                      Role                       @default(USER)
-  isVerified                Boolean                    @default(false)
+  userName                  String?                     @unique
+  role                      Role                        @default(USER)
+  isVerified                Boolean                     @default(false)
   avatar                    String?
   profileCover              String?
   /// Recorte do avatar e da capa, em coordenadas da imagem original.
@@ -170,53 +175,53 @@ model User {
   profileCoverCrop          Json?
   /// Preset de fundo de perfil (galeria administrada no painel).
   profileBackgroundId       String?
-  profileBackground         ProfileBackground?         @relation("ProfileBackground", fields: [profileBackgroundId], references: [id], onDelete: SetNull)
+  profileBackground         ProfileBackground?          @relation("ProfileBackground", fields: [profileBackgroundId], references: [id], onDelete: SetNull)
   /// Seções do showcase do perfil, na ordem em que devem aparecer.
   /// Valores permitidos: FEATURED, FAVORITES, COLLECTION, MEDALS.
-  showcaseSections          String[]                   @default(["FEATURED", "FAVORITES", "COLLECTION", "MEDALS"])
+  showcaseSections          String[]                    @default(["FEATURED", "FAVORITES", "COLLECTION", "MEDALS"])
   bio                       String?
   myAnimeList               String?
   suspendedUntil            DateTime?
   suspendedReason           String?
-  createdAt                 DateTime                   @default(now())
-  updatedAt                 DateTime                   @updatedAt
+  createdAt                 DateTime                    @default(now())
+  updatedAt                 DateTime                    @updatedAt
   refreshTokens             RefreshToken[]
   emailChangeTokens         EmailChangeToken[]
   passwordResetTokens       PasswordResetToken[]
   emailVerificationCodes    EmailVerificationCode[]
   comments                  Comment[]
-  adminAuditLogs            AdminAuditLog[]            @relation("AdminActions")
+  adminAuditLogs            AdminAuditLog[]             @relation("AdminActions")
   ratings                   Rating[]
   favorites                 Favorite[]
   watchHistories            WatchHistory[]
   watchRewards              WatchReward[]
   notifications             Notification[]
-  adminNotifications        AdminNotification[]        @relation("AdminNotifications")
+  adminNotifications        AdminNotification[]         @relation("AdminNotifications")
   commentLikes              CommentLike[]
   rooms                     Room[]
   roomMessages              RoomMessage[]
   animeList                 UserAnimeList[]
   notificationPreferences   NotificationPreference[]
-  reportsFiled              Report[]                   @relation("ReportReporter")
+  reportsFiled              Report[]                    @relation("ReportReporter")
   moderationActions         ModerationAction[]
-  moderatedReports          Report[]                   @relation("ReportModerator")
-  moderationActionsGiven    ModerationAction[]         @relation("ModerationModerator")
-  animeRequests             AnimeRequest[]             @relation("AnimeRequestUser")
-  animeRequestVotes         AnimeRequestVote[]         @relation("AnimeRequestVoteUser")
-  siteFeedbacks             SiteFeedback[]             @relation("SiteFeedbackUser")
+  moderatedReports          Report[]                    @relation("ReportModerator")
+  moderationActionsGiven    ModerationAction[]          @relation("ModerationModerator")
+  animeRequests             AnimeRequest[]              @relation("AnimeRequestUser")
+  animeRequestVotes         AnimeRequestVote[]          @relation("AnimeRequestVoteUser")
+  siteFeedbacks             SiteFeedback[]              @relation("SiteFeedbackUser")
   siteFeedbackUpvotes       SiteFeedbackUpvote[]
   privacySettings           PrivacySettings?
   userCards                 UserCard[]
-  originalUserCards         UserCard[]                 @relation("OriginalUserCards")
-  featuredUserCardId        String?                    @unique
-  featuredUserCard          UserCard?                  @relation("FeaturedUserCard", fields: [featuredUserCardId], references: [id], onDelete: SetNull)
-  featuredStartedAt         DateTime?                  @db.Timestamptz(6)
-  featuredSettledAt         DateTime?                  @db.Timestamptz(6)
-  featuredRemainder         BigInt                     @default(0)
+  originalUserCards         UserCard[]                  @relation("OriginalUserCards")
+  featuredUserCardId        String?                     @unique
+  featuredUserCard          UserCard?                   @relation("FeaturedUserCard", fields: [featuredUserCardId], references: [id], onDelete: SetNull)
+  featuredStartedAt         DateTime?                   @db.Timestamptz(6)
+  featuredSettledAt         DateTime?                   @db.Timestamptz(6)
+  featuredRemainder         BigInt                      @default(0)
   favoriteCollectionId      String?
-  favoriteCollection        GachaCollection?           @relation("FavoriteGachaCollection", fields: [favoriteCollectionId], references: [id], onDelete: SetNull)
-  pinnedCollectionIds       String[]                   @default([])
-  favoriteGachaCardIds      String[]                   @default([])
+  favoriteCollection        GachaCollection?            @relation("FavoriteGachaCollection", fields: [favoriteCollectionId], references: [id], onDelete: SetNull)
+  pinnedCollectionIds       String[]                    @default([])
+  favoriteGachaCardIds      String[]                    @default([])
   gachaDiscoveries          GachaCardDiscovery[]
   gachaCollectionProgress   GachaCollectionProgress[]
   gachaRollDays             GachaRollDay[]
@@ -226,33 +231,33 @@ model User {
   gachaDailyBonus           GachaDailyBonus?
   gachaBypasses             GachaBypass[]
   gachaListings             GachaListing[]
-  legacyPointsBalance       Int                        @default(0) @map("pointsBalance")
+  legacyPointsBalance       Int                         @default(0) @map("pointsBalance")
   /// Legado: não entra mais no cálculo. O Global Points efetivo é a soma
   /// dinâmica de value das UserCards ACTIVE do usuário (ver
   /// GachaService.effectiveGachaPoints), independente de rankedValue e de
   /// ajustes manuais; a coluna segue só por compatibilidade com o script
   /// único scripts/reset-gacha-rank.ts.
-  globalPoints              Int                        @default(0) @map("global_points")
+  globalPoints              Int                         @default(0) @map("global_points")
   /// Ajuste manual de admin sobre o rank (RANK/BOTH). Rank efetivo =
   /// SUM(rankedValue) + rankPointsAdjustment, com mínimo 0 (nunca negativo).
-  rankPointsAdjustment      Int                        @default(0) @map("rank_points_adjustment")
-  crystalBalance            Int                        @default(0)
-  crystalReserved           Int                        @default(0)
-  gachaMarketBlockedAt      DateTime?                  @db.Timestamptz(6)
+  rankPointsAdjustment      Int                         @default(0) @map("rank_points_adjustment")
+  crystalBalance            Int                         @default(0)
+  crystalReserved           Int                         @default(0)
+  gachaMarketBlockedAt      DateTime?                   @db.Timestamptz(6)
   gachaMarketBlockReason    String?
   legacyPointEvents         GachaPointEvent[]
-  gachaCosmetics            String[]                   @default([])
+  gachaCosmetics            String[]                    @default([])
   gachaCardBack             String?
   /// Cósméticos equipados (loadout único). A capa segue em gachaCardBack por
   /// compatibilidade; moldura e destaque ficam aqui, {FRAME?: key, HIGHLIGHT?: key}.
   gachaLoadout              Json?
-  gachaWishlistPublic       Boolean                    @default(true)
+  gachaWishlistPublic       Boolean                     @default(true)
   gachaCardWishlists        GachaCardWishlist[]
   gachaSetWishlists         GachaSetWishlist[]
   gachaSkins                UserGachaSkin[]
   equippedGachaSkinId       String?
-  equippedGachaSkin         GachaSkin?                 @relation("EquippedGachaSkin", fields: [equippedGachaSkinId], references: [id], onDelete: SetNull)
-  nextGachaSkinSpinAt       DateTime?                  @db.Timestamptz(6)
+  equippedGachaSkin         GachaSkin?                  @relation("EquippedGachaSkin", fields: [equippedGachaSkinId], references: [id], onDelete: SetNull)
+  nextGachaSkinSpinAt       DateTime?                   @db.Timestamptz(6)
   gachaInventory            GachaInventory?
   gachaRouletteSpins        GachaRouletteSpin[]
   gachaItemOperations       GachaItemOperation[]
@@ -264,20 +269,20 @@ model User {
   crystalRedemptions        CrystalCodeRedemption[]
   gachaBuyOrders            GachaBuyOrder[]
   gachaSkinListings         GachaSkinListing[]
-  gachaMarketOffersSent     GachaMarketOffer[]         @relation("MarketOfferSender")
-  gachaMarketOffersReceived GachaMarketOffer[]         @relation("MarketOfferRecipient")
+  gachaMarketOffersSent     GachaMarketOffer[]          @relation("MarketOfferSender")
+  gachaMarketOffersReceived GachaMarketOffer[]          @relation("MarketOfferRecipient")
   gachaOfficialOffers       GachaOfficialOffer[]
   gachaMarketVisits         GachaMarketVisit[]
   gachaMarketMissions       GachaMarketMission[]
   gachaOfficialOfferReveals GachaOfficialOfferReveal[]
-  gachaSalesAsSeller        GachaMarketSale[]          @relation("GachaSaleSeller")
-  gachaSalesAsBuyer         GachaMarketSale[]          @relation("GachaSaleBuyer")
+  gachaSalesAsSeller        GachaMarketSale[]           @relation("GachaSaleSeller")
+  gachaSalesAsBuyer         GachaMarketSale[]           @relation("GachaSaleBuyer")
   posts                     Post[]
   postLikes                 PostLike[]
   postComments              PostComment[]
   postShares                PostShare[]
-  following                 Follow[]                   @relation("Follower")
-  followers                 Follow[]                   @relation("Followee")
+  following                 Follow[]                    @relation("Follower")
+  followers                 Follow[]                    @relation("Followee")
 }
 
 model Manga {
@@ -394,23 +399,23 @@ model SiteSetting {
 }
 
 model Donation {
-  id                String   @id @default(uuid())
-  userId            String
-  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  amountCents       Int
-  message           String?
-  anonymous         Boolean  @default(false)
-  messageHidden     Boolean  @default(false)
-  nameHidden        Boolean  @default(false)
-  vipDays           Int
-  status            String   @default("PENDING")
-  idempotencyKey    String
-  reference         String?  @unique
-  checkoutUrl       String?
-  expiresAt         DateTime? @db.Timestamptz(6)
-  confirmedAt       DateTime? @db.Timestamptz(6)
-  reversedAt        DateTime? @db.Timestamptz(6)
-  createdAt         DateTime @default(now()) @db.Timestamptz(6)
+  id             String    @id @default(uuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amountCents    Int
+  message        String?
+  anonymous      Boolean   @default(false)
+  messageHidden  Boolean   @default(false)
+  nameHidden     Boolean   @default(false)
+  vipDays        Int
+  status         String    @default("PENDING")
+  idempotencyKey String
+  reference      String?   @unique
+  checkoutUrl    String?
+  expiresAt      DateTime? @db.Timestamptz(6)
+  confirmedAt    DateTime? @db.Timestamptz(6)
+  reversedAt     DateTime? @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(6)
 
   @@unique([userId, idempotencyKey])
   @@index([status, confirmedAt(sort: Desc)])
@@ -420,8 +425,9 @@ model Donation {
 model DonationSnooze {
   subjectKey   String
   dayKey       String
-  count        Int      @default(0)
+  count        Int       @default(0)
   snoozedUntil DateTime? @db.Timestamptz(6)
+
   @@id([subjectKey, dayKey])
   @@index([snoozedUntil])
 }
@@ -508,6 +514,7 @@ model PasswordResetToken {
 }
 
 model Anime {
+  communityItems          CommunityListItem[]
   id                      String                        @id @default(uuid())
   slug                    String                        @unique
   title                   String
@@ -2219,4 +2226,83 @@ model VipOrder {
   @@unique([userId, idempotencyKey])
   @@index([userId, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
+}
+
+enum CommunityListRole {
+  EDITOR
+}
+
+model CommunityList {
+  id              String                      @id @default(uuid())
+  slug            String                      @unique
+  ownerId         String
+  owner           User                        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  title           String
+  description     String?
+  isPublic        Boolean                     @default(true)
+  isCollaborative Boolean                     @default(false)
+  views           Int                         @default(0)
+  tags            String[]                    @default([])
+  createdAt       DateTime                    @default(now())
+  updatedAt       DateTime                    @updatedAt
+  items           CommunityListItem[]
+  collaborators   CommunityListCollaborator[]
+  likes           CommunityListLike[]
+  saves           CommunityListSave[]
+
+  @@index([ownerId, updatedAt])
+  @@index([isPublic, updatedAt])
+  @@index([isPublic, views])
+}
+
+model CommunityListItem {
+  id        String        @id @default(uuid())
+  listId    String
+  list      CommunityList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  animeId   String
+  anime     Anime         @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  addedById String?
+  addedBy   User?         @relation(fields: [addedById], references: [id], onDelete: SetNull)
+  order     Int           @default(0)
+  note      String?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@unique([listId, animeId])
+  @@index([listId, order])
+  @@index([animeId])
+}
+
+model CommunityListCollaborator {
+  role      CommunityListRole @default(EDITOR)
+  listId    String
+  list      CommunityList     @relation(fields: [listId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime          @default(now())
+
+  @@id([listId, userId])
+  @@index([userId])
+}
+
+model CommunityListLike {
+  listId    String
+  list      CommunityList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@id([listId, userId])
+  @@index([userId])
+}
+
+model CommunityListSave {
+  listId    String
+  list      CommunityList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@id([listId, userId])
+  @@index([userId])
 }
