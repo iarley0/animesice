@@ -1,0 +1,1220 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "manga": "tagosaku-to-mokube-no-tokyo-kenbutsu",
+      "chapter": "Exemplar digital (1902)",
+      "chapterNumber": 1,
+      "title": "Exemplar digital (1902)",
+      "language": "ja",
+      "page": 1,
+      "file": "assets/kitazawa/01.webp",
+      "bytes": 159606,
+      "sha256": "927b1fe0ac6e8cc02e6b55032125539435045a07f76e5d623ea1f4ab5481216a",
+      "expectedPages": 1,
+      "mangaMetadata": {
+        "slug": "tagosaku-to-mokube-no-tokyo-kenbutsu",
+        "title": "Tagosaku to Mokube no Tokyo Kenbutsu",
+        "synopsis": "Tira japonesa de 1902 por Rakuten Kitazawa.",
+        "author": "Rakuten Kitazawa",
+        "artist": "Rakuten Kitazawa",
+        "genres": ["historical", "manga"],
+        "languages": ["ja"],
+        "status": "COMPLETED"
+      },
+      "chapterMetadata": {
+        "number": 1,
+        "title": "Exemplar digital (1902)",
+        "language": "ja"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 01",
+      "chapterNumber": 1,
+      "title": "Episódio 1: A Poção de Voo",
+      "language": "pt-BR",
+      "page": 1,
+      "file": "assets/pepper-carrot-ep01/page-01-pt-BR.webp",
+      "bytes": 603628,
+      "sha256": "b323629adec202905ae4de1f4b7331b4a5596f8d6709a936bcd0799e4243bc97",
+      "expectedPages": 4,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 1,
+        "title": "Episódio 1: A Poção de Voo",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 01",
+      "chapterNumber": 1,
+      "title": "Episódio 1: A Poção de Voo",
+      "language": "pt-BR",
+      "page": 2,
+      "file": "assets/pepper-carrot-ep01/page-02-pt-BR.webp",
+      "bytes": 592412,
+      "sha256": "9fce5bd0c77ea5dd9809d5fb3af57669d569a6e235df45b40ad42c7b408bcf14",
+      "expectedPages": 4,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 1,
+        "title": "Episódio 1: A Poção de Voo",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 01",
+      "chapterNumber": 1,
+      "title": "Episódio 1: A Poção de Voo",
+      "language": "pt-BR",
+      "page": 3,
+      "file": "assets/pepper-carrot-ep01/page-03-pt-BR.webp",
+      "bytes": 329608,
+      "sha256": "2bffcd6b8fb9124717861e63569f3ec5301d728dea11a811c5efd362af3b7299",
+      "expectedPages": 4,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 1,
+        "title": "Episódio 1: A Poção de Voo",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 01",
+      "chapterNumber": 1,
+      "title": "Episódio 1: A Poção de Voo",
+      "language": "pt-BR",
+      "page": 4,
+      "file": "assets/pepper-carrot-ep01/page-04-pt-BR.webp",
+      "bytes": 1154,
+      "sha256": "8604924bdeaec922d7c364fb1edf8164813490c6721901e9817c35fe28b796f1",
+      "expectedPages": 4,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 1,
+        "title": "Episódio 1: A Poção de Voo",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 01",
+      "chapterNumber": 1,
+      "title": "Episode 1: The Potion of Flight",
+      "language": "en",
+      "page": 1,
+      "file": "assets/pepper-carrot-ep01/page-01-en.webp",
+      "bytes": 578504,
+      "sha256": "477bbefa025976b4b4c33499396d2de3d87fe2cd7d309911bc89ba561513176a",
+      "expectedPages": 4,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 1,
+        "title": "Episode 1: The Potion of Flight",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 01",
+      "chapterNumber": 1,
+      "title": "Episode 1: The Potion of Flight",
+      "language": "en",
+      "page": 2,
+      "file": "assets/pepper-carrot-ep01/page-02-en.webp",
+      "bytes": 566822,
+      "sha256": "a49ed76b854ba9592ed17b7cd2adfd8845e98597e4b1d13364bf4fe578cc9cf5",
+      "expectedPages": 4,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 1,
+        "title": "Episode 1: The Potion of Flight",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 01",
+      "chapterNumber": 1,
+      "title": "Episode 1: The Potion of Flight",
+      "language": "en",
+      "page": 3,
+      "file": "assets/pepper-carrot-ep01/page-03-en.webp",
+      "bytes": 316648,
+      "sha256": "c3e69d56105eac67c26d511da5d3ecdc775afd382aa43acdfc7bc17a795cb18d",
+      "expectedPages": 4,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 1,
+        "title": "Episode 1: The Potion of Flight",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 01",
+      "chapterNumber": 1,
+      "title": "Episode 1: The Potion of Flight",
+      "language": "en",
+      "page": 4,
+      "file": "assets/pepper-carrot-ep01/page-04-en.webp",
+      "bytes": 1082,
+      "sha256": "63e44903142963ef05fcdfa3c6b98c046b813d3497176350324ab6da29d6e2cf",
+      "expectedPages": 4,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 1,
+        "title": "Episode 1: The Potion of Flight",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 02",
+      "chapterNumber": 2,
+      "title": "Episódio 2: Poções Arco-Íris",
+      "language": "pt-BR",
+      "page": 1,
+      "file": "assets/pepper-carrot-ep02/page-01-pt-BR.webp",
+      "bytes": 1087806,
+      "sha256": "ad8adc051683e11fa4d12a9662e1788a68471ccf134e9eafd3b2e176aefe6ea8",
+      "expectedPages": 6,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 2,
+        "title": "Episódio 2: Poções Arco-Íris",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 02",
+      "chapterNumber": 2,
+      "title": "Episódio 2: Poções Arco-Íris",
+      "language": "pt-BR",
+      "page": 2,
+      "file": "assets/pepper-carrot-ep02/page-02-pt-BR.webp",
+      "bytes": 719470,
+      "sha256": "a2c878925c65369ffc3ce9419fc7d780290700ecdf40591b39f491f86f927948",
+      "expectedPages": 6,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 2,
+        "title": "Episódio 2: Poções Arco-Íris",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 02",
+      "chapterNumber": 2,
+      "title": "Episódio 2: Poções Arco-Íris",
+      "language": "pt-BR",
+      "page": 3,
+      "file": "assets/pepper-carrot-ep02/page-03-pt-BR.webp",
+      "bytes": 791370,
+      "sha256": "4d949bf336a68e694637f6b1cd546b5f911c2d57877f32ef03b5944ace54a037",
+      "expectedPages": 6,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 2,
+        "title": "Episódio 2: Poções Arco-Íris",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 02",
+      "chapterNumber": 2,
+      "title": "Episódio 2: Poções Arco-Íris",
+      "language": "pt-BR",
+      "page": 4,
+      "file": "assets/pepper-carrot-ep02/page-04-pt-BR.webp",
+      "bytes": 666848,
+      "sha256": "07748861fc0274c371e818114bff06561e0a8a8a06a2ae77399dec38554eae8d",
+      "expectedPages": 6,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 2,
+        "title": "Episódio 2: Poções Arco-Íris",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 02",
+      "chapterNumber": 2,
+      "title": "Episódio 2: Poções Arco-Íris",
+      "language": "pt-BR",
+      "page": 5,
+      "file": "assets/pepper-carrot-ep02/page-05-pt-BR.webp",
+      "bytes": 576096,
+      "sha256": "82e8acb1df1027dcd85f1c18e627c24c6e028c41ca716ad4ffbf74b239f9f55e",
+      "expectedPages": 6,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 2,
+        "title": "Episódio 2: Poções Arco-Íris",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 02",
+      "chapterNumber": 2,
+      "title": "Episódio 2: Poções Arco-Íris",
+      "language": "pt-BR",
+      "page": 6,
+      "file": "assets/pepper-carrot-ep02/page-06-pt-BR.webp",
+      "bytes": 235010,
+      "sha256": "7876f8462d82c740b53b1ceabd9360e385ece2dead08541a1ccbfd13a23b9099",
+      "expectedPages": 6,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 2,
+        "title": "Episódio 2: Poções Arco-Íris",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 02",
+      "chapterNumber": 2,
+      "title": "Episode 2: Rainbow Potions",
+      "language": "en",
+      "page": 1,
+      "file": "assets/pepper-carrot-ep02/page-01-en.webp",
+      "bytes": 1092968,
+      "sha256": "f50475a95573ad5c69ed2321cdd4cd93f4c6dcb87e4d9c469d0a139d7d3b0f54",
+      "expectedPages": 6,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 2,
+        "title": "Episode 2: Rainbow Potions",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 02",
+      "chapterNumber": 2,
+      "title": "Episode 2: Rainbow Potions",
+      "language": "en",
+      "page": 2,
+      "file": "assets/pepper-carrot-ep02/page-02-en.webp",
+      "bytes": 705260,
+      "sha256": "51bb0c71c0cc8ea338bc21fc9962204b14c92a715ec49ff662ce5926d46fd78b",
+      "expectedPages": 6,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 2,
+        "title": "Episode 2: Rainbow Potions",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 02",
+      "chapterNumber": 2,
+      "title": "Episode 2: Rainbow Potions",
+      "language": "en",
+      "page": 3,
+      "file": "assets/pepper-carrot-ep02/page-03-en.webp",
+      "bytes": 758816,
+      "sha256": "f3315f654d8d9ac3693b9950a342926843fd38fb4ac0461669e25eff38f78fbc",
+      "expectedPages": 6,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 2,
+        "title": "Episode 2: Rainbow Potions",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 02",
+      "chapterNumber": 2,
+      "title": "Episode 2: Rainbow Potions",
+      "language": "en",
+      "page": 4,
+      "file": "assets/pepper-carrot-ep02/page-04-en.webp",
+      "bytes": 648810,
+      "sha256": "f414103e3409be2ab8381267514f3d5bc7cda64ea214a562662c167c51fe0a7d",
+      "expectedPages": 6,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 2,
+        "title": "Episode 2: Rainbow Potions",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 02",
+      "chapterNumber": 2,
+      "title": "Episode 2: Rainbow Potions",
+      "language": "en",
+      "page": 5,
+      "file": "assets/pepper-carrot-ep02/page-05-en.webp",
+      "bytes": 555674,
+      "sha256": "51ec770da44d60f497cb17081b341d4d9763eb0223171a927c99ff6858ba8ce4",
+      "expectedPages": 6,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 2,
+        "title": "Episode 2: Rainbow Potions",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 02",
+      "chapterNumber": 2,
+      "title": "Episode 2: Rainbow Potions",
+      "language": "en",
+      "page": 6,
+      "file": "assets/pepper-carrot-ep02/page-06-en.webp",
+      "bytes": 227664,
+      "sha256": "c7c8c9c49c4f3e5375186265f423b4eed779f09bd031dc3d77cce0f5b3feceb6",
+      "expectedPages": 6,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 2,
+        "title": "Episode 2: Rainbow Potions",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episódio 3: Os Ingredientes Secretos",
+      "language": "pt-BR",
+      "page": 1,
+      "file": "assets/pepper-carrot-ep03-pt-BR/page-01-pt-BR.webp",
+      "bytes": 1221086,
+      "sha256": "fffa87cb24b145c4d0210e8c2fe017b182f305689f381b1769a572b9fcd01610",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episódio 3: Os Ingredientes Secretos",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episódio 3: Os Ingredientes Secretos",
+      "language": "pt-BR",
+      "page": 2,
+      "file": "assets/pepper-carrot-ep03-pt-BR/page-02-pt-BR.webp",
+      "bytes": 1081652,
+      "sha256": "1a7aa5dea361bbd16a356cb5990d29d987e7ace798cfbdf5fa95835a5227b4aa",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episódio 3: Os Ingredientes Secretos",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episódio 3: Os Ingredientes Secretos",
+      "language": "pt-BR",
+      "page": 3,
+      "file": "assets/pepper-carrot-ep03-pt-BR/page-03-pt-BR.webp",
+      "bytes": 662200,
+      "sha256": "5460014c3b611865a6c5552582cc71f89287dc4cdbee49102080cd206f138b9a",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episódio 3: Os Ingredientes Secretos",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episódio 3: Os Ingredientes Secretos",
+      "language": "pt-BR",
+      "page": 4,
+      "file": "assets/pepper-carrot-ep03-pt-BR/page-04-pt-BR.webp",
+      "bytes": 824844,
+      "sha256": "d5d3e944a356df99ad99b37cbb0d260b0966638f6d1e2ec2d7d4c46ae4e1e028",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episódio 3: Os Ingredientes Secretos",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episódio 3: Os Ingredientes Secretos",
+      "language": "pt-BR",
+      "page": 5,
+      "file": "assets/pepper-carrot-ep03-pt-BR/page-05-pt-BR.webp",
+      "bytes": 1167790,
+      "sha256": "ed22967e76862677a788c24195c7005e78900a8aa3ed7e63887e88e3c016a8a5",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episódio 3: Os Ingredientes Secretos",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episódio 3: Os Ingredientes Secretos",
+      "language": "pt-BR",
+      "page": 6,
+      "file": "assets/pepper-carrot-ep03-pt-BR/page-06-pt-BR.webp",
+      "bytes": 1046552,
+      "sha256": "78dceb84532feb0cfbe6e529ef910f4f16fd9afaaf8935b6d6ba1acfd3f84731",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episódio 3: Os Ingredientes Secretos",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episódio 3: Os Ingredientes Secretos",
+      "language": "pt-BR",
+      "page": 7,
+      "file": "assets/pepper-carrot-ep03-pt-BR/page-07-pt-BR.webp",
+      "bytes": 850666,
+      "sha256": "c0e97ba824a5382ea77839e5a43429cec0e18b977ff8cdfb263e297c8b24ebd3",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episódio 3: Os Ingredientes Secretos",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episódio 3: Os Ingredientes Secretos",
+      "language": "pt-BR",
+      "page": 8,
+      "file": "assets/pepper-carrot-ep03-pt-BR/page-08-pt-BR.webp",
+      "bytes": 772514,
+      "sha256": "447e962e5ec5d14bd86c8cf2e24e89aaafc84c60a9593b4cf6a5128b9442d1f8",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episódio 3: Os Ingredientes Secretos",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episode 3: The Secret Ingredients",
+      "language": "en",
+      "page": 1,
+      "file": "assets/pepper-carrot-ep03-en/page-01-en.webp",
+      "bytes": 1220294,
+      "sha256": "34a2c9366839c93622cdd5b964664bf054402d52633b92c37d030ad7ceae36ee",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episode 3: The Secret Ingredients",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episode 3: The Secret Ingredients",
+      "language": "en",
+      "page": 2,
+      "file": "assets/pepper-carrot-ep03-en/page-02-en.webp",
+      "bytes": 1083760,
+      "sha256": "d3d6a83ec5ba8498890362b2ead500d18ae7be9592dfad1bafdc8182bf24e768",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episode 3: The Secret Ingredients",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episode 3: The Secret Ingredients",
+      "language": "en",
+      "page": 3,
+      "file": "assets/pepper-carrot-ep03-en/page-03-en.webp",
+      "bytes": 666298,
+      "sha256": "63604977d6d87af5f685073f61e788075b7fc5654dbf1aa27213f14456e5f566",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episode 3: The Secret Ingredients",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episode 3: The Secret Ingredients",
+      "language": "en",
+      "page": 4,
+      "file": "assets/pepper-carrot-ep03-en/page-04-en.webp",
+      "bytes": 820484,
+      "sha256": "a9baefe8e4ebe6331d4a21541f1b93fe041fc61ec8d6c4f4dc5e791d80f6ca05",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episode 3: The Secret Ingredients",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episode 3: The Secret Ingredients",
+      "language": "en",
+      "page": 5,
+      "file": "assets/pepper-carrot-ep03-en/page-05-en.webp",
+      "bytes": 1174134,
+      "sha256": "513cc90f1a6bcf44c359954835c0d28320e017eabde1335f680544d69cc0213e",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episode 3: The Secret Ingredients",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episode 3: The Secret Ingredients",
+      "language": "en",
+      "page": 6,
+      "file": "assets/pepper-carrot-ep03-en/page-06-en.webp",
+      "bytes": 1052524,
+      "sha256": "feb0889b1fd7a2b0cf2faa8126f2d99784dacd2106efd3b0bb5ad4b1a6235ba1",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episode 3: The Secret Ingredients",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episode 3: The Secret Ingredients",
+      "language": "en",
+      "page": 7,
+      "file": "assets/pepper-carrot-ep03-en/page-07-en.webp",
+      "bytes": 848590,
+      "sha256": "141909a38be79e20be0738eb97a558897aacb6adabe4c369415378cf1d05472b",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episode 3: The Secret Ingredients",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 03",
+      "chapterNumber": 3,
+      "title": "Episode 3: The Secret Ingredients",
+      "language": "en",
+      "page": 8,
+      "file": "assets/pepper-carrot-ep03-en/page-08-en.webp",
+      "bytes": 772982,
+      "sha256": "fb094d85e95c8069b3788068ea104f4813bfc5e6635e293ad1da35bc4294fc59",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 3,
+        "title": "Episode 3: The Secret Ingredients",
+        "language": "en"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 04",
+      "chapterNumber": 4,
+      "title": "Episódio 4: Ideia de Gênio",
+      "language": "pt-BR",
+      "page": 1,
+      "file": "assets/pepper-carrot-ep04-pt-BR/page-01-pt-BR.webp",
+      "bytes": 917070,
+      "sha256": "a437e46df0dc43626206693f9df4754c80a0031403e43ef612e1e877c1433896",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 4,
+        "title": "Episódio 4: Ideia de Gênio",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 04",
+      "chapterNumber": 4,
+      "title": "Episódio 4: Ideia de Gênio",
+      "language": "pt-BR",
+      "page": 2,
+      "file": "assets/pepper-carrot-ep04-pt-BR/page-02-pt-BR.webp",
+      "bytes": 941802,
+      "sha256": "c1d69070ef27bd6a2b423469b90d5d482419ff8be8db385282ff81bca31bf4e0",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 4,
+        "title": "Episódio 4: Ideia de Gênio",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 04",
+      "chapterNumber": 4,
+      "title": "Episódio 4: Ideia de Gênio",
+      "language": "pt-BR",
+      "page": 3,
+      "file": "assets/pepper-carrot-ep04-pt-BR/page-03-pt-BR.webp",
+      "bytes": 832576,
+      "sha256": "9d40a4b6da40ef314f119a27f58bcc7ae8095fa66f0f37da54ce55546611e987",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 4,
+        "title": "Episódio 4: Ideia de Gênio",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 04",
+      "chapterNumber": 4,
+      "title": "Episódio 4: Ideia de Gênio",
+      "language": "pt-BR",
+      "page": 4,
+      "file": "assets/pepper-carrot-ep04-pt-BR/page-04-pt-BR.webp",
+      "bytes": 93706,
+      "sha256": "c67683e77013a014f5f64a6f1f6862e82b36f69fd42940776c7bd5a5dd879977",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 4,
+        "title": "Episódio 4: Ideia de Gênio",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 04",
+      "chapterNumber": 4,
+      "title": "Episódio 4: Ideia de Gênio",
+      "language": "pt-BR",
+      "page": 5,
+      "file": "assets/pepper-carrot-ep04-pt-BR/page-05-pt-BR.webp",
+      "bytes": 119934,
+      "sha256": "41a0be56690bcb5af4ad399aeb8f813802f82390876103556940763144b94ba6",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 4,
+        "title": "Episódio 4: Ideia de Gênio",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 04",
+      "chapterNumber": 4,
+      "title": "Episódio 4: Ideia de Gênio",
+      "language": "pt-BR",
+      "page": 6,
+      "file": "assets/pepper-carrot-ep04-pt-BR/page-06-pt-BR.webp",
+      "bytes": 356072,
+      "sha256": "bef1673c8774c39c1c0facd9769ba90d9d3105f4182f023c5a01297d65eea272",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 4,
+        "title": "Episódio 4: Ideia de Gênio",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 04",
+      "chapterNumber": 4,
+      "title": "Episódio 4: Ideia de Gênio",
+      "language": "pt-BR",
+      "page": 7,
+      "file": "assets/pepper-carrot-ep04-pt-BR/page-07-pt-BR.webp",
+      "bytes": 779956,
+      "sha256": "e55f403ddb89d8de27c1fc61043212871cf34edaa41cdf28e3377f545809ac1f",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 4,
+        "title": "Episódio 4: Ideia de Gênio",
+        "language": "pt-BR"
+      }
+    },
+    {
+      "manga": "pepper-and-carrot",
+      "chapter": "Episode 04",
+      "chapterNumber": 4,
+      "title": "Episódio 4: Ideia de Gênio",
+      "language": "pt-BR",
+      "page": 8,
+      "file": "assets/pepper-carrot-ep04-pt-BR/page-08-pt-BR.webp",
+      "bytes": 887308,
+      "sha256": "588ad7eff8a4b256a263cb592d30e1baf5add6ec1706e8441c31c8d36cc2ce40",
+      "expectedPages": 8,
+      "mangaMetadata": {
+        "slug": "pepper-and-carrot",
+        "title": "Pepper&Carrot",
+        "synopsis": "Webcomic de fantasia de David Revoy.",
+        "author": "David Revoy",
+        "artist": "David Revoy",
+        "genres": ["fantasy", "webcomic"],
+        "languages": ["pt-BR", "en"],
+        "status": "ONGOING"
+      },
+      "chapterMetadata": {
+        "number": 4,
+        "title": "Episódio 4: Ideia de Gênio",
+        "language": "pt-BR"
+      }
+    }
+  ]
+}

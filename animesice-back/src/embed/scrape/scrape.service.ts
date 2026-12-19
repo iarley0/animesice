@@ -1,0 +1,1120 @@
+import { episodeUrlIdentityConflict } from '@/common/episode-identity';
+import { probeMediaUrlDead } from '@/common/media-probe';
+// src/embed/scrape/scrape.service.ts
+import {
+  Inject,
+  Injectable,
+  OnModuleInit,
+  Optional,
+  ServiceUnavailableException,
+  forwardRef,
+} from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { chromium } from 'playwright';
+import type { Page, BrowserContext, Browser } from 'playwright';
+import {
+  EpisodeUrlQuery,
+  ScrapeSource,
+  ScrapeEpisodeResult,
+} from './scrape-source.interface';
+import { MeusanimesScrapeSource } from './meusanimes.source';
+import { AnimesonlineScrapeSource } from './animesonline.source';
+import { TopanimesScrapeSource } from './topanimes.source';
+import { AnimesorionScrapeSource } from './animesorion.source';
+import { AnimesdigitalScrapeSource } from './animesdigital.source';
+import { youtubeEmbedUrl } from './extract';
+import {
+  waitForPlayerReady,
+  extractPlayerVideoEventDriven,
+  resolvePlayerToken,
+} from './event-waits';
+import { BrowserPool } from './browser-pool.service';
+import { PrismaService } from '@/prisma/prisma.service';
+import {
+  HealthMonitor,
+  SourceFailureKind,
+} from '@/watchtower/health-monitor.service';
+import { MetricsService } from '@/metrics/metrics.service';
+import { OPTIONAL_SOURCE_IDS, SOURCE_IDS } from '@/watchtower/watchtower.types';
+const TRACKED_SOURCE_IDS = [...SOURCE_IDS, ...OPTIONAL_SOURCE_IDS] as const;
+import { ensureXvfb } from './xvfb.helper';
+import { refererForMediaUrlWithFallback } from '@/common/url-utils';
+import {
+  MEDIA_HOST_TRUST_TTL_MS,
+  replaceTrustedMediaHosts,
+  trustMediaHosts,
+  trustMediaHost,
+  trustedMediaHostCount,
+} from '@/common/trusted-media-hosts';
+import { playwrightProxy } from '@/common/outbound-proxy';
+import type { AudioType } from '@prisma/client';
+/** Remove quebras de linha/separadores Unicode de dados externos antes de logar. */
+function sanitizeLog(v: string): string {
+  return v
+    .replace(/[\r\n\u2028\u2029]/g, ' ')
+    .replace(/https?:\/\/[^\s"'<>]+/gi, (url) => {
+      try {
+        return new URL(url).origin;
+      } catch {
+        return '[url]';
+      }
+    });
+}
+
+/** Debug logger (survives NestJS log suppression). */
+function dbg(msg: string): void {
+  console.error(`${new Date().toISOString()} ${sanitizeLog(msg)}`);
+}
+
+/**
+ * Envolve URLs de midia externas (.mp4/.m3u8/videoplayback) em proxy de midia
+ * interno (/embed/media?url=) para:
+ *  - injetar Referer/Origin anti-hotlinking (lightspeedst.net, googlevideo).
+ *  - consumir pelo IP do backend (mesmo que fez o scrape) -> resolve IP-vinculo
+ *    dos tokens.
+ *  - servir pelo mesmo dominio do backend (sem CORS / Connection Refused).
+ * URLs relativas/nulas/do proprio backend sao mantidas intactas.
+ */
+function wrapMediaUrl(raw: string, episodeUrl: string): string {
+  if (!raw) return raw;
+  const trimmed = raw.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return trimmed;
+  const ref = refererForMediaUrlWithFallback(trimmed, episodeUrl);
+  const refererParam = ref ? `&referer=${encodeURIComponent(ref)}` : '';
+  const apiPrefix = process.env.API_PREFIX || 'api';
+  return `/${apiPrefix}/embed/media?url=${encodeURIComponent(trimmed)}${refererParam}`;
+}
+
+/**
+ * UA desktop real (nao bot conhecido) para simulacao de navegador humano.
+ * Cloudflare bloqueia user-agents de bot; se detectar "Just a moment", aborta sem bypass.
+ */
+const UA_DESKTOP =
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+
+/**
+ * Tokens que só resolvem com browser de janela (Xvfb + headless:false).
+ * Medido em 17/10/2026: filemoon faz attestation/proof-of-work antes de pedir
+ * o HLS e o mixdrop monta o player por JS — em headless os dois ficam 15s sem
+ * pedir mídia. Mesma lista do BROWSER_MIRROR_RE do topanimes.source.
+ */
+const HEADFUL_ONLY_TOKEN_RE =
+  /^https:\/\/(?:www\.)?(?:filemoon\.sx|mixdrop\.ag|mxdrop\.click|embedwish\.com)\/e\//i;
+
+/** Marcadores de tela de desafio do Cloudflare no <title>. */
+const CLOUDFLARE_MARKERS = ['just a moment', 'checking your browser'];
+
+/** Entrada do cache SWR de resultados de extração (sempre RAW, sem wrap). */
+interface ScrapeCacheEntry {
+  result: ScrapeEpisodeResult;
+  fetchedAt: number;
+  expiresAt: number;
+}
+
+/**
+ * ScrapeService — orquestrador de providers (Provider Orchestration Layer).
+ *
+ * Responsável por:
+ *  - Escolher dinamicamente o melhor provider: consulta o HealthMonitor
+ *    (watchtower) p/ pular fontes disabled e priorizar as mais saudáveis
+ *    (score = taxaSucesso × 1/(1+latência)).
+ *  - Registrar success/failure + latência de cada extração no HealthMonitor
+ *    (fonte única de verdade p/ o ranking — o Extractor do watchtower não
+ *    registra mais).
+ *  - Cachear resultados RAW por (sourceId, episodeUrl) com stale-while-revalidate:
+ *    TTL fresco serve direto; na janela stale serve imediatamente e revalida em
+ *    background (com single-flight por chave p/ não derrubar o scraper de
+ *    chromium em thundering herd); se a revalidação falhar, degrada servindo o
+ *    stale (o fluxo de 403 do streaming re-extrai depois).
+ *
+ * Extração técnica de URL .mp4/.m3u8 + iframes de episódio, multi-fonte via
+ * Playwright (chromium headless) e caminho HTTP puro (extractHttp) quando a
+ * fonte permite (animefire, meusanimes, animesonline).
+ *
+ * AVISO DE IP-VINCULO (CRITICO):
+ *   Tokens .mp4 de CDNs pirates frequentemente VINCULAM ao IP. O IP que abriu
+ *   a pagina (IP de saida do backend) deve ser o MESMO IP que consome o video.
+ *   Local (scraper e usuario na mesma maquina) funciona. Em prod com backend em
+ *   host distinto do usuario, o CDN rejeita (403/expire).
+ *
+ * NAO contorna Cloudflare bot-detection (sem stealth/patches). Se bloqueado,
+ * lanca ServiceUnavailableException.
+ *
+ * ESTUDO/AMBIENTE ISOLADO: nao redistribui o conteudo extraido.
+ */
+@Injectable()
+export class ScrapeService implements OnModuleInit {
+  private readonly sources: ScrapeSource[];
+  private activeScrapes = 0;
+  private readonly MAX_CONCURRENT_SCRAPES: number;
+  private readonly SCRAPE_QUEUE_TIMEOUT_MS: number;
+  private readonly scrapeWaiters: Array<{
+    resolve: () => void;
+    reject: (error: Error) => void;
+    timer: ReturnType<typeof setTimeout>;
+  }> = [];
+
+  /** Cache SWR em memória (single-instance). Chave: `scrape:<sourceId>:<url>`. */
+  private readonly cache = new Map<string, ScrapeCacheEntry>();
+  /** Single-flight por chave: evita N chromium concorrentes p/ a mesma URL. */
+  private readonly inflight = new Map<string, Promise<ScrapeEpisodeResult>>();
+  private readonly CACHE_TTL_MS: number;
+  private readonly CACHE_STALE_MS: number;
+  private readonly CACHE_MAX_ENTRIES = 200;
+
+  constructor(
+    meusanimes: MeusanimesScrapeSource,
+    private readonly animesonline: AnimesonlineScrapeSource,
+    private readonly prisma: PrismaService,
+    @Inject(forwardRef(() => HealthMonitor))
+    private readonly health: HealthMonitor,
+    private readonly metrics: MetricsService,
+    private readonly browserPool: BrowserPool,
+    @Optional() private readonly animesdigital?: AnimesdigitalScrapeSource,
+    @Optional() private readonly topanimes?: TopanimesScrapeSource,
+    @Optional() private readonly animesorion?: AnimesorionScrapeSource,
+  ) {
+    this.sources = [
+      meusanimes,
+      animesonline,
+      ...(animesdigital ? [animesdigital] : []),
+      ...(topanimes ? [topanimes] : []),
+      ...(animesorion ? [animesorion] : []),
+    ];
+    const ttl = Number(process.env.SCRAPE_CACHE_TTL_MS ?? 10 * 60_000);
+    const stale = Number(process.env.SCRAPE_CACHE_STALE_MS ?? 60 * 60_000);
+    this.CACHE_TTL_MS = Number.isFinite(ttl) && ttl > 0 ? ttl : 10 * 60_000;
+    this.CACHE_STALE_MS =
+      Number.isFinite(stale) && stale > 0 ? stale : 60 * 60_000;
+    const concurrency = Number(process.env.MAX_CONCURRENT_SCRAPES ?? 2);
+    this.MAX_CONCURRENT_SCRAPES =
+      Number.isInteger(concurrency) && concurrency > 0 ? concurrency : 2;
+    const queueTimeout = Number(process.env.SCRAPE_QUEUE_TIMEOUT_MS ?? 30_000);
+    this.SCRAPE_QUEUE_TIMEOUT_MS =
+      Number.isFinite(queueTimeout) && queueTimeout > 0 ? queueTimeout : 30_000;
+  }
+
+  /**
+   * Hosts dos CDNs já persistidos em Episode.videoUrl entram como confiáveis.
+   *
+   * Sem isso a confiança se perderia a cada restart (o conjunto é em memória) e
+   * todo episódio extraído antes do boot voltaria a "Host de destino não
+   * permitido". A query extrai o host direto no Postgres e devolve poucas
+   * linhas — cada CDN vira uma linha só.
+   */
+  @Cron(CronExpression.EVERY_HOUR)
+  async refreshTrustedMediaHosts(): Promise<void> {
+    try {
+      const rows = await this.prisma.$queryRaw<
+        { host: string | null; mediaHostVerifiedAt: Date | null }[]
+      >`
+        SELECT DISTINCT substring("videoUrl" from '^https?://([^/]+)') AS host,
+          NULL::timestamptz AS "mediaHostVerifiedAt"
+        FROM "Episode"
+        WHERE "videoUrl" IS NOT NULL
+        UNION
+        SELECT "mediaHost" AS host, "mediaHostVerifiedAt"
+        FROM "EpisodeSource"
+        WHERE "mediaHost" IS NOT NULL
+          AND "mediaHostVerifiedAt" > now() - interval '24 hours'
+      `;
+      replaceTrustedMediaHosts(
+        rows
+          .filter((row) => row.mediaHostVerifiedAt === null)
+          .map((row) => row.host ?? ''),
+      );
+      for (const row of rows) {
+        if (row.host && row.mediaHostVerifiedAt) {
+          trustMediaHost(
+            row.host,
+            row.mediaHostVerifiedAt.getTime() + MEDIA_HOST_TRUST_TTL_MS,
+          );
+        }
+      }
+      const count = trustedMediaHostCount();
+      if (count > 0) {
+        dbg(`[SCRAPE] hosts de mídia confiáveis (do banco): ${count}`);
+      }
+    } catch (err) {
+      dbg(
+        `[SCRAPE] falha ao carregar hosts confiáveis: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }
+
+  /**
+   * Aquece os hosts confiáveis no boot, sem travar a subida: o primeiro
+   * request de mídia pode chegar antes do primeiro refresh do cron.
+   */
+  onModuleInit(): void {
+    void this.refreshTrustedMediaHosts();
+  }
+
+  /** Remove entradas depois da janela SWR, mesmo quando não são acessadas. */
+  @Cron(CronExpression.EVERY_MINUTE)
+  cleanupExpiredCache(): void {
+    const now = Date.now();
+    for (const [key, entry] of this.cache) {
+      if (entry.fetchedAt + this.CACHE_STALE_MS <= now) {
+        this.cache.delete(key);
+      }
+    }
+  }
+
+  /**
+   * Abre a página de um episodio no chromium headless e extrai URLs de video.
+   * Orquestra: resolve provider (health-aware) -> cache SWR -> extração com
+   * single-flight -> wrap no proxy de mídia.
+   *
+   * @param episodeUrl URL absoluta do episodio.
+   * @param sourceId opcional força um adapter (meusanimes/animesonline/animesdigital);
+   *                 sem source, escolhe um provider ativo que suporta a URL.
+   * @param wrap se true (default), URLs externas sao embrulhadas no proxy de
+   *             midia interno (/api/embed/media?url=...). Use false p/ obter
+   *             RAW (re-extração de streaming precisa do RAW).
+   */
+  async scrapeEpisodeVideo(
+    episodeUrl: string,
+    sourceId?: string,
+    wrap = false,
+    forceRefresh = false,
+    audio?: AudioType,
+  ): Promise<ScrapeEpisodeResult> {
+    const source = await this.resolveSource(episodeUrl, sourceId);
+    const cacheKey = this.cacheKey(source.id, episodeUrl, audio);
+    const now = Date.now();
+    const entry = this.cache.get(cacheKey);
+
+    // Hit fresco: serve direto (sem consumir slot de chromium, sem health).
+    if (!forceRefresh && entry && now < entry.expiresAt) {
+      dbg(
+        `[SCRAPE] cache HIT (fresco) source=${source.id} url=${sanitizeLog(episodeUrl.slice(0, 80))}`,
+      );
+      this.metrics.recordCacheHit('fresh');
+      return this.wrapResult(entry.result, episodeUrl, wrap);
+    }
+
+    // Janela stale-while-revalidate: serve stale imediatamente e revalida em
+    // background (single-flight compartilhado — nunca 2 fetches p/ a mesma URL).
+    if (!forceRefresh && entry && now < entry.fetchedAt + this.CACHE_STALE_MS) {
+      dbg(
+        `[SCRAPE] cache STALE (servindo + revalidando) source=${source.id} url=${sanitizeLog(episodeUrl.slice(0, 80))}`,
+      );
+      this.metrics.recordCacheHit('stale');
+      void this.startOrJoinFetch(cacheKey, episodeUrl, source, audio).catch(
+        (err) =>
+          dbg(
+            `[SCRAPE] revalidação em background falhou: ${err instanceof Error ? err.message : String(err)}`,
+          ),
+      );
+      return this.wrapResult(entry.result, episodeUrl, wrap);
+    }
+
+    // Miss (ou stale além da janela): extração real com single-flight por chave.
+    dbg(
+      `[SCRAPE] ${forceRefresh ? 'refresh FORCADO' : 'cache MISS'} source=${source.id} url=${sanitizeLog(episodeUrl.slice(0, 80))}`,
+    );
+    this.metrics.recordCacheMiss();
+    try {
+      const result = await this.startOrJoinFetch(
+        cacheKey,
+        episodeUrl,
+        source,
+        audio,
+      );
+      return this.wrapResult(result, episodeUrl, wrap);
+    } catch (err) {
+      // Provider falhou mas temos resultado stale: degrada servindo o stale
+      // (URLs podem ter expirado — o fluxo de 403 do streaming re-extrai).
+      if (entry && !forceRefresh) {
+        dbg(
+          `[SCRAPE] fetch falhou — servindo stale em degradação (${err instanceof Error ? err.message : String(err)})`,
+        );
+        // failure = tentativa de fetch; degraded = resultado do serve (o
+        // fetchAndCache já registrou recordExtractionFailure no catch).
+        this.metrics.recordDegradedServe();
+        return this.wrapResult(entry.result, episodeUrl, wrap);
+      }
+      throw err;
+    }
+  }
+
+  async isSourceDisabled(
+    sourceId: string | undefined,
+    pageUrl: string,
+  ): Promise<boolean> {
+    const source = sourceId
+      ? this.sources.find((candidate) => candidate.id === sourceId)
+      : this.sources.find((candidate) => candidate.supports(pageUrl));
+    return source ? this.sourceDisabled(source.id) : false;
+  }
+
+  supportsSource(sourceId: string, pageUrl: string): boolean {
+    return this.sources.some(
+      (source) => source.id === sourceId && source.supports(pageUrl),
+    );
+  }
+
+  /**
+   * Single-flight por chave: retorna o fetch em andamento p/ (cacheKey) ou
+   * inicia um novo. Chamado tanto pelo caminho de miss quanto pela revalidação
+   * em background — garante no máximo 1 extração simultânea por URL.
+   */
+  private startOrJoinFetch(
+    cacheKey: string,
+    episodeUrl: string,
+    source: ScrapeSource,
+    audio?: AudioType,
+  ): Promise<ScrapeEpisodeResult> {
+    let inflight = this.inflight.get(cacheKey);
+    if (!inflight) {
+      inflight = this.fetchAndCache(
+        episodeUrl,
+        source,
+        cacheKey,
+        audio,
+      ).finally(() => {
+        if (this.inflight.get(cacheKey) === inflight) {
+          this.inflight.delete(cacheKey);
+        }
+      });
+      this.inflight.set(cacheKey, inflight);
+    }
+    return inflight;
+  }
+
+  /**
+   * Extração real (RAW) + registro de health + atualização do cache.
+   * Controla o slot de concorrência do chromium (único lugar que o consome).
+   */
+  private async fetchAndCache(
+    episodeUrl: string,
+    source: ScrapeSource,
+    cacheKey: string,
+    audio?: AudioType,
+  ): Promise<ScrapeEpisodeResult> {
+    await this.acquireScrapeSlot();
+    const t0 = Date.now();
+    try {
+      dbg(
+        `[SCRAPE] extraindo source=${source.id} url=${sanitizeLog(episodeUrl.slice(0, 120))}`,
+      );
+      const result = await this.fetchRawVideos(episodeUrl, source, audio);
+      // Só cacheia resultados úteis (vídeo OU player token). Resultado vazio
+      // vira failure p/ demover o provider (página mudou/foi bloqueada).
+      const ok =
+        result.videos.length > 0 || (result.playerTokens?.length ?? 0) > 0;
+      if (ok) {
+        await this.recordSuccess(source.id, Date.now() - t0);
+        this.metrics.recordExtraction(source.id, Date.now() - t0);
+        this.cache.set(cacheKey, {
+          result,
+          fetchedAt: Date.now(),
+          expiresAt: Date.now() + this.CACHE_TTL_MS,
+        });
+        this.evictIfNeeded();
+      } else {
+        await this.recordFailure(source.id, 'EXTRACTION', 'resultado vazio');
+        this.metrics.recordExtractionFailure(source.id);
+      }
+      return result;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      await this.recordFailure(source.id, this.failureKind(message), message);
+      this.metrics.recordExtractionFailure(source.id);
+      throw err;
+    } finally {
+      this.releaseScrapeSlot();
+    }
+  }
+
+  /**
+   * Fila FIFO curta para absorver rajadas. Rejeitar imediatamente quando os
+   * dois Chromiums estão ocupados fazia fontes de fallback falharem em cascata.
+   * O limite continua baixo para proteger CPU/RAM; ele é configurável sem
+   * rebuild, mas aumentar concorrência deve ser uma decisão operacional.
+   */
+  private async acquireScrapeSlot(): Promise<void> {
+    if (this.activeScrapes < this.MAX_CONCURRENT_SCRAPES) {
+      this.activeScrapes += 1;
+      return;
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      const waiter = {
+        resolve,
+        reject,
+        timer: setTimeout(() => {
+          const index = this.scrapeWaiters.indexOf(waiter);
+          if (index >= 0) this.scrapeWaiters.splice(index, 1);
+          reject(
+            new ServiceUnavailableException(
+              'Fila de extração ocupada. Tente novamente em instantes.',
+            ),
+          );
+        }, this.SCRAPE_QUEUE_TIMEOUT_MS),
+      };
+      this.scrapeWaiters.push(waiter);
+    });
+  }
+
+  private releaseScrapeSlot(): void {
+    const waiter = this.scrapeWaiters.shift();
+    if (waiter) {
+      clearTimeout(waiter.timer);
+      // O slot é transferido diretamente; activeScrapes permanece constante.
+      waiter.resolve();
+      return;
+    }
+    this.activeScrapes = Math.max(0, this.activeScrapes - 1);
+  }
+
+  /**
+   * Extração RAW em si (sem wrap, sem cache, sem health): caminho HTTP puro
+   * (extractHttp) com fallback Playwright p/ player tokens, ou caminho
+   * Playwright completo. Extraído de scrapeEpisodeVideo p/ permitir cache SWR.
+   *
+   * Utiliza BrowserPool para reutilizar a instância Chromium (elimina cold
+   * start de ~1-3s) e event-based waits para substituir sleeps hardcoded
+   * (reduz 15-30s de waits para 3-10s).
+   */
+  private async fetchRawVideos(
+    episodeUrl: string,
+    source: ScrapeSource,
+    audio?: AudioType,
+  ): Promise<ScrapeEpisodeResult> {
+    // Caminho HTTP puro: se o adapter implementa extractHttp, pula o Playwright.
+    if (typeof source.extractHttp === 'function') {
+      dbg(`[SCRAPE] calling extractHttp on ${source.id}...`);
+      const raw = await source.extractHttp({
+        episodeUrl,
+        ua: UA_DESKTOP,
+        audio,
+      });
+      dbg(
+        `[SCRAPE] extractHttp OK: videos=${raw.videos.length} playerTokens=${(raw.playerTokens ?? []).length}`,
+      );
+
+      let videos = raw.videos;
+      const playerTokens = raw.playerTokens ?? [];
+      const resolvableTokens = playerTokens.filter((t) => !youtubeEmbedUrl(t));
+      const youtubeEmbeds = playerTokens.filter((t) => youtubeEmbedUrl(t));
+      if (videos.length === 0 && resolvableTokens.length > 0) {
+        dbg(
+          `[SCRAPE] ${resolvableTokens.length} player tokens, resolving via chromium pool...`,
+        );
+
+        // Utiliza BrowserPool para reutilizar instância Chromium
+        let resolved = false;
+        // Se nenhuma página de token sequer carregou (goto falhou p/ todas),
+        // o retry com Xvfb/headless:false falharia igual — pula p/ liberar o
+        // slot em vez de pendurar a fila por +30s por token (cascata que
+        // derrubava todas as fontes com "Fila de extração ocupada").
+        let tokenPageLoaded = false;
+        // Espelhos que só entregam mídia com browser de janela (filemoon,
+        // mixdrop): em headless a página carrega mas nenhum `.mp4`/`.m3u8` é
+        // pedido — 15s por token no pool à toa. O retry com Xvfb abaixo é quem
+        // resolve, então aqui só marca que sobrou trabalho.
+        let headfulOnlyPending = false;
+        for (const token of resolvableTokens) {
+          if (HEADFUL_ONLY_TOKEN_RE.test(token)) {
+            headfulOnlyPending = true;
+            continue;
+          }
+          const { context, release } = await this.browserPool.acquireContext(
+            `player-${source.id}`,
+          );
+          try {
+            const out = await resolvePlayerToken(
+              await context.newPage(),
+              token,
+            );
+            if (out.loaded) tokenPageLoaded = true;
+            if (out.videos.length > 0) {
+              videos = out.videos;
+              resolved = true;
+              break;
+            }
+          } catch (err) {
+            dbg(
+              `[SCRAPE] pool resolve falhou: ${err instanceof Error ? err.message : String(err)}`,
+            );
+          } finally {
+            await release();
+          }
+        }
+
+        // Fallback: Xvfb + headless:false se o pool não resolveu
+        if (!resolved && !tokenPageLoaded) {
+          dbg(
+            `[SCRAPE] nenhum token carregou (rede/egress p/ o player?) — pulando retry Xvfb p/ liberar o slot.`,
+          );
+        }
+        if (!resolved && (tokenPageLoaded || headfulOnlyPending)) {
+          const display = await ensureXvfb();
+          if (display) {
+            dbg(
+              `[SCRAPE] tentando Xvfb (${display}) + headless:false para Blogger...`,
+            );
+            let browser: Browser | null = null;
+            try {
+              browser = await chromium.launch({
+                proxy: playwrightProxy(),
+                headless: false,
+                chromiumSandbox: false,
+                // Janela fora da tela mesmo se DISPLAY escaping apontar p/ um
+                // X físico (shell de dev sem DISPLAY=:99) — o usuário não vê
+                // nenhuma janela do scraper.
+                args: [
+                  '--no-sandbox',
+                  '--disable-gpu',
+                  '--window-position=-32000,-32000',
+                ],
+              });
+              await new Promise((r) => setTimeout(r, 1000));
+              const context = await browser.newContext({
+                userAgent: UA_DESKTOP,
+                locale: 'pt-BR',
+                viewport: { width: 1366, height: 768 },
+              });
+              for (const token of resolvableTokens) {
+                const bv = await extractPlayerVideoEventDriven(
+                  await context.newPage(),
+                  token,
+                );
+                if (bv.length > 0) {
+                  videos = bv;
+                  break;
+                }
+              }
+              await context.close().catch(() => undefined);
+            } catch (err) {
+              dbg(
+                `[SCRAPE] headless:false (Xvfb) também falhou: ${err instanceof Error ? err.message : String(err)}`,
+              );
+            } finally {
+              if (browser) await browser.close().catch(() => undefined);
+            }
+          }
+        }
+      }
+
+      dbg(`[SCRAPE] extractHttp returning: videos=${videos.length} (RAW)`);
+      return {
+        videos,
+        iframes: [],
+        cloudflare: false,
+        playerTokens: videos.length === 0 ? playerTokens : youtubeEmbeds,
+      };
+    }
+
+    // Caminho Playwright completo: utiliza BrowserPool
+    const { context, release } = await this.browserPool.acquireContext(
+      `scrape-${source.id}`,
+    );
+    try {
+      const page = await context.newPage();
+
+      // Listener de requests ANTES do goto
+      const allMediaRequests: string[] = [];
+      page.on('request', (req) => {
+        const u = req.url();
+        if (
+          /videoplayback|googlevideo|\.m3u8|\.mp4($|\?|#)|blogger\.com\/video/i.test(
+            u,
+          )
+        ) {
+          allMediaRequests.push(u);
+        }
+      });
+
+      await page.goto(episodeUrl, {
+        waitUntil: 'domcontentloaded',
+        timeout: 45000,
+      });
+
+      console.error(
+        '[SCRAPE] goto OK url=',
+        sanitizeLog(episodeUrl),
+        'title=',
+        sanitizeLog(await page.title().catch(() => '?')),
+      );
+
+      // Cloudflare: detecta tela de desafio e aborta
+      if (await this.detectCloudflare(page)) {
+        throw new ServiceUnavailableException(
+          'Cloudflare bloqueou a página do episódio (não contornamos bot-detection).',
+        );
+      }
+
+      // Aguarda player pronto via detecção por events (substitui waitForTimeout(6000))
+      const { ready, mediaUrls: eventMedia } = await waitForPlayerReady(
+        page,
+        allMediaRequests,
+      );
+      allMediaRequests.push(...eventMedia);
+
+      console.error(
+        '[SCRAPE] player ready=',
+        ready,
+        'media requests:',
+        allMediaRequests.length,
+        sanitizeLog(JSON.stringify(allMediaRequests.slice(0, 5))),
+      );
+
+      const result = await source.extract(page);
+
+      let videos = result.videos;
+      if (videos.length === 0) {
+        const { extractEpisodeMedia } = await import('./extract.js');
+        const generic = await extractEpisodeMedia(page, allMediaRequests);
+        if (generic.videos.length > 0) {
+          videos = generic.videos;
+        }
+      }
+
+      // Estratégia de player: se ainda sem video mas capturamos um token blogger
+      if (videos.length === 0) {
+        const playerToken = allMediaRequests.find((u) =>
+          /blogger\.com\/video\.g\?token=/i.test(u),
+        );
+        if (playerToken) {
+          console.error(
+            '[SCRAPE] abrindo token de player:',
+            sanitizeLog(playerToken.slice(0, 80) + '...'),
+          );
+          // Utiliza event-driven extraction (reduz 8s+15s para ~3s+4s)
+          const tokenPage = await context.newPage();
+          const bv = await extractPlayerVideoEventDriven(
+            tokenPage,
+            playerToken,
+          );
+          if (bv.length > 0) videos = bv;
+        }
+      }
+
+      console.error(
+        '[SCRAPE] resultado final videos=',
+        videos.length,
+        sanitizeLog(JSON.stringify(videos.slice(0, 2))),
+      );
+
+      return {
+        videos,
+        iframes: [],
+        cloudflare: false,
+      };
+    } finally {
+      await release();
+    }
+  }
+
+  /**
+   * Resolve o adapter: explícito por id (honra sempre), senão auto-detecta
+   * pelo host usando a ordem de saúde do HealthMonitor. Não envia a URL de uma
+   * fonte conhecida e desativada para outro adapter como fallback.
+   */
+  private async resolveSource(
+    url: string,
+    sourceId?: string,
+  ): Promise<ScrapeSource> {
+    if (sourceId) {
+      const found = this.sources.find((s) => s.id === sourceId);
+      if (found?.supports(url) && !(await this.sourceDisabled(found.id))) {
+        return found;
+      }
+      // sourceId desconhecido: cai p/ auto-detect (nao falha).
+    }
+    const ordered = await this.healthOrderedSources();
+    const hit = ordered.find((s) => s.supports(url));
+    if (hit) return hit;
+    if (this.sources.some((s) => s.supports(url))) {
+      throw new ServiceUnavailableException(
+        'A fonte deste episódio está desativada.',
+      );
+    }
+    if (/^https?:\/\/(?:[^/?#]+\.)?animefire\.io(?:[/?#]|$)/i.test(url)) {
+      throw new ServiceUnavailableException('AnimeFire não tem scraper ativo.');
+    }
+    const fallback = ordered[0];
+    if (fallback) return fallback;
+    throw new ServiceUnavailableException('Nenhum scraper está ativo.');
+  }
+
+  /** Fontes ativas ordenadas pela saúde; fontes desativadas ficam fora. */
+  private async healthOrderedSources(): Promise<ScrapeSource[]> {
+    try {
+      const order = await this.health.rankedSources();
+      return order
+        .map((id) => this.sources.find((s) => s.id === id))
+        .filter((s): s is ScrapeSource => Boolean(s));
+    } catch (err) {
+      dbg(
+        `[SCRAPE] rankedSources falhou, usando ordem base: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return this.sources;
+    }
+  }
+
+  /**
+   * Detecta o ID da fonte pelo host da URL da página do episódio.
+   */
+  detectSourceId(episodeUrl: string): string | null {
+    const matched = this.sources.find((s) => s.supports(episodeUrl));
+    if (matched) return matched.id;
+    const lower = episodeUrl.toLowerCase();
+    if (/meusanimes\.blog|meusdoramas\.club/i.test(lower)) return 'meusanimes';
+    if (/animesonlinecc\.to|animesonline\.cloud/i.test(lower))
+      return 'animesonline';
+    if (/animesdigital\.org/i.test(lower)) return 'animesdigital';
+    if (/topanimes\.net/i.test(lower)) return 'topanimes';
+    if (/animesorion\.cc|animexhd\.xyz/i.test(lower)) return 'animesorion';
+    if (/animefire\.io/i.test(lower)) return 'animefire';
+    return null;
+  }
+
+  /**
+   * Resolve as URLs candidatas de um episódio numa fonte específica (2 passos:
+   * variantes de slug no template + fallback na listagem estática da página do anime).
+   */
+  async resolveCandidateUrlsForSource(
+    sourceId: string,
+    animeSlug: string,
+    episodeNumber: number,
+    season: number = 1,
+  ): Promise<string[]> {
+    if (await this.sourceDisabled(sourceId)) return [];
+    const source = this.sources.find((s) => s.id === sourceId);
+    if (!source) return [];
+    const query: EpisodeUrlQuery = {
+      animeSlug,
+      episodeNumber,
+      season,
+      ua: UA_DESKTOP,
+    };
+    let urls: string[] = [];
+    if (typeof source.resolveEpisodeUrls === 'function') {
+      try {
+        urls = await source.resolveEpisodeUrls(query);
+      } catch {
+        return [];
+      }
+    } else if (typeof source.templateUrls === 'function') {
+      urls = source.templateUrls(query);
+    }
+    return urls.filter((url) => {
+      const conflict = episodeUrlIdentityConflict(
+        url,
+        animeSlug,
+        episodeNumber,
+        season,
+      );
+      if (conflict) {
+        dbg(
+          `[SCRAPE] candidato descartado por conflito (${conflict}) source=${sourceId} slug=${animeSlug} s=${season} ep=${episodeNumber}`,
+        );
+        return false;
+      }
+      return true;
+    });
+  }
+
+  /**
+   * Resolve as URLs candidatas em todas as fontes ativas ordenadas por saúde
+   * (`HealthMonitor.rankedSources`).
+   */
+  async resolveHealthRankedCandidates(
+    animeSlug: string,
+    episodeNumber: number,
+    season: number = 1,
+    excludeSourceIds?: Iterable<string>,
+  ): Promise<Array<{ sourceId: string; urls: string[] }>> {
+    const excluded = new Set(excludeSourceIds ?? []);
+    const ordered = await this.healthOrderedSources();
+    const out: Array<{ sourceId: string; urls: string[] }> = [];
+    for (const source of ordered) {
+      if (excluded.has(source.id)) continue;
+      if (await this.sourceDisabled(source.id)) continue;
+      const urls = await this.resolveCandidateUrlsForSource(
+        source.id,
+        animeSlug,
+        episodeNumber,
+        season,
+      );
+      if (urls.length > 0) {
+        out.push({ sourceId: source.id, urls });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Extrai a primeira mídia viva (.mp4/.m3u8) iterando as fontes ativas na
+   * ordem de saúde (`HealthMonitor.rankedSources`), usando a resolução em 2
+   * passos de cada adapter (`ScrapeSource.resolveEpisodeUrls`).
+   */
+  async scrapeEpisodeFromRankedSources(
+    animeSlug: string,
+    episodeNumber: number,
+    season: number = 1,
+    audio?: AudioType,
+    probeLive: (url: string) => Promise<boolean> = async (url) =>
+      !(await probeMediaUrlDead(url, true)),
+  ): Promise<{
+    videoUrl: string;
+    sourceId: string;
+    pageUrl: string;
+    playerTokens?: string[];
+  } | null> {
+    const ordered = await this.healthOrderedSources();
+    for (const source of ordered) {
+      const urls = await this.resolveCandidateUrlsForSource(
+        source.id,
+        animeSlug,
+        episodeNumber,
+        season,
+      );
+      for (const pageUrl of urls) {
+        dbg(
+          `[SCRAPE] try ranked ${source.id} ${animeSlug}/${episodeNumber} -> ${pageUrl}`,
+        );
+        try {
+          const result = await this.scrapeEpisodeVideo(
+            pageUrl,
+            source.id,
+            false,
+            false,
+            audio,
+          );
+          for (const video of result.videos) {
+            if (video && (await probeLive(video))) {
+              return {
+                videoUrl: video,
+                sourceId: source.id,
+                pageUrl,
+                playerTokens: result.playerTokens,
+              };
+            }
+          }
+        } catch (err) {
+          dbg(
+            `[SCRAPE] ranked candidate failed ${source.id} ${pageUrl}: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Estrategia de player (legado, usado como fallback): abre a pagina do player
+   * num frame proprio do mesmo contexto do browser (mesmo IP p/ satisfazer o
+   * IP-vinculo), clica no botao de play e intercepta a request
+   * googlevideo.com/videoplayback (.mp4 real).
+   *
+   * Utiliza waits reduzidos (3s + 4s vs 8s + 15s original) via detecção por events.
+   */
+  private async extractPlayerVideo(
+    context: BrowserContext,
+    playerTokenUrl: string,
+    _episodeUrl: string,
+  ): Promise<string[]> {
+    const captured: string[] = [];
+    const bvPage = await context.newPage();
+    bvPage.on('request', (req) => {
+      const u = req.url();
+      if (/videoplayback|googlevideo|\.mp4($|\?|#)/i.test(u)) {
+        captured.push(u);
+      }
+    });
+
+    try {
+      await bvPage.goto(playerTokenUrl, {
+        waitUntil: 'domcontentloaded',
+        timeout: 30000,
+      });
+      // Espera reduzida: 3s (vs 8s) para player carregar
+      await bvPage.waitForTimeout(3000);
+
+      await bvPage.click('body', { timeout: 3000 }).catch(() => undefined);
+
+      const playSelectors = [
+        '.ytp-cued-thumbnail-overlay',
+        '.ytp-large-play-button',
+        '[aria-label*="Play" i]',
+        'button[aria-label*="Play" i]',
+      ];
+      for (const sel of playSelectors) {
+        try {
+          const el = await bvPage.$(sel);
+          if (el) {
+            await el.click({ timeout: 3000 }).catch(() => undefined);
+            break;
+          }
+        } catch {
+          /* tentative */
+        }
+      }
+      for (const frame of bvPage.mainFrame().childFrames()) {
+        for (const sel of playSelectors) {
+          try {
+            const el = await frame.$(sel);
+            if (el) {
+              await el.click({ timeout: 3000 }).catch(() => undefined);
+              break;
+            }
+          } catch {
+            /* cross-origin */
+          }
+        }
+      }
+
+      // Espera reduzida: 4s (vs 15s) para requests de videoplayback
+      const start = Date.now();
+      while (Date.now() - start < 4000) {
+        if (bvPage.isClosed()) break;
+        await bvPage.waitForTimeout(300).catch(() => undefined);
+        if (captured.length > 0) break;
+      }
+
+      const playable = [...new Set(captured)].filter((u) =>
+        /videoplayback|\.mp4($|\?|#)/i.test(u),
+      );
+      console.error(
+        '[PLAYER] capturado=',
+        captured.length,
+        'playable=',
+        playable.length,
+        sanitizeLog(
+          JSON.stringify(playable.slice(0, 2).map((u) => u.slice(0, 80))),
+        ),
+      );
+      return playable;
+    } catch (err) {
+      console.error(
+        '[PLAYER] erro:',
+        sanitizeLog(err instanceof Error ? err.message : String(err)),
+      );
+      return [];
+    } finally {
+      await bvPage.close().catch(() => undefined);
+    }
+  }
+
+  /** Detecta tela de desafio Cloudflare pelo <title>. */
+  private async detectCloudflare(page: Page): Promise<boolean> {
+    const title = (await page.title().catch(() => '')).toLowerCase();
+    return CLOUDFLARE_MARKERS.some((m) => title.includes(m));
+  }
+
+  /** Aplica o wrap do proxy só depois de revalidar hosts dinâmicos. */
+  private async wrapResult(
+    result: ScrapeEpisodeResult,
+    episodeUrl: string,
+    wrap: boolean,
+  ): Promise<ScrapeEpisodeResult> {
+    if (wrap) {
+      const liveVideos: string[] = [];
+      for (const video of result.videos) {
+        if (!(await probeMediaUrlDead(video, true))) liveVideos.push(video);
+      }
+      trustMediaHosts(liveVideos, Date.now() + MEDIA_HOST_TRUST_TTL_MS);
+    }
+
+    return {
+      videos: wrap
+        ? result.videos.map((v) => wrapMediaUrl(v, episodeUrl))
+        : result.videos,
+      iframes: [],
+      cloudflare: result.cloudflare ?? false,
+      playerTokens: result.playerTokens,
+    };
+  }
+
+  private cacheKey(
+    sourceId: string,
+    episodeUrl: string,
+    audio?: AudioType,
+  ): string {
+    return `scrape:${sourceId}:${audio ?? 'auto'}:${episodeUrl}`;
+  }
+
+  /** Invalida entradas de cache de um episódio (após re-extração bem-sucedida). */
+  invalidateEpisode(episodeUrl: string): void {
+    for (const key of this.cache.keys()) {
+      const separator = key.indexOf(':', 'scrape:'.length);
+      const urlStart = key.indexOf(':', separator + 1);
+      if (urlStart >= 0 && key.slice(urlStart + 1) === episodeUrl) {
+        this.cache.delete(key);
+      }
+    }
+  }
+
+  /** Evita crescimento sem teto do cache (evicta o entry mais antigo). */
+  private evictIfNeeded(): void {
+    if (this.cache.size <= this.CACHE_MAX_ENTRIES) return;
+    let oldestKey: string | null = null;
+    let oldestAt = Infinity;
+    for (const [k, v] of this.cache) {
+      if (v.fetchedAt < oldestAt) {
+        oldestAt = v.fetchedAt;
+        oldestKey = k;
+      }
+    }
+    if (oldestKey) this.cache.delete(oldestKey);
+  }
+
+  /** true se o HealthMonitor marcou a fonte disabled (falhas consecutivas).
+   *  Na dúvida/erro trata como NÃO disabled (degrada pra tentar, como antes). */
+  private async sourceDisabled(id: string): Promise<boolean> {
+    try {
+      return await this.health.isDisabled(id);
+    } catch {
+      return false;
+    }
+  }
+
+  /** Registra success no HealthMonitor (só p/ fontes rastreadas em SOURCE_IDS). */
+  private async recordSuccess(
+    sourceId: string,
+    latencyMs: number,
+  ): Promise<void> {
+    if (
+      !TRACKED_SOURCE_IDS.includes(
+        sourceId as (typeof TRACKED_SOURCE_IDS)[number],
+      )
+    )
+      return;
+    await this.health.recordSuccess(sourceId, latencyMs).catch(() => undefined);
+  }
+
+  /** Registra failure no HealthMonitor (só p/ fontes rastreadas em SOURCE_IDS). */
+  private async recordFailure(
+    sourceId: string,
+    kind: SourceFailureKind = 'AVAILABILITY',
+    error?: string,
+  ): Promise<void> {
+    if (
+      !TRACKED_SOURCE_IDS.includes(
+        sourceId as (typeof TRACKED_SOURCE_IDS)[number],
+      )
+    )
+      return;
+    await this.health
+      .recordFailure(sourceId, { kind, error })
+      .catch(() => undefined);
+  }
+
+  private failureKind(message: string): SourceFailureKind {
+    if (/retornou (?:404|410)\b/i.test(message)) return 'CONTENT_MISS';
+    if (/fila de extração ocupada/i.test(message)) return 'CAPACITY';
+    if (
+      /retornou (?:403|429|5\d\d)\b|operation was aborted|fetch failed|timeout|cloudflare/i.test(
+        message,
+      )
+    ) {
+      return 'AVAILABILITY';
+    }
+    return 'EXTRACTION';
+  }
+}

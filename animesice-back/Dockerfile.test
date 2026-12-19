@@ -1,0 +1,20 @@
+FROM node:24-bookworm
+
+WORKDIR /app
+
+COPY .npmrc package.json package-lock.json ./
+RUN npm ci --no-audit
+
+COPY prisma ./prisma/
+COPY prisma.config.ts ./
+ENV DATABASE_URL="postgresql://dummy:dummy@localhost:5432/dummy"
+RUN npx prisma generate
+ENV DATABASE_URL=""
+
+COPY tsconfig.json tsconfig.build.json nest-cli.json ./
+COPY jest.config.mjs ./
+COPY src ./src/
+COPY test ./test/
+
+ENV NODE_OPTIONS=--experimental-vm-modules
+CMD ["sh", "-c", "npm run test:unit -- --runInBand && ./node_modules/.bin/prisma migrate deploy && ./node_modules/.bin/jest --config ./test/jest-e2e.json --runInBand --forceExit"]

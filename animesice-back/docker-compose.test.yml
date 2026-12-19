@@ -1,0 +1,30 @@
+name: animesice-db-test
+
+services:
+  animesice-db-test:
+    image: postgres:15
+    container_name: animesice-db-test-postgres
+    # Limites de hardware: só Postgres de teste, sem roubar CPU/RAM do host.
+    mem_limit: 512m
+    cpus: 1.0
+    env_file: .env.test
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    tmpfs: /var/lib/postgresql/data
+
+  app-test:
+    profiles: [test-runner]
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+    env_file: .env.test
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@animesice-db-test:5432/animesice-db-test
+    depends_on:
+      animesice-db-test:
+        condition: service_healthy

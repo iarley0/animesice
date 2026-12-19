@@ -1,0 +1,434 @@
+[
+  {
+    "name": "trailing slash matching episode",
+    "url": "https://source.test/x/bleach-episodio-7/",
+    "animeSlug": "bleach",
+    "episodeNumber": 7,
+    "season": null,
+    "expected": null
+  },
+  {
+    "name": "without trailing slash matching episode",
+    "url": "https://source.test/x/bleach-episodio-7",
+    "animeSlug": "bleach",
+    "episodeNumber": 7,
+    "season": null,
+    "expected": null
+  },
+  {
+    "name": "episode mismatch",
+    "url": "https://source.test/x/bleach-episodio-8/",
+    "animeSlug": "bleach",
+    "episodeNumber": 7,
+    "season": null,
+    "expected": "episode"
+  },
+  {
+    "name": "uppercase URL and query/fragment with episode mismatch",
+    "url": "https://source.test/x/BLEACH-EPISODIO-8?foo=1#bar",
+    "animeSlug": "bleach",
+    "episodeNumber": 7,
+    "season": null,
+    "expected": "episode"
+  },
+  {
+    "name": "leading zero episode matches",
+    "url": "https://source.test/x/bleach-episodio-07/",
+    "animeSlug": "bleach",
+    "episodeNumber": 7,
+    "season": null,
+    "expected": null
+  },
+  {
+    "name": "percent-encoded episode mismatch",
+    "url": "https://source.test/x/show-episodio-%39/",
+    "animeSlug": "show",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": "episode"
+  },
+  {
+    "name": "suffix -dublado after wrong episode number",
+    "url": "https://source.test/x/show-episodio-9-dublado/",
+    "animeSlug": "show",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": "episode"
+  },
+  {
+    "name": "suffix -final after wrong episode number",
+    "url": "https://source.test/x/show-episodio-9-final/",
+    "animeSlug": "show",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": "episode"
+  },
+  {
+    "name": "WordPress duplicate -2 suffix after episodio is not season 2",
+    "url": "https://source.test/x/bleach-episodio-10-2/",
+    "animeSlug": "bleach-3",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": null
+  },
+  {
+    "name": "signed episode token ignored as unknown",
+    "url": "https://source.test/x/show-episodio-+10/",
+    "animeSlug": "show",
+    "episodeNumber": 11,
+    "season": null,
+    "expected": null
+  },
+  {
+    "name": "signed NxM coordinate ignored as unknown",
+    "url": "https://source.test/x/show-2x-1/",
+    "animeSlug": "show",
+    "episodeNumber": 2,
+    "season": null,
+    "expected": null
+  },
+  {
+    "name": "explicit 3rd-season matches franchise -3",
+    "url": "https://source.test/x/kusuriya-3rd-season-episodio-10/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": null
+  },
+  {
+    "name": "explicit 2nd-season conflicts with franchise -3",
+    "url": "https://source.test/x/kusuriya-2nd-season-episodio-10/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": "season"
+  },
+  {
+    "name": "explicit 2nd-season-1 parses as season 2 not 1 (matches -2)",
+    "url": "https://source.test/x/kusuriya-2nd-season-1-episodio-10/",
+    "animeSlug": "kusuriya-2",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": null
+  },
+  {
+    "name": "explicit 2nd-season-1 parses as season 2 (conflicts with -3)",
+    "url": "https://source.test/x/kusuriya-2nd-season-1-episodio-10/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": "season"
+  },
+  {
+    "name": "explicit -season-2-1 parses as season 2 (matches -2)",
+    "url": "https://source.test/x/kusuriya-season-2-1-episodio-10/",
+    "animeSlug": "kusuriya-2",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": null
+  },
+  {
+    "name": "explicit -season-2-1 parses as season 2 (conflicts with -3)",
+    "url": "https://source.test/x/kusuriya-season-2-1-episodio-10/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": "season"
+  },
+  {
+    "name": "explicit -season-3 matches -3",
+    "url": "https://source.test/x/kusuriya-season-3-episodio-10/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": null
+  },
+  {
+    "name": "explicit -3-season matches -3",
+    "url": "https://source.test/x/kusuriya-3-season-episodio-10/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": null
+  },
+  {
+    "name": "local slug -3-dublado conflicts with 2nd-season",
+    "url": "https://source.test/x/kusuriya-2nd-season-episodio-10/",
+    "animeSlug": "kusuriya-no-hitorigoto-3-dublado",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": "season"
+  },
+  {
+    "name": "local slug -dublado-2 conflicts with 3rd-season",
+    "url": "https://source.test/x/show-3rd-season-episodio-10/",
+    "animeSlug": "show-dublado-2",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": "season"
+  },
+  {
+    "name": "local slug -3rd-season-dublado matches 3rd-season",
+    "url": "https://source.test/x/show-3rd-season-episodio-10/",
+    "animeSlug": "show-3rd-season-dublado",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": null
+  },
+  {
+    "name": "source with -dublado before -episodio- catches 2nd-season conflict",
+    "url": "https://topanimes.net/episodio/kusuriya-2nd-season-dublado-episodio-10/",
+    "animeSlug": "kusuriya-3-dublado",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": "season"
+  },
+  {
+    "name": "source with -2-dublado before -episodio- catches bare season conflict",
+    "url": "https://meusanimes.blog/e/kusuriya-2-dublado-episodio-10/",
+    "animeSlug": "kusuriya-3-dublado",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": "season"
+  },
+  {
+    "name": "meusanimes season 1 URL conflicts with franchise -3",
+    "url": "https://meusanimes.blog/e/kusuriya-1-episodio-10/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": "season"
+  },
+  {
+    "name": "meusanimes season 1 URL matches season 1 base slug",
+    "url": "https://meusanimes.blog/e/kusuriya-1-episodio-10/",
+    "animeSlug": "kusuriya",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": null
+  },
+  {
+    "name": "meusanimes -3-1-episodio- matches sibling -3",
+    "url": "https://meusanimes.blog/e/kusuriya-3-1-episodio-10/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": null
+  },
+  {
+    "name": "meusanimes -2-1-episodio- conflicts with sibling -3",
+    "url": "https://meusanimes.blog/e/kusuriya-2-1-episodio-10/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": "season"
+  },
+  {
+    "name": "bare sequel -3-episodio- matches -3",
+    "url": "https://source.test/x/kusuriya-3-episodio-10/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": null
+  },
+  {
+    "name": "bare sequel -2-episodio- conflicts with -3",
+    "url": "https://source.test/x/kusuriya-2-episodio-10/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": "season"
+  },
+  {
+    "name": "seasonless source allowed for sequel slug",
+    "url": "https://source.test/x/kusuriya-episodio-10/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": null
+  },
+  {
+    "name": "alias slug catches source season conflict",
+    "url": "https://source.test/x/kusuriya-2nd-season-episodio-10/",
+    "animeSlug": "anilist-alias-3",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": "season"
+  },
+  {
+    "name": "NxM matches on arbitrary path",
+    "url": "https://source.test/x/kusuriya-3x10/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": null
+  },
+  {
+    "name": "NxM season mismatch on arbitrary path",
+    "url": "https://source.test/x/kusuriya-2x10/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": "season"
+  },
+  {
+    "name": "NxM episode mismatch on arbitrary path",
+    "url": "https://source.test/x/kusuriya-3x11/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": "episode"
+  },
+  {
+    "name": "animesorion standalone sibling -3-1x10 matches -3",
+    "url": "https://animesorion.cc/episodios/kusuriya-3-1x10/",
+    "animeSlug": "kusuriya-no-hitorigoto-3",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": null
+  },
+  {
+    "name": "animesorion standalone sibling -2-1x10 conflicts with -3",
+    "url": "https://animesorion.cc/episodios/kusuriya-2-1x10/",
+    "animeSlug": "kusuriya-no-hitorigoto-3",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": "season"
+  },
+  {
+    "name": "animesorion -1x10 conflicts with payload season 2",
+    "url": "https://animesorion.cc/episodios/show-1x10/",
+    "animeSlug": "show",
+    "episodeNumber": 10,
+    "season": 2,
+    "expected": "season"
+  },
+  {
+    "name": "year suffix 2011 is not misparsed as season",
+    "url": "https://animesorion.cc/episodios/hunter-x-hunter-2011-1x10/",
+    "animeSlug": "hunter-x-hunter-2011",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": null
+  },
+  {
+    "name": "year suffix 2011 still enforces payload season 2 against 1x10",
+    "url": "https://animesorion.cc/episodios/hunter-x-hunter-2011-1x10/",
+    "animeSlug": "hunter-x-hunter-2011",
+    "episodeNumber": 10,
+    "season": 2,
+    "expected": "season"
+  },
+  {
+    "name": "title number 100 is not misparsed as season for meusanimes S1",
+    "url": "https://meusanimes.blog/e/mob-psycho-100-1-episodio-5/",
+    "animeSlug": "mob-psycho-100",
+    "episodeNumber": 5,
+    "season": 1,
+    "expected": null
+  },
+  {
+    "name": "title number 100 is not misparsed as season in seasonless S2 URL",
+    "url": "https://topanimes.net/episodio/mob-psycho-100-episodio-5/",
+    "animeSlug": "mob-psycho-100-2",
+    "episodeNumber": 5,
+    "season": 1,
+    "expected": null
+  },
+  {
+    "name": "bare numeric slug 86 allowed with 1x5",
+    "url": "https://animesorion.cc/episodios/86-1x5/",
+    "animeSlug": "86",
+    "episodeNumber": 5,
+    "season": 1,
+    "expected": null
+  },
+  {
+    "name": "trailing -0 slug steins-gate-0 allowed with 1x5",
+    "url": "https://animesorion.cc/episodios/steins-gate-0-1x5/",
+    "animeSlug": "steins-gate-0",
+    "episodeNumber": 5,
+    "season": 1,
+    "expected": null
+  },
+  {
+    "name": "title number <=20 persona-5 allowed with standalone 1x10",
+    "url": "https://animesorion.cc/episodios/persona-5-1x10/",
+    "animeSlug": "persona-5",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": null
+  },
+  {
+    "name": "title number <=20 persona-5 allowed with meusanimes -1-episodio-10",
+    "url": "https://meusanimes.blog/e/persona-5-1-episodio-10/",
+    "animeSlug": "persona-5",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": null
+  },
+  {
+    "name": "part-2 suffix is not misparsed as season 2",
+    "url": "https://animesorion.cc/episodios/spy-x-family-1x5/",
+    "animeSlug": "spy-x-family-part-2",
+    "episodeNumber": 5,
+    "season": 1,
+    "expected": null
+  },
+  {
+    "name": "3rd-season-part-2 resolves to season 3 not part 2",
+    "url": "https://topanimes.net/episodio/mushoku-tensei-2nd-season-episodio-5/",
+    "animeSlug": "mushoku-tensei-3rd-season-part-2",
+    "episodeNumber": 5,
+    "season": 1,
+    "expected": "season"
+  },
+  {
+    "name": "season 1 payload allows explicit 2nd-season when slug has no season",
+    "url": "https://source.test/episodio/show-2nd-season-episodio-10/",
+    "animeSlug": "show-dublado",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": null
+  },
+  {
+    "name": "season > 1 payload catches season mismatch when slug has no season",
+    "url": "https://source.test/episodio/show-3rd-season-episodio-10/",
+    "animeSlug": "show-dublado",
+    "episodeNumber": 10,
+    "season": 2,
+    "expected": "season"
+  },
+  {
+    "name": "local franchise slug season beats payload season",
+    "url": "https://source.test/episodio/show-3rd-season-episodio-10/",
+    "animeSlug": "show-2-dublado",
+    "episodeNumber": 10,
+    "season": 3,
+    "expected": "season"
+  },
+  {
+    "name": "unparseable URL allowed as unknown metadata",
+    "url": "not a url",
+    "animeSlug": "kusuriya",
+    "episodeNumber": 10,
+    "season": null,
+    "expected": null
+  },
+  {
+    "name": "opaque post-ID URL allowed as unknown metadata",
+    "url": "https://animesdigital.org/video/a/123456/",
+    "animeSlug": "kusuriya-3",
+    "episodeNumber": 10,
+    "season": 1,
+    "expected": null
+  },
+  {
+    "name": "seasonless path-segment URL allowed as unknown metadata",
+    "url": "https://source.test/episode/show/10",
+    "animeSlug": "show",
+    "episodeNumber": 10,
+    "season": 3,
+    "expected": null
+  }
+]
