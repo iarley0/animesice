@@ -72,23 +72,18 @@ jobs:
         working-directory: animesice-back
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:15-alpine
         env:
-          POSTGRES_DB: animesice_test
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: animesice-db-test
         ports:
           - 5433:5432
         options: >-
-          --health-cmd="pg_isready -U postgres -d animesice_test"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
-    env:
-      NODE_ENV: test
-      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5433/animesice_test?schema=public
-      JWT_SECRET: e2e-jwt-secret-min-32-chars-long-0000
-      JWT_REFRESH_SECRET: e2e-jwt-refresh-secret-min-32-chars-0
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -96,10 +91,12 @@ jobs:
         uses: ./.github/actions/node-setup
         with:
           working-directory: animesice-back
-      - name: Apply migrations (test DB)
-        run: npx prisma migrate deploy
-      - name: Run e2e tests
-        run: node node_modules/dotenv-cli/cli.js -e .env.test -- npm run test:e2e -- --runInBand --detectOpenHandles --forceExit
+      - name: Apply migrations to test database
+        run: node node_modules/dotenv-cli/cli.js -e .env.test -- npx prisma migrate deploy
+      - name: Run E2E tests
+        env:
+          NODE_OPTIONS: --experimental-vm-modules
+        run: node node_modules/dotenv-cli/cli.js -e .env.test -- npx jest --config ./test/jest-e2e.json --runInBand --forceExit
 
   build:
     name: Build (compile)
