@@ -457,7 +457,7 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
     res = await exec();
   }
 
-  if (res.status === 401 && !path.startsWith("/auth/")) {
+  if (res.status === 401 && (!path.startsWith("/auth/") || path.startsWith("/auth/sessions"))) {
     const hasSession =
       typeof document !== "undefined" &&
       document.cookie.split(";").some((c) => c.trim().startsWith("role="));

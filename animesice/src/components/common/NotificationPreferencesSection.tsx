@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import type { NotificationPreference, NotificationType, NotificationChannel } from "@/types";
 
-const NOTIFICATION_LABELS: Record<NotificationType, string> = {
+export const NOTIFICATION_LABELS: Record<NotificationType, string> = {
+  MENTION: "Menções",
+  REQUEST_FULFILLED: "Pedidos atendidos",
+  LIST_INVITE: "Convites para listas",
   NEW_EPISODE: "Novos episódios",
   COMMENT_REPLY: "Respostas a comentários",
   COMMENT_LIKE: "Curtidas em comentários",
@@ -16,6 +19,7 @@ const NOTIFICATION_LABELS: Record<NotificationType, string> = {
 };
 
 const ALL_TYPES: NotificationType[] = [
+  "MENTION", "REQUEST_FULFILLED", "LIST_INVITE",
   "NEW_EPISODE",
   "COMMENT_REPLY",
   "COMMENT_LIKE",

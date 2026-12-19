@@ -166,6 +166,7 @@ export interface WatchHistoryItem {
 }
 
 export interface NotificationItem {
+  deepLink?: string | null;
   id: string;
   userId: string;
   type: string;
@@ -500,6 +501,7 @@ export interface CheckListResponse {
 
 /** Notification preferences. */
 export type NotificationType =
+  | "MENTION" | "REQUEST_FULFILLED" | "LIST_INVITE"
   | "NEW_EPISODE"
   | "COMMENT_REPLY"
   | "COMMENT_LIKE"
