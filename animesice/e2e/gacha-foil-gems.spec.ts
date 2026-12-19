@@ -224,7 +224,7 @@ test("blocks cross-route actions while an operation awaits a retry", async ({ pa
   await page.goto("/gacha/inventario/fragmentos");
   await expect(page.getByRole("button", { name: "Repetir a mesma melhoria com segurança" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Fabricar gema · 20 fragmentos" }).first()).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Converter", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Converter para Crystals", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Fabricar pedra" })).toBeDisabled();
   await expect(page.getByLabel("Pedra", { exact: true })).toBeDisabled();
 
@@ -235,7 +235,7 @@ test("blocks cross-route actions while an operation awaits a retry", async ({ pa
   await page.goto("/gacha/inventario/fragmentos");
   await expect(page.getByRole("status").filter({ hasText: "Há uma operação do inventário pendente" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Fabricar gema · 20 fragmentos" }).first()).toBeDisabled();
-  await expect(page.getByRole("button", { name: "Converter", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Converter para Crystals", exact: true })).toBeDisabled();
 });
 
 test("moves the selected mineral when the owned filter removes it", async ({ page }) => {
@@ -262,7 +262,9 @@ test("moves the selected mineral when the owned filter removes it", async ({ pag
   const oneButtonBox = await oneButton.boundingBox();
   expect(oneButtonBox?.width).toBeGreaterThanOrEqual(44);
   expect(oneButtonBox?.height).toBeGreaterThanOrEqual(44);
-  await page.getByRole("button", { name: "Converter", exact: true }).click();
+  await page.getByRole("button", { name: "Converter para Crystals", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Confirmar conversão para Crystals" });
+  await confirm.getByRole("button", { name: "Converter para Crystals" }).click();
 
   await expect(page.getByRole("button", { name: /^Titanita/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Magnetita/ })).toHaveAttribute("aria-pressed", "true");

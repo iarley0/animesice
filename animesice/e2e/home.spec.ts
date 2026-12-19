@@ -60,7 +60,7 @@ test.describe("Homepage & Shelf Navigation", () => {
     });
 
     await page.goto("/");
-    await page.getByRole("link", { name: /Explorar animes/ }).first().click();
+    await page.getByRole("link", { name: /Explorar catálogo/ }).first().click();
     const profileLink = page
       .locator('a[href="/configuracoes"]')
       .filter({ hasText: "Viewer" })
@@ -238,7 +238,7 @@ test.describe("Homepage & Shelf Navigation", () => {
     await page.goto("/");
 
     await expect(page.getByRole("heading", { level: 1, name: /O que assistir hoje/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Explorar animes/ }).first()).toHaveAttribute("href", "/animes");
+    await expect(page.getByRole("link", { name: /Explorar catálogo/ }).first()).toHaveAttribute("href", "/animes");
     await expect(page.locator(".landing-hero").getByRole("link", { name: "Calendário" })).toHaveAttribute("href", "/calendario");
     await expect(page.getByRole("link", { name: "Entrar no gacha" })).toHaveAttribute("href", "/gacha");
     await expect(page.getByRole("heading", { name: "Qual vai ser o próximo?" })).toBeVisible();

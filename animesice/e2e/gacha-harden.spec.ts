@@ -121,7 +121,7 @@ test.describe("Gacha harden — cerimônia", () => {
     await ceremonyFixture(page);
     await page.goto("/gacha");
 
-    await expect(page.getByRole("heading", { name: "Gacha" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Gacha", level: 1 })).toBeVisible();
     await expect(page.getByText("5/5 giros nesta hora")).toBeVisible();
     await expect(page.getByText(/Pity ÉPICA\+ em 14d/)).toBeVisible();
     await expect(page.getByRole("button", { name: /^Girar \(5\)$/ })).toBeEnabled();

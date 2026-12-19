@@ -392,7 +392,6 @@ const server = http.createServer((req, res) => {
     return json(res, { id, name: 'Mock', userName: 'mock', avatar: null, bio: 'Bio here', createdAt: new Date().toISOString(), _count: { comments: 0, ratings: 0, favorites: 0, watchHistories: 0, followers: 0, following: 0 } });
   }
 
-
   const userCommentsMatch = p && (p.match(/^\/api\/users\/([^/]+)\/comments$/) || p.match(/^\/users\/([^/]+)\/comments$/));
   if (req.method === 'GET' && userCommentsMatch) return json(res, emptyPage());
   const userRatingsMatch = p && (p.match(/^\/api\/users\/([^/]+)\/ratings$/) || p.match(/^\/users\/([^/]+)\/ratings$/));
@@ -1178,8 +1177,7 @@ const server = http.createServer((req, res) => {
   }
 
   // fallback
-  res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end('[]');
+  return json(res, []);
 });
 
 const port = process.env.MOCK_BACKEND_PORT || 3001;
