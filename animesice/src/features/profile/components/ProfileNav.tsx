@@ -9,6 +9,7 @@ export type ProfileTab =
   | "gacha"
   | "wishlist"
   | "lists"
+  | "likes"
   | "following"
   | "followers";
 
@@ -21,6 +22,7 @@ const TABS: Array<{ id: ProfileTab; label: string }> = [
   { id: "gacha", label: "Cartas" },
   { id: "wishlist", label: "Wishlist" },
   { id: "lists", label: "Listas" },
+  { id: "likes", label: "Curtidas" },
   { id: "following", label: "Seguindo" },
   { id: "followers", label: "Seguidores" },
 ];

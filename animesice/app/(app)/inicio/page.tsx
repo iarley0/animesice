@@ -1,3 +1,4 @@
+import { Season } from "@/features/profile/components/Season";
 import { Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -51,6 +52,7 @@ export default function HomePage() {
           </Link>
         ))}
       </nav>
+      <Season home />
     </div>
     <div className="mx-auto max-w-shelf px-4 pb-4">
       <DeferredPersonalizedRails />

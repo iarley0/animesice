@@ -317,6 +317,8 @@ export interface CommentRepliesResponse {
 }
 
 export interface PublicUserProfile {
+  discordUserId?: string | null;
+  discordUsername?: string | null;
   isSupporterVip?: boolean;
   isVip?: boolean;
   vipTier?: string | null;
