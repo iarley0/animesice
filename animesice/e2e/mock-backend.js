@@ -203,6 +203,14 @@ const server = http.createServer((req, res) => {
     release?.();
     return json(res, { released: Boolean(release) });
   }
+  const emptyPage = (page = 1, limit = 20) => ({ data: [], meta: { total: 0, page, limit, totalPages: 0 } });
+  if (req.method === 'GET' && p === '/api/users/profile-backgrounds') return json(res, []);
+  if (req.method === 'GET' && p === '/api/comunidade/ranking')
+    return json(res, { season: '2026-T4', seasons: ['2026-T4'], data: [], rules: [], progress: null, totalPages: 0 });
+  if (req.method === 'GET' && p === '/api/community-lists') return json(res, emptyPage());
+  if (req.method === 'GET' && p === '/api/room') return json(res, { rooms: [], recent: [] });
+  if (req.method === 'GET' && p === '/api/anime/tendencias')
+    return json(res, { data: [], weights: { views: 1, additions: 4, comments: 2 } });
   // Catálogo paginado fake — usado pelo spec de paginação do /buscar.
   // Sem filtros retorna [] (comportamento anterior, outros specs dependem).
   const HAS_FILTER = ['search', 'genres', 'status', 'audio', 'format', 'year', 'season', 'sort'].some(
@@ -384,7 +392,7 @@ const server = http.createServer((req, res) => {
     return json(res, { id, name: 'Mock', userName: 'mock', avatar: null, bio: 'Bio here', createdAt: new Date().toISOString(), _count: { comments: 0, ratings: 0, favorites: 0, watchHistories: 0, followers: 0, following: 0 } });
   }
 
-  const emptyPage = (page = 1, limit = 20) => ({ data: [], meta: { total: 0, page, limit, totalPages: 0 } });
+
   const userCommentsMatch = p && (p.match(/^\/api\/users\/([^/]+)\/comments$/) || p.match(/^\/users\/([^/]+)\/comments$/));
   if (req.method === 'GET' && userCommentsMatch) return json(res, emptyPage());
   const userRatingsMatch = p && (p.match(/^\/api\/users\/([^/]+)\/ratings$/) || p.match(/^\/users\/([^/]+)\/ratings$/));
