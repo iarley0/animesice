@@ -110,9 +110,11 @@ export function SiteNav() {
         },
         { href: "/inicio", title: "Início", icon: "home" },
         { href: "/top", title: "Top", icon: "top" },
+        { href: "/tendencias", title: "Tendências", icon: "top" },
+        { href: "/sala", title: "Salas", icon: "feed" },
         { href: "/lancamentos", title: "Lançamentos", icon: "lancamentos" },
         { href: "/calendario", title: "Agenda", icon: "calendario" },
-        { href: "/aleatorio", title: "Aleatório", icon: "aleatorio" },
+        { href: "/aleatorio", title: "Surpreenda-me", icon: "aleatorio" },
         ...(isPrivileged(user)
           ? [{ href: "/admin", title: "Admin", icon: "admin" }]
           : []),

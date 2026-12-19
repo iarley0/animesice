@@ -600,7 +600,7 @@ export const api = {
 
   getAnime: (slug: string) => request<Anime>(`/anime/${slug}`),
 
-  getRandomAnime: () => request<Anime | null>(`/anime/random`),
+  getRandomAnime: (q = new URLSearchParams()) => request<Anime | null>(`/anime/random?${q}`),
 
   getTopAnimes: (limit = 20) => request<Anime[]>(`/anime/top?limit=${limit}`),
 
@@ -1565,6 +1565,8 @@ export const api = {
 
   // --- Rooms (watch party) ---
   createRoom: (body: {
+    isPublic?: boolean;
+    scheduledAt?: string;
     animeSlug: string;
     episodeNumber: number;
     maxParticipants?: number;
@@ -2671,6 +2673,8 @@ export const api = {
 };
 
 export interface RoomInfo {
+  queue?: number[];
+  scheduledAt?: string | null;
   id: string;
   slug: string;
   animeSlug: string;
