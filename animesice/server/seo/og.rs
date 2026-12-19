@@ -10,9 +10,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use image::{
-    DynamicImage, ImageReader, Limits, Rgb, RgbImage,
-    codecs::png::PngEncoder,
-    imageops::FilterType,
+    DynamicImage, ImageReader, Limits, Rgb, RgbImage, codecs::png::PngEncoder, imageops::FilterType,
 };
 use serde_json::Value;
 use std::{io::Cursor, path::Path as FsPath, sync::LazyLock};
@@ -27,7 +25,9 @@ static FONT: LazyLock<FontRef<'static>> =
 
 fn blend_channel(bg: u8, fg: u8, alpha: f32) -> u8 {
     let a = alpha.clamp(0.0, 1.0);
-    (bg as f32 * (1.0 - a) + fg as f32 * a).round().clamp(0.0, 255.0) as u8
+    (bg as f32 * (1.0 - a) + fg as f32 * a)
+        .round()
+        .clamp(0.0, 255.0) as u8
 }
 
 fn blend_pixel(img: &mut RgbImage, x: i32, y: i32, color: [u8; 3], alpha: f32) {
@@ -56,7 +56,15 @@ fn measure_width(text: &str, px: f32, tracking: f32) -> f32 {
     width
 }
 
-fn draw_text(img: &mut RgbImage, text: &str, x: f32, baseline_y: f32, px: f32, tracking: f32, color: [u8; 3]) {
+fn draw_text(
+    img: &mut RgbImage,
+    text: &str,
+    x: f32,
+    baseline_y: f32,
+    px: f32,
+    tracking: f32,
+    color: [u8; 3],
+) {
     let font = &*FONT;
     let scaled = font.as_scaled(PxScale::from(px));
     let mut pen_x = x;
@@ -148,7 +156,11 @@ fn render_fallback() -> Result<Vec<u8>, StatusCode> {
     encode_png(canvas)
 }
 
-fn render_anime_card(title: &str, meta: &str, bg_bytes: Option<Vec<u8>>) -> Result<Vec<u8>, StatusCode> {
+fn render_anime_card(
+    title: &str,
+    meta: &str,
+    bg_bytes: Option<Vec<u8>>,
+) -> Result<Vec<u8>, StatusCode> {
     let mut canvas = RgbImage::from_pixel(WIDTH, HEIGHT, Rgb([8, 12, 18]));
 
     if let Some(bytes) = bg_bytes {
@@ -200,12 +212,28 @@ fn render_anime_card(title: &str, meta: &str, bg_bytes: Option<Vec<u8>>) -> Resu
     let lines = wrap_lines(&truncated, title_px, 920.0, 2);
     let line_height = title_px * 1.15;
 
-    let meta_y = if meta.is_empty() { bottom } else { bottom - 6.0 };
-    let title_bottom_y = if meta.is_empty() { bottom - 6.0 } else { meta_y - 34.0 };
+    let meta_y = if meta.is_empty() {
+        bottom
+    } else {
+        bottom - 6.0
+    };
+    let title_bottom_y = if meta.is_empty() {
+        bottom - 6.0
+    } else {
+        meta_y - 34.0
+    };
     let title_first_y = title_bottom_y - ((lines.len().saturating_sub(1)) as f32 * line_height);
     let eyebrow_y = title_first_y - title_px - 16.0;
 
-    draw_text(&mut canvas, "ANIMESICE", padding, eyebrow_y, eyebrow_px, 2.5, [56, 232, 218]);
+    draw_text(
+        &mut canvas,
+        "ANIMESICE",
+        padding,
+        eyebrow_y,
+        eyebrow_px,
+        2.5,
+        [56, 232, 218],
+    );
     for (idx, line) in lines.iter().enumerate() {
         draw_text(
             &mut canvas,
@@ -218,7 +246,15 @@ fn render_anime_card(title: &str, meta: &str, bg_bytes: Option<Vec<u8>>) -> Resu
         );
     }
     if !meta.is_empty() {
-        draw_text(&mut canvas, meta, padding, meta_y, meta_px, 0.4, [148, 163, 184]);
+        draw_text(
+            &mut canvas,
+            meta,
+            padding,
+            meta_y,
+            meta_px,
+            0.4,
+            [148, 163, 184],
+        );
     }
 
     encode_png(canvas)
@@ -226,11 +262,16 @@ fn render_anime_card(title: &str, meta: &str, bg_bytes: Option<Vec<u8>>) -> Resu
 
 async fn load_background(backend: &Backend, anime: &Value) -> Option<Vec<u8>> {
     for field in ["bannerImage", "coverImage"] {
-        let Some(raw) = anime[field].as_str().map(str::trim).filter(|s| !s.is_empty()) else {
+        let Some(raw) = anime[field]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        else {
             continue;
         };
         if raw.starts_with('/') {
-            if raw.contains(['?', '#', '\\', '\0']) || raw.split('/').any(|s| s == ".." || s == ".") {
+            if raw.contains(['?', '#', '\\', '\0']) || raw.split('/').any(|s| s == ".." || s == ".")
+            {
                 continue;
             }
             if let Ok(public_root) = FsPath::new("public").canonicalize()
@@ -254,7 +295,10 @@ async fn load_background(backend: &Backend, anime: &Value) -> Option<Vec<u8>> {
 
 fn format_meta(anime: &Value) -> String {
     let mut parts = Vec::new();
-    if let Some(rating) = anime["rating"].as_f64().filter(|r| r.is_finite() && *r > 0.0) {
+    if let Some(rating) = anime["rating"]
+        .as_f64()
+        .filter(|r| r.is_finite() && *r > 0.0)
+    {
         parts.push(format!("★ {rating:.2}"));
     }
     if let Some(year) = anime["year"].as_u64() {
@@ -263,12 +307,21 @@ fn format_meta(anime: &Value) -> String {
     if let Some(fmt) = anime["format"].as_str().filter(|s| !s.is_empty()) {
         parts.push(fmt.to_owned());
     }
-    parts.push(if anime["audio"] == "DUBLADO" { "Dublado" } else { "Legendado" }.to_owned());
+    parts.push(
+        if anime["audio"] == "DUBLADO" {
+            "Dublado"
+        } else {
+            "Legendado"
+        }
+        .to_owned(),
+    );
     parts.join("  ·  ")
 }
 
 pub async fn image(Extension(backend): Extension<Backend>, Path(slug): Path<String>) -> Response {
-    let valid = !slug.is_empty() && !slug.contains(['/', '\\', '\0']) && !matches!(slug.as_str(), "." | "..");
+    let valid = !slug.is_empty()
+        && !slug.contains(['/', '\\', '\0'])
+        && !matches!(slug.as_str(), "." | "..");
     let encoded: String = url::form_urlencoded::byte_serialize(slug.as_bytes()).collect();
     let anime = if valid {
         backend.get(&format!("/anime/{encoded}"), 86400).await
@@ -281,15 +334,31 @@ pub async fn image(Extension(backend): Extension<Backend>, Path(slug): Path<Stri
             let title = anime["title"].as_str().unwrap_or("AnimesIce").to_owned();
             let meta = format_meta(&anime);
             let bg = load_background(&backend, &anime).await;
-            let rendered = tokio::task::spawn_blocking(move || render_anime_card(&title, &meta, bg)).await;
+            let rendered =
+                tokio::task::spawn_blocking(move || render_anime_card(&title, &meta, bg)).await;
             match rendered {
-                Ok(Ok(png)) => ("public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800", png),
-                _ => return (StatusCode::INTERNAL_SERVER_ERROR, [(header::CACHE_CONTROL, "no-store")]).into_response(),
+                Ok(Ok(png)) => (
+                    "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800",
+                    png,
+                ),
+                _ => {
+                    return (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        [(header::CACHE_CONTROL, "no-store")],
+                    )
+                        .into_response();
+                }
             }
         }
         _ => match tokio::task::spawn_blocking(render_fallback).await {
             Ok(Ok(png)) => ("no-store", png),
-            _ => return (StatusCode::INTERNAL_SERVER_ERROR, [(header::CACHE_CONTROL, "no-store")]).into_response(),
+            _ => {
+                return (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    [(header::CACHE_CONTROL, "no-store")],
+                )
+                    .into_response();
+            }
         },
     };
 

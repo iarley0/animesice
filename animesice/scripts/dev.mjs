@@ -97,15 +97,21 @@ function schedule() {
   debounceTimer = setTimeout(() => buildAndStart(), 180);
 }
 
-for (const dir of ["app", "src", "server"]) {
+// Watch recursivo (Node no Linux usa inotify por subdiretório). Também
+// observamos arquivos de topo relevantes ao build.
+for (const dir of ["app", "src", "server", "scripts"]) {
   try {
     watch(dir, { recursive: true }, (_event, file) => {
       if (!file) return;
       schedule();
     });
   } catch {
-    // Em sistemas sem suporte a watch recursivo no Linux antigo, o rebuild manual segue disponível.
+    // Fallback não-recursivo (sistemas sem suporte): observa só a raiz do dir.
+    try { watch(dir, () => schedule()); } catch {}
   }
+}
+for (const file of ["package.json", "tsconfig.json"]) {
+  try { watch(file, () => schedule()); } catch {}
 }
 
 function shutdown() {
