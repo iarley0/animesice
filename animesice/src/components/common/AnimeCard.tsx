@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/runtime/link";
 import type { Anime } from "@/types";
 import { safeImageSrc, upgradeImageUrl } from "@/lib/url";
 import { blur } from "@/lib/blur";
@@ -32,7 +32,7 @@ export interface AnimeCardProps {
  * status + áudio. Hover = varredura de sinal (card-scan), não zoom genérico.
  * A arte preenche o card; a UI fica fora da arte.
  *
- * Performance: usa next/image → AVIF/WebP automático. `sizes` correto garante
+ * Performance: usa @/runtime/image → otimizador Rust (/api/image). `sizes` correto garante
  * que o browser baixe o asset certo para a viewport, sem pedir 1 MB em mobile.
  */
 export function AnimeCard({ anime, priority = false, spotlight = true, variant = "standard", rank }: AnimeCardProps) {

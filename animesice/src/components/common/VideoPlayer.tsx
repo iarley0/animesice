@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/runtime/link";
+import { useRouter } from "@/runtime/navigation";
 import type Hls from "hls.js";
 import { safeImageSrc } from "@/lib/url";
 import { api, isProxyEmbed, API_URL } from "@/lib/api";

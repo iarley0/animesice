@@ -96,7 +96,6 @@ export function GachaDeleteCardDialog({
                 className="flex items-center gap-3 border-b border-hairline/50 pb-2 last:border-b-0 last:pb-0"
               >
                 {card.image && (
-                  // eslint-disable-next-line @next/next/no-img-element
                   <img
                     src={card.image}
                     alt=""

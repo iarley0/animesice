@@ -1,12 +1,6 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { GachaOwnedSkins } from "@/components/gacha/GachaOwnedSkins";
 import { GachaLoadoutEditor } from "@/components/gacha/GachaLoadoutEditor";
-
-export const metadata: Metadata = {
-  title: "Minha coleção | AnimeSice",
-  description: "Gerencie suas skins de perfil e personalize suas cartas.",
-};
 
 export default function GachaColecaoPage() {
   return (

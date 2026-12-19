@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
+import Image from "@/runtime/image";
 import { api, ApiError } from "@/lib/api";
 import { useToast } from "@/components/common/ToastProvider";
 import { useAuth } from "@/lib/auth-context";

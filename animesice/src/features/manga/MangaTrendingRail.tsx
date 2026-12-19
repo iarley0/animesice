@@ -1,7 +1,7 @@
 import { Reveal } from "@/components/core/Reveal";
 import { SectionLabel } from "@/components/common/SectionLabel";
 import { MangaCard } from "./MangaCard";
-import { getPopularMangas } from "./popularCatalog";
+import type { Manga } from "./types";
 
 /**
  * Prateleira "Mangás em alta" — espelho do rail "No ar agora"/trending de
@@ -10,8 +10,8 @@ import { getPopularMangas } from "./popularCatalog";
  * (busca compartilhada via `getPopularMangas`, top 12). Catálogo vazio ou
  * indisponível não renderiza nada.
  */
-export async function MangaTrendingRail() {
-  const mangas = (await getPopularMangas()).slice(0, 12);
+export function MangaTrendingRail({ mangas: all }: { mangas: Manga[] }) {
+  const mangas = all.slice(0, 12);
   if (mangas.length === 0) return null;
 
   return (

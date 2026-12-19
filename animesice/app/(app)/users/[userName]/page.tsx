@@ -2,7 +2,7 @@
 
 import { Season, Likes } from "@/features/profile/components/Season";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "@/runtime/navigation";
 import { api, ApiError } from "@/lib/api";
 import type {
   GachaFeatured,
@@ -54,7 +54,7 @@ const TAB_ALIASES: Record<string, ProfileTab> = {
 export default function PublicProfilePage({
   params,
 }: {
-  params: Promise<{ userName: string }>;
+  params: { userName: string };
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -176,7 +176,7 @@ export default function PublicProfilePage({
       setTabLoading(false);
       setActiveTab("overview");
       try {
-        const { userName } = await params;
+        const { userName } = params;
         if (!userName) throw new Error("missing userName");
         const prof = await api.getPublicProfile(userName);
         if (cancelled) return;

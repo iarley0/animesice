@@ -1,9 +1,9 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
-import Image from "next/image";
-import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import Image from "@/runtime/image";
+import Link from "@/runtime/link";
+import { useSearchParams } from "@/runtime/navigation";
 import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
 import * as m from "motion/react-m";
 import { api, ApiError } from "@/lib/api";
@@ -610,7 +610,7 @@ function GachaPageContent() {
 
   async function handleReroll(
     useProtection = false,
-    operationId = crypto.randomUUID(),
+    operationId: string = crypto.randomUUID(),
     retryUncertain = false,
   ) {
     if (

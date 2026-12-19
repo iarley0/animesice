@@ -1,5 +1,5 @@
-import Image from "next/image";
-import Link from "next/link";
+import Image from "@/runtime/image";
+import Link from "@/runtime/link";
 import { memo, type CSSProperties } from "react";
 import { safeImageSrc, isOptimizableImageUrl } from "@/lib/url";
 import { blur } from "@/lib/blur";

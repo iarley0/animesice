@@ -1,3 +1,43 @@
+# [1.29.0](https://github.com/iarley0/animesice/compare/front-v1.28.0...front-v1.29.0) (2026-12-19)
+
+### Bug Fixes
+
+* **frontend:** address review feedback for rustjx migration ([3ee77f5](https://github.com/iarley0/animesice/commit/3ee77f560f143c2d19cb04b06a7a896daa4ee0c8))
+* harden RustJX SSR fallbacks and checkout flow ([f10f736](https://github.com/iarley0/animesice/commit/f10f7360d6ddabd003402165a4f385527b0cfd76))
+
+### Features
+
+* **runtime:** add RustJX server, V8 SSR pipeline, and client runtime adapters ([bb4e7a0](https://github.com/iarley0/animesice/commit/bb4e7a03f52e095d40bf47d4183dd42d083ed76a))
+
+# [1.28.0](https://github.com/iarley0/animesice/compare/front-v1.27.1...front-v1.28.0) (2026-12-19)
+
+### Bug Fixes
+
+* **ads:** só carrega Monetag para quem não é ad-free ([4a5db82](https://github.com/iarley0/animesice/commit/4a5db82a6542d5269819b949e3d64fb110261591))
+* **ci:** corrigir workflows de CI do monorepo ([206eb74](https://github.com/iarley0/animesice/commit/206eb74c4a68b5e24060251748e0746e88d8161c))
+* **gacha:** restore trade-up animation fidelity and reveal flow ([8dacee4](https://github.com/iarley0/animesice/commit/8dacee4038039def7255157c41b6ee75b79ed2bc))
+* **gacha:** retry expired crystal checkout ([b4f5971](https://github.com/iarley0/animesice/commit/b4f5971d783e7c1f0d56025bc5ac654222215df8))
+* **layout:** render inline scripts with Next Script ([32c6387](https://github.com/iarley0/animesice/commit/32c63870185ee611aaf811ad201a5184008ec623))
+* **manga:** remove external Bleach reading section ([7ade431](https://github.com/iarley0/animesice/commit/7ade431309966328225ef207267b8130aa60cc00))
+* **manga:** restore saved chapter position reliably ([523183f](https://github.com/iarley0/animesice/commit/523183fddfa90409caeea3ba98c7629021c28e78))
+* **manga:** stabilize reader progress restoration ([28fd45c](https://github.com/iarley0/animesice/commit/28fd45cf4f18fc1d0b58447c3090e8648b1d9261))
+* **room:** load history after joining room ([d44ff49](https://github.com/iarley0/animesice/commit/d44ff4930bd3036397af5c370d7ab8afd7b89d6a))
+* **watch:** stabilize playback resume and progress tracking ([1c7ca69](https://github.com/iarley0/animesice/commit/1c7ca69ed55168d8ff8095c6ab88ede020594c15))
+
+### Features
+
+* **gacha:** add per-user points reset button to admin players page ([e3dc9ff](https://github.com/iarley0/animesice/commit/e3dc9ff1387506fc4cec1667eb8708ce12f7b0b5))
+* **gacha:** add ranking reset button and rank-only points adjustment ([c2b926e](https://github.com/iarley0/animesice/commit/c2b926e96b548a697c490466a4afab9c7427e6dd))
+* **gacha:** implement three-stage trade-up with animations and shader effects ([ecf5ca5](https://github.com/iarley0/animesice/commit/ecf5ca556c5e6907f531f51d5899b1e2ebc5c375))
+* **gacha:** show global points on profile and manage points in admin ([d3b28f8](https://github.com/iarley0/animesice/commit/d3b28f8f20a1fb7ddf7bec32075ab33a5f44925f))
+* **manga-admin:** add Watchtower settings panel ([9bebabc](https://github.com/iarley0/animesice/commit/9bebabcb2d48b4b6ef8b0ab6b14bae56b8501f3d))
+* **manga:** add manga reading experience ([7750468](https://github.com/iarley0/animesice/commit/7750468f4fa149fee761fccd403b3f6d482f60b1))
+* **manga:** add manga showcase, catalog, detail, reader and library ([13e8204](https://github.com/iarley0/animesice/commit/13e8204c2e82748e474ab6a5874a123eae96e566))
+* **manga:** show MangaLivre sync stats in admin ([0064ff7](https://github.com/iarley0/animesice/commit/0064ff7e6d2ce8478f8303f76ef5511ea28a9d0f))
+* **marketing:** rebuild discovery landing page ([4dd0e8e](https://github.com/iarley0/animesice/commit/4dd0e8e5aebd15c73df00f9c62dcd55501407259))
+* **player:** add AniSkip opening and ending skip controls ([79c6a85](https://github.com/iarley0/animesice/commit/79c6a8538f5d37d24b2a070579ede5255926d585))
+* **vip:** add cosmetics and social profile updates ([4e4a314](https://github.com/iarley0/animesice/commit/4e4a3141ed89f179bbc42c8033e58b72fabfaa23))
+
 ## [1.27.1](https://github.com/1arley/animesice/compare/v1.27.0...v1.27.1) (2026-12-01)
 
 # [1.27.0](https://github.com/1arley/animesice/compare/v1.26.0...v1.27.0) (2026-12-01)

@@ -1427,7 +1427,7 @@ class RollStageEngine {
     const loop = (now) => {
       if (this.destroyed) return;
       this.raf = requestAnimationFrame(loop);
-      const dt = Math.min(0.05, (now - this.last) / 1000 || 0.016);
+      const dt = Math.min(0.25, (now - this.last) / 1000 || 0.016);
       this.last = now;
       this._tick(dt);
     };
@@ -1437,7 +1437,7 @@ class RollStageEngine {
   _tick(dt) {
     if (this.destroyed) return;
     this._step(dt);
-    if (this.renderer && !this.noGL) { this._render(dt); this.renderer.render(this.scene, this.camera); }
+    if (this.renderer && !this.noGL) { this._render(Math.min(dt, 0.05)); this.renderer.render(this.scene, this.camera); }
   }
 
   _step(dt) {

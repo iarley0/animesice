@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { useCallback, useRef, type ComponentProps } from "react";
 import { api } from "@/lib/api";
 

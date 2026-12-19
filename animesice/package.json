@@ -1,11 +1,11 @@
 {
   "name": "animesice",
-  "version": "1.27.1",
+  "version": "1.29.0",
   "private": true,
   "packageManager": "bun@1.4.5",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/dev.mjs",
+    "build": "bun run typecheck && bun run bundle && cargo build --release --locked",
     "check:chunk-recovery": "node scripts/check-chunk-recovery-build.mjs",
     "check:common-box-reward": "node scripts/check-common-box-reward.mjs",
     "check:tier-boxes": "node scripts/check-tier-boxes.mjs",
@@ -19,7 +19,7 @@
     "check:skip-times": "node --experimental-strip-types scripts/check-skip-times.mjs",
     "render:gacha": "node scripts/remotion/render-gacha.mjs",
     "predev": "bun run check:gacha-foils && bun run check:roll-anim-config && bun run check:roll-anim-source && bun run check:event-theme && bun run check:ampulheta",
-    "start": "next start",
+    "start": "./target/release/animesice",
     "test:e2e": "playwright test",
     "test:donations": "node scripts/test-donations-logic.mjs",
     "test:vip": "node scripts/test-vip-logic.mjs",
@@ -52,7 +52,10 @@
     "video:catalog": "bun --cwd=remotion run catalog --",
     "video:audit": "bun --cwd=remotion run audit --",
     "video:studio": "bun --cwd=remotion run studio --",
-    "video:preview": "bun --cwd=remotion run preview --"
+    "video:preview": "bun --cwd=remotion run preview --",
+    "bundle": "node scripts/bundle.mjs",
+    "test:server": "bun run bundle && cargo test --locked",
+    "test:runtime": "node --test scripts/runtime.test.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
@@ -60,7 +63,6 @@
     "hls.js": "^1.5.0",
     "lenis": "^1.3.26",
     "motion": "^13.1.0",
-    "next": "16.4.6",
     "ogl": "^1.0.11",
     "pixi.js": "^8.22.0",
     "react": "^19.0.0",
@@ -80,12 +82,14 @@
     "conventional-changelog-angular": "^9.4.0",
     "conventional-recommended-bump": "^12.1.1",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^16.4.0",
     "postcss": "^8.5.29",
     "tailwindcss": "^4.3.3",
-    "typescript": "^5.9.3"
-  },
-  "trustedDependencies": [
-    "sharp"
-  ]
+    "typescript": "^5.9.3",
+    "esbuild": "^0.27.0",
+    "core-js": "^3.47.0",
+    "typescript-eslint": "8.74.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-jsx-a11y": "6.10.2",
+    "eslint-plugin-react": "7.37.4"
+  }
 }

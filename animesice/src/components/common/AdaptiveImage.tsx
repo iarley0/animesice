@@ -1,6 +1,6 @@
 "use client";
 
-import Image, { type ImageProps } from "next/image";
+import Image, { type ImageProps } from "@/runtime/image";
 import { useState } from "react";
 import { isOptimizableImageUrl } from "@/lib/url";
 

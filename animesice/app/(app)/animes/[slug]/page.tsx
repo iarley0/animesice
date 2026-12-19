@@ -1,13 +1,9 @@
-import { notFound } from "next/navigation";
-import Link from "next/link";
-import type { Metadata } from "next";
-import { cache } from "react";
+import Link from "@/runtime/link";
 import type { Anime } from "@/types";
 import { safeImageSrc, upgradeImageUrl, escapeJsonLd, isOptimizableImageUrl } from "@/lib/url";
 import { AdaptiveImage } from "@/components/common/AdaptiveImage";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { blur } from "@/lib/blur";
-import { serverFetchJson } from "@/lib/api-server";
 
 import { isOnAir } from "@/lib/status";
 import { CommentSection } from "@/features/social/comments";
@@ -20,73 +16,18 @@ import { RelatedSimilarSections } from "@/components/common/RelatedSimilarSectio
 import { PageTitle } from "@/components/ui/PageTitle";
 import { ShareButtons } from "@/components/common/ShareButtons";
 import { PrefetchEpisodeLink } from "@/components/common/PrefetchEpisodeLink";
-import Image from "next/image";
+import Image from "@/runtime/image";
 import { SITE_URL } from "@/lib/site";
 
-export const revalidate = 300;
-
-const getAnime = cache(async (slug: string) => serverFetchJson<Anime>(`/anime/${slug}`, { cache: "force-cache", next: { revalidate: 300, tags: [`anime:${slug}`] } }));
-
-export async function generateStaticParams() {
-  const trending = await serverFetchJson<Pick<Anime, "slug">[]>("/anime/trending?limit=24", {
-    cache: "force-cache",
-    next: { revalidate: 3600 },
-  });
-  return (trending ?? []).map((a) => ({ slug: a.slug }));
-}
-
-export async function generateMetadata({
+export default function AnimeDetailPage({
   params,
+  data,
 }: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
-  const { slug } = await params;
-  const anime = await getAnime(slug);
-  if (!anime) return {};
-
-  const statusText = isOnAir(anime.status) ? "no ar" : "finalizado";
-  const audioText = anime.audio === "DUBLADO" ? "dublado em português" : "legendado";
-  const genresText = anime.genres?.length ? anime.genres.slice(0, 3).map((g) => g.name).join(", ") : "";
-  const episodesText = anime.episodes?.length ? `${anime.episodes.length} episódios` : "";
-  const metaParts = [
-    `Assistir ${anime.title} ${audioText} em HD`,
-    genresText && `Gêneros: ${genresText}`,
-    episodesText,
-    anime.year && `Ano: ${anime.year}`,
-    statusText,
-  ].filter(Boolean);
-  const description = metaParts.join(" · ").slice(0, 160);
-  const ogImage =
-    upgradeImageUrl(anime.bannerImage, anime.slug) ??
-    upgradeImageUrl(anime.coverImage, anime.slug);
-
-  return {
-    title: anime.title,
-    description,
-    alternates: { canonical: `/animes/${slug}` },
-    openGraph: {
-      title: anime.title,
-      description,
-      type: "video.tv_show",
-      ...(ogImage ? { images: [{ url: ogImage }] } : {}),
-    },
-    twitter: {
-      card: "summary_large_image",
-      title: anime.title,
-      description,
-      ...(ogImage ? { images: [ogImage] } : {}),
-    },
-  };
-}
-
-export default async function AnimeDetailPage({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
+  params: { slug: string };
+  data: { anime: Anime; related: Anime[] | null; similar: Anime[] | null };
 }) {
-  const { slug } = await params;
-  const anime = await getAnime(slug);
-  if (!anime) notFound();
+  const { slug } = params;
+  const anime = data.anime;
 
   const episodes = (anime.episodes ?? []).slice().sort((a, b) => a.number - b.number);
   const ongoing = isOnAir(anime.status);
@@ -507,7 +448,7 @@ export default async function AnimeDetailPage({
         )}
       </section>
 
-      <RelatedSimilarSections slug={slug} />
+      <RelatedSimilarSections related={data.related} similar={data.similar} />
 
       <CommentSection animeId={anime.id} />
 

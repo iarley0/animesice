@@ -1,9 +1,8 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { Wordmark } from "@/components/common/Wordmark";
-import { serverFetchJson } from "@/lib/api-server";
 import { safeImageSrc, upgradeImageUrl } from "@/lib/url";
 import type { Anime } from "@/types";
+import type { PageProps } from "@/runtime/page";
 import { Portal } from "./Portal";
 import { SectionLink } from "./SectionLink";
 import { Showcase } from "./Showcase";
@@ -13,21 +12,6 @@ const title = "AnimesIce — Descubra e assista a animes online";
 const description =
   "Encontre animes dublados e legendados, explore os mais bem avaliados pela comunidade e acompanhe a programação semanal.";
 const images = ["/portal/og.webp"];
-
-export const metadata: Metadata = {
-  title: { absolute: title },
-  description,
-  openGraph: {
-    title,
-    description,
-    images,
-    type: "website",
-    locale: "pt_BR",
-    siteName: "AnimesIce",
-    url: "/",
-  },
-  twitter: { title, description, images, card: "summary_large_image" },
-};
 
 const paths = [
   ["Gêneros", "Explore o catálogo por gênero", "/generos"],
@@ -53,12 +37,8 @@ function Arrow() {
   );
 }
 
-export default async function DiscoverPage() {
-  const trending = await serverFetchJson<Anime[]>("/anime/trending?limit=12", {
-    cache: "force-cache",
-    next: { revalidate: 300, tags: ["animes"] },
-  });
-  const picks = (trending ?? []).flatMap(({ title, slug, coverImage }) => {
+export default function DiscoverPage({ data }: PageProps<{ trending: Anime[] | null }>) {
+  const picks = (data.trending ?? []).flatMap(({ title, slug, coverImage }) => {
     const src = safeImageSrc(coverImage, slug);
     return src && slug && title ? [{ title, slug, src, desktopSrc: upgradeImageUrl(src) }] : [];
   });

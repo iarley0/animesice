@@ -1,36 +1,25 @@
-import Image from "next/image";
-import Link from "next/link";
-import type { Metadata } from "next";
-import { getCalendar, type CalendarAnime } from "@/lib/calendar";
+import Image from "@/runtime/image";
+import Link from "@/runtime/link";
+import type { CalendarAnime } from "@/lib/calendar";
 import { safeImageSrc } from "@/lib/url";
 import { blur } from "@/lib/blur";
 import { YearFilter } from "@/components/calendario/YearFilter";
+import { firstParam, type PageProps } from "@/runtime/page";
 
-export const revalidate = 300;
-
-export const metadata: Metadata = {
-  title: "Calendário de animes — Programação semanal de episódios",
-  description: "Calendário semanal de animes — saiba quando cada episódio sai. Acompanhe a programação completa no AnimesIce.",
-  alternates: { canonical: "/calendario" },
-  openGraph: {
-    title: "Calendário de animes | AnimesIce",
-    description: "Calendário semanal de animes — saiba quando cada episódio sai.",
-  },
+type CalendarData = {
+  season: string;
+  year: number;
+  byDay: Array<{ day: number; label: string; animes: CalendarAnime[] }>;
 };
 
-export default async function CalendarioPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ season?: string; year?: string }>;
-}) {
-  const sp = await searchParams;
-  const season = sp.season ?? "";
-  const year = sp.year ?? "";
+export default function CalendarioPage({ searchParams, data }: PageProps<{ calendar: CalendarData | null }>) {
+  const season = firstParam(searchParams.season) ?? "";
+  const year = firstParam(searchParams.year) ?? "";
 
-  const data = await getCalendar(season, year);
-  const byDay = data?.byDay ?? [];
-  const selectedSeason = season || data?.season || "";
-  const selectedYear = year || (data ? String(data.year) : "");
+  const calendar = data.calendar;
+  const byDay = calendar?.byDay ?? [];
+  const selectedSeason = season || calendar?.season || "";
+  const selectedYear = year || (calendar ? String(calendar.year) : "");
 
   return (
     <div className="mx-auto max-w-shelf px-4 py-6">
@@ -72,7 +61,7 @@ export default async function CalendarioPage({
         Horários em JST (horário do Japão), conforme o MyAnimeList.
       </p>
 
-      {!data && (
+      {!calendar && (
         <p role="status" className="mb-4 text-body-sm text-mist">
           Não foi possível carregar o calendário do MyAnimeList agora.
         </p>
@@ -121,7 +110,7 @@ export default async function CalendarioPage({
   );
 }
 
-/** Miniatura 2:3 do calendário (next/image, lazy, dimensões fixas — zero CLS). */
+/** Miniatura 2:3 do calendário (@/runtime/image, lazy, dimensões fixas — zero CLS). */
 function PosterThumb({ anime }: {
   anime: Pick<CalendarAnime, "id" | "title" | "coverImage">;
 }) {

@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
-import Link from "next/link";
+import Image from "@/runtime/image";
+import Link from "@/runtime/link";
 import { safeImageSrc } from "@/lib/url";
 import { blur } from "@/lib/blur";
 import { timeAgo } from "@/lib/time";

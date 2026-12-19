@@ -1,7 +1,7 @@
 "use client";
 
-import Image from "next/image";
-import Link from "next/link";
+import Image from "@/runtime/image";
+import Link from "@/runtime/link";
 import { useCallback, useEffect, useState } from "react";
 import { GachaPrizeRoulette } from "@/components/gacha/GachaPrizeRoulette";
 import { api } from "@/lib/api";
@@ -12,12 +12,15 @@ import type {
   GachaRouletteSpinResult,
 } from "@/types";
 
-const DATE_FMT = new Intl.DateTimeFormat("pt-BR", {
-  day: "2-digit",
-  month: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+let dateFmt: Intl.DateTimeFormat | null = null;
+function getDateFmt() {
+  return (dateFmt ??= new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }));
+}
 
 export function GachaRewardsHub() {
   const { user, loading: authLoading } = useAuth();
@@ -405,7 +408,7 @@ export function GachaRewardsHub() {
                       </p>
                     </div>
                     <time className="font-mono text-caption text-mist">
-                      {DATE_FMT.format(new Date(spin.createdAt))}
+                      {getDateFmt().format(new Date(spin.createdAt))}
                     </time>
                   </li>
                 ))}
@@ -431,7 +434,7 @@ export function GachaRewardsHub() {
                     </p>
                   </div>
                   <time className="font-mono text-caption text-mist">
-                    {DATE_FMT.format(new Date(ev.createdAt))}
+                    {getDateFmt().format(new Date(ev.createdAt))}
                   </time>
                 </li>
               ))}

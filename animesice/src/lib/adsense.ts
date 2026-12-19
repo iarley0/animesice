@@ -5,14 +5,14 @@
  * vale no bundle do servidor e no do cliente.
  */
 export const ADSENSE_CLIENT =
-  process.env.NEXT_PUBLIC_ADSENSE_CLIENT || "ca-pub-2885915887212760";
+  process.env.PUBLIC_ADSENSE_CLIENT || "ca-pub-2885915887212760";
 
 /**
  * Ad unit usado nos slots (painel do AdSense → Anúncios → Unidades de
  * anúncio). Vazio = nenhum slot renderizado, sem caixa vazia no layout.
  * Cada posição pode sobrescrever via prop `slot` do AdSlot.
  */
-export const ADSENSE_SLOT = process.env.NEXT_PUBLIC_ADSENSE_SLOT || "";
+export const ADSENSE_SLOT = process.env.PUBLIC_ADSENSE_SLOT || "";
 
 /**
  * Injeta o script do AdSense sob demanda (deduplicado).

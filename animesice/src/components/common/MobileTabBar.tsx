@@ -1,7 +1,7 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import Link from "@/runtime/link";
+import { usePathname } from "@/runtime/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { Avatar } from "@/components/common/Avatar";
 import { displayName } from "@/lib/displayName";

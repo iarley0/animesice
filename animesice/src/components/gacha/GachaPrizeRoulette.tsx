@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import Image from "@/runtime/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";

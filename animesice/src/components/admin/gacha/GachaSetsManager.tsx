@@ -233,7 +233,6 @@ export function GachaSetsManager({
                 <div>
                   <div className="flex gap-3 items-start">
                     {set.coverImage ? (
-                      // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={set.coverImage}
                         alt=""

@@ -1,5 +1,5 @@
 /**
- * Runs before React hydrates so failures in Next's bootstrap chunks can still
+ * Runs before React hydrates so failures in RustJX's bootstrap chunks can still
  * be recovered. Keep this as plain ES5-compatible JavaScript: it is injected
  * verbatim into the document head.
  */
@@ -26,7 +26,7 @@ function recover(value,asset){
 window.addEventListener('error',function(event){
   var target=event.target;
   var source=target&&(target.tagName==='SCRIPT'?target.src:(target.tagName==='LINK'&&target.rel==='stylesheet'?target.href:''));
-  var asset=typeof source==='string'&&source.indexOf('/_next/static/')!==-1;
+  var asset=typeof source==='string'&&(source.indexOf(location.origin+'/chunks/')===0||source.indexOf(location.origin+'/assets/rustjx-v1-')===0);
   recover(event.error||event,asset);
 },true);
 window.addEventListener('unhandledrejection',function(event){recover(event.reason,false)});

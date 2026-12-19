@@ -1,7 +1,7 @@
 import { Season } from "@/features/profile/components/Season";
 import { Suspense } from "react";
-import Link from "next/link";
 import type { Metadata } from "next";
+import Link from "@/runtime/link";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { DeferredPersonalizedRails } from "@/components/common/DeferredPersonalizedRails";
 import { CatalogSections, LatestSection, RecentSection, SectionFallback, TrendingHeroSection, TrendingSection } from "@/components/home/HomeSections";

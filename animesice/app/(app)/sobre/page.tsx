@@ -1,14 +1,6 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { SITE_URL } from "@/lib/site";
 import { escapeJsonLd } from "@/lib/url";
-
-export const metadata: Metadata = {
-  title: "Sobre o AnimesIce",
-  description:
-    "Conheça o AnimesIce, sua proposta editorial, as fontes das informações do catálogo e os canais de contato.",
-  alternates: { canonical: "/sobre" },
-};
 
 export default function SobrePage() {
   return (

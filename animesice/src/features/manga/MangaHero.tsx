@@ -1,8 +1,8 @@
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { blur } from "@/lib/blur";
 import { AdaptiveImage } from "@/components/common/AdaptiveImage";
-import { getPopularMangas } from "./popularCatalog";
 import { mangaCoverUrl, mangaStatusLabel } from "./helpers";
+import type { Manga } from "./types";
 
 /**
  * Destaque de mangá na home — espelho do hero de anime (HomeHero/HeroUI),
@@ -25,8 +25,8 @@ import { mangaCoverUrl, mangaStatusLabel } from "./helpers";
  * para a página da obra (`/mangas/:slug`, onde a lista de capítulos
  * decide a leitura) — nenhum link de capítulo é fabricado aqui.
  */
-export async function MangaHero() {
-  const [manga] = await getPopularMangas();
+export function MangaHero({ mangas }: { mangas: Manga[] }) {
+  const [manga] = mangas;
   if (!manga) return null;
 
   const detailHref = `/mangas/${encodeURIComponent(manga.slug)}`;
@@ -81,7 +81,6 @@ export async function MangaHero() {
                   quality={80}
                 />
               ) : (
-                // eslint-disable-next-line @next/next/no-img-element -- SVG local: next/image recusaria otimizar
                 <img
                   src={mangaCoverUrl(null)}
                   alt={`Capa indisponível para ${manga.title}`}

@@ -1,10 +1,6 @@
 import { CrystalVideoClean } from "@/components/animesice/CrystalVideoClean";
 import { CrystalVideoPreview } from "@/components/animesice/CrystalVideoPreview";
 
-export const metadata = {
-  title: "Teste do cristal animado",
-};
-
 export default function TestCrystalPage() {
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-10 bg-[#05080E] px-6">

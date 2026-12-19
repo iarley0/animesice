@@ -17,7 +17,7 @@ export function SearchField({
     <span className={`relative block min-w-0 ${containerClassName}`}>
       {icon && (
         <svg
-          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-mist-soft"
+          className="pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 text-mist-soft"
           width="16"
           height="16"
           viewBox="0 0 16 16"

@@ -1,4 +1,4 @@
-import Image from "next/image";
+import Image from "@/runtime/image";
 import { safeImageSrc, isOptimizableImageUrl } from "@/lib/url";
 import { blur } from "@/lib/blur";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import Image from "@/runtime/image";
 import { useTransform, type MotionValue } from "motion/react";
 import * as m from "motion/react-m";
 import { blur } from "@/lib/blur";

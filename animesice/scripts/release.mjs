@@ -41,7 +41,8 @@ try {
   writeFileSync(tempPackagePath, JSON.stringify({ ...currentPackage, version: nextVersion }));
   const notes = run('conventional-changelog', [
     '--preset', 'angular',
-    '--tag-prefix', 'v',
+    '--tag-prefix', 'front-v',
+    '--commit-path', '.',
     '--release-count', '1',
     '--stdout',
     '--infile', devNull,

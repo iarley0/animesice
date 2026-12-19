@@ -67,7 +67,6 @@ export function TiltedCard({
   if (reduceMotion || !imageSrc) {
     return (
       <figure className={containerClassName} aria-label={captionText || altText || undefined}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={imageSrc ?? undefined}
           alt={altText}
