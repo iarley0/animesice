@@ -1,0 +1,17 @@
+[
+  {
+    "id": "pepper-and-carrot",
+    "adapter": "local-dir",
+    "sourceWorkUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
+    "language": "pt-BR",
+    "enabled": true
+  },
+  {
+    "id": "pepper-and-carrot-en",
+    "adapter": "local-dir",
+    "sourceWorkUrl": "https://www.peppercarrot.com/pt/webcomic-sources/ep01_Potion-of-Flight.html",
+    "language": "en",
+    "enabled": true,
+    "mangaSlug": "pepper-and-carrot"
+  }
+]

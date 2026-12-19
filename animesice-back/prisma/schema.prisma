@@ -1,0 +1,2222 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  ADMIN
+  SUPERADMIN
+}
+
+enum AudioType {
+  LEGENDADO
+  DUBLADO
+}
+
+enum AnimeFormat {
+  TV
+  MOVIE
+  OVA
+  ONA
+  SPECIAL
+  MUSIC
+}
+
+enum AnimeSeason {
+  WINTER
+  SPRING
+  SUMMER
+  FALL
+}
+
+enum WatchStatus {
+  PLANNING
+  WATCHING
+  COMPLETED
+  ON_HOLD
+  DROPPED
+}
+
+enum NotificationType {
+  NEW_EPISODE
+  COMMENT_REPLY
+  COMMENT_LIKE
+  MODERATION_ACTION
+  SYSTEM
+  POST_LIKE
+  POST_COMMENT
+  NEW_FOLLOW
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+}
+
+/// Finalidade de um comunicado enviado pela administração.
+enum AdminNotificationCategory {
+  THANKS
+  ANNOUNCEMENT
+  UPDATE
+  EVENT
+  COMPENSATION
+  GENERAL
+  CUSTOM
+}
+
+/// Público-alvo de um comunicado administrativo.
+enum AdminNotificationAudience {
+  SINGLE
+  SELECTED
+  GLOBAL
+}
+
+enum ReportTargetType {
+  COMMENT
+  ROOM_MESSAGE
+  USER
+  ANIME
+  POST
+  POST_COMMENT
+}
+
+enum ReportReason {
+  SPAM
+  HARASSMENT
+  NSFW
+  SPOILER
+  ILLEGAL
+  OTHER
+}
+
+enum ReportStatus {
+  PENDING
+  REVIEWING
+  RESOLVED
+  DISMISSED
+}
+
+enum ModerationActionType {
+  WARN
+  MUTE
+  BAN
+  DELETE_CONTENT
+}
+
+enum ContentStatus {
+  VISIBLE
+  HIDDEN_BY_MOD
+}
+
+enum FeedbackType {
+  SUGGESTION
+  BUG
+  REQUEST
+}
+
+enum FeedbackStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+  WONT_FIX
+  COMPLETED
+  REJECTED
+}
+
+enum WishlistPriority {
+  LOW
+  NORMAL
+  HIGH
+}
+
+model User {
+  supporterVipUntil          DateTime?                  @db.Timestamptz(6)
+  vipTier                    String?
+  vipExpiresAt               DateTime?                  @db.Timestamptz(6)
+  vipAccumulatedDays         Int                        @default(0)
+  vipExpiryNotifiedFor       DateTime?                  @db.Timestamptz(6)
+  vipNameStyle               String?
+  vipAvatarFrame             String?
+  discordUserId              String?                    @unique
+  discordUsername            String?
+  discordAvatar              String?
+  discordLinkedAt            DateTime?                  @db.Timestamptz(6)
+  discordRoleSyncStatus      DiscordRoleSyncStatus      @default(UNLINKED)
+  discordRoleSyncedAt        DateTime?                  @db.Timestamptz(6)
+  vipOrders                  VipOrder[]
+  donations                 Donation[]
+  gachaItemListings         GachaItemListing[]
+  mangaEntries              MangaEntry[]
+  mangaProgress             MangaProgress[]
+  id                        String                     @id @default(uuid())
+  email                     String                     @unique
+  password                  String
+  name                      String?
+  userName                  String?                    @unique
+  role                      Role                       @default(USER)
+  isVerified                Boolean                    @default(false)
+  avatar                    String?
+  profileCover              String?
+  /// Recorte do avatar e da capa, em coordenadas da imagem original.
+  /// {x, y} = 0..100 (% do tamanho exibido), {scale} = 1..3 (zoom do crop).
+  /// null = usa o enquadramento padrão do CSS. Guardado em % para que a
+  /// mesma configuração sirva a qualquer resolução de exibição.
+  avatarCrop                Json?
+  profileCoverCrop          Json?
+  /// Preset de fundo de perfil (galeria administrada no painel).
+  profileBackgroundId       String?
+  profileBackground         ProfileBackground?         @relation("ProfileBackground", fields: [profileBackgroundId], references: [id], onDelete: SetNull)
+  /// Seções do showcase do perfil, na ordem em que devem aparecer.
+  /// Valores permitidos: FEATURED, FAVORITES, COLLECTION, MEDALS.
+  showcaseSections          String[]                   @default(["FEATURED", "FAVORITES", "COLLECTION", "MEDALS"])
+  bio                       String?
+  myAnimeList               String?
+  suspendedUntil            DateTime?
+  suspendedReason           String?
+  createdAt                 DateTime                   @default(now())
+  updatedAt                 DateTime                   @updatedAt
+  refreshTokens             RefreshToken[]
+  emailChangeTokens         EmailChangeToken[]
+  passwordResetTokens       PasswordResetToken[]
+  emailVerificationCodes    EmailVerificationCode[]
+  comments                  Comment[]
+  adminAuditLogs            AdminAuditLog[]            @relation("AdminActions")
+  ratings                   Rating[]
+  favorites                 Favorite[]
+  watchHistories            WatchHistory[]
+  watchRewards              WatchReward[]
+  notifications             Notification[]
+  adminNotifications        AdminNotification[]        @relation("AdminNotifications")
+  commentLikes              CommentLike[]
+  rooms                     Room[]
+  roomMessages              RoomMessage[]
+  animeList                 UserAnimeList[]
+  notificationPreferences   NotificationPreference[]
+  reportsFiled              Report[]                   @relation("ReportReporter")
+  moderationActions         ModerationAction[]
+  moderatedReports          Report[]                   @relation("ReportModerator")
+  moderationActionsGiven    ModerationAction[]         @relation("ModerationModerator")
+  animeRequests             AnimeRequest[]             @relation("AnimeRequestUser")
+  animeRequestVotes         AnimeRequestVote[]         @relation("AnimeRequestVoteUser")
+  siteFeedbacks             SiteFeedback[]             @relation("SiteFeedbackUser")
+  siteFeedbackUpvotes       SiteFeedbackUpvote[]
+  privacySettings           PrivacySettings?
+  userCards                 UserCard[]
+  originalUserCards         UserCard[]                 @relation("OriginalUserCards")
+  featuredUserCardId        String?                    @unique
+  featuredUserCard          UserCard?                  @relation("FeaturedUserCard", fields: [featuredUserCardId], references: [id], onDelete: SetNull)
+  featuredStartedAt         DateTime?                  @db.Timestamptz(6)
+  featuredSettledAt         DateTime?                  @db.Timestamptz(6)
+  featuredRemainder         BigInt                     @default(0)
+  favoriteCollectionId      String?
+  favoriteCollection        GachaCollection?           @relation("FavoriteGachaCollection", fields: [favoriteCollectionId], references: [id], onDelete: SetNull)
+  pinnedCollectionIds       String[]                   @default([])
+  favoriteGachaCardIds      String[]                   @default([])
+  gachaDiscoveries          GachaCardDiscovery[]
+  gachaCollectionProgress   GachaCollectionProgress[]
+  gachaRollDays             GachaRollDay[]
+  gachaSpins                GachaSpin[]
+  gachaClaimLock            GachaClaimLock?
+  crystalEvents             CrystalEvent[]
+  gachaDailyBonus           GachaDailyBonus?
+  gachaBypasses             GachaBypass[]
+  gachaListings             GachaListing[]
+  legacyPointsBalance       Int                        @default(0) @map("pointsBalance")
+  /// Legado: não entra mais no cálculo. O Global Points efetivo é a soma
+  /// dinâmica de value das UserCards ACTIVE do usuário (ver
+  /// GachaService.effectiveGachaPoints), independente de rankedValue e de
+  /// ajustes manuais; a coluna segue só por compatibilidade com o script
+  /// único scripts/reset-gacha-rank.ts.
+  globalPoints              Int                        @default(0) @map("global_points")
+  /// Ajuste manual de admin sobre o rank (RANK/BOTH). Rank efetivo =
+  /// SUM(rankedValue) + rankPointsAdjustment, com mínimo 0 (nunca negativo).
+  rankPointsAdjustment      Int                        @default(0) @map("rank_points_adjustment")
+  crystalBalance            Int                        @default(0)
+  crystalReserved           Int                        @default(0)
+  gachaMarketBlockedAt      DateTime?                  @db.Timestamptz(6)
+  gachaMarketBlockReason    String?
+  legacyPointEvents         GachaPointEvent[]
+  gachaCosmetics            String[]                   @default([])
+  gachaCardBack             String?
+  /// Cósméticos equipados (loadout único). A capa segue em gachaCardBack por
+  /// compatibilidade; moldura e destaque ficam aqui, {FRAME?: key, HIGHLIGHT?: key}.
+  gachaLoadout              Json?
+  gachaWishlistPublic       Boolean                    @default(true)
+  gachaCardWishlists        GachaCardWishlist[]
+  gachaSetWishlists         GachaSetWishlist[]
+  gachaSkins                UserGachaSkin[]
+  equippedGachaSkinId       String?
+  equippedGachaSkin         GachaSkin?                 @relation("EquippedGachaSkin", fields: [equippedGachaSkinId], references: [id], onDelete: SetNull)
+  nextGachaSkinSpinAt       DateTime?                  @db.Timestamptz(6)
+  gachaInventory            GachaInventory?
+  gachaRouletteSpins        GachaRouletteSpin[]
+  gachaItemOperations       GachaItemOperation[]
+  gachaRetention            GachaRetention?
+  gachaDailyClaims          GachaDailyClaim[]
+  gachaOpeningDays          GachaOpeningDay[]
+  gachaOpenings             GachaOpening[]
+  crystalPurchases          CrystalPurchase[]
+  crystalRedemptions        CrystalCodeRedemption[]
+  gachaBuyOrders            GachaBuyOrder[]
+  gachaSkinListings         GachaSkinListing[]
+  gachaMarketOffersSent     GachaMarketOffer[]         @relation("MarketOfferSender")
+  gachaMarketOffersReceived GachaMarketOffer[]         @relation("MarketOfferRecipient")
+  gachaOfficialOffers       GachaOfficialOffer[]
+  gachaMarketVisits         GachaMarketVisit[]
+  gachaMarketMissions       GachaMarketMission[]
+  gachaOfficialOfferReveals GachaOfficialOfferReveal[]
+  gachaSalesAsSeller        GachaMarketSale[]          @relation("GachaSaleSeller")
+  gachaSalesAsBuyer         GachaMarketSale[]          @relation("GachaSaleBuyer")
+  posts                     Post[]
+  postLikes                 PostLike[]
+  postComments              PostComment[]
+  postShares                PostShare[]
+  following                 Follow[]                   @relation("Follower")
+  followers                 Follow[]                   @relation("Followee")
+}
+
+model Manga {
+  id                String         @id @default(uuid())
+  slug              String         @unique
+  title             String
+  alternativeTitles String[]       @default([])
+  synopsis          String
+  author            String?
+  artist            String?
+  genres            String[]       @default([])
+  languages         String[]       @default([])
+  status            MangaStatus    @default(ONGOING)
+  coverUrl          String?
+  enabled           Boolean        @default(true)
+  updatedAt         DateTime       @updatedAt
+  chapters          MangaChapter[]
+  entries           MangaEntry[]
+
+  @@index([enabled, updatedAt])
+}
+
+enum MangaStatus {
+  ONGOING
+  COMPLETED
+  HIATUS
+  CANCELLED
+}
+
+model MangaChapter {
+  id          String          @id
+  mangaId     String
+  manga       Manga           @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+  number      Float
+  title       String
+  language    String
+  enabled     Boolean         @default(true)
+  publishedAt DateTime        @default(now())
+  pages       MangaPage[]
+  progress    MangaProgress[]
+
+  @@unique([mangaId, number, language])
+  @@index([mangaId, enabled, number])
+}
+
+model MangaPage {
+  id        String       @id @default(uuid())
+  chapterId String
+  chapter   MangaChapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  order     Int
+  bytes     Bytes
+  mime      String
+  width     Int
+  height    Int
+  hash      String
+  enabled   Boolean      @default(true)
+
+  @@unique([chapterId, order])
+  @@index([chapterId, enabled, order])
+}
+
+model MangaEntry {
+  userId    String
+  mangaId   String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  manga     Manga           @relation(fields: [mangaId], references: [id], onDelete: Cascade)
+  favorite  Boolean         @default(false)
+  following Boolean         @default(false)
+  updatedAt DateTime        @updatedAt
+  progress  MangaProgress[]
+
+  @@id([userId, mangaId])
+  @@index([mangaId, following, favorite])
+  @@index([userId, updatedAt])
+}
+
+model MangaProgress {
+  userId    String
+  chapterId String
+  mangaId   String
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chapter   MangaChapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  entry     MangaEntry   @relation(fields: [userId, mangaId], references: [userId, mangaId], onDelete: Cascade)
+  page      Int
+  completed Boolean      @default(false)
+  updatedAt DateTime     @updatedAt
+
+  @@id([userId, chapterId])
+  @@index([userId, updatedAt])
+}
+
+/// Preset da galeria de fundos de perfil — controlado pelo painel admin.
+/// A imagem fica em `imageUrl` (mesmo padrão de GachaSkin), sem upload:
+/// o admin aponta a URL e o front consome direto.
+model ProfileBackground {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  name      String
+  imageUrl  String
+  vipOnly   Boolean  @default(false)
+  enabled   Boolean  @default(true)
+  sort      Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users User[] @relation("ProfileBackground")
+}
+
+/// Configuração global do site (chave-valor) — persistida no DB, com
+/// fallback para env vars quando a chave não foi gravada.
+model SiteSetting {
+  key   String  @id
+  value String?
+}
+
+model Donation {
+  id                String   @id @default(uuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amountCents       Int
+  message           String?
+  anonymous         Boolean  @default(false)
+  messageHidden     Boolean  @default(false)
+  nameHidden        Boolean  @default(false)
+  vipDays           Int
+  status            String   @default("PENDING")
+  idempotencyKey    String
+  reference         String?  @unique
+  checkoutUrl       String?
+  expiresAt         DateTime? @db.Timestamptz(6)
+  confirmedAt       DateTime? @db.Timestamptz(6)
+  reversedAt        DateTime? @db.Timestamptz(6)
+  createdAt         DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([userId, idempotencyKey])
+  @@index([status, confirmedAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model DonationSnooze {
+  subjectKey   String
+  dayKey       String
+  count        Int      @default(0)
+  snoozedUntil DateTime? @db.Timestamptz(6)
+  @@id([subjectKey, dayKey])
+  @@index([snoozedUntil])
+}
+
+/// Artigos editoriais gerenciados pelo CMS do painel administrativo.
+model BlogPost {
+  id          String    @id @default(uuid())
+  slug        String    @unique
+  title       String
+  description String
+  content     String
+  category    String
+  published   Boolean   @default(false)
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([published, publishedAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+}
+
+/// Preferências de privacidade por usuário.
+model PrivacySettings {
+  userId        String  @id
+  user          User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  profilePublic Boolean @default(true)
+  showActivity  Boolean @default(true)
+  showFavorites Boolean @default(true)
+  showRatings   Boolean @default(true)
+  showGacha     Boolean @default(true)
+}
+
+model EmailVerificationCode {
+  id        String   @id @default(uuid())
+  codeHash  String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model RefreshToken {
+  id         String    @id @default(cuid())
+  token      String    @unique
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  family     String    @default("")
+  replacedAt DateTime?
+  expiresAt  DateTime
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([family])
+}
+
+model EmailChangeToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  newEmail  String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Anime {
+  id                      String                        @id @default(uuid())
+  slug                    String                        @unique
+  title                   String
+  synopsis                String?
+  coverImage              String?
+  bannerImage             String?
+  rating                  Float?                        @default(0)
+  ageRating               String?                       @default("A14")
+  status                  String                        @default("LANCAMENTO")
+  audio                   AudioType                     @default(LEGENDADO)
+  format                  AnimeFormat?                  @default(TV)
+  year                    Int?
+  season                  AnimeSeason?
+  studios                 String[]
+  themes                  String[]
+  alternativeTitles       String[]
+  japaneseTitle           String?
+  source                  String?
+  releaseDate             DateTime?
+  endDate                 DateTime?
+  episodeCount            Int?
+  anilistId               Int?                          @unique
+  malId                   Int?                          @unique
+  externalUrl             String?
+  externalSource          String?
+  published               Boolean                       @default(true)
+  catalogAbsentChecks     Int                           @default(0)
+  catalogAbsenceCheckedAt DateTime?
+  catalogUnpublished      Boolean                       @default(false)
+  editorialSynopsis       String?
+  editorialWhereToWatch   String?
+  editorialDubbingInfo    String?
+  editorialSeasonsInfo    String?
+  episodes                Episode[]
+  sourceMappings          AnimeSource[]
+  genres                  Genre[]
+  comments                Comment[]
+  ratings                 Rating[]
+  favorites               Favorite[]
+  animeSchedules          AnimeSchedule[]
+  animeList               UserAnimeList[]
+  posts                   Post[]
+  cards                   Card[]
+  cardAppearances         CardAnimeAppearance[]
+  gachaSetAnime           GachaSetAnime[]
+  gachaRelationSources    GachaAnimeRelationCandidate[] @relation("GachaRelationSource")
+  gachaRelationTargets    GachaAnimeRelationCandidate[] @relation("GachaRelationTarget")
+  gachaSetWishlists       GachaSetWishlist[]
+  createdAt               DateTime                      @default(now())
+  updatedAt               DateTime                      @updatedAt
+
+  @@index([slug])
+  @@index([rating])
+  @@index([year])
+  @@index([season])
+  @@index([format])
+  @@index([audio])
+  @@index([published])
+  @@index([createdAt])
+  @@index([published, createdAt(sort: Desc)])
+  @@index([published, rating(sort: Desc)])
+}
+
+model AnimeSchedule {
+  id        String   @id @default(uuid())
+  animeId   String
+  anime     Anime    @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  dayOfWeek Int
+  time      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([animeId, dayOfWeek])
+  @@index([dayOfWeek])
+}
+
+model Episode {
+  id              String           @id @default(uuid())
+  season          Int              @default(1)
+  number          Int
+  title           String?
+  thumbnailUrl    String?
+  videoUrl        String?
+  embedUrl        String?
+  duration        String?
+  views           Int              @default(0)
+  dateModified    DateTime?
+  sourceId        String?
+  videoBroken     Boolean          @default(false)
+  videoCheckedAt  DateTime?
+  repairQueuedAt  DateTime?
+  anime           Anime            @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  animeId         String
+  comments        Comment[]
+  streamingTokens StreamingToken[]
+  watchHistories  WatchHistory[]
+  watchRewards    WatchReward[]
+  sources         EpisodeSource[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@unique([animeId, season, number])
+  @@index([animeId])
+  @@index([animeId, season])
+  @@index([animeId, number, season])
+  @@index([dateModified])
+  @@index([repairQueuedAt])
+}
+
+model AnimeSource {
+  id          String    @id @default(uuid())
+  animeId     String
+  anime       Anime     @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  sourceId    String
+  externalUrl String
+  externalKey String?
+  audio       AudioType
+  confidence  Float     @default(1)
+  verifiedAt  DateTime?
+  lastError   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([animeId, sourceId])
+  @@index([sourceId, externalKey])
+}
+
+model EpisodeSource {
+  id                  String    @id @default(uuid())
+  episodeId           String
+  episode             Episode   @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  sourceId            String
+  pageUrl             String
+  externalKey         String?
+  audio               AudioType
+  verifiedAt          DateTime?
+  lastError           String?
+  mediaHost           String?
+  mediaHostVerifiedAt DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@unique([episodeId, sourceId])
+  @@index([sourceId, externalKey])
+  @@index([mediaHostVerifiedAt])
+}
+
+model Genre {
+  id     String  @id @default(uuid())
+  slug   String  @unique
+  name   String  @unique
+  animes Anime[]
+}
+
+model Comment {
+  id        String        @id @default(uuid())
+  content   String
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  animeId   String?
+  anime     Anime?        @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  episodeId String?
+  episode   Episode?      @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  parentId  String?
+  parent    Comment?      @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   Comment[]     @relation("CommentReplies")
+  likes     CommentLike[]
+  edited    Boolean       @default(false)
+  status    ContentStatus @default(VISIBLE)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([animeId])
+  @@index([episodeId])
+  @@index([userId])
+  @@index([parentId])
+  @@index([status])
+}
+
+model CommentLike {
+  userId    String
+  commentId String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comment   Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, commentId])
+  @@index([commentId])
+}
+
+model Rating {
+  userId    String
+  animeId   String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  anime     Anime    @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  score     Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@id([userId, animeId])
+  @@index([animeId])
+}
+
+model UserAnimeList {
+  userId          String
+  animeId         String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  anime           Anime       @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  status          WatchStatus @default(PLANNING)
+  episodesWatched Int         @default(0)
+  score           Int?
+  notes           String?
+  rewatchCount    Int         @default(0)
+  private         Boolean     @default(false)
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  @@id([userId, animeId])
+  @@index([animeId])
+  @@index([animeId, status])
+  @@index([userId, status])
+  @@index([userId, updatedAt])
+}
+
+model NotificationPreference {
+  id      String              @id @default(uuid())
+  userId  String
+  user    User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  typeId  NotificationType
+  channel NotificationChannel
+  enabled Boolean             @default(true)
+
+  @@unique([userId, typeId, channel])
+  @@index([userId])
+}
+
+model Favorite {
+  userId    String
+  animeId   String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  anime     Anime    @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, animeId])
+  @@index([animeId])
+  @@index([userId, createdAt])
+}
+
+model WatchHistory {
+  userId    String
+  episodeId String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  episode   Episode  @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  progress  Int      @default(0)
+  duration  Int?
+  completed Boolean  @default(false)
+  watchedAt DateTime @default(now())
+
+  @@id([userId, episodeId])
+  @@index([userId, watchedAt])
+  @@index([userId, completed, watchedAt(sort: Desc)])
+}
+
+model Notification {
+  id                  String                     @id @default(uuid())
+  userId              String
+  user                User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type                String
+  title               String
+  body                String?
+  linkUrl             String?
+  read                Boolean                    @default(false)
+  claimed             Boolean                    @default(false)
+  createdAt           DateTime                   @default(now())
+  actorId             String?
+  targetId            String?
+  /// Comunicado administrativo que originou esta notificação (quando houver).
+  adminNotificationId String?
+  adminNotification   AdminNotification?         @relation(fields: [adminNotificationId], references: [id], onDelete: SetNull)
+  /// Categoria do comunicado, copiada para exibição sem depender do join.
+  adminCategory       AdminNotificationCategory?
+
+  @@index([userId, read])
+  @@index([userId, createdAt])
+  @@index([userId, read, createdAt(sort: Desc)])
+  @@index([userId, type, actorId, targetId, createdAt])
+  @@index([adminNotificationId])
+}
+
+/// Envio administrativo (campanha) de notificações internas.
+/// Guarda o conteúdo, o público e a contagem de destinatários para auditoria
+/// e histórico, sem duplicar as linhas de Notification.
+model AdminNotification {
+  id             String                    @id @default(uuid())
+  adminId        String
+  admin          User                      @relation("AdminNotifications", fields: [adminId], references: [id], onDelete: Cascade)
+  category       AdminNotificationCategory
+  audience       AdminNotificationAudience
+  title          String
+  body           String
+  linkUrl        String?
+  /// Chave de idempotência gerada pelo cliente; impede reenvio em duplo clique/retry.
+  dedupeKey      String?
+  recipientCount Int                       @default(0)
+  createdAt      DateTime                  @default(now())
+  notifications  Notification[]
+
+  @@unique([adminId, dedupeKey])
+  @@index([createdAt])
+  @@index([category, createdAt])
+}
+
+model Room {
+  id              String   @id @default(uuid())
+  slug            String   @unique
+  creatorId       String
+  creator         User     @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  animeSlug       String
+  episodeNumber   Int
+  maxParticipants Int      @default(20)
+  expiresAt       DateTime
+  lastActivityAt  DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  messages RoomMessage[]
+
+  @@index([creatorId])
+  @@index([animeSlug, episodeNumber])
+  @@index([expiresAt])
+}
+
+model RoomMessage {
+  id        String   @id @default(uuid())
+  roomId    String
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content   String
+  createdAt DateTime @default(now())
+
+  @@index([roomId, createdAt])
+  @@index([userId])
+}
+
+model Report {
+  id             String           @id @default(uuid())
+  reporterId     String
+  reporter       User             @relation("ReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  targetType     ReportTargetType
+  targetId       String
+  reason         ReportReason
+  notes          String?
+  status         ReportStatus     @default(PENDING)
+  moderatorId    String?
+  moderator      User?            @relation("ReportModerator", fields: [moderatorId], references: [id], onDelete: SetNull)
+  moderationNote String?
+  createdAt      DateTime         @default(now())
+  resolvedAt     DateTime?
+
+  @@index([status, createdAt])
+  @@index([reporterId])
+  @@index([targetType, targetId])
+}
+
+model ModerationAction {
+  id          String               @id @default(uuid())
+  userId      String
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  actionType  ModerationActionType
+  reason      String?
+  moderatorId String
+  moderator   User                 @relation("ModerationModerator", fields: [moderatorId], references: [id], onDelete: Cascade)
+  expiresAt   DateTime?
+  createdAt   DateTime             @default(now())
+
+  @@index([userId, createdAt])
+  @@index([actionType])
+}
+
+model StreamingToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  ip        String
+  expiresAt DateTime
+  episodeId String
+  episode   Episode  @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([episodeId])
+  @@index([token])
+}
+
+model AnimeRequest {
+  id               String             @id @default(uuid())
+  userId           String
+  user             User               @relation("AnimeRequestUser", fields: [userId], references: [id], onDelete: Cascade)
+  title            String
+  alternativeTitle String?
+  notes            String?
+  status           FeedbackStatus     @default(OPEN)
+  isVipPriority    Boolean            @default(false)
+  voteCount        Int                @default(0)
+  adminNote        String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  votes            AnimeRequestVote[]
+
+  @@index([status, createdAt])
+  @@index([userId])
+  @@index([title])
+}
+
+model AnimeRequestVote {
+  requestId String
+  userId    String
+  weight    Int          @default(1)
+  request   AnimeRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  user      User         @relation("AnimeRequestVoteUser", fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now())
+
+  @@id([requestId, userId])
+  @@index([userId])
+}
+
+model SiteFeedback {
+  id          String               @id @default(uuid())
+  userId      String
+  user        User                 @relation("SiteFeedbackUser", fields: [userId], references: [id], onDelete: Cascade)
+  type        FeedbackType
+  title       String
+  description String
+  status      FeedbackStatus       @default(OPEN)
+  adminNote   String?
+  upvotes     Int                  @default(0)
+  upvoters    SiteFeedbackUpvote[]
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@index([type, status, createdAt])
+  @@index([userId])
+}
+
+/// Post de texto livre do feed social (comunidade).
+model Post {
+  id         String        @id @default(uuid())
+  userId     String
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content    String
+  kind       String        @default("TEXT")
+  meta       Json?
+  animeId    String?
+  anime      Anime?        @relation(fields: [animeId], references: [id], onDelete: SetNull)
+  shareCount Int           @default(0)
+  shares     PostShare[]
+  status     ContentStatus @default(VISIBLE)
+  likes      PostLike[]
+  comments   PostComment[]
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model PostLike {
+  userId    String
+  postId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, postId])
+  @@index([postId])
+}
+
+model PostComment {
+  id        String        @id @default(uuid())
+  postId    String
+  post      Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content   String
+  status    ContentStatus @default(VISIBLE)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([postId, createdAt])
+  @@index([postId, status, createdAt])
+  @@index([userId])
+}
+
+/// Seguir usuários — direção: follower segue followee.
+model Follow {
+  followerId String
+  followeeId String
+  follower   User     @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  followee   User     @relation("Followee", fields: [followeeId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@id([followerId, followeeId])
+  @@index([followeeId])
+  @@index([followerId])
+}
+
+/// Job da fila do Anime Watchtower. Cada job representa uma tarefa isolada
+/// (extrair episódio, validar, descobrir temporada, reparar vídeo morto).
+/// Anti-duplicação via @@unique([type, dedupeKey]) — ex: "extract:<animeId>:7".
+/// Backoff exponencial via nextRunAt; DEAD após maxAttempts.
+model WatchtowerJob {
+  id          String    @id @default(uuid())
+  type        String
+  dedupeKey   String
+  payload     Json
+  status      String    @default("PENDING")
+  priority    Int       @default(100)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(5)
+  nextRunAt   DateTime  @default(now())
+  lastError   String?
+  lockedBy    String?
+  lockedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([type, dedupeKey])
+  @@index([status, nextRunAt, priority])
+  @@index([type, status])
+}
+
+/// Extrações iniciadas pelo player. Diferente da fila Watchtower, esta fila é
+/// respondida em tempo real pelo endpoint de streaming e precisa sobreviver a
+/// reinícios e a múltiplas réplicas da API.
+model StreamExtractionJob {
+  id            String    @id @default(uuid())
+  activeKey     String?   @unique
+  animeSlug     String
+  episodeNumber Int
+  season        Int
+  sourceId      String?
+  status        String    @default("pending")
+  videoUrl      String?
+  playerEmbed   String?
+  error         String?
+  lockedBy      String?
+  lockedUntil   DateTime?
+  createdAt     DateTime  @default(now())
+  completedAt   DateTime?
+  updatedAt     DateTime  @updatedAt
+
+  @@index([animeSlug, episodeNumber, season, status])
+  @@index([status, lockedUntil])
+}
+
+/// Saúde por fonte (adapter de scrape). Watchtower prioriza fontes saudáveis
+/// e desabilita automaticamente as que falham N vezes seguidas (canário 1x/h
+/// reabilita).
+model WatchtowerSourceHealth {
+  sourceId             String    @id
+  successCount         Int       @default(0)
+  failureCount         Int       @default(0)
+  consecutiveFailures  Int       @default(0)
+  avgLatencyMs         Int       @default(0)
+  disabled             Boolean   @default(false)
+  disabledByAdmin      Boolean   @default(false)
+  lastSuccessAt        DateTime?
+  lastFailureAt        DateTime?
+  lastCheckedAt        DateTime?
+  lastError            String?
+  lastFailureKind      String?
+  availabilityFailures Int       @default(0)
+  contentMisses        Int       @default(0)
+  extractionFailures   Int       @default(0)
+  validationFailures   Int       @default(0)
+  capacityFailures     Int       @default(0)
+
+  @@index([disabled])
+}
+
+/// Rastro de dosagem de Crystals por tempo assistido — um registro por
+/// usuário+episódio. Drip por segundo consumido e bônus de episódio completo.
+model WatchReward {
+  userId            String
+  episodeId         String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  episode           Episode   @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  /// Segundos de reprodução contínua aceitos pelo servidor (sem seeks).
+  paidSeconds       Int       @default(0)
+  /// Crystals já creditados por este episódio (drip) — evita re-pagamento.
+  credited          Int       @default(0)
+  /// Bônus de episódio completo já tentado neste registro.
+  completedRewarded Boolean   @default(false)
+  /// Âncora antifraude: delta de progresso só vale até o delta de relógio.
+  lastProgress      Int       @default(0)
+  lastAt            DateTime? @db.Timestamptz(6)
+
+  @@id([userId, episodeId])
+}
+
+/// Auditoria de ações administrativas - rastreia acessos a dados sensíveis
+model AdminAuditLog {
+  id           String   @id @default(uuid())
+  adminId      String
+  admin        User     @relation("AdminActions", fields: [adminId], references: [id], onDelete: Cascade)
+  action       String // "LIST_USERS", "VIEW_USER", "DELETE_USER", etc
+  resourceType String // "User", "Comment", "Report"
+  resourceId   String?
+  ipAddress    String
+  userAgent    String?
+  status       String   @default("SUCCESS") // "SUCCESS", "FAILED"
+  errorMessage String?
+  dataAccessed Int? // Quantos registros foram acessados
+  createdAt    DateTime @default(now())
+
+  @@index([adminId, createdAt])
+  @@index([action, createdAt])
+  @@index([resourceType])
+}
+
+model SiteFeedbackUpvote {
+  userId     String
+  feedbackId String
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  feedback   SiteFeedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  createdAt  DateTime     @default(now())
+
+  @@id([userId, feedbackId])
+  @@index([feedbackId])
+}
+
+model PostShare {
+  userId    String
+  postId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, postId])
+  @@index([postId])
+}
+
+/// Personagem cacheado do MAL — o "card" do gacha (qualquer personagem,
+/// não só mulheres; raridade vem dos favorites do MAL).
+model GachaCatalogSet {
+  id            String             @id @default(uuid())
+  legacyKey     String             @unique
+  title         String
+  cards         Card[]
+  animeMappings GachaSetAnime[]
+  wishlists     GachaSetWishlist[]
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([title])
+}
+
+model GachaSetAnime {
+  animeId    String          @id
+  gachaSetId String
+  source     String          @default("LEGACY")
+  anime      Anime           @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  gachaSet   GachaCatalogSet @relation(fields: [gachaSetId], references: [id], onDelete: Cascade)
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@index([gachaSetId])
+}
+
+model CardAnimeAppearance {
+  cardId     String
+  animeId    String
+  source     String   @default("MAL")
+  role       String?
+  observedAt DateTime @default(now())
+  card       Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  anime      Anime    @relation(fields: [animeId], references: [id], onDelete: Cascade)
+
+  @@id([cardId, animeId])
+  @@index([animeId])
+}
+
+model GachaAnimeRelationCandidate {
+  id               String    @id @default(uuid())
+  provider         String
+  sourceExternalId Int
+  targetExternalId Int
+  sourceAnimeId    String?
+  targetAnimeId    String?
+  relationType     String
+  state            String    @default("PENDING")
+  sourceAnime      Anime?    @relation("GachaRelationSource", fields: [sourceAnimeId], references: [id], onDelete: SetNull)
+  targetAnime      Anime?    @relation("GachaRelationTarget", fields: [targetAnimeId], references: [id], onDelete: SetNull)
+  observedAt       DateTime  @default(now())
+  reviewedAt       DateTime?
+
+  @@unique([provider, sourceExternalId, targetExternalId, relationType])
+  @@index([state, provider])
+  @@index([sourceAnimeId])
+  @@index([targetAnimeId])
+}
+
+model Card {
+  id                       String                  @id @default(uuid())
+  malCharacterId           Int                     @unique
+  name                     String
+  image                    String?
+  imageHidden              Boolean                 @default(false)
+  favourites               Int                     @default(0)
+  rarity                   String                  @default("COMUM")
+  gachaSetId               String?
+  gachaSet                 GachaCatalogSet?        @relation(fields: [gachaSetId], references: [id], onDelete: Restrict)
+  gachaSetAssignmentSource String                  @default("LEGACY")
+  animeId                  String?
+  anime                    Anime?                  @relation(fields: [animeId], references: [id], onDelete: SetNull)
+  animeTitle               String?
+  status                   CardStatus              @default(ACTIVE)
+  source                   CardSource              @default(MAL)
+  variantName              String?
+  variantType              String                  @default("STANDARD")
+  owners                   UserCard[]
+  collectionMembers        GachaCollectionMember[]
+  discoveries              GachaCardDiscovery[]
+  wishlistEntries          GachaCardWishlist[]
+  appearances              CardAnimeAppearance[]
+  spins                    GachaSpin[]
+  skins                    GachaSkin[]
+  buyOrders                GachaBuyOrder[]
+  offers                   GachaOfficialOffer[]
+  editionCounter           Int                     @default(0)
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
+
+  @@index([rarity])
+  @@index([gachaSetId])
+  @@index([animeId])
+  @@index([status, rarity])
+}
+
+model GachaSkin {
+  id         String               @id @default(uuid())
+  cardId     String?
+  card       Card?                @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  name       String
+  imageUrl   String
+  sourceUrl  String?
+  active     Boolean              @default(true)
+  blocked    Boolean              @default(false)
+  rarity     String               @default("COMMON")
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+  owners     UserGachaSkin[]
+  equippedBy User[]               @relation("EquippedGachaSkin")
+  userCards  UserCard[]
+  buyOrders  GachaBuyOrder[]
+  offers     GachaOfficialOffer[]
+
+  @@index([active, blocked])
+  @@index([cardId])
+}
+
+model UserGachaSkin {
+  id         String               @id @default(uuid())
+  userId     String
+  skinId     String
+  name       String
+  imageUrl   String
+  acquiredAt DateTime             @default(now())
+  rarity     String               @default("COMMON")
+  status     GachaOwnedItemStatus @default(ACTIVE)
+  user       User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skin       GachaSkin            @relation(fields: [skinId], references: [id], onDelete: Cascade)
+  listings   GachaSkinListing[]
+  sales      GachaMarketSale[]
+
+  @@index([userId, acquiredAt(sort: Desc)])
+  @@index([userId, skinId, status])
+}
+
+model GachaCardWishlist {
+  id            String           @id @default(uuid())
+  userId        String
+  cardId        String
+  priority      WishlistPriority @default(NORMAL)
+  acceptedFoils String[]         @default([])
+  minCondition  String?
+  maxEdition    Int?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card          Card             @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, cardId])
+  @@index([cardId, priority])
+  @@index([userId, priority])
+}
+
+model GachaSetWishlist {
+  id         String           @id @default(uuid())
+  userId     String
+  animeId    String?
+  gachaSetId String?
+  animeTitle String?
+  priority   WishlistPriority @default(NORMAL)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  anime      Anime?           @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  gachaSet   GachaCatalogSet? @relation(fields: [gachaSetId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, animeId])
+  @@unique([userId, gachaSetId])
+  @@unique([userId, animeTitle])
+  @@index([animeId, priority])
+  @@index([animeTitle, priority])
+  @@index([userId, priority])
+}
+
+model GachaRarity {
+  id         String   @id @default(uuid())
+  name       String   @unique
+  slug       String   @unique
+  pointsBase Int      @default(0)
+  dropWeight Float    @default(0)
+  color      String?
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([active, dropWeight])
+}
+
+model GachaCollection {
+  id          String                    @id @default(uuid())
+  name        String
+  slug        String                    @unique
+  description String?
+  version     Int                       @default(1)
+  published   Boolean                   @default(false)
+  createdAt   DateTime                  @default(now())
+  updatedAt   DateTime                  @updatedAt
+  members     GachaCollectionMember[]
+  favoredBy   User[]                    @relation("FavoriteGachaCollection")
+  progress    GachaCollectionProgress[]
+
+  @@index([published, updatedAt(sort: Desc)])
+}
+
+model GachaCardDiscovery {
+  userId       String
+  cardId       String
+  discoveredAt DateTime @default(now()) @db.Timestamptz(6)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card         Card     @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@id([userId, cardId])
+  @@index([cardId])
+}
+
+model GachaCollectionProgress {
+  userId       String
+  collectionId String
+  version      Int
+  reward25At   DateTime?       @db.Timestamptz(6)
+  reward50At   DateTime?       @db.Timestamptz(6)
+  reward100At  DateTime?       @db.Timestamptz(6)
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collection   GachaCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@id([userId, collectionId, version])
+  @@index([collectionId, version])
+}
+
+model GachaCollectionMember {
+  collectionId String
+  cardId       String
+  collection   GachaCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  card         Card            @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, cardId])
+  @@index([cardId])
+}
+
+/// Cópia de carta de um usuário — non-unique, individualizada por
+/// condition/foil/edition (o "float" das skins de CS).
+model UserCard {
+  id             String         @id @default(uuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  originalUserId String?
+  originalUser   User?          @relation("OriginalUserCards", fields: [originalUserId], references: [id], onDelete: SetNull)
+  featuredBy     User?          @relation("FeaturedUserCard")
+  cardId         String
+  card           Card           @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  skinId         String?
+  skin           GachaSkin?     @relation(fields: [skinId], references: [id], onDelete: SetNull)
+  condition      Float
+  foil           String         @default("NORMAL")
+  edition        Int
+  value          Int
+  rankedValue    Int
+  valueOverride  Int?
+  status         UserCardStatus @default(ACTIVE)
+  obtainedAt     DateTime       @default(now())
+
+  tradeOffered   GachaTrade[]           @relation("TradeOffered")
+  tradeRequested GachaTrade[]           @relation("TradeRequested")
+  tradeCards     GachaTradeCard[]
+  listings       GachaListing[]
+  marketOffers   GachaMarketOfferCard[]
+  buyOrderSales  GachaMarketSale[]
+
+  @@index([userId, obtainedAt(sort: Desc)])
+  @@index([cardId, edition])
+  @@index([skinId])
+  @@index([userId, value(sort: Desc)])
+  @@index([originalUserId])
+}
+
+model GachaAdminChange {
+  id         String   @id @default(uuid())
+  adminId    String
+  action     String
+  cardId     String?
+  userCardId String?
+  reason     String?
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now())
+
+  @@index([cardId, createdAt(sort: Desc)])
+  @@index([userCardId, createdAt(sort: Desc)])
+  @@index([adminId, createdAt(sort: Desc)])
+}
+
+enum UserCardStatus {
+  ACTIVE
+  ESCROW
+  SOLD
+  REMOVED
+  BURNED
+}
+
+enum GachaOwnedItemStatus {
+  ACTIVE
+  ESCROW
+  SOLD
+  REMOVED
+  BURNED
+}
+
+enum CardStatus {
+  DRAFT
+  REVIEW
+  ACTIVE
+  ARCHIVED
+}
+
+enum CardSource {
+  MAL
+  MANUAL
+}
+
+enum GachaCosmeticStatus {
+  DRAFT
+  REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+model GachaConfig {
+  key       String   @id
+  value     Json
+  label     String
+  group     String
+  updatedAt DateTime @updatedAt
+
+  @@index([group])
+}
+
+enum GachaCosmeticType {
+  BACK
+  FRAME
+  HIGHLIGHT
+}
+
+model GachaCardBack {
+  id          String              @id @default(uuid())
+  key         String              @unique
+  name        String
+  description String?
+  type        GachaCosmeticType   @default(BACK)
+  svg         String?             @db.Text
+  previewUrl  String?
+  price       Int                 @default(0)
+  rarity      String              @default("COMMON")
+  version     Int                 @default(1)
+  status      GachaCosmeticStatus @default(DRAFT)
+  createdById String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@index([status, updatedAt(sort: Desc)])
+}
+
+model GachaRollDay {
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day    DateTime @db.Date
+
+  @@id([userId, day])
+}
+
+/// Preview de giro — sorteio sem ownership. Só vira UserCard no claim.
+model GachaSpin {
+  id         String    @id @default(uuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hour       DateTime  @db.Timestamptz(6)
+  slot       Int
+  cardId     String
+  card       Card      @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  condition  Float
+  foil       String    @default("NORMAL")
+  value      Int
+  /// Fragmento bônus decidido no giro (null = sem bônus). Concedido só no claim.
+  bonusShard String?
+  claimedAt  DateTime? @db.Timestamptz(6)
+  expiresAt  DateTime  @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@unique([userId, hour, slot])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+/// Lock de 12h após claim — 1 claim por janela.
+model GachaClaimLock {
+  userId      String   @id
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lockedUntil DateTime @db.Timestamptz(6)
+}
+
+/// Intenção de bypass via LivePix — uso único por reference.
+model GachaBypass {
+  reference String    @id
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount    Int
+  status    String    @default("PENDING")
+  expiresAt DateTime  @db.Timestamptz(6)
+  paidAt    DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+
+  @@index([userId, status])
+}
+
+/// Troca entre dois usuários (1:1 ou lote até 5 por lado), com Crystals
+/// opcionais. Crystals ficam reservados enquanto PENDING; cartas podem estar
+/// em várias propostas, e a aceitação cancela as concorrentes antes do swap.
+/// Vale por 48h após criada; contraproposta vale 7 dias.
+model GachaTrade {
+  id                  String           @id @default(uuid())
+  offeredUserId       String
+  offeredUserCardId   String
+  requestedUserId     String
+  requestedUserCardId String
+  status              GachaTradeStatus @default(PENDING)
+  expiresAt           DateTime         @db.Timestamptz(6)
+  createdAt           DateTime         @default(now()) @db.Timestamptz(6)
+  completedAt         DateTime?        @db.Timestamptz(6)
+  /// Crystals que o offeredUser reserva enquanto a troca está PENDING.
+  crystalsOffered     Int              @default(0)
+  /// Crystals que o requestedUser reserva enquanto a troca está PENDING.
+  crystalsRequested   Int              @default(0)
+  /// Itens do inventário que o offeredUser reserva enquanto a troca está PENDING.
+  itemsOffered        Json             @default("[]")
+  /// Itens do inventário que o requestedUser reserva enquanto a troca está PENDING.
+  itemsRequested      Json             @default("[]")
+  /// Rodada da cadeia de contrapropostas (1 = proposta original).
+  round               Int              @default(1)
+  /// Raiz da cadeia de contrapropostas (achatada — aponta sempre para a
+  /// primeira troca da conversa).
+  parentTradeId       String?
+  parentTrade         GachaTrade?      @relation("TradeCounterChain", fields: [parentTradeId], references: [id], onDelete: SetNull)
+  counters            GachaTrade[]     @relation("TradeCounterChain")
+  closedBy            String?
+  /// Motivo do fechamento: ACCEPTED, CANCELLED, DECLINED, COUNTERED,
+  /// EXPIRED, CARD_BLOCKED.
+  closedReason        String?
+
+  cards GachaTradeCard[]
+
+  offeredUserCard   UserCard @relation("TradeOffered", fields: [offeredUserCardId], references: [id], onDelete: Cascade)
+  requestedUserCard UserCard @relation("TradeRequested", fields: [requestedUserCardId], references: [id], onDelete: Cascade)
+
+  @@index([offeredUserId, status])
+  @@index([requestedUserId, status])
+  @@index([status, expiresAt])
+}
+
+model GachaTradeCard {
+  id         String             @id @default(uuid())
+  tradeId    String
+  userCardId String
+  side       GachaTradeCardSide
+  position   Int
+  snapshot   Json
+  /// Compatibilidade com registros antigos; propostas novas não põem cartas
+  /// em escrow.
+  escrowed   Boolean            @default(false)
+  trade      GachaTrade         @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  userCard   UserCard           @relation(fields: [userCardId], references: [id], onDelete: Restrict)
+
+  @@unique([tradeId, side, position])
+  @@unique([tradeId, userCardId])
+  @@unique([userCardId], where: raw("escrowed = true"))
+  @@index([userCardId, side])
+}
+
+enum GachaTradeCardSide {
+  OFFERED
+  REQUESTED
+}
+
+enum GachaTradeStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+/// Listagem do mercado — carta em escrow (unique parcial enquanto ACTIVE,
+/// mesmo padrão de GachaTrade) vendida por pontos com buy-now. Vale 48h.
+model GachaListing {
+  id          String             @id @default(uuid())
+  userId      String
+  user        User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userCardId  String
+  userCard    UserCard           @relation(fields: [userCardId], references: [id], onDelete: Cascade)
+  price       Int
+  status      GachaListingStatus @default(ACTIVE)
+  buyerId     String?
+  expiresAt   DateTime
+  createdAt   DateTime           @default(now())
+  completedAt DateTime?
+  offers      GachaMarketOffer[]
+
+  @@unique([userCardId], where: raw("status = 'ACTIVE'"))
+  @@index([status, expiresAt])
+  @@index([userId, status])
+}
+
+enum GachaListingStatus {
+  ACTIVE
+  SOLD
+  CANCELLED
+  EXPIRED
+}
+
+/// Histórico da carteira anterior à economia Crystal.
+model GachaPointEvent {
+  id        String              @id @default(uuid())
+  userId    String
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  delta     Int
+  type      GachaPointEventType
+  refId     String?
+  reason    String?
+  createdAt DateTime            @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+enum GachaPointEventType {
+  MINT
+  SPEND
+  SALE
+  TAX
+  ADMIN
+}
+
+/// Ledger de Crystais — moeda do gacha (reroll, mercado, shop).
+model CrystalEvent {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      CrystalEventType
+  delta     Int // positivo = crédito, negativo = débito
+  refId     String? // userCardId, listingId, etc.
+  reason    String?
+  createdAt DateTime         @default(now()) @db.Timestamptz(6)
+
+  @@unique([userId, type, refId], where: raw("refId LIKE 'economy-v1:%'"))
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+/// Controle de bônus diário de Crystais —1 claim por dia UTC.
+model GachaDailyBonus {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lastClaim DateTime @db.Timestamptz(6)
+}
+
+model GachaInventory {
+  userId                 String @id
+  commonBoxes            Int    @default(0)
+  rareBoxes              Int    @default(0)
+  premiumBoxes           Int    @default(0)
+  keys                   Int    @default(0)
+  spinResets             Int    @default(0)
+  rouletteSpins          Int    @default(0)
+  ampulhetaEter          Int    @default(0)
+  titanitaShards         Int    @default(0)
+  titanitaSombriaShards  Int    @default(0)
+  draconicaShards        Int    @default(0)
+  sombriaDraconicaShards Int    @default(0)
+  titanitaItems          Int    @default(0)
+  titanitaSombriaItems   Int    @default(0)
+  draconicaItems         Int    @default(0)
+  sombriaDraconicaItems  Int    @default(0)
+  protecao               Int    @default(0)
+  foilExtractors         Int    @default(0)
+  essenciaComum          Int    @default(0)
+  essenciaIncomum        Int    @default(0)
+  essenciaRara           Int    @default(0)
+  essenciaEpica          Int    @default(0)
+  essenciaLendaria       Int    @default(0)
+  essenciaMitica         Int    @default(0)
+  essenciaGalactica      Int    @default(0)
+  holoShards             Int    @default(0)
+  goldShards             Int    @default(0)
+  inkShards              Int    @default(0)
+  prismShards            Int    @default(0)
+  holoGems               Int    @default(0)
+  goldGems               Int    @default(0)
+  inkGems                Int    @default(0)
+  prismGems              Int    @default(0)
+  user                   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model GachaRouletteSpin {
+  id          String   @id @default(cuid())
+  userId      String
+  operationId String
+  prizeId     String
+  prizeLabel  String
+  category    String
+  itemId      String?
+  quantity    Int      @default(1)
+  reward      Json
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, operationId])
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@index([category])
+}
+
+model GachaItemOperation {
+  id             String   @id @default(uuid())
+  userId         String
+  operationId    String
+  kind           String
+  payload        Json
+  result         Json
+  economyVersion Int
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, operationId])
+  @@index([createdAt])
+}
+
+model GachaDailyClaim {
+  userId    String
+  day       DateTime @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+  @@index([userId, day(sort: Desc)])
+}
+
+model GachaOpeningDay {
+  userId    String
+  day       DateTime @db.Date
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+}
+
+model GachaRetention {
+  userId                String    @id
+  weeklyRewardReady     Boolean   @default(false)
+  weeklyRewardClaimedAt DateTime? @db.Date
+  loyaltyDays           Int       @default(0)
+  loyaltyRarePlusReady  Boolean   @default(false)
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model GachaEconomyVersion {
+  id         String         @id @default(uuid())
+  version    Int            @unique
+  snapshot   Json
+  authorId   String?
+  reason     String
+  activeFrom DateTime       @default(now()) @db.Timestamptz(6)
+  createdAt  DateTime       @default(now()) @db.Timestamptz(6)
+  openings   GachaOpening[]
+
+  @@index([activeFrom(sort: Desc)])
+}
+
+model GachaOpening {
+  id                String               @id @default(uuid())
+  userId            String
+  boxTier           GachaBoxTier
+  category          GachaPrizeCategory
+  quality           GachaPrizeQuality
+  amount            Int                  @default(1)
+  reward            Json
+  economyVersionId  String?
+  loyaltyGuaranteed Boolean              @default(false)
+  createdAt         DateTime             @default(now()) @db.Timestamptz(6)
+  user              User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  economyVersion    GachaEconomyVersion? @relation(fields: [economyVersionId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([economyVersionId])
+}
+
+model CrystalPurchase {
+  id             String               @id @default(uuid())
+  userId         String
+  packageId      String
+  idempotencyKey String
+  reference      String?              @unique
+  amountCents    Int
+  crystals       Int
+  status         CrystalPaymentStatus @default(PENDING)
+  checkoutUrl    String?
+  paidAt         DateTime?            @db.Timestamptz(6)
+  reversedAt     DateTime?            @db.Timestamptz(6)
+  createdAt      DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt
+  user           User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+}
+
+model GachaBuyOrder {
+  id          String                 @id @default(uuid())
+  userId      String
+  itemType    GachaMarketItemType
+  cardId      String?
+  skinId      String?
+  foil        String?
+  condition   String?
+  maxEdition  Int?
+  price       Int
+  status      GachaMarketOrderStatus @default(ACTIVE)
+  expiresAt   DateTime               @db.Timestamptz(6)
+  createdAt   DateTime               @default(now()) @db.Timestamptz(6)
+  completedAt DateTime?              @db.Timestamptz(6)
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card        Card?                  @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  skin        GachaSkin?             @relation(fields: [skinId], references: [id], onDelete: Cascade)
+  sale        GachaMarketSale?
+
+  @@index([userId, status])
+  @@index([itemType, cardId, price(sort: Desc)])
+  @@index([itemType, skinId, price(sort: Desc)])
+  @@index([status, expiresAt])
+}
+
+model GachaSkinListing {
+  id          String                 @id @default(uuid())
+  userId      String
+  userSkinId  String
+  price       Int
+  status      GachaMarketOrderStatus @default(ACTIVE)
+  buyerId     String?
+  expiresAt   DateTime               @db.Timestamptz(6)
+  createdAt   DateTime               @default(now()) @db.Timestamptz(6)
+  completedAt DateTime?              @db.Timestamptz(6)
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userSkin    UserGachaSkin          @relation(fields: [userSkinId], references: [id], onDelete: Restrict)
+  offers      GachaMarketOffer[]
+
+  @@unique([userSkinId], where: raw("status = 'ACTIVE'"))
+  @@index([userId, status])
+  @@index([status, expiresAt])
+}
+
+model GachaItemListing {
+  id          String                 @id @default(uuid())
+  userId      String
+  itemId      String
+  quantity    Int
+  price       Int
+  status      GachaMarketOrderStatus @default(ACTIVE)
+  buyerId     String?
+  expiresAt   DateTime               @db.Timestamptz(6)
+  createdAt   DateTime               @default(now()) @db.Timestamptz(6)
+  completedAt DateTime?              @db.Timestamptz(6)
+  user        User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  offers      GachaMarketOffer[]
+
+  @@index([userId, status])
+  @@index([itemId, status, price])
+  @@index([status, expiresAt])
+}
+
+model GachaMarketOffer {
+  id              String                 @id @default(uuid())
+  offeredUserId   String
+  requestedUserId String
+  cardListingId   String?
+  skinListingId   String?
+  itemListingId   String?
+  itemListing     GachaItemListing?      @relation(fields: [itemListingId], references: [id], onDelete: Restrict)
+  offeredItems    Json                   @default("[]")
+  crystals        Int                    @default(0)
+  status          GachaMarketOfferStatus @default(PENDING)
+  expiresAt       DateTime               @db.Timestamptz(6)
+  createdAt       DateTime               @default(now()) @db.Timestamptz(6)
+  completedAt     DateTime?              @db.Timestamptz(6)
+  offeredUser     User                   @relation("MarketOfferSender", fields: [offeredUserId], references: [id], onDelete: Cascade)
+  requestedUser   User                   @relation("MarketOfferRecipient", fields: [requestedUserId], references: [id], onDelete: Cascade)
+  cardListing     GachaListing?          @relation(fields: [cardListingId], references: [id], onDelete: Restrict)
+  skinListing     GachaSkinListing?      @relation(fields: [skinListingId], references: [id], onDelete: Restrict)
+  offeredCards    GachaMarketOfferCard[]
+
+  @@index([offeredUserId, status, createdAt(sort: Desc)])
+  @@index([requestedUserId, status, createdAt(sort: Desc)])
+  @@index([cardListingId, status])
+  @@index([skinListingId, status])
+  @@index([status, expiresAt])
+  @@index([itemListingId, status])
+}
+
+model GachaMarketOfferCard {
+  offerId    String
+  userCardId String
+  position   Int
+  offer      GachaMarketOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  userCard   UserCard         @relation(fields: [userCardId], references: [id], onDelete: Cascade)
+
+  @@id([offerId, userCardId])
+  @@unique([offerId, position])
+  @@index([userCardId])
+}
+
+enum GachaMarketOfferStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELLED
+  EXPIRED
+}
+
+model GachaMarketSale {
+  id         String              @id @default(uuid())
+  sellerId   String
+  buyerId    String
+  itemId     String?
+  quantity   Int?
+  itemType   GachaMarketItemType
+  userCardId String?
+  userSkinId String?
+  buyOrderId String?             @unique
+  price      Int
+  fee        Int
+  official   Boolean             @default(false)
+  suspicious Boolean             @default(false)
+  variant    Json?
+  createdAt  DateTime            @default(now()) @db.Timestamptz(6)
+  seller     User                @relation("GachaSaleSeller", fields: [sellerId], references: [id], onDelete: Restrict)
+  buyer      User                @relation("GachaSaleBuyer", fields: [buyerId], references: [id], onDelete: Restrict)
+  userCard   UserCard?           @relation(fields: [userCardId], references: [id], onDelete: SetNull)
+  userSkin   UserGachaSkin?      @relation(fields: [userSkinId], references: [id], onDelete: SetNull)
+  buyOrder   GachaBuyOrder?      @relation(fields: [buyOrderId], references: [id], onDelete: SetNull)
+
+  @@index([itemType, createdAt(sort: Desc)])
+  @@index([userCardId])
+  @@index([userSkinId])
+}
+
+model GachaOfficialOffer {
+  id          String                     @id @default(uuid())
+  userId      String
+  day         DateTime                   @db.Date
+  slot        Int
+  itemType    GachaOfficialOfferType
+  cardId      String?
+  skinId      String?
+  price       Int
+  discount    Int                        @default(0)
+  payload     Json?
+  purchasedAt DateTime?                  @db.Timestamptz(6)
+  user        User                       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  card        Card?                      @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  skin        GachaSkin?                 @relation(fields: [skinId], references: [id], onDelete: SetNull)
+  reveals     GachaOfficialOfferReveal[]
+
+  @@unique([userId, day, slot])
+  @@index([userId, day])
+}
+
+model GachaOfficialOfferReveal {
+  userId     String
+  offerId    String
+  revealedAt DateTime           @default(now()) @db.Timestamptz(6)
+  user       User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  offer      GachaOfficialOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  @@id([userId, offerId])
+  @@index([offerId])
+}
+
+model GachaMarketVisit {
+  userId String
+  day    DateTime @db.Date
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, day])
+}
+
+model GachaMarketMission {
+  userId             String
+  periodStart        DateTime  @db.Date
+  listingQualifiedAt DateTime? @db.Timestamptz(6)
+  claimedAt          DateTime? @db.Timestamptz(6)
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, periodStart])
+}
+
+enum GachaBoxTier {
+  COMMON
+  RARE
+  PREMIUM
+}
+
+enum GachaPrizeCategory {
+  CRYSTAL
+  SPIN_RESET
+  CARD
+  SKIN
+  KEY
+  CARD_BACK
+  RARE_BOX
+  KEY_RARE_BOX
+  KEY_PREMIUM_BOX
+  ITEM
+  ESSENCE
+}
+
+enum GachaPrizeQuality {
+  BASIC
+  RARE
+  EPIC
+  LEGENDARY
+}
+
+enum CrystalPaymentStatus {
+  PENDING
+  PAID
+  REVERSED
+  EXPIRED
+}
+
+enum GachaMarketItemType {
+  CARD
+  SKIN
+  ITEM
+}
+
+enum GachaMarketOrderStatus {
+  ACTIVE
+  FILLED
+  CANCELLED
+  EXPIRED
+}
+
+enum GachaOfficialOfferType {
+  CARD
+  SKIN
+  KEY
+  COMMON_BOX
+}
+
+enum CrystalEventType {
+  INITIAL
+  MINT
+  DAILY
+  SPEND
+  PURCHASE
+  SALE
+  TAX
+  ADMIN
+  BURN
+  FEATURED
+  COLLECTION
+  CHARGEBACK
+  WATCH
+}
+
+model CrystalCode {
+  id          String                  @id @default(uuid())
+  code        String                  @unique
+  crystals    Int                     @default(0)
+  items       Json                    @default("[]")
+  maxUses     Int?
+  uses        Int                     @default(0)
+  expiresAt   DateTime?               @db.Timestamptz(6)
+  active      Boolean                 @default(true)
+  createdAt   DateTime                @default(now()) @db.Timestamptz(6)
+  redemptions CrystalCodeRedemption[]
+
+  @@index([active, expiresAt])
+}
+
+model CrystalCodeRedemption {
+  id        String      @id @default(uuid())
+  codeId    String
+  userId    String
+  createdAt DateTime    @default(now()) @db.Timestamptz(6)
+  code      CrystalCode @relation(fields: [codeId], references: [id], onDelete: Cascade)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([codeId, userId])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+enum VipOrderStatus {
+  PENDING
+  PAID
+  EXPIRED
+  CANCELLED
+  REVERSED
+}
+
+enum DiscordRoleSyncStatus {
+  UNLINKED
+  IDLE
+  PENDING
+  SYNCED
+  NOT_IN_GUILD
+  FAILED
+}
+
+model VipPlan {
+  id          String       @id @default(uuid())
+  slug        String       @unique
+  name        String
+  description String
+  badgeLabel  String       @default("VIP")
+  tier        String       @default("BASIC")
+  active      Boolean      @default(true)
+  sort        Int          @default(0)
+  packages    VipPackage[]
+  createdAt   DateTime     @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @db.Timestamptz(6)
+}
+
+model VipPackage {
+  id           String     @id @default(uuid())
+  planId       String
+  plan         VipPlan    @relation(fields: [planId], references: [id], onDelete: Cascade)
+  code         String     @unique
+  label        String
+  durationDays Int
+  priceCents   Int
+  active       Boolean    @default(false)
+  sort         Int        @default(0)
+  orders       VipOrder[]
+  createdAt    DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(6)
+
+  @@index([planId, active, sort])
+}
+
+model VipOrder {
+  id             String         @id @default(uuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  packageId      String
+  package        VipPackage     @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  planSlug       String
+  tier           String
+  durationDays   Int
+  amountCents    Int
+  status         VipOrderStatus @default(PENDING)
+  provider       String         @default("livepix")
+  reference      String?        @unique
+  checkoutUrl    String?
+  idempotencyKey String
+  expiresAt      DateTime?      @db.Timestamptz(6)
+  confirmedAt    DateTime?      @db.Timestamptz(6)
+  reversedAt     DateTime?      @db.Timestamptz(6)
+  createdAt      DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime       @updatedAt @db.Timestamptz(6)
+
+  @@unique([userId, idempotencyKey])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
+}

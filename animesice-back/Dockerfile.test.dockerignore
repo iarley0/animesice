@@ -1,0 +1,12 @@
+*
+!.npmrc
+!package.json
+!package-lock.json
+!prisma.config.ts
+!prisma/
+!tsconfig.json
+!tsconfig.build.json
+!nest-cli.json
+!jest.config.mjs
+!src/
+!test/

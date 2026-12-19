@@ -1,0 +1,347 @@
+import {
+  Injectable,
+  NotFoundException,
+  BadRequestException,
+} from '@nestjs/common';
+import { PrismaService } from '@/prisma/prisma.service';
+import { FeedbackStatus } from '@prisma/client';
+import {
+  CreateAnimeRequestDto,
+  CreateSiteFeedbackDto,
+} from '@/community/dto/community.dto';
+import {
+  isUserPaidVipActive,
+  PUBLIC_VIP_USER_SELECT,
+  readVipPerksConfig,
+  serializePublicVipFields,
+} from '@/vip/vip.entitlement';
+
+function serializeRequestUser<
+  T extends {
+    id: string;
+    name?: string | null;
+    userName?: string | null;
+    avatar?: string | null;
+    vipTier?: string | null;
+    vipExpiresAt?: Date | null;
+    vipAccumulatedDays?: number | null;
+    vipNameStyle?: string | null;
+    vipAvatarFrame?: string | null;
+  },
+>(user: T | null | undefined) {
+  if (!user) return user;
+  const {
+    vipTier,
+    vipExpiresAt,
+    vipAccumulatedDays,
+    vipNameStyle,
+    vipAvatarFrame,
+    ...rest
+  } = user;
+  return {
+    ...rest,
+    ...serializePublicVipFields({
+      vipTier,
+      vipExpiresAt,
+      vipAccumulatedDays,
+      vipNameStyle,
+      vipAvatarFrame,
+    }),
+  };
+}
+
+@Injectable()
+export class CommunityService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // --- Anime Requests ---
+
+  async createRequest(userId: string, dto: CreateAnimeRequestDto) {
+    const existing = await this.prisma.animeRequest.findFirst({
+      where: {
+        title: { equals: dto.title, mode: 'insensitive' },
+        status: { in: ['OPEN', 'ACKNOWLEDGED'] },
+      },
+      select: { id: true },
+    });
+
+    if (existing) {
+      throw new BadRequestException(
+        'Este anime já foi solicitado. Vote na solicitação existente.',
+      );
+    }
+
+    const isPaidVip = await isUserPaidVipActive(this.prisma, userId);
+    const perks = isPaidVip ? await readVipPerksConfig(this.prisma) : null;
+    const weight = isPaidVip && perks ? perks.animeRequestVoteWeight : 1;
+
+    const request = await this.prisma.animeRequest.create({
+      data: {
+        userId,
+        title: dto.title,
+        alternativeTitle: dto.alternativeTitle,
+        notes: dto.notes,
+        isVipPriority: isPaidVip,
+        voteCount: weight,
+        votes: { create: { userId, weight } },
+      },
+      include: {
+        user: {
+          select: {
+            id: true,
+            name: true,
+            userName: true,
+            avatar: true,
+            ...PUBLIC_VIP_USER_SELECT,
+          },
+        },
+        _count: { select: { votes: true } },
+      },
+    });
+
+    await this.prisma.animeRequest.update({
+      where: { id: request.id },
+      data: { voteCount: weight },
+    });
+
+    return {
+      ...request,
+      user: serializeRequestUser(request.user),
+      isVipPriority: request.isVipPriority ?? isPaidVip,
+      voteCount: weight,
+      hasVoted: true,
+    };
+  }
+
+  async listRequests(page = 1, limit = 20, status?: string, userId?: string) {
+    const safeLimit = Math.min(Math.max(limit, 1), 100);
+    const skip = (page - 1) * safeLimit;
+
+    const where: Record<string, unknown> = {};
+    if (status) where.status = status;
+
+    const [requests, total] = await this.prisma.$transaction([
+      this.prisma.animeRequest.findMany({
+        where,
+        skip,
+        take: safeLimit,
+        orderBy: [
+          { voteCount: 'desc' },
+          { isVipPriority: 'desc' },
+          { createdAt: 'desc' },
+        ],
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              userName: true,
+              avatar: true,
+              ...PUBLIC_VIP_USER_SELECT,
+            },
+          },
+          _count: { select: { votes: true } },
+          votes: userId
+            ? { where: { userId }, select: { userId: true } }
+            : false,
+        },
+      }),
+      this.prisma.animeRequest.count({ where }),
+    ]);
+
+    return {
+      data: requests.map((r) => ({
+        ...r,
+        isVipPriority: r.isVipPriority ?? false,
+        user: serializeRequestUser(r.user),
+        hasVoted: userId ? r.votes?.length > 0 : false,
+        votes: undefined,
+      })),
+      meta: {
+        total,
+        page,
+        limit: safeLimit,
+        totalPages: Math.ceil(total / safeLimit),
+      },
+    };
+  }
+
+  async voteRequest(requestId: string, userId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const request = await tx.animeRequest.findUnique({
+        where: { id: requestId },
+        select: { id: true },
+      });
+      if (!request) throw new NotFoundException('Solicitação não encontrada.');
+
+      const where = { requestId_userId: { requestId, userId } };
+      const existingVote = await tx.animeRequestVote.findUnique({ where });
+      let delta: number;
+      if (existingVote) {
+        await tx.animeRequestVote.delete({ where });
+        delta = existingVote.weight ?? 1;
+      } else {
+        const isPaidVip = await isUserPaidVipActive(tx, userId);
+        const perks = isPaidVip ? await readVipPerksConfig(tx) : null;
+        const weight = isPaidVip && perks ? perks.animeRequestVoteWeight : 1;
+        await tx.animeRequestVote.create({
+          data: { requestId, userId, weight },
+        });
+        delta = weight;
+      }
+      const requestWithCount = await tx.animeRequest.update({
+        where: { id: requestId },
+        data: {
+          voteCount: existingVote ? { decrement: delta } : { increment: delta },
+        },
+        select: { voteCount: true },
+      });
+      return {
+        voted: !existingVote,
+        voteCount: requestWithCount.voteCount,
+      };
+    });
+  }
+
+  async adminUpdateRequestStatus(
+    requestId: string,
+    status: FeedbackStatus,
+    adminNote?: string,
+  ) {
+    const request = await this.prisma.animeRequest.findUnique({
+      where: { id: requestId },
+      select: { id: true },
+    });
+
+    if (!request) {
+      throw new NotFoundException('Solicitação não encontrada.');
+    }
+
+    return this.prisma.animeRequest.update({
+      where: { id: requestId },
+      data: { status, adminNote },
+      include: {
+        user: {
+          select: { id: true, name: true, userName: true, avatar: true },
+        },
+        _count: { select: { votes: true } },
+      },
+    });
+  }
+
+  // --- Site Feedback ---
+
+  async createFeedback(userId: string, dto: CreateSiteFeedbackDto) {
+    return this.prisma.siteFeedback.create({
+      data: {
+        userId,
+        type: dto.type,
+        title: dto.title,
+        description: dto.description,
+      },
+      include: {
+        user: {
+          select: { id: true, name: true, userName: true, avatar: true },
+        },
+      },
+    });
+  }
+
+  async listFeedback(page = 1, limit = 20, type?: string, status?: string) {
+    const safeLimit = Math.min(Math.max(limit, 1), 100);
+    const skip = (page - 1) * safeLimit;
+
+    const where: Record<string, unknown> = {};
+    if (type) where.type = type;
+    if (status) where.status = status;
+
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.siteFeedback.findMany({
+        where,
+        skip,
+        take: safeLimit,
+        orderBy: [{ upvotes: 'desc' }, { createdAt: 'desc' }],
+        include: {
+          user: {
+            select: { id: true, name: true, userName: true, avatar: true },
+          },
+        },
+      }),
+      this.prisma.siteFeedback.count({ where }),
+    ]);
+
+    return {
+      data: items,
+      meta: {
+        total,
+        page,
+        limit: safeLimit,
+        totalPages: Math.ceil(total / safeLimit),
+      },
+    };
+  }
+
+  async upvoteFeedback(userId: string, feedbackId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const feedback = await tx.siteFeedback.findUnique({
+        where: { id: feedbackId },
+        select: { id: true },
+      });
+
+      if (!feedback) {
+        throw new NotFoundException('Feedback não encontrado.');
+      }
+
+      const removed = await tx.siteFeedbackUpvote.deleteMany({
+        where: { userId, feedbackId },
+      });
+
+      if (removed.count > 0) {
+        await tx.siteFeedback.update({
+          where: { id: feedbackId },
+          data: { upvotes: { decrement: 1 } },
+        });
+        return { upvoted: false };
+      }
+
+      const created = await tx.siteFeedbackUpvote.createMany({
+        data: { userId, feedbackId },
+        skipDuplicates: true,
+      });
+
+      if (created.count > 0) {
+        await tx.siteFeedback.update({
+          where: { id: feedbackId },
+          data: { upvotes: { increment: 1 } },
+        });
+      }
+
+      return { upvoted: true };
+    });
+  }
+
+  async adminUpdateFeedbackStatus(
+    feedbackId: string,
+    status: FeedbackStatus,
+    adminNote?: string,
+  ) {
+    const feedback = await this.prisma.siteFeedback.findUnique({
+      where: { id: feedbackId },
+      select: { id: true },
+    });
+
+    if (!feedback) {
+      throw new NotFoundException('Feedback não encontrado.');
+    }
+
+    return this.prisma.siteFeedback.update({
+      where: { id: feedbackId },
+      data: { status, adminNote },
+      include: {
+        user: {
+          select: { id: true, name: true, userName: true, avatar: true },
+        },
+      },
+    });
+  }
+}
