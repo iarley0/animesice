@@ -1,4 +1,7 @@
 import {
+  Get,
+  Delete,
+  Param,
   Controller,
   Post,
   Body,
@@ -90,8 +93,12 @@ export class AuthController {
   async login(
     @Body() loginDto: LoginDto,
     @Res({ passthrough: true }) res: Response,
+    @Req() req?: AuthenticatedRequest,
   ) {
-    const result = await this.authService.login(loginDto);
+    const result = await this.authService.login(loginDto, {
+      ip: req?.ip,
+      userAgent: req?.get('user-agent')?.slice(0, 500),
+    });
     this.authService.setAuthCookies(
       res,
       result.access_token,
@@ -100,6 +107,24 @@ export class AuthController {
       result.user,
     );
     return { user: result.user };
+  }
+
+  @Get('sessions')
+  @UseGuards(JwtAuthGuard)
+  sessions(@Req() req: AuthenticatedRequest) {
+    return this.authService.sessions(req.user.id, req.user.sid);
+  }
+  @Delete('sessions/:id')
+  @UseGuards(JwtAuthGuard)
+  async revoke(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') id: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.authService.revokeSessions(req.user.id, req.user.sid, id);
+    if (id === 'all' || id === req.user.sid)
+      this.authService.clearAuthCookies(res);
+    return { ok: true };
   }
 
   @Post('refresh')

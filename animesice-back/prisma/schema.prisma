@@ -43,6 +43,9 @@ enum WatchStatus {
 }
 
 enum NotificationType {
+  REQUEST_FULFILLED
+  MENTION
+  LIST_INVITE
   NEW_EPISODE
   COMMENT_REPLY
   COMMENT_LIKE
@@ -476,15 +479,18 @@ model EmailVerificationCode {
 }
 
 model RefreshToken {
-  id         String    @id @default(cuid())
-  token      String    @unique
-  userId     String
-  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  family     String    @default("")
-  replacedAt DateTime?
-  expiresAt  DateTime
-  createdAt  DateTime  @default(now())
-  updatedAt  DateTime  @updatedAt
+  userAgent        String?
+  ip               String?
+  sessionStartedAt DateTime  @default(now())
+  id               String    @id @default(cuid())
+  token            String    @unique
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  family           String    @default("")
+  replacedAt       DateTime?
+  expiresAt        DateTime
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   @@index([userId])
   @@index([family])

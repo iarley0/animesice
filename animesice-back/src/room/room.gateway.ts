@@ -1,3 +1,4 @@
+import { activeSession } from '@/auth/session';
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -85,11 +86,15 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       const payload = await this.jwtService.verifyAsync<{
         sub?: unknown;
+        sid?: unknown;
       }>(token, {
         secret: this.configService.get<string>('JWT_ACCESS_SECRET'),
       });
 
-      if (typeof payload.sub !== 'string') {
+      if (
+        typeof payload.sub !== 'string' ||
+        !(await activeSession(this.prisma, payload.sub, payload.sid))
+      ) {
         client.disconnect();
         return;
       }
@@ -105,7 +110,16 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return;
       }
 
-      if (client.connected) this.userMap.set(client.id, payload.sub);
+      const userId = payload.sub;
+      client.use((_packet, next) => {
+        void activeSession(this.prisma, userId, payload.sid)
+          .then((ok) => {
+            if (ok) next();
+            else client.disconnect(true);
+          })
+          .catch(() => client.disconnect(true));
+      });
+      if (client.connected) this.userMap.set(client.id, userId);
     } catch {
       client.disconnect();
     }

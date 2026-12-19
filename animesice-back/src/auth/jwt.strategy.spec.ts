@@ -4,6 +4,9 @@ import { JwtStrategy } from '@/auth/jwt.strategy';
 describe('JwtStrategy', () => {
   let strategy: JwtStrategy;
   const prisma = {
+    refreshToken: {
+      findFirst: jest.fn().mockResolvedValue({ updatedAt: new Date() }),
+    },
     user: { findUnique: jest.fn() },
     moderationAction: { count: jest.fn().mockResolvedValue(0) },
   };
@@ -29,12 +32,14 @@ describe('JwtStrategy', () => {
     prisma.user.findUnique.mockResolvedValue(user);
 
     const result = await strategy.validate({
+      sid: 'session',
       sub: 'u1',
       email: 'a@b.com',
       role: 'USER',
     } as any);
 
     expect(result).toEqual({
+      sid: 'session',
       id: 'u1',
       email: 'a@b.com',
       role: 'USER',
@@ -64,14 +69,24 @@ describe('JwtStrategy', () => {
     };
     prisma.user.findUnique.mockResolvedValue(user);
 
-    const result = await strategy.validate({ sub: 'u2' } as any);
+    const result = await strategy.validate({
+      sid: 'session',
+      sub: 'u2',
+    } as any);
 
     expect(result).toEqual({
+      sid: 'session',
       id: 'u2',
       email: 'b@b.com',
       role: 'ADMIN',
       isVerified: true,
       createdAt: user.createdAt,
     });
+  });
+  it('rejects revoked families', async () => {
+    prisma.refreshToken.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      strategy.validate({ sub: 'u1', sid: 'gone' } as any),
+    ).rejects.toThrow(UnauthorizedException);
   });
 });

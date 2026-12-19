@@ -1,3 +1,4 @@
+import { activeSession } from './session';
 import { ForbiddenException } from '@nestjs/common';
 import { hasActiveRestriction } from '@/common/moderation-state';
 import { Injectable, UnauthorizedException } from '@nestjs/common';
@@ -30,6 +31,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
+    if (!(await activeSession(this.prisma, payload.sub, payload.sid)))
+      throw new UnauthorizedException('Sessão encerrada.');
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
     });
@@ -43,6 +46,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     const { password: _, ...userWithoutPassword } = user;
-    return userWithoutPassword;
+    return { ...userWithoutPassword, sid: payload.sid };
   }
 }

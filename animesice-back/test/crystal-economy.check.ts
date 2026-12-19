@@ -190,6 +190,7 @@ async function main() {
         const id = req.header('x-test-user');
         if (!id || !ids.includes(id)) throw new UnauthorizedException();
         req.user = {
+          sid: 'test',
           id,
           email: 'check@example.com',
           role: Role.USER,
