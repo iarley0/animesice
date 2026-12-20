@@ -76,6 +76,10 @@ describe('RoomGateway', () => {
       room: { updateMany: jest.fn() },
       episode: { findFirst: jest.fn() },
       roomVisit: { upsert: jest.fn() },
+      roomBan: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue({}),
+      },
       user: { findUnique: jest.fn() },
     },
   };
@@ -986,7 +990,6 @@ describe('RoomGateway', () => {
     addParticipant('r1', makeParticipant({ socketId: 'guest', userId: 'e' }));
     server.in = jest.fn().mockReturnThis();
     server.disconnectSockets = jest.fn();
-    mocks.prisma.roomBan = { upsert: jest.fn().mockResolvedValue({}) };
     await gateway.hostAction(socket, {
       slug: 'abc',
       action: 'kick',
@@ -1009,11 +1012,9 @@ describe('RoomGateway', () => {
       creatorId: 'host',
       maxParticipants: 20,
     });
-    mocks.prisma.roomBan = {
-      findUnique: jest
-        .fn()
-        .mockResolvedValue({ expiresAt: new Date(Date.now() + 60_000) }),
-    };
+    mocks.prisma.roomBan.findUnique.mockResolvedValueOnce({
+      expiresAt: new Date(Date.now() + 60_000),
+    });
     await gateway.handleJoinRoom(socket, { slug: 'abc' });
     expect(socket.emit).toHaveBeenCalledWith('removed');
     expect(socket.join).not.toHaveBeenCalled();
@@ -1027,11 +1028,9 @@ describe('RoomGateway', () => {
       creatorId: 'host',
       maxParticipants: 20,
     });
-    mocks.prisma.roomBan = {
-      findUnique: jest
-        .fn()
-        .mockResolvedValue({ expiresAt: new Date(Date.now() - 60_000) }),
-    };
+    mocks.prisma.roomBan.findUnique.mockResolvedValueOnce({
+      expiresAt: new Date(Date.now() - 60_000),
+    });
     mocks.prisma.user.findUnique.mockResolvedValue({
       id: 'u-expired',
       name: 'User',
