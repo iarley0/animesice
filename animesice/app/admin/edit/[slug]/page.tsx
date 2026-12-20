@@ -6,6 +6,7 @@ import Link from "@/runtime/link";
 import { useAuth } from "@/lib/auth-context";
 import { api, ApiError } from "@/lib/api";
 import { isPrivileged } from "@/lib/role";
+import { formatAliasesForTextarea, parseAliasLines } from "@/lib/anime-aliases";
 import type { Anime, Genre } from "@/types";
 
 export default function AdminEditAnimePage({ params }: { params: { slug: string } }) {
@@ -28,6 +29,8 @@ export default function AdminEditAnimePage({ params }: { params: { slug: string 
   const [editorialWhereToWatch, setEditorialWhereToWatch] = useState("");
   const [editorialDubbingInfo, setEditorialDubbingInfo] = useState("");
   const [editorialSeasonsInfo, setEditorialSeasonsInfo] = useState("");
+  const [ptBrAliases, setPtBrAliases] = useState("");
+  const [enAliases, setEnAliases] = useState("");
 
   const [genreSlugs, setGenreSlugs] = useState<string[]>([]);
   const [genres, setGenres] = useState<Genre[]>([]);
@@ -55,6 +58,8 @@ export default function AdminEditAnimePage({ params }: { params: { slug: string 
         setEditorialWhereToWatch(a.editorialWhereToWatch ?? "");
         setEditorialDubbingInfo(a.editorialDubbingInfo ?? "");
         setEditorialSeasonsInfo(a.editorialSeasonsInfo ?? "");
+        setPtBrAliases(formatAliasesForTextarea(a.aliases, "pt-BR"));
+        setEnAliases(formatAliasesForTextarea(a.aliases, "en"));
         setGenreSlugs(a.genres?.map((g) => g.slug) ?? []);
       })
       .catch((e) => setLoadErr(e instanceof ApiError ? e.message : "Erro ao carregar anime."))
@@ -90,6 +95,7 @@ export default function AdminEditAnimePage({ params }: { params: { slug: string 
         editorialDubbingInfo: editorialDubbingInfo || null,
         editorialSeasonsInfo: editorialSeasonsInfo || null,
         genreSlugs,
+        aliases: parseAliasLines(ptBrAliases, enAliases),
       });
       await api.revalidateAdminCache(slug);
       setSaved(true);
@@ -241,6 +247,36 @@ export default function AdminEditAnimePage({ params }: { params: { slug: string 
               <span className="mt-1 block text-caption text-mist">{genreSlugs.length} selecionado(s)</span>
             </div>
           )}
+
+          <fieldset className="space-y-4 border border-hairline bg-panel/30 p-4">
+            <legend className="px-2 font-sans text-caption uppercase tracking-wider text-ice">
+              Títulos alternativos por idioma
+            </legend>
+
+            <label className="block">
+              <span className="mb-1.5 block font-sans text-caption uppercase tracking-wider text-mist">
+                Português (pt-BR) — manual (um por linha)
+              </span>
+              <textarea
+                className="field min-h-[72px]"
+                value={ptBrAliases}
+                onChange={(e) => setPtBrAliases(e.target.value)}
+                placeholder="Ex: Ataque dos Titãs"
+              />
+            </label>
+
+            <label className="block">
+              <span className="mb-1.5 block font-sans text-caption uppercase tracking-wider text-mist">
+                Inglês (en) (um por linha)
+              </span>
+              <textarea
+                className="field min-h-[72px]"
+                value={enAliases}
+                onChange={(e) => setEnAliases(e.target.value)}
+                placeholder="Ex: Attack on Titan"
+              />
+            </label>
+          </fieldset>
 
           <fieldset className="space-y-4 border border-hairline bg-panel/30 p-4">
             <legend className="px-2 font-sans text-caption uppercase tracking-wider text-ice">Campos editoriais (CMS)</legend>

@@ -1,6 +1,7 @@
 import Link from "@/runtime/link";
 import type { Anime } from "@/types";
 import { safeImageSrc, upgradeImageUrl, escapeJsonLd, isOptimizableImageUrl } from "@/lib/url";
+import { buildAlternateNames, formatAnimeAliases } from "@/lib/anime-aliases";
 import { AdaptiveImage } from "@/components/common/AdaptiveImage";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { blur } from "@/lib/blur";
@@ -30,6 +31,8 @@ export default function AnimeDetailPage({
   const anime = data.anime;
 
   const episodes = (anime.episodes ?? []).slice().sort((a, b) => a.number - b.number);
+  const localizedAliases = formatAnimeAliases(anime);
+  const alternateNames = buildAlternateNames(anime);
   const ongoing = isOnAir(anime.status);
   const dub = anime.audio === "DUBLADO";
   // upgradeImageUrl: sobe a resolução quando a fonte oferece (MAL l / AniList
@@ -129,6 +132,29 @@ export default function AnimeDetailPage({
 
           {anime.japaneseTitle && (
             <p className="mt-1 font-sans text-body-sm text-mist">{anime.japaneseTitle}</p>
+          )}
+
+          {localizedAliases.length > 0 && (
+            <ul
+              className="mt-2 flex flex-wrap items-center gap-2"
+              aria-label="Títulos alternativos"
+            >
+              {localizedAliases.map((alias) => (
+                <li
+                  key={`${alias.locale}:${alias.title}`}
+                  className="inline-flex items-center gap-1.5 border border-hairline bg-panel/60 px-2 py-0.5 text-caption text-snow"
+                >
+                  <span
+                    className={`font-mono text-[11px] uppercase tracking-wider ${
+                      alias.locale === "pt-BR" ? "text-ice" : "text-mist"
+                    }`}
+                  >
+                    {alias.label}
+                  </span>
+                  <span className="font-sans">{alias.title}</span>
+                </li>
+              ))}
+            </ul>
           )}
 
           {/* Placar de fatos */}
@@ -459,7 +485,11 @@ export default function AnimeDetailPage({
             "@context": "https://schema.org",
             "@type": "TVSeries",
             name: anime.title,
-            ...(anime.japaneseTitle ? { alternateName: anime.japaneseTitle } : {}),
+            ...(alternateNames.length === 1
+              ? { alternateName: alternateNames[0] }
+              : alternateNames.length > 1
+                ? { alternateName: alternateNames }
+                : {}),
             url: `${SITE_URL}/animes/${slug}`,
             ...(anime.editorialSynopsis || anime.synopsis ? { description: (anime.editorialSynopsis || anime.synopsis)!.slice(0, 500) } : {}),
             ...(anime.year ? { startDate: String(anime.year) } : {}),

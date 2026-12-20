@@ -3,6 +3,15 @@
 export type AnimeFormat = "TV" | "MOVIE" | "OVA" | "ONA" | "SPECIAL" | "MUSIC";
 export type AnimeSeason = "WINTER" | "SPRING" | "SUMMER" | "FALL";
 export type SortMode = "recentlyAdded" | "rating" | "views" | "year" | "title";
+export type AnimeAliasLocale = "en" | "pt-BR";
+
+export interface AnimeAlias {
+  id?: string;
+  locale: AnimeAliasLocale;
+  title: string;
+  source?: "ANILIST" | "MAL" | "TMDB" | "MANUAL";
+  isPrimary?: boolean;
+}
 
 export interface AnimeSchedule {
   id: string;
@@ -50,6 +59,7 @@ export interface Anime {
   studios?: string[];
   themes?: string[];
   alternativeTitles?: string[];
+  aliases?: AnimeAlias[];
   japaneseTitle?: string | null;
   source?: string | null;
   releaseDate?: string | null;

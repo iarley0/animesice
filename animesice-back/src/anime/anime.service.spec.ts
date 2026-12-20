@@ -42,7 +42,7 @@ describe('AnimeService (busca/filtros/paginação)', () => {
     return { svc, prisma };
   }
 
-  it('busca monta OR em title/japaneseTitle/slug com insensitive', async () => {
+  it('busca monta OR em title/japaneseTitle/slug/aliases com insensitive', async () => {
     const { svc, prisma } = build();
     await svc.findAll({ search: 'kaguya' });
     const arg = prisma.anime.findMany.mock.calls[0][0];
@@ -50,6 +50,11 @@ describe('AnimeService (busca/filtros/paginação)', () => {
       { title: { contains: 'kaguya', mode: 'insensitive' } },
       { japaneseTitle: { contains: 'kaguya', mode: 'insensitive' } },
       { slug: { contains: 'kaguya', mode: 'insensitive' } },
+      {
+        aliases: {
+          some: { title: { contains: 'kaguya', mode: 'insensitive' } },
+        },
+      },
     ]);
   });
 
@@ -153,6 +158,7 @@ describe('AnimeService (busca/filtros/paginação)', () => {
     const arg = prisma.anime.findMany.mock.calls[0][0];
     expect(arg.where).toEqual({ slug: { in: ['x'] }, published: true });
     expect(arg.include.episodes.orderBy).toEqual({ number: 'asc' });
+    expect(arg.include.aliases).toBeDefined();
   });
 
   it('findBySlug lança 404 quando o anime não existe', async () => {

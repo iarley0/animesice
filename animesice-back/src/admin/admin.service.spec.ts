@@ -226,6 +226,43 @@ describe('AdminService', () => {
         service.updateAnime('inexistente', {} as any),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
+
+    it('salva e normaliza aliases localizados (pt-BR manual e en) no updateAnime', async () => {
+      prisma.anime.findUnique.mockResolvedValue(anime);
+      prisma.anime.update.mockResolvedValue({
+        ...anime,
+        aliases: [
+          { locale: 'pt-BR', title: 'Ataque dos Titãs', isPrimary: true },
+          { locale: 'en', title: 'Attack on Titan', isPrimary: true },
+        ],
+      });
+
+      await service.updateAnime('naruto', {
+        aliases: [
+          { locale: 'pt-BR', title: '  Ataque dos Titãs  ' },
+          { locale: 'pt-BR', title: 'ataque dos titãs' },
+          { locale: 'en', title: 'Attack on Titan', isPrimary: true },
+        ],
+      });
+
+      expect(prisma.anime.update.mock.calls[0][0].data.aliases).toEqual({
+        deleteMany: {},
+        create: [
+          {
+            locale: 'pt-BR',
+            title: 'Ataque dos Titãs',
+            source: 'MANUAL',
+            isPrimary: true,
+          },
+          {
+            locale: 'en',
+            title: 'Attack on Titan',
+            source: 'MANUAL',
+            isPrimary: true,
+          },
+        ],
+      });
+    });
   });
 
   describe('getAnimeForAdmin', () => {
@@ -488,6 +525,16 @@ describe('AdminService', () => {
       });
       expect(data.alternativeTitles).toEqual(['Frieren', '葬送のフリーレン']);
       expect(data.japaneseTitle).toBe('葬送のフリーレン');
+      expect(data.aliases).toEqual({
+        create: [
+          {
+            locale: 'en',
+            title: 'Frieren',
+            source: 'ANILIST',
+            isPrimary: true,
+          },
+        ],
+      });
       expect(data.source).toBe('MANGA');
       expect(data.published).toBe(true);
       expect(data.audio).toBe(AudioType.LEGENDADO);
