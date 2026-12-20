@@ -289,6 +289,7 @@ model User {
   postShares                PostShare[]
   following                 Follow[]                    @relation("Follower")
   followers                 Follow[]                    @relation("Followee")
+  reconciliationReviews     ReconciliationReview[]      @relation("ReconciliationReviewer")
 }
 
 model Manga {
@@ -560,6 +561,9 @@ model Anime {
   editorialSeasonsInfo    String?
   episodes                Episode[]
   sourceMappings          AnimeSource[]
+  externalIds             AnimeExternalId[]
+  reconciliationReviews   ReconciliationReview[]
+  aliases                 AnimeAlias[]
   genres                  Genre[]
   comments                Comment[]
   ratings                 Rating[]
@@ -2372,4 +2376,91 @@ model RoomBan {
 
   @@id([roomId, userId])
   @@index([expiresAt])
+}
+
+enum ExternalMetadataProvider {
+  ANILIST
+  MAL
+  TMDB
+}
+
+enum ExternalIdentityRelation {
+  EXACT
+  PART_OF
+}
+
+enum ReconciliationReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AnimeAliasSource {
+  ANILIST
+  MAL
+  TMDB
+  MANUAL
+}
+
+/// Vínculos de identidade externa de metadados (AniList, MAL, TMDB) separados de
+/// AnimeSource (fontes de streaming/vídeo).
+model AnimeExternalId {
+  id           String                   @id @default(uuid())
+  animeId      String
+  anime        Anime                    @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  provider     ExternalMetadataProvider
+  externalId   String
+  relation     ExternalIdentityRelation @default(EXACT)
+  season       Int?
+  blockingKeys String[]                 @default([])
+  evidence     Json?
+  createdAt    DateTime                 @default(now())
+  updatedAt    DateTime                 @updatedAt
+
+  @@unique([provider, externalId])
+  @@index([animeId])
+  @@index([animeId, provider])
+  @@index([blockingKeys], type: Gin)
+}
+
+/// Fila de revisão humana para correspondências ambíguas do reconciler.
+model ReconciliationReview {
+  id                 String                     @id @default(uuid())
+  animeId            String
+  anime              Anime                      @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  provider           ExternalMetadataProvider
+  status             ReconciliationReviewStatus @default(PENDING)
+  selectedExternalId String?
+  selectedRelation   ExternalIdentityRelation?
+  selectedSeason     Int?
+  bestScore          Float?
+  candidates         Json
+  incomingSnapshot   Json
+  reason             String?
+  resolvedByUserId   String?
+  resolvedBy         User?                      @relation("ReconciliationReviewer", fields: [resolvedByUserId], references: [id], onDelete: SetNull)
+  resolvedAt         DateTime?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+
+  @@unique([animeId, provider], where: raw("status = 'PENDING'"))
+  @@index([status, createdAt(sort: Desc)])
+  @@index([animeId, provider, status])
+}
+
+/// Aliases localizados por idioma (ex.: 'en' vindo do AniList/manual e 'pt-BR' manual).
+model AnimeAlias {
+  id        String           @id @default(uuid())
+  animeId   String
+  anime     Anime            @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  locale    String
+  title     String
+  source    AnimeAliasSource @default(MANUAL)
+  isPrimary Boolean          @default(false)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@unique([animeId, locale, title])
+  @@index([animeId, locale])
+  @@index([locale, title])
 }
