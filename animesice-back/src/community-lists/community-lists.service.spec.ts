@@ -75,9 +75,9 @@ it('exposes episodeCount while preserving episodes[]', async () => {
     ],
   });
   const result = await service.getBySlug('test');
-  expect(result.items?.[0].anime.episodes).toEqual([
-    { id: 'e1' },
-    { id: 'e2' },
-  ]);
-  expect(result.items?.[0].anime.episodeCount).toBe(12);
+  const first = result.items?.[0];
+  expect(first).toBeDefined();
+  if (!first) throw new Error('expected first item');
+  expect(first.anime.episodes).toEqual([{ id: 'e1' }, { id: 'e2' }]);
+  expect(first.anime.episodeCount).toBe(12);
 });
