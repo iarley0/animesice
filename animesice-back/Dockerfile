@@ -60,6 +60,7 @@ COPY --chown=node:node --from=build /app/prisma.config.ts ./
 COPY --chown=node:node package.json ./
 COPY --from=rustbuild /rust/target/release/animefire-scraper /usr/local/bin/animefire-scraper
 COPY --from=rustbuild /rust/target/release/watchtower-worker /usr/local/bin/watchtower-worker
+COPY --from=rustbuild /rust/target/release/anime-reconciler /usr/local/bin/anime-reconciler
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 
 # Chromium p/ o fluxo Playwright (scrape de fontes + resolver tokens Blogger
@@ -79,6 +80,7 @@ RUN chown -R node:node /ms-playwright && \
     mkdir -p /tmp/.X11-unix && \
     chmod 1777 /tmp/.X11-unix && \
     chmod +x /usr/local/bin/entrypoint.sh && \
+    test -x /usr/local/bin/anime-reconciler && \
     test -x /app/node_modules/.bin/prisma
 
 USER node
