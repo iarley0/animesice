@@ -13,6 +13,13 @@ function makeMocks() {
     repair: { sweep: jest.fn() },
     catalog: { scanAll: jest.fn() },
     schedule: { backfillAnilist: jest.fn(), syncSchedules: jest.fn() },
+    reconciliation: {
+      listReviews: jest.fn(),
+      getReview: jest.fn(),
+      approveReview: jest.fn(),
+      rejectReview: jest.fn(),
+      linkExternalIdentity: jest.fn(),
+    },
   };
 }
 
@@ -30,6 +37,7 @@ describe('WatchtowerController', () => {
       m.repair as any,
       m.catalog as any,
       m.schedule as any,
+      m.reconciliation as any,
     );
     jest.clearAllMocks();
   });
@@ -143,6 +151,64 @@ describe('WatchtowerController', () => {
       m.schedule.syncSchedules.mockResolvedValue(7);
       const result = await controller.syncSchedules();
       expect(result).toEqual({ synced: 7 });
+    });
+  });
+
+  describe('reconciliations', () => {
+    it('lista, aprova, rejeita revisões e vincula externalId PART_OF', async () => {
+      m.reconciliation.listReviews.mockResolvedValue({
+        data: [],
+        meta: { total: 0, page: 1, limit: 20, totalPages: 0 },
+      });
+      await controller.listReconciliations('PENDING', 'ANILIST', '1', '10');
+      expect(m.reconciliation.listReviews).toHaveBeenCalledWith({
+        status: 'PENDING',
+        provider: 'ANILIST',
+        page: 1,
+        limit: 10,
+      });
+
+      m.reconciliation.approveReview.mockResolvedValue({
+        review: { id: 'r1', status: 'APPROVED' },
+      });
+      await controller.approveReconciliation(
+        'r1',
+        { externalId: '16498', relation: 'EXACT' },
+        { user: { id: 'admin-1' } } as any,
+      );
+      expect(m.reconciliation.approveReview).toHaveBeenCalledWith(
+        'r1',
+        expect.objectContaining({ externalId: '16498', relation: 'EXACT' }),
+        'admin-1',
+      );
+
+      m.reconciliation.rejectReview.mockResolvedValue({
+        id: 'r1',
+        status: 'REJECTED',
+      });
+      await controller.rejectReconciliation('r1', { reason: 'incorreto' }, {
+        user: { id: 'admin-1' },
+      } as any);
+      expect(m.reconciliation.rejectReview).toHaveBeenCalledWith(
+        'r1',
+        'incorreto',
+        'admin-1',
+      );
+
+      m.reconciliation.linkExternalIdentity.mockResolvedValue({ id: 'ext-1' });
+      await controller.linkExternalId('anime-1', {
+        provider: 'MAL',
+        externalId: '25777',
+        relation: 'PART_OF',
+        season: 2,
+      });
+      expect(m.reconciliation.linkExternalIdentity).toHaveBeenCalledWith({
+        animeId: 'anime-1',
+        provider: 'MAL',
+        externalId: '25777',
+        relation: 'PART_OF',
+        season: 2,
+      });
     });
   });
 });

@@ -6,6 +6,10 @@
  *    título/slug e recebem anilistId + status/endDate + year/season/format/
  *    episodeCount/studios. Auto-enfileira continuar quando ainda há animes
  *    pendentes (batch limitado).
+ *    Quando WT_RECONCILE_ENABLED=true, usa o binário Rust anime-reconciler
+ *    (reconcile-rs) em lote por página com decisões explicáveis (AUTO_MATCH,
+ *    NEEDS_REVIEW, REJECT), dual-write em AnimeExternalId e fila de revisão.
+ *    WT_RECONCILE_DRY_RUN=true roda em modo shadow (calcula e loga sem gravar).
  *  - syncSchedules(): p/ animes com anilistId, sincroniza status + endDate
  *    reais do mediaSchedule (AniList) e deriva o horário FIXO de exibição
  *    (dia da semana + hora) gravando em AnimeSchedule — alimenta o calendário
@@ -13,11 +17,25 @@
  *    FINALIZADO, encerra o excesso de "No ar"). Um anime que sai toda segunda
  *    às 18h vira AnimeSchedule{dayOfWeek:1, time:"18:00"}.
  */
-import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { ConflictException, Injectable, Optional } from '@nestjs/common';
+import {
+  AnimeAliasSource,
+  ExternalIdentityRelation,
+  ExternalMetadataProvider,
+  Prisma,
+} from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
-import { AniListClient } from './anilist-client.service';
+import { AniListClient, AniListMediaSummary } from './anilist-client.service';
+import {
+  AnimeReconcilerClient,
+  RECONCILER_PROTOCOL_VERSION,
+  ReconcileBatchRequest,
+  ReconcilerCandidateInput,
+  ReconcilerItemInput,
+  ReconcilerItemResult,
+} from './anime-reconciler.client';
 import { JobsService } from './jobs.service';
+import { ReconciliationService } from './reconciliation.service';
 
 /** Batch de backfill por run — enfileira continuar se ainda houver pendentes. */
 const BACKFILL_BATCH = Number(process.env.WT_BACKFILL_BATCH ?? 30);
@@ -39,22 +57,439 @@ export const SYNC_PAGE_DELAY_MS = Number(
  * NO AR é legacy e não é emitido por mapStatus). */
 const SCHEDULE_ACTIVE_STATUSES = ['LANCAMENTO'] as const;
 
+export interface BackfillAnilistOptions {
+  dryRun?: boolean;
+}
+
+export interface BackfillAnilistPageResult {
+  matched: number;
+  nextAfterId: string | null;
+  queuedForReview?: number;
+  rejected?: number;
+  conflicts?: number;
+  dryRun?: boolean;
+}
+
+interface PendingReconcileAnime {
+  id: string;
+  slug: string;
+  title: string;
+  alternativeTitles?: string[];
+  japaneseTitle?: string | null;
+  year?: number | null;
+  studios?: string[];
+  format?: string | null;
+  episodeCount?: number | null;
+  anilistId?: number | null;
+  malId?: number | null;
+  externalIds?: Array<{
+    provider: ExternalMetadataProvider;
+    externalId: string;
+  }>;
+  aliases?: Array<{
+    locale: string;
+    title: string;
+  }>;
+}
+
 @Injectable()
 export class ScheduleSync {
   constructor(
     private readonly prisma: PrismaService,
     private readonly anilist: AniListClient,
     private readonly jobs: JobsService,
+    @Optional() private readonly reconciler?: AnimeReconcilerClient,
+    @Optional() private readonly reconciliation?: ReconciliationService,
   ) {}
 
   /**
    * Casa um lote de animes sem anilistId com AniList e grava metadados.
    */
-  async backfillAnilist(): Promise<number> {
-    return (await this.backfillAnilistPage()).matched;
+  async backfillAnilist(options?: BackfillAnilistOptions): Promise<number> {
+    return (await this.backfillAnilistPage(undefined, options)).matched;
   }
 
   async backfillAnilistPage(
+    afterId?: string,
+    options?: BackfillAnilistOptions,
+  ): Promise<BackfillAnilistPageResult> {
+    if (this.isReconcilerEnabled()) {
+      return this.backfillAnilistPageWithReconciler(afterId, options);
+    }
+    return this.backfillAnilistPageLegacy(afterId);
+  }
+
+  private isReconcilerEnabled(): boolean {
+    if (process.env.WT_RECONCILE_ENABLED !== 'true') return false;
+    if (!this.reconciler || !this.reconciliation) return false;
+    const rawProviders = process.env.WT_RECONCILE_PROVIDERS ?? 'ANILIST';
+    const providers = rawProviders
+      .split(',')
+      .map((entry) => entry.trim().toUpperCase())
+      .filter(Boolean);
+    return providers.includes('ANILIST');
+  }
+
+  private async backfillAnilistPageWithReconciler(
+    afterId?: string,
+    options?: BackfillAnilistOptions,
+  ): Promise<BackfillAnilistPageResult> {
+    const dryRun =
+      options?.dryRun ?? process.env.WT_RECONCILE_DRY_RUN === 'true';
+
+    const pending = (await this.prisma.anime.findMany({
+      where: {
+        anilistId: null,
+        ...(afterId ? { id: { gt: afterId } } : {}),
+      },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        alternativeTitles: true,
+        japaneseTitle: true,
+        year: true,
+        studios: true,
+        format: true,
+        episodeCount: true,
+        anilistId: true,
+        malId: true,
+        externalIds: {
+          select: { provider: true, externalId: true },
+        },
+        aliases: {
+          select: { locale: true, title: true },
+        },
+      },
+      orderBy: { id: 'asc' },
+      take: BACKFILL_BATCH,
+    })) as PendingReconcileAnime[];
+
+    if (pending.length === 0) {
+      return {
+        matched: 0,
+        nextAfterId: null,
+        queuedForReview: 0,
+        rejected: 0,
+        conflicts: 0,
+        dryRun,
+      };
+    }
+
+    const animeById = new Map<string, PendingReconcileAnime>();
+    const mediaByAnimeAndId = new Map<
+      string,
+      Map<string, AniListMediaSummary>
+    >();
+    const batchItems: ReconcilerItemInput[] = [];
+
+    for (const anime of pending) {
+      animeById.set(anime.id, anime);
+      const searchQuery = anime.title || anime.slug.replace(/-/g, ' ');
+      let candidates: AniListMediaSummary[];
+      try {
+        candidates = await this.anilist.searchMediaCandidates(searchQuery);
+      } catch (err) {
+        console.error(
+          `[WATCHTOWER] backfill reconcile busca falhou ${anime.slug}:`,
+          err instanceof Error ? err.message : String(err),
+        );
+        continue;
+      }
+
+      const candidateMap = new Map<string, AniListMediaSummary>();
+      const candidateInputs: ReconcilerCandidateInput[] = [];
+      for (const media of candidates) {
+        const externalId = String(media.id);
+        if (candidateMap.has(externalId)) continue;
+        candidateMap.set(externalId, media);
+        candidateInputs.push(toReconcilerCandidate(media));
+      }
+      mediaByAnimeAndId.set(anime.id, candidateMap);
+      batchItems.push(toReconcilerItem(anime, candidateInputs));
+    }
+
+    let matched = 0;
+    let queuedForReview = 0;
+    let rejected = 0;
+    let conflicts = 0;
+
+    if (batchItems.length > 0) {
+      const request: ReconcileBatchRequest = {
+        protocolVersion: RECONCILER_PROTOCOL_VERSION,
+        items: batchItems,
+      };
+      const response = await this.reconciler!.reconcileBatch(request);
+
+      for (const decision of response.results) {
+        const anime = animeById.get(decision.animeId);
+        if (!anime) continue;
+        const candidateMap =
+          mediaByAnimeAndId.get(decision.animeId) ??
+          new Map<string, AniListMediaSummary>();
+
+        if (dryRun) {
+          const legacyPick = [...candidateMap.values()][0] ?? null;
+          const legacyMatched =
+            legacyPick !== null &&
+            similarity(
+              anime.title || anime.slug,
+              legacyPick.title?.romaji ||
+                legacyPick.title?.english ||
+                legacyPick.title?.native ||
+                '',
+            ) >= SIMILARITY_THRESHOLD;
+          console.error(
+            `[WATCHTOWER] reconcile dry-run anime=${anime.slug} decision=${decision.decision} matched=${decision.matched?.externalId ?? '-'} score=${decision.matched?.score?.toFixed(3) ?? decision.candidates[0]?.score?.toFixed(3) ?? '-'} legacyWouldMatch=${String(legacyMatched)}`,
+          );
+          if (decision.decision === 'AUTO_MATCH') matched++;
+          else if (decision.decision === 'NEEDS_REVIEW') queuedForReview++;
+          else rejected++;
+          continue;
+        }
+
+        if (decision.decision === 'AUTO_MATCH' && decision.matched) {
+          const media = candidateMap.get(decision.matched.externalId);
+          if (!media) {
+            rejected++;
+            continue;
+          }
+          const applied = await this.applyReconciledMatch(
+            anime,
+            media,
+            decision,
+          );
+          if (applied === 'matched') matched++;
+          else conflicts++;
+        } else if (decision.decision === 'NEEDS_REVIEW') {
+          await this.queueReconciliationReview(anime, decision, candidateMap);
+          queuedForReview++;
+        } else {
+          rejected++;
+        }
+      }
+    }
+
+    const lastId = pending[pending.length - 1]?.id;
+    const remaining = lastId
+      ? await this.prisma.anime.count({
+          where: { anilistId: null, id: { gt: lastId } },
+        })
+      : 0;
+    const nextAfterId =
+      pending.length === BACKFILL_BATCH && remaining > 0
+        ? (lastId ?? null)
+        : null;
+
+    console.error(
+      `[WATCHTOWER] backfillAnilist(reconcile${dryRun ? ':dry-run' : ''}): ${pending.length} processados, ${matched} casados, ${queuedForReview} em revisão, ${rejected} rejeitados, ${conflicts} conflitos, ${remaining} restantes`,
+    );
+    return {
+      matched,
+      nextAfterId,
+      queuedForReview,
+      rejected,
+      conflicts,
+      dryRun,
+    };
+  }
+
+  private async applyReconciledMatch(
+    anime: PendingReconcileAnime,
+    media: AniListMediaSummary,
+    decision: ReconcilerItemResult,
+  ): Promise<'matched' | 'conflict'> {
+    const matchedCandidate = decision.matched!;
+    const relation =
+      matchedCandidate.relation === 'PART_OF'
+        ? ExternalIdentityRelation.PART_OF
+        : ExternalIdentityRelation.EXACT;
+    const season =
+      relation === ExternalIdentityRelation.PART_OF
+        ? (matchedCandidate.season ?? 1)
+        : null;
+    const studios =
+      media.studios?.nodes
+        ?.map((n) => n.name)
+        .filter((n): n is string => Boolean(n)) ?? [];
+    const status = mapStatus(media.status);
+    const endDate = fuzzyDate(media.endDate);
+    const seasonEnum = validSeason(media.season);
+    const formatEnum = validFormat(media.format);
+    const englishTitle = media.title?.english?.trim() || null;
+
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await this.reconciliation!.linkExternalIdentityTx(tx, {
+          animeId: anime.id,
+          provider: ExternalMetadataProvider.ANILIST,
+          externalId: String(media.id),
+          relation,
+          season,
+          blockingKeys: decision.blockingKeys,
+          evidence: {
+            source: 'watchtower_reconciler',
+            score: matchedCandidate.score,
+            breakdown: matchedCandidate.breakdown.map((entry) => ({
+              component: entry.component,
+              score: entry.score,
+            })),
+            title: media.title ?? null,
+            year: media.seasonYear ?? null,
+            format: media.format ?? null,
+          },
+        });
+
+        if (
+          media.idMal &&
+          Number.isSafeInteger(media.idMal) &&
+          media.idMal > 0
+        ) {
+          const malExternalId = String(media.idMal);
+          const malTakenByOther = await tx.animeExternalId.findUnique({
+            where: {
+              provider_externalId: {
+                provider: ExternalMetadataProvider.MAL,
+                externalId: malExternalId,
+              },
+            },
+            select: { animeId: true },
+          });
+          const malLegacyTakenByOther = await tx.anime.findFirst({
+            where: { malId: media.idMal, id: { not: anime.id } },
+            select: { id: true },
+          });
+          if (
+            (!malTakenByOther || malTakenByOther.animeId === anime.id) &&
+            !malLegacyTakenByOther
+          ) {
+            await this.reconciliation!.linkExternalIdentityTx(tx, {
+              animeId: anime.id,
+              provider: ExternalMetadataProvider.MAL,
+              externalId: malExternalId,
+              relation,
+              season,
+              blockingKeys: decision.blockingKeys,
+              evidence: {
+                source: 'watchtower_reconciler',
+                derivedFromAnilistId: media.id,
+                score: matchedCandidate.score,
+              },
+            });
+          }
+        }
+
+        await tx.anime.update({
+          where: { id: anime.id },
+          data: {
+            ...(status ? { status } : {}),
+            ...(endDate ? { endDate } : {}),
+            ...(media.seasonYear !== undefined
+              ? { year: media.seasonYear ?? null }
+              : {}),
+            ...(seasonEnum ? { season: seasonEnum } : {}),
+            ...(formatEnum ? { format: formatEnum } : {}),
+            ...(media.episodes !== undefined
+              ? { episodeCount: media.episodes ?? null }
+              : {}),
+            ...(studios.length > 0 ? { studios } : {}),
+            ...(!anime.japaneseTitle && media.title?.native
+              ? { japaneseTitle: media.title.native }
+              : {}),
+          },
+        });
+
+        if (englishTitle && englishTitle !== anime.title) {
+          await tx.animeAlias.upsert({
+            where: {
+              animeId_locale_title: {
+                animeId: anime.id,
+                locale: 'en',
+                title: englishTitle,
+              },
+            },
+            update: { isPrimary: true },
+            create: {
+              animeId: anime.id,
+              locale: 'en',
+              title: englishTitle,
+              source: AnimeAliasSource.ANILIST,
+              isPrimary: true,
+            },
+          });
+        }
+      });
+      return 'matched';
+    } catch (err) {
+      if (err instanceof ConflictException) {
+        console.error(
+          `[WATCHTOWER] reconcile conflito de chave externa ${anime.slug} -> anilist:${media.id}: ${err.message}`,
+        );
+        return 'conflict';
+      }
+      throw err;
+    }
+  }
+
+  private async queueReconciliationReview(
+    anime: PendingReconcileAnime,
+    decision: ReconcilerItemResult,
+    candidateMap: Map<string, AniListMediaSummary>,
+  ): Promise<void> {
+    const bestScore = decision.candidates[0]?.score ?? null;
+    const candidatesPayload: Prisma.InputJsonValue = decision.candidates.map(
+      (candidate) => {
+        const media = candidateMap.get(candidate.externalId);
+        return {
+          provider: candidate.provider,
+          externalId: candidate.externalId,
+          relation: candidate.relation,
+          season: candidate.season,
+          score: candidate.score,
+          breakdown: candidate.breakdown.map((entry) => ({
+            component: entry.component,
+            score: entry.score,
+          })),
+          malId: media?.idMal ?? null,
+          title: media?.title?.romaji ?? media?.title?.english ?? null,
+          englishTitle: media?.title?.english ?? null,
+          nativeTitle: media?.title?.native ?? null,
+          year: media?.seasonYear ?? null,
+          format: media?.format ?? null,
+          studios:
+            media?.studios?.nodes
+              ?.map((n) => n.name)
+              .filter((n): n is string => Boolean(n)) ?? [],
+        };
+      },
+    );
+
+    const incomingSnapshot: Prisma.InputJsonValue = {
+      animeId: anime.id,
+      slug: anime.slug,
+      title: anime.title,
+      aliases: collectLocalAliases(anime),
+      year: anime.year ?? null,
+      studios: anime.studios ?? [],
+      format: anime.format ?? null,
+      episodeCount: anime.episodeCount ?? null,
+      blockingKeys: decision.blockingKeys,
+    };
+
+    await this.reconciliation!.queueReview({
+      animeId: anime.id,
+      provider: ExternalMetadataProvider.ANILIST,
+      bestScore,
+      candidates: candidatesPayload,
+      incomingSnapshot,
+      reason:
+        decision.candidates.length > 1
+          ? 'Candidatos ambíguos dentro da margem de revisão.'
+          : 'Score abaixo do limiar de auto-match.',
+    });
+  }
+
+  private async backfillAnilistPageLegacy(
     afterId?: string,
   ): Promise<{ matched: number; nextAfterId: string | null }> {
     const pending = await this.prisma.anime.findMany({
@@ -315,6 +750,96 @@ export interface SyncSchedulesResult {
   continued: boolean;
   /** Cursor da próxima página (null se terminada). */
   nextAfterId: string | null;
+}
+
+function collectLocalAliases(anime: PendingReconcileAnime): string[] {
+  const seen = new Set<string>();
+  const aliases: string[] = [];
+  const push = (raw?: string | null) => {
+    const trimmed = raw?.trim();
+    if (!trimmed || trimmed === anime.title.trim()) return;
+    if (seen.has(trimmed)) return;
+    seen.add(trimmed);
+    aliases.push(trimmed);
+  };
+  push(anime.japaneseTitle);
+  for (const alt of anime.alternativeTitles ?? []) push(alt);
+  for (const alias of anime.aliases ?? []) push(alias.title);
+  return aliases;
+}
+
+function toReconcilerItem(
+  anime: PendingReconcileAnime,
+  candidates: ReconcilerCandidateInput[],
+): ReconcilerItemInput {
+  const knownLinks: Array<{ provider: string; externalId: string }> = [];
+  const seenKeys = new Set<string>();
+  const addLink = (provider: string, externalId: string) => {
+    const key = `${provider}:${externalId}`;
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+    knownLinks.push({ provider, externalId });
+  };
+  if (anime.anilistId) addLink('ANILIST', String(anime.anilistId));
+  if (anime.malId) addLink('MAL', String(anime.malId));
+  for (const link of anime.externalIds ?? []) {
+    addLink(link.provider, link.externalId);
+  }
+
+  return {
+    animeId: anime.id,
+    title: anime.title || anime.slug.replace(/-/g, ' '),
+    aliases: collectLocalAliases(anime),
+    year: anime.year ?? null,
+    studios: anime.studios ?? [],
+    format: anime.format ?? null,
+    episodeCount: anime.episodeCount ?? null,
+    knownLinks,
+    candidates,
+  };
+}
+
+function toReconcilerCandidate(
+  media: AniListMediaSummary,
+): ReconcilerCandidateInput {
+  const primaryTitle =
+    media.title?.romaji ||
+    media.title?.english ||
+    media.title?.native ||
+    `anilist-${media.id}`;
+  const aliases = [
+    media.title?.romaji,
+    media.title?.english,
+    media.title?.native,
+    ...(media.synonyms ?? []),
+  ]
+    .map((entry) => entry?.trim())
+    .filter((entry): entry is string =>
+      Boolean(entry && entry !== primaryTitle),
+    );
+
+  const studios =
+    media.studios?.nodes
+      ?.map((n) => n.name?.trim())
+      .filter((n): n is string => Boolean(n)) ?? [];
+
+  const knownLinks: Array<{ provider: string; externalId: string }> = [];
+  if (media.idMal && Number.isSafeInteger(media.idMal) && media.idMal > 0) {
+    knownLinks.push({ provider: 'MAL', externalId: String(media.idMal) });
+  }
+
+  return {
+    provider: 'ANILIST',
+    externalId: String(media.id),
+    relation: 'EXACT',
+    title: primaryTitle,
+    aliases: [...new Set(aliases)],
+    year: media.seasonYear ?? media.startDate?.year ?? null,
+    studios,
+    format: validFormat(media.format),
+    episodeCount: media.episodes ?? null,
+    knownLinks,
+  };
 }
 
 /** Mapeia status AniList para o vocabulário do catálogo. */
