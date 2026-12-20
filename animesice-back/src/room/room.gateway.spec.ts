@@ -986,12 +986,59 @@ describe('RoomGateway', () => {
     addParticipant('r1', makeParticipant({ socketId: 'guest', userId: 'e' }));
     server.in = jest.fn().mockReturnThis();
     server.disconnectSockets = jest.fn();
+    mocks.prisma.roomBan = { upsert: jest.fn().mockResolvedValue({}) };
     await gateway.hostAction(socket, {
       slug: 'abc',
       action: 'kick',
       userId: 'e',
     });
+    expect(mocks.prisma.roomBan.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { roomId_userId: { roomId: 'r1', userId: 'e' } },
+      }),
+    );
     expect(server.in).toHaveBeenCalledWith('guest');
     expect(server.disconnectSockets).toHaveBeenCalledWith(true);
+  });
+  it('rejects join when user has an active room ban', async () => {
+    const socket = makeSocket();
+    (gateway as any).userMap.set(socket.id, 'u-banned');
+    mocks.roomService.getRoomBySlug.mockResolvedValue({
+      id: 'r1',
+      slug: 'abc',
+      creatorId: 'host',
+      maxParticipants: 20,
+    });
+    mocks.prisma.roomBan = {
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ expiresAt: new Date(Date.now() + 60_000) }),
+    };
+    await gateway.handleJoinRoom(socket, { slug: 'abc' });
+    expect(socket.emit).toHaveBeenCalledWith('removed');
+    expect(socket.join).not.toHaveBeenCalled();
+  });
+  it('allows join when room ban has expired', async () => {
+    const socket = makeSocket();
+    (gateway as any).userMap.set(socket.id, 'u-expired');
+    mocks.roomService.getRoomBySlug.mockResolvedValue({
+      id: 'r1',
+      slug: 'abc',
+      creatorId: 'host',
+      maxParticipants: 20,
+    });
+    mocks.prisma.roomBan = {
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ expiresAt: new Date(Date.now() - 60_000) }),
+    };
+    mocks.prisma.user.findUnique.mockResolvedValue({
+      id: 'u-expired',
+      name: 'User',
+      userName: 'user',
+      avatar: null,
+    });
+    await gateway.handleJoinRoom(socket, { slug: 'abc' });
+    expect(socket.join).toHaveBeenCalledWith('room:r1');
   });
 });

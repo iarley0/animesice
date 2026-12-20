@@ -14,6 +14,7 @@ function setup() {
       { id: 'a', views: 2, comments: 0, additions: 0 },
       { id: 'b', views: 1, comments: 1, additions: 1 },
     ]),
+    $executeRaw: jest.fn().mockResolvedValue(0),
   };
   const api = new AnimeController(
     new AnimeService(db as unknown as PrismaService),
@@ -64,4 +65,16 @@ it.each([
   expect(Date.now() - +result.start).toBeGreaterThanOrEqual(days * 86400000);
   expect(Date.now() - +result.start).toBeLessThan(days * 86400000 + 5000);
   expect(db.anime.findMany.mock.calls[0][0].where.audio).toBe('LEGENDADO');
+});
+it('prunes EpisodeView rows older than 90 days in batches', async () => {
+  const { db } = setup();
+  db.$executeRaw
+    .mockResolvedValueOnce(5000)
+    .mockResolvedValueOnce(120);
+  const service = new AnimeService(db as unknown as PrismaService);
+  const now = new Date('2026-12-20T04:00:00.000Z');
+  const result = await service.pruneEpisodeViews(now);
+  expect(result.deleted).toBe(5120);
+  expect(result.cutoff.toISOString()).toBe('2026-09-21T04:00:00.000Z');
+  expect(db.$executeRaw).toHaveBeenCalledTimes(2);
 });

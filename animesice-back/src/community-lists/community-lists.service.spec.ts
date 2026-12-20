@@ -59,3 +59,22 @@ it('normalizes collaborator userName before lookup', async () => {
     select: { id: true },
   });
 });
+it('exposes episodeCount while preserving episodes[]', async () => {
+  prisma.communityList.findUnique.mockResolvedValueOnce({
+    ...list,
+    isPublic: true,
+    items: [
+      {
+        id: 'item-1',
+        anime: {
+          id: 'a1',
+          episodes: [{ id: 'e1' }, { id: 'e2' }],
+          _count: { episodes: 12 },
+        },
+      },
+    ],
+  });
+  const result = await service.getBySlug('test');
+  expect(result.items[0].anime.episodes).toEqual([{ id: 'e1' }, { id: 'e2' }]);
+  expect(result.items[0].anime.episodeCount).toBe(12);
+});

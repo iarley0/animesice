@@ -1,4 +1,5 @@
 import type { RandomDto, TrendsDto } from './discovery.dto';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import {
   BadRequestException,
   Injectable,
@@ -20,6 +21,8 @@ import {
 } from '@/common/constants';
 
 /** Limiar de similaridade p/ entrar na busca fuzzy (0–1) — pg_trgm. */
+const EPISODE_VIEW_RETENTION_DAYS = 90;
+const EPISODE_VIEW_PRUNE_BATCH_SIZE = 5000;
 const FUZZY_THRESHOLD = Number(process.env.SEARCH_FUZZY_THRESHOLD ?? 0.35);
 /** Query menor que isso usa a busca contains atual (fuzzy é ruído p/ strings curtas). */
 const FUZZY_MIN_QUERY_LENGTH = 3;
@@ -524,6 +527,28 @@ export class AnimeService {
       ratingMin: ratingAgg._min.score ?? null,
       ratingMax: ratingAgg._max.score ?? null,
     };
+  }
+
+  @Cron(CronExpression.EVERY_DAY_AT_4AM)
+  async pruneEpisodeViews(now = new Date()) {
+    const cutoff = new Date(
+      now.getTime() - EPISODE_VIEW_RETENTION_DAYS * 86400000,
+    );
+    let total = 0;
+    for (;;) {
+      const deleted = await this.prisma.$executeRaw`
+        DELETE FROM "EpisodeView"
+        WHERE id IN (
+          SELECT id FROM "EpisodeView"
+          WHERE "createdAt" < ${cutoff}
+          ORDER BY "createdAt" ASC
+          LIMIT ${EPISODE_VIEW_PRUNE_BATCH_SIZE}
+        )`;
+      const count = Number(deleted);
+      total += count;
+      if (count < EPISODE_VIEW_PRUNE_BATCH_SIZE) break;
+    }
+    return { deleted: total, cutoff };
   }
 
   async trends({ window, genre, audio }: TrendsDto) {

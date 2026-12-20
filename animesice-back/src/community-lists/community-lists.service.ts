@@ -306,6 +306,7 @@ export class CommunityListsService {
                 audio: true,
                 rating: true,
                 episodes: { select: { id: true } },
+                _count: { select: { episodes: true } },
               },
             },
           },
@@ -353,6 +354,14 @@ export class CommunityListsService {
     }
     return {
       ...list,
+      items: list.items.map((item) => ({
+        ...item,
+        anime: {
+          ...item.anime,
+          episodeCount:
+            item.anime._count?.episodes ?? item.anime.episodes?.length ?? 0,
+        },
+      })),
       collaborators,
       liked,
       saved,

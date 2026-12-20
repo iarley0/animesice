@@ -139,6 +139,7 @@ enum WishlistPriority {
 
 model User {
   roomVisits                RoomVisit[]
+  roomBans                  RoomBan[]
   communityXp               CommunityXpEvent[]
   communityLists            CommunityList[]
   communityContributions    CommunityListItem[]
@@ -843,6 +844,7 @@ model Room {
   scheduledAt     DateTime?
   queue           Int[]       @default([])
   visits          RoomVisit[]
+  bans            RoomBan[]
   id              String      @id @default(uuid())
   slug            String      @unique
   creatorId       String
@@ -2358,4 +2360,16 @@ model RoomVisit {
 
   @@id([roomId, userId])
   @@index([userId, updatedAt])
+}
+
+model RoomBan {
+  roomId    String
+  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@id([roomId, userId])
+  @@index([expiresAt])
 }

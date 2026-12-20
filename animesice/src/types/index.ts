@@ -1711,6 +1711,7 @@ export interface CommunityListAnimePreview {
   audio?: string | null;
   rating?: number | null;
   episodes?: { id: string }[];
+  episodeCount?: number;
 }
 
 export interface CommunityListItem {

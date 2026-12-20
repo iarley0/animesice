@@ -321,8 +321,8 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
                   {item.anime.rating ? (
                     <span>Nota {item.anime.rating.toFixed(1)}</span>
                   ) : null}
-                  {item.anime.episodes ? (
-                    <span>{item.anime.episodes.length} eps</span>
+                  {item.anime.episodeCount != null || item.anime.episodes ? (
+                    <span>{item.anime.episodeCount ?? item.anime.episodes?.length ?? 0} eps</span>
                   ) : null}
                 </div>
                 {item.note ? (

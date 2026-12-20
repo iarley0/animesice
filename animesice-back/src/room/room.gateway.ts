@@ -161,6 +161,14 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     try {
       const room = await this.roomService.getRoomBySlug(data.slug);
+      const ban = await this.prisma.roomBan?.findUnique({
+        where: { roomId_userId: { roomId: room.id, userId } },
+        select: { expiresAt: true },
+      });
+      if (ban && ban.expiresAt > new Date()) {
+        client.emit('removed');
+        return;
+      }
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
         select: {
@@ -349,6 +357,13 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const { roomId, participant } = member;
     const channel = 'room:' + roomId;
     if (data.action === 'kick') {
+      if (typeof data.userId !== 'string' || !data.userId) return;
+      const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+      await this.prisma.roomBan?.upsert({
+        where: { roomId_userId: { roomId, userId: data.userId } },
+        create: { roomId, userId: data.userId, expiresAt },
+        update: { expiresAt },
+      });
       for (const p of this.roomParticipants.get(roomId)?.values() ?? []) {
         if (!p.isHost && p.userId === data.userId) {
           this.server.to(p.socketId).emit('removed');
