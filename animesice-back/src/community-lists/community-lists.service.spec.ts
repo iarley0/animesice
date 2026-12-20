@@ -24,6 +24,9 @@ const prisma = {
   communityListItem: {
     findMany: jest.fn().mockResolvedValue([{ id: 'a' }, { id: 'b' }]),
   },
+  user: {
+    findUnique: jest.fn().mockResolvedValue(null),
+  },
 };
 const service = new CommunityListsService(
   prisma as unknown as PrismaService,
@@ -47,3 +50,12 @@ it.each([['a'], ['a', 'a'], ['b', 'foreign']])(
     );
   },
 );
+it('normalizes collaborator userName before lookup', async () => {
+  await expect(
+    service.addCollaborator('owner', 'test', '  Alice_Dev  '),
+  ).rejects.toThrow(NotFoundException);
+  expect(prisma.user.findUnique).toHaveBeenCalledWith({
+    where: { userName: 'alice_dev' },
+    select: { id: true },
+  });
+});

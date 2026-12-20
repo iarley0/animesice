@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { PaginationControls } from "@/components/ui/PaginationControls";
 import { useAuth } from "@/lib/auth-context";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { api } from "@/lib/api";
 import type { CommunityListSummary } from "@/types";
 

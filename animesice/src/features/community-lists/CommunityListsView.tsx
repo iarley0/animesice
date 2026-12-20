@@ -4,7 +4,7 @@ import { AdaptiveImage } from "@/components/common/AdaptiveImage";
 
 import { useEffect, useState } from "react";
 import { PaginationControls } from "@/components/ui/PaginationControls";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { api } from "@/lib/api";
 import type { CommunityListSummary } from "@/types";
 import { PageTitle } from "@/components/ui/PageTitle";

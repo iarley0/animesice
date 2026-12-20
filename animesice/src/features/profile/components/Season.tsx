@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { useEffect, useState } from "react";
 import { request } from "@/lib/api";
 import { PaginationControls } from "@/components/ui/PaginationControls";

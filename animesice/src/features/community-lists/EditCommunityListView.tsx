@@ -3,8 +3,8 @@
 import { AdaptiveImage } from "@/components/common/AdaptiveImage";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import Link from "@/runtime/link";
+import { useRouter } from "@/runtime/navigation";
 import { api, ApiError } from "@/lib/api";
 import type { CommunityListDetail } from "@/types";
 import { PageTitle } from "@/components/ui/PageTitle";

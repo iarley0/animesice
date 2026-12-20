@@ -1,9 +1,9 @@
 import { CommunityListDetailView } from "@/features/community-lists/CommunityListDetailView";
 
-export default async function CommunityListDetailPage({
+export default function CommunityListDetailPage({
   params,
 }: {
-  params: Promise<{ slug: string }>;
+  params: { slug: string };
 }) {
-  return <CommunityListDetailView slug={(await params).slug} />;
+  return <CommunityListDetailView slug={params.slug} />;
 }

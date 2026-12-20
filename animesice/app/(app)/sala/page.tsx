@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import Link from "next/link";
+import { useRouter } from "@/runtime/navigation";
+import Link from "@/runtime/link";
 import { api, request, type RoomInfo } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { PageTitle } from "@/components/ui/PageTitle";

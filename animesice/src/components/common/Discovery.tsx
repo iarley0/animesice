@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { api, request } from "@/lib/api";
 import type { Anime, Genre } from "@/types";
 import { useAuth } from "@/lib/auth-context";

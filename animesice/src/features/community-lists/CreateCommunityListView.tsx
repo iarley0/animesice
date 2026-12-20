@@ -1,11 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/runtime/navigation";
 import { PageTitle } from "@/components/ui/PageTitle";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import Link from "next/link";
+import Link from "@/runtime/link";
 
 export function CreateCommunityListView() {
   const { user } = useAuth();

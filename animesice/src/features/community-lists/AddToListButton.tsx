@@ -4,7 +4,7 @@ import { useRef, useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import type { CommunityListSummary } from "@/types";
-import Link from "next/link";
+import Link from "@/runtime/link";
 
 export function AddToListButton({
   animeId,

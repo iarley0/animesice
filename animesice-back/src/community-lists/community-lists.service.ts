@@ -493,8 +493,9 @@ export class CommunityListsService {
       );
     if (!list.isCollaborative)
       throw new ForbiddenException('Ative a colaboração primeiro.');
+    const normalized = userName.trim().toLowerCase();
     const target = await this.prisma.user.findUnique({
-      where: { userName },
+      where: { userName: normalized },
       select: { id: true },
     });
     if (!target) throw new NotFoundException('Usuário não encontrado.');

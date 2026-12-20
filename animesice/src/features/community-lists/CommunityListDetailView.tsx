@@ -4,7 +4,7 @@ import { AdaptiveImage } from "@/components/common/AdaptiveImage";
 
 import { useEffect, useMemo, useState } from "react";
 import { UserProfilePreview } from "@/features/social/components/UserProfilePreview";
-import Link from "next/link";
+import Link from "@/runtime/link";
 import { api, ApiError } from "@/lib/api";
 import type { CommunityListDetail } from "@/types";
 import { PageTitle } from "@/components/ui/PageTitle";

@@ -1,9 +1,9 @@
 import { EditCommunityListView } from "@/features/community-lists/EditCommunityListView";
 
-export default async function EditCommunityListPage({
+export default function EditCommunityListPage({
   params,
 }: {
-  params: Promise<{ slug: string }>;
+  params: { slug: string };
 }) {
-  return <EditCommunityListView slug={(await params).slug} />;
+  return <EditCommunityListView slug={params.slug} />;
 }
