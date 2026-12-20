@@ -68,9 +68,7 @@ it.each([
 });
 it('prunes EpisodeView rows older than 90 days in batches', async () => {
   const { db } = setup();
-  db.$executeRaw
-    .mockResolvedValueOnce(5000)
-    .mockResolvedValueOnce(120);
+  db.$executeRaw.mockResolvedValueOnce(5000).mockResolvedValueOnce(120);
   const service = new AnimeService(db as unknown as PrismaService);
   const now = new Date('2026-12-20T04:00:00.000Z');
   const result = await service.pruneEpisodeViews(now);

@@ -354,7 +354,7 @@ export class CommunityListsService {
     }
     return {
       ...list,
-      items: list.items.map((item) => ({
+      items: (list.items ?? []).map((item) => ({
         ...item,
         anime: {
           ...item.anime,
