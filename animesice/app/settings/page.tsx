@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/auth-context";
 import { api, ApiError } from "@/lib/api";
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
+import { AccountActivity } from "@/components/common/AccountActivity";
 import { NotificationPreferencesSection } from "@/components/common/NotificationPreferencesSection";
 import {
   ProfileCoverSettings,
@@ -671,6 +672,7 @@ export default function SettingsPage() {
               </form>
             </section>
 
+            <AccountActivity key={user.id} />
             <NotificationPreferencesSection />
 
             <PrivacySection />

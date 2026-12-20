@@ -55,7 +55,9 @@ function makePrisma() {
 describe('CommunityService', () => {
   function build() {
     const prisma = makePrisma();
-    const svc = new CommunityService(prisma);
+    const svc = new CommunityService(prisma, {
+      create: jest.fn().mockResolvedValue({}),
+    } as any);
     return { svc, prisma };
   }
 

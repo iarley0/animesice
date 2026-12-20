@@ -1,5 +1,6 @@
 "use client";
 
+import { Season, Likes } from "@/features/profile/components/Season";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "@/runtime/navigation";
 import { api, ApiError } from "@/lib/api";
@@ -30,6 +31,7 @@ import {
   ProfileStats,
   ProfileTaste,
   ProfileWishlist,
+  ProfileLists,
   type ProfileTab,
 } from "@/features/profile/public-page";
 import { buildTaste } from "@/features/profile";
@@ -509,6 +511,8 @@ export default function PublicProfilePage({
 
       <div id="profile-content" className="mx-auto max-w-shelf px-4 pb-16 pt-4">
         <ProfileStats counts={profile._count} onNavigate={handleNavigate} />
+        {profile.discordUserId && <a className="inline-flex min-h-11 items-center text-ice" href={`https://discord.com/users/${profile.discordUserId}`}>{profile.discordUsername || "Discord"} ↗</a>}
+        <Season key={profile.id} userId={profile.id} />
 
         <div className="mt-6">
           <ProfileNav active={activeTab} onNavigate={handleNavigate} />
@@ -622,6 +626,11 @@ export default function PublicProfilePage({
 
           {activeTab === "wishlist" && (
             <ProfileWishlist userId={profile.id} />
+          )}
+
+          {activeTab === "likes" && <Likes key={profile.id} id={profile.id} />}
+          {activeTab === "lists" && (
+            <ProfileLists userName={profile.userName || profile.id} />
           )}
 
           {activeTab === "following" && (

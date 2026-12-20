@@ -16,6 +16,7 @@ function makeSocket(overrides: Record<string, any> = {}) {
     disconnect: jest.fn(),
     to: jest.fn().mockReturnThis(),
     data: {},
+    use: jest.fn(),
     rooms: new Set<string>(),
     handshake: { auth: {}, headers: {} },
     request: { user: { id: 'user-1' } },
@@ -55,6 +56,7 @@ describe('RoomGateway', () => {
 
   const mocks = {
     roomService: {
+      online: new Map<string, number>(),
       getRoomBySlug: jest.fn(),
       getMessages: jest.fn(),
       createMessage: jest.fn(),
@@ -70,6 +72,14 @@ describe('RoomGateway', () => {
       get: jest.fn(),
     },
     prisma: {
+      refreshToken: { findFirst: jest.fn() },
+      room: { updateMany: jest.fn() },
+      episode: { findFirst: jest.fn() },
+      roomVisit: { upsert: jest.fn() },
+      roomBan: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue({}),
+      },
       user: { findUnique: jest.fn() },
     },
   };
@@ -91,6 +101,9 @@ describe('RoomGateway', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
+    mocks.prisma.refreshToken.findFirst.mockResolvedValue({
+      updatedAt: new Date(),
+    });
     mocks.configService.get.mockReturnValue('test-secret');
     server = { to: jest.fn().mockReturnThis(), emit: jest.fn() };
     (gateway as any).server = server;
@@ -115,7 +128,10 @@ describe('RoomGateway', () => {
       const socket = makeSocket({
         handshake: { auth: { token: 'guest' }, headers: {} },
       });
-      mocks.jwtService.verifyAsync.mockResolvedValue({ sub: 'user-2' });
+      mocks.jwtService.verifyAsync.mockResolvedValue({
+        sid: 'session',
+        sub: 'user-2',
+      });
       mocks.moderationService.isUserSuspended.mockResolvedValue(false);
       mocks.roomService.getRoomBySlug.mockResolvedValue(makeRoom());
 
@@ -134,7 +150,10 @@ describe('RoomGateway', () => {
       const socket = makeSocket({
         handshake: { auth: { token: 'guest' }, headers: {} },
       });
-      mocks.jwtService.verifyAsync.mockResolvedValue({ sub: 'user-2' });
+      mocks.jwtService.verifyAsync.mockResolvedValue({
+        sid: 'session',
+        sub: 'user-2',
+      });
       mocks.moderationService.isUserSuspended.mockResolvedValue(false);
       await gateway.handleConnection(socket);
       mocks.roomService.getRoomBySlug.mockResolvedValue(makeRoom());
@@ -155,7 +174,10 @@ describe('RoomGateway', () => {
         connected: true,
         handshake: { auth: { token: 'host' }, headers: {} },
       });
-      mocks.jwtService.verifyAsync.mockResolvedValueOnce({ sub: 'user-1' });
+      mocks.jwtService.verifyAsync.mockResolvedValueOnce({
+        sid: 'session',
+        sub: 'user-1',
+      });
       mocks.moderationService.isUserSuspended.mockResolvedValue(false);
       await gateway.handleConnection(host);
       mocks.roomService.getRoomBySlug.mockResolvedValue(
@@ -175,7 +197,10 @@ describe('RoomGateway', () => {
         connected: true,
         handshake: { auth: { token: 'guest' }, headers: {} },
       });
-      mocks.jwtService.verifyAsync.mockResolvedValueOnce({ sub: 'user-2' });
+      mocks.jwtService.verifyAsync.mockResolvedValueOnce({
+        sid: 'session',
+        sub: 'user-2',
+      });
       await gateway.handleConnection(guest);
       await gateway.handleJoinRoom(guest, { slug: 'abc' });
 
@@ -198,7 +223,10 @@ describe('RoomGateway', () => {
           headers: { cookie: 'access_token=token-cookie; path=/' },
         },
       });
-      mocks.jwtService.verifyAsync.mockResolvedValue({ sub: 'user-1' });
+      mocks.jwtService.verifyAsync.mockResolvedValue({
+        sid: 'session',
+        sub: 'user-1',
+      });
       mocks.moderationService.isUserSuspended.mockResolvedValue(false);
       await gateway.handleConnection(socket);
       expect(socket.disconnect).not.toHaveBeenCalled();
@@ -215,7 +243,10 @@ describe('RoomGateway', () => {
       const socket = makeSocket({
         handshake: { auth: { token: 'token-auth' }, headers: {} },
       });
-      mocks.jwtService.verifyAsync.mockResolvedValue({ sub: 'user-1' });
+      mocks.jwtService.verifyAsync.mockResolvedValue({
+        sid: 'session',
+        sub: 'user-1',
+      });
       mocks.moderationService.isUserSuspended.mockResolvedValue(false);
       await gateway.handleConnection(socket);
       expect(mocks.jwtService.verifyAsync).toHaveBeenCalledWith('token-auth', {
@@ -231,7 +262,10 @@ describe('RoomGateway', () => {
           headers: { cookie: 'outro=1' },
         },
       });
-      mocks.jwtService.verifyAsync.mockResolvedValue({ sub: 'user-1' });
+      mocks.jwtService.verifyAsync.mockResolvedValue({
+        sid: 'session',
+        sub: 'user-1',
+      });
       mocks.moderationService.isUserSuspended.mockResolvedValue(false);
       await gateway.handleConnection(socket);
       expect(mocks.jwtService.verifyAsync).toHaveBeenCalledWith('token-auth', {
@@ -253,7 +287,10 @@ describe('RoomGateway', () => {
       const socket = makeSocket({
         handshake: { auth: { token: 'token-auth' }, headers: {} },
       });
-      mocks.jwtService.verifyAsync.mockResolvedValue({ sub: 'user-1' });
+      mocks.jwtService.verifyAsync.mockResolvedValue({
+        sid: 'session',
+        sub: 'user-1',
+      });
       mocks.moderationService.isUserSuspended.mockResolvedValue(true);
       await gateway.handleConnection(socket);
       expect(socket.emit).toHaveBeenCalledWith('suspended', {
@@ -903,5 +940,104 @@ describe('RoomGateway', () => {
       gateway.handleGetParticipants(socket, { slug: 'abc' });
       expect(socket.emit).not.toHaveBeenCalled();
     });
+  });
+  it('denies queue controls without host rights', async () => {
+    const socket = makeSocket({ rooms: new Set(['room:r1']) });
+    addParticipant('r1', makeParticipant());
+    await gateway.hostAction(socket, { slug: 'abc', action: 'next' });
+    expect(mocks.roomService.getRoomBySlug).not.toHaveBeenCalled();
+  });
+  it('persists host queue edits and broadcasts the next episode', async () => {
+    const socket = makeSocket({ rooms: new Set(['room:r1']) });
+    addParticipant('r1', makeParticipant({ isHost: true }));
+    mocks.roomService.getRoomBySlug.mockResolvedValue(makeRoom({ queue: [2] }));
+    mocks.prisma.room.updateMany.mockResolvedValue({ count: 1 });
+    mocks.prisma.episode.findFirst.mockResolvedValue({ id: 'ep' });
+    await gateway.hostAction(socket, {
+      slug: 'abc',
+      action: 'add',
+      episode: 3,
+    });
+    expect(server.emit).toHaveBeenCalledWith('queueChanged', {
+      queue: [2, 3],
+      episodeNumber: 1,
+    });
+    await gateway.hostAction(socket, {
+      slug: 'abc',
+      action: 'remove',
+      episode: 2,
+    });
+    expect(server.emit).toHaveBeenCalledWith('queueChanged', {
+      queue: [],
+      episodeNumber: 1,
+    });
+    await gateway.hostAction(socket, { slug: 'abc', action: 'next' });
+    expect(server.emit).toHaveBeenCalledWith('queueChanged', {
+      queue: [],
+      episodeNumber: 2,
+    });
+    await gateway.hostAction(socket, {
+      slug: 'abc',
+      action: 'add',
+      episode: 2,
+    });
+    expect(socket.emit).toHaveBeenCalledWith('error', expect.any(Object));
+    expect(mocks.prisma.room.updateMany).toHaveBeenCalledTimes(3);
+  });
+  it('disconnects only the targeted guest', async () => {
+    const socket = makeSocket({ rooms: new Set(['room:r1']) });
+    addParticipant('r1', makeParticipant({ isHost: true }));
+    addParticipant('r1', makeParticipant({ socketId: 'guest', userId: 'e' }));
+    server.in = jest.fn().mockReturnThis();
+    server.disconnectSockets = jest.fn();
+    await gateway.hostAction(socket, {
+      slug: 'abc',
+      action: 'kick',
+      userId: 'e',
+    });
+    expect(mocks.prisma.roomBan.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { roomId_userId: { roomId: 'r1', userId: 'e' } },
+      }),
+    );
+    expect(server.in).toHaveBeenCalledWith('guest');
+    expect(server.disconnectSockets).toHaveBeenCalledWith(true);
+  });
+  it('rejects join when user has an active room ban', async () => {
+    const socket = makeSocket();
+    (gateway as any).userMap.set(socket.id, 'u-banned');
+    mocks.roomService.getRoomBySlug.mockResolvedValue({
+      id: 'r1',
+      slug: 'abc',
+      creatorId: 'host',
+      maxParticipants: 20,
+    });
+    mocks.prisma.roomBan.findUnique.mockResolvedValueOnce({
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    await gateway.handleJoinRoom(socket, { slug: 'abc' });
+    expect(socket.emit).toHaveBeenCalledWith('removed');
+    expect(socket.join).not.toHaveBeenCalled();
+  });
+  it('allows join when room ban has expired', async () => {
+    const socket = makeSocket();
+    (gateway as any).userMap.set(socket.id, 'u-expired');
+    mocks.roomService.getRoomBySlug.mockResolvedValue({
+      id: 'r1',
+      slug: 'abc',
+      creatorId: 'host',
+      maxParticipants: 20,
+    });
+    mocks.prisma.roomBan.findUnique.mockResolvedValueOnce({
+      expiresAt: new Date(Date.now() - 60_000),
+    });
+    mocks.prisma.user.findUnique.mockResolvedValue({
+      id: 'u-expired',
+      name: 'User',
+      userName: 'user',
+      avatar: null,
+    });
+    await gateway.handleJoinRoom(socket, { slug: 'abc' });
+    expect(socket.join).toHaveBeenCalledWith('room:r1');
   });
 });

@@ -104,6 +104,9 @@ export class UsersController {
     return this.usersService.getPublicProfile(id);
   }
 
+  @Get(':id/likes') likes(@Param('id') id: string) {
+    return this.usersService.likes(id);
+  }
   @Get(':id/showcase')
   @ApiOperation({
     summary:

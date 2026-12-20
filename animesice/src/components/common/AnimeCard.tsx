@@ -5,9 +5,10 @@ import { blur } from "@/lib/blur";
 import { statusLabel, isOnAir } from "@/lib/status";
 import { SpotlightCard } from "@/components/core/SpotlightCard";
 import { AdaptiveImage } from "@/components/common/AdaptiveImage";
+import { AddToListButton } from "@/features/community-lists/AddToListButton";
 
 export interface AnimeCardProps {
-  anime: Pick<Anime, "slug" | "title" | "coverImage" | "rating" | "ageRating" | "status" | "audio">;
+  anime: Pick<Anime, "slug" | "title" | "coverImage" | "rating" | "ageRating" | "status" | "audio"> & { id?: string };
   /**
    * Posição na prateleira. Imagens above-the-fold (0..3) recebem `priority`
    * para acelerar o LCP; o resto usa lazy nativo.
@@ -42,6 +43,7 @@ export function AnimeCard({ anime, priority = false, spotlight = true, variant =
   const desktopCover = upgradeImageUrl(anime.coverImage, anime.slug);
 
   const card = (
+    <div className="relative">
     <Link
       href={`/animes/${anime.slug}`}
       prefetch
@@ -112,6 +114,8 @@ export function AnimeCard({ anime, priority = false, spotlight = true, variant =
         )}
       </span>
       </Link>
+      {anime.id ? <AddToListButton compact animeId={anime.id} className="absolute right-1.5 top-8 z-10" /> : null}
+    </div>
   );
 
   if (!spotlight) return card;

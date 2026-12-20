@@ -110,9 +110,11 @@ export function SiteNav() {
         },
         { href: "/inicio", title: "Início", icon: "home" },
         { href: "/top", title: "Top", icon: "top" },
+        { href: "/tendencias", title: "Tendências", icon: "top" },
+        { href: "/sala", title: "Salas", icon: "feed" },
         { href: "/lancamentos", title: "Lançamentos", icon: "lancamentos" },
         { href: "/calendario", title: "Agenda", icon: "calendario" },
-        { href: "/aleatorio", title: "Aleatório", icon: "aleatorio" },
+        { href: "/aleatorio", title: "Surpreenda-me", icon: "aleatorio" },
         ...(isPrivileged(user)
           ? [{ href: "/admin", title: "Admin", icon: "admin" }]
           : []),
@@ -128,6 +130,8 @@ export function SiteNav() {
           icon: "discord",
         },
         { href: "/comunidade/feed", title: "Feed", icon: "feed" },
+        { href: "/comunidade/listas", title: "Listas", icon: "feed" },
+        { href: "/comunidade/ranking", title: "Ranking", icon: "feed" },
         { href: "/vip", title: "VIP", icon: "vip" },
         { href: "/doacoes", title: "Doações", icon: "doacoes" },
         { href: "/gacha", title: "Gacha", icon: "gacha" },

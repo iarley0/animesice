@@ -27,6 +27,7 @@ describe('AuthService', () => {
       update: jest.fn(),
     },
     refreshToken: {
+      findMany: jest.fn(),
       create: jest.fn(),
       deleteMany: jest.fn(),
       findUnique: jest.fn(),
@@ -57,6 +58,7 @@ describe('AuthService', () => {
     moderationAction: {
       count: jest.fn().mockResolvedValue(0),
     },
+    $executeRaw: jest.fn(),
     $transaction: jest.fn(),
   };
 
@@ -947,7 +949,7 @@ describe('AuthService', () => {
     const token = 'some-token';
 
     it('deve lançar NotFoundException se token não for encontrado', async () => {
-      mockPrismaService.refreshToken.deleteMany.mockResolvedValue({ count: 0 });
+      mockPrismaService.refreshToken.findUnique.mockResolvedValue(null);
       await expect(service.revokeRefreshToken(token)).rejects.toThrow(
         NotFoundException,
       );
@@ -955,11 +957,32 @@ describe('AuthService', () => {
 
     it('deve revogar refresh token com sucesso', async () => {
       const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-      mockPrismaService.refreshToken.deleteMany.mockResolvedValue({ count: 1 });
+      mockPrismaService.refreshToken.findUnique.mockResolvedValue({
+        userId: 'u',
+        family: 's',
+      });
       await expect(service.revokeRefreshToken(token)).resolves.not.toThrow();
-      expect(mockPrismaService.refreshToken.deleteMany).toHaveBeenCalledWith({
+      expect(mockPrismaService.refreshToken.findUnique).toHaveBeenCalledWith({
         where: { token: tokenHash },
       });
+      expect(mockPrismaService.refreshToken.deleteMany).toHaveBeenCalledWith({
+        where: { userId: 'u', family: 's' },
+      });
     });
+  });
+  it('lists active devices without hashes and scopes revocation to the authenticated user', async () => {
+    const rt = mockPrismaService.refreshToken;
+    rt.findMany.mockResolvedValue([
+      { family: 'here', token: 'hidden' },
+      { family: 'away' },
+    ]);
+    const rows = await service.sessions('u', 'here');
+    expect(rows.map((r) => r.isCurrent)).toEqual([true, false]);
+    expect(rows[0]).not.toHaveProperty('token');
+    await service.revokeSessions('u', 'here', 'others');
+    expect(rt.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'u', family: { not: 'here' } },
+    });
+    await expect(service.revokeSessions('u', '', 'all')).rejects.toThrow();
   });
 });

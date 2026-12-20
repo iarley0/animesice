@@ -166,6 +166,7 @@ export interface WatchHistoryItem {
 }
 
 export interface NotificationItem {
+  deepLink?: string | null;
   id: string;
   userId: string;
   type: string;
@@ -317,6 +318,8 @@ export interface CommentRepliesResponse {
 }
 
 export interface PublicUserProfile {
+  discordUserId?: string | null;
+  discordUsername?: string | null;
   isSupporterVip?: boolean;
   isVip?: boolean;
   vipTier?: string | null;
@@ -498,6 +501,7 @@ export interface CheckListResponse {
 
 /** Notification preferences. */
 export type NotificationType =
+  | "MENTION" | "REQUEST_FULFILLED" | "LIST_INVITE"
   | "NEW_EPISODE"
   | "COMMENT_REPLY"
   | "COMMENT_LIKE"
@@ -1681,4 +1685,69 @@ export interface SiteFeedbackItem {
   upvotes: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** Community curated lists ("Listas" — not gacha collections). */
+export interface CommunityListOwner {
+  id: string;
+  name: string | null;
+  userName: string | null;
+  avatar: string | null;
+  role?: string;
+  vipTier?: string | null;
+  vipExpiresAt?: string | null;
+  vipNameStyle?: string | null;
+  vipAvatarFrame?: string | null;
+}
+
+export interface CommunityListAnimePreview {
+  id: string;
+  slug: string;
+  title: string;
+  coverImage: string | null;
+  bannerImage?: string | null;
+  posterImage?: string | null;
+  format?: string | null;
+  audio?: string | null;
+  rating?: number | null;
+  episodes?: { id: string }[];
+  episodeCount?: number;
+}
+
+export interface CommunityListItem {
+  id: string;
+  order: number;
+  note: string | null;
+  createdAt: string;
+  anime: CommunityListAnimePreview;
+}
+
+export interface CommunityListSummary {
+  isCollaborative: boolean;
+  id: string;
+  slug: string;
+  title: string;
+  description: string | null;
+  isPublic: boolean;
+  views: number;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+  ownerId: string;
+  owner: CommunityListOwner;
+  _count: { items: number; likes: number; saves: number };
+  items: { anime: CommunityListAnimePreview }[];
+}
+
+export interface CommunityListDetail extends CommunityListSummary {
+  items: CommunityListItem[];
+  collaborators: { userId: string; role: string; user: CommunityListOwner }[];
+  liked: boolean;
+  saved: boolean;
+  canEdit: boolean;
+}
+
+export interface CommunityListListResponse {
+  data: CommunityListSummary[];
+  meta: { total: number; page: number; limit: number; totalPages: number };
 }

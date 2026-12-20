@@ -53,6 +53,10 @@ export function CommentSection({ animeId, episodeId, title = "Comentários" }: C
     fetchComments(1);
   }, [fetchComments]);
 
+  useEffect(() => {
+    if (!loading && location.hash.startsWith("#comment-")) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, [loading, comments]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!user || !newComment.trim()) return;
@@ -280,7 +284,7 @@ function CommentRow({
     : "";
 
   return (
-    <div className="border-l-2 border-hairline pl-4">
+    <div id={`comment-${comment.id}`} className="scroll-mt-24 border-l-2 border-hairline pl-4 target:border-ice">
       <div className="flex items-start gap-3">
         <UserProfilePreview user={comment.user} className="inline-flex shrink-0 self-start">
           <Avatar

@@ -12,3 +12,4 @@ export { ProfileShowcase } from "./components/ProfileShowcase";
 export { ProfileStats } from "./components/ProfileStats";
 export { ProfileTaste } from "./components/ProfileTaste";
 export { ProfileWishlist } from "./components/ProfileWishlist";
+export { ProfileLists } from "./components/ProfileLists";

@@ -128,6 +128,7 @@ describe('CommentService', () => {
         'parent1',
         'Alice',
         'meu-anime',
+        'c1',
       );
     });
 

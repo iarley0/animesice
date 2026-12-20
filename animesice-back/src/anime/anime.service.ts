@@ -1,3 +1,5 @@
+import type { RandomDto, TrendsDto } from './discovery.dto';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import {
   BadRequestException,
   Injectable,
@@ -19,6 +21,8 @@ import {
 } from '@/common/constants';
 
 /** Limiar de similaridade p/ entrar na busca fuzzy (0–1) — pg_trgm. */
+const EPISODE_VIEW_RETENTION_DAYS = 90;
+const EPISODE_VIEW_PRUNE_BATCH_SIZE = 5000;
 const FUZZY_THRESHOLD = Number(process.env.SEARCH_FUZZY_THRESHOLD ?? 0.35);
 /** Query menor que isso usa a busca contains atual (fuzzy é ruído p/ strings curtas). */
 const FUZZY_MIN_QUERY_LENGTH = 3;
@@ -525,7 +529,71 @@ export class AnimeService {
     };
   }
 
-  async findRandom() {
+  @Cron(CronExpression.EVERY_DAY_AT_4AM)
+  async pruneEpisodeViews(now = new Date()) {
+    const cutoff = new Date(
+      now.getTime() - EPISODE_VIEW_RETENTION_DAYS * 86400000,
+    );
+    let total = 0;
+    for (;;) {
+      const deleted = await this.prisma.$executeRaw`
+        DELETE FROM "EpisodeView"
+        WHERE id IN (
+          SELECT id FROM "EpisodeView"
+          WHERE "createdAt" < ${cutoff}
+          ORDER BY "createdAt" ASC
+          LIMIT ${EPISODE_VIEW_PRUNE_BATCH_SIZE}
+        )`;
+      const count = Number(deleted);
+      total += count;
+      if (count < EPISODE_VIEW_PRUNE_BATCH_SIZE) break;
+    }
+    return { deleted: total, cutoff };
+  }
+
+  async trends({ window, genre, audio }: TrendsDto) {
+    const start = new Date(
+      Date.now() - { '24h': 1, '7d': 7, '30d': 30 }[window] * 86400000,
+    );
+    const weights = { views: 1, additions: 4, comments: 2 };
+    const metrics = await this.prisma.$queryRaw<
+      { id: string; views: number; additions: number; comments: number }[]
+    >`
+ SELECT id,sum(v)::int views,sum(a)::int additions,sum(c)::int comments FROM (
+ SELECT "animeId" id,1 v,0 a,0 c FROM "EpisodeView" WHERE "createdAt">=${start}
+ UNION ALL SELECT "animeId",0,1,0 FROM "UserAnimeList" WHERE "createdAt">=${start}
+ UNION ALL SELECT "animeId",0,1,0 FROM "Favorite" WHERE "createdAt">=${start}
+ UNION ALL SELECT coalesce(c."animeId",e."animeId"),0,0,1 FROM "Comment" c LEFT JOIN "Episode" e ON c."episodeId"=e.id WHERE c.status='VISIBLE' AND c."createdAt">=${start}
+ ) events WHERE id IS NOT NULL GROUP BY id`;
+    const byId = new Map(metrics.map((row) => [row.id, row]));
+    const titles = await this.prisma.anime.findMany({
+      where: {
+        published: true,
+        id: { in: metrics.map((m) => m.id) },
+        audio,
+        genres: genre ? { some: { slug: genre } } : undefined,
+        AND: shouldExcludeAdult() ? NON_ADULT_ANIME_FILTERS : undefined,
+      },
+      select: CARD_SELECT,
+    });
+    const data = titles
+      .map((anime) => {
+        const m = byId.get(anime.id)!;
+        return {
+          ...anime,
+          ...m,
+          score:
+            m.views * weights.views +
+            m.additions * weights.additions +
+            m.comments * weights.comments,
+        };
+      })
+      .sort((a, b) => b.score - a.score || a.slug.localeCompare(b.slug))
+      .slice(0, 50);
+    return { data, window, start, weights };
+  }
+
+  async findRandom(q: RandomDto = {}, userId?: string) {
     const excludeAdult = shouldExcludeAdult();
     const countWhere: Prisma.AnimeWhereInput = excludeAdult
       ? {
@@ -533,6 +601,26 @@ export class AnimeService {
           AND: NON_ADULT_ANIME_FILTERS,
         }
       : { published: true };
+    if (q.genre) countWhere.genres = { some: { slug: q.genre } };
+    if (q.type) countWhere.format = q.type;
+    if (q.audio) countWhere.audio = q.audio;
+    if (q.minRating) countWhere.rating = { gte: q.minRating };
+    if (q.excludeIds)
+      countWhere.id = { notIn: q.excludeIds.split(',').slice(-50) };
+    if (userId && q.excludeWatched === 'true') {
+      countWhere.episodes = { none: { watchHistories: { some: { userId } } } };
+      countWhere.animeList = { none: { userId, status: 'COMPLETED' } };
+    }
+    if (userId && q.excludeInLists === 'true') {
+      countWhere.animeList = { none: { userId } };
+      countWhere.communityItems = {
+        none: {
+          list: {
+            OR: [{ ownerId: userId }, { collaborators: { some: { userId } } }],
+          },
+        },
+      };
+    }
     const count = await this.prisma.anime.count({ where: countWhere });
     if (count === 0) return null;
 
@@ -541,7 +629,17 @@ export class AnimeService {
       where: countWhere,
       skip,
       take: 1,
-      select: CARD_SELECT,
+      select: {
+        ...CARD_SELECT,
+        format: true,
+        synopsis: true,
+        genres: true,
+        episodes: {
+          orderBy: { number: 'asc' },
+          take: 1,
+          select: { number: true },
+        },
+      },
     });
     return anime ?? null;
   }

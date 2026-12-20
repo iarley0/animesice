@@ -125,7 +125,10 @@ describe('AuthController', () => {
       const result = await controller.login(loginDto, mockRes);
 
       expect(result).toEqual({ user: mockResponse.user });
-      expect(authService.login).toHaveBeenCalledWith(loginDto);
+      expect(authService.login).toHaveBeenCalledWith(
+        loginDto,
+        expect.any(Object),
+      );
       expect(authService.setAuthCookies).toHaveBeenCalledWith(
         mockRes,
         'fake-access-token',
@@ -143,7 +146,10 @@ describe('AuthController', () => {
       await expect(controller.login(loginDto, mockRes)).rejects.toThrow(
         UnauthorizedException,
       );
-      expect(authService.login).toHaveBeenCalledWith(loginDto);
+      expect(authService.login).toHaveBeenCalledWith(
+        loginDto,
+        expect.any(Object),
+      );
     });
 
     it('should handle empty email or password', async () => {
@@ -282,7 +288,10 @@ describe('AuthController', () => {
       );
       // The error message should be generic, not specific about whether
       // email exists or password is wrong
-      expect(authService.login).toHaveBeenCalledWith(loginDto);
+      expect(authService.login).toHaveBeenCalledWith(
+        loginDto,
+        expect.any(Object),
+      );
     });
   });
 

@@ -62,6 +62,8 @@ export default function RoomPage({
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isHost, setIsHost] = useState(false);
+  const [queue, setQueue] = useState<number[]>([]);
+  const [copied, setCopied] = useState(false);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [unreadMessages, setUnreadMessages] = useState(0);
@@ -100,6 +102,7 @@ export default function RoomPage({
         if (cancelled) return;
         gotRoom = true;
         setRoom(r);
+        setQueue(r.queue ?? []);
         setLoadingSource(true);
 
         // Busca episódio em paralelo com source async
@@ -219,6 +222,11 @@ export default function RoomPage({
       setMessages((prev) => mergeMessages(prev, msgs));
     });
 
+    socket.on("removed", () => { socket.disconnect(); setError("Você foi removido pelo host."); });
+    socket.on("queueChanged", (v: {queue: number[]; episodeNumber: number}) => {
+      setQueue(v.queue);
+      if (room.episodeNumber !== v.episodeNumber) window.location.reload();
+    });
     socket.on("participantList", (list: Participant[]) => {
       setParticipants(list);
     });
@@ -346,6 +354,7 @@ export default function RoomPage({
         >
           ← Voltar ao episódio
         </Link>
+        <button className="btn-ghost" onClick={()=>navigator.clipboard.writeText(location.href).then(()=>setCopied(true)).catch(()=>setRealtimeError("Copie o endereço desta sala."))}>{copied?"Copiado":"Copiar convite"}</button>
         {isHost && (confirmDelete ? (
           <div className="flex gap-2">
             <button
@@ -386,6 +395,16 @@ export default function RoomPage({
               {realtimeError}
             </p>
           )}
+          <details className="my-2 border border-hairline p-3">
+            <summary className="cursor-pointer py-2">Fila de episódios ({queue.length}) · Código {slug}</summary>
+            {room.scheduledAt && <p>Agendada para {new Date(room.scheduledAt).toLocaleString("pt-BR")}</p>}
+            {queue.map(n => <p key={n}>Episódio {n} {isHost && <button className="btn-ghost" onClick={()=>socket?.emit("hostAction",{slug, action:"remove",episode:n})}>Remover</button>}</p>)}
+            {isHost && <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();socket?.emit("hostAction",{slug,action:"add",episode:Number(new FormData(e.currentTarget).get("episode"))})}}>
+              <input className="field w-24" aria-label="Episódio" name="episode" type="number" min={1} defaultValue={room.episodeNumber+1} required />
+              <button className="btn-ghost">Adicionar</button>
+              <button type="button" disabled={!queue.length} className="btn-ghost" onClick={()=>socket?.emit("hostAction",{slug,action:"next"})}>Próximo episódio</button>
+            </form>}
+          </details>
           {joined && participants.length > 0 && !participants.some((p) => p.isHost) && (
             <p role="status" className="mt-2 text-caption text-mist">
               O host saiu. A reprodução ficará pausada até ele voltar.
@@ -496,6 +515,7 @@ export default function RoomPage({
                         months={p.vipMonths}
                       />
                     )}
+                    {isHost && !p.isHost && <button className="btn-ghost" onClick={()=>socket?.emit("hostAction",{slug,action:"kick", userId:p.userId})}>Remover</button>}
                     {p.isHost && <span className="text-ice">★</span>}
                   </span>
                 );

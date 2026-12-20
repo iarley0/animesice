@@ -1,3 +1,5 @@
+import { NotificationService } from '@/notification/notification.service';
+import { ranking } from './ranking';
 import {
   Injectable,
   NotFoundException,
@@ -52,7 +54,14 @@ function serializeRequestUser<
 
 @Injectable()
 export class CommunityService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationService,
+  ) {}
+
+  ranking(season?: string, page?: number, userId?: string, limit?: number) {
+    return ranking(this.prisma, season, page, userId, limit);
+  }
 
   // --- Anime Requests ---
 
@@ -152,6 +161,7 @@ export class CommunityService {
     return {
       data: requests.map((r) => ({
         ...r,
+        adminNote: undefined,
         isVipPriority: r.isVipPriority ?? false,
         user: serializeRequestUser(r.user),
         hasVoted: userId ? r.votes?.length > 0 : false,
@@ -203,6 +213,24 @@ export class CommunityService {
     });
   }
 
+  async mine(userId: string) {
+    const select = {
+      id: true,
+      title: true,
+      status: true,
+      adminNote: true,
+      createdAt: true,
+      updatedAt: true,
+    };
+    const [requests, feedback] = await Promise.all([
+      this.prisma.animeRequest.findMany({ where: { userId }, select }),
+      this.prisma.siteFeedback.findMany({ where: { userId }, select }),
+    ]);
+    return [
+      ...requests.map((r) => ({ ...r, kind: 'Pedido' })),
+      ...feedback.map((r) => ({ ...r, kind: 'Feedback' })),
+    ].sort((a, b) => +b.updatedAt - +a.updatedAt);
+  }
   async adminUpdateRequestStatus(
     requestId: string,
     status: FeedbackStatus,
@@ -210,14 +238,14 @@ export class CommunityService {
   ) {
     const request = await this.prisma.animeRequest.findUnique({
       where: { id: requestId },
-      select: { id: true },
+      select: { id: true, status: true },
     });
 
     if (!request) {
       throw new NotFoundException('Solicitação não encontrada.');
     }
 
-    return this.prisma.animeRequest.update({
+    const updated = await this.prisma.animeRequest.update({
       where: { id: requestId },
       data: { status, adminNote },
       include: {
@@ -227,6 +255,21 @@ export class CommunityService {
         _count: { select: { votes: true } },
       },
     });
+    if (
+      ['COMPLETED', 'RESOLVED'].includes(status) &&
+      !['COMPLETED', 'RESOLVED'].includes(request.status)
+    ) {
+      await this.notifications
+        .create({
+          userId: updated.userId,
+          type: 'REQUEST_FULFILLED',
+          title: 'Seu pedido foi atendido',
+          body: updated.title,
+          linkUrl: '/configuracoes#submission-' + updated.id,
+        })
+        .catch(() => undefined);
+    }
+    return updated;
   }
 
   // --- Site Feedback ---
@@ -271,7 +314,7 @@ export class CommunityService {
     ]);
 
     return {
-      data: items,
+      data: items.map((item) => ({ ...item, adminNote: undefined })),
       meta: {
         total,
         page,

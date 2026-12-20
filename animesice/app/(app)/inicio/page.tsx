@@ -1,3 +1,4 @@
+import { Season } from "@/features/profile/components/Season";
 import Link from "@/runtime/link";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { DeferredPersonalizedRails } from "@/components/common/DeferredPersonalizedRails";
@@ -47,6 +48,7 @@ export default function HomePage({ data }: PageProps<HomeData>) {
           </Link>
         ))}
       </nav>
+      <Season home />
     </div>
     <div className="mx-auto max-w-shelf px-4 pb-4">
       <DeferredPersonalizedRails />

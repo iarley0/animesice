@@ -39,7 +39,13 @@ export class NotificationService {
       }
 
       return {
-        data: notifications,
+        data: notifications.map((n) => ({
+          ...n,
+          deepLink:
+            n.type === 'NEW_FOLLOW' && n.actorId
+              ? '/usuarios/' + n.actorId
+              : n.linkUrl,
+        })),
         unreadCount,
         meta: {
           total,
@@ -153,30 +159,34 @@ export class NotificationService {
     episodeNumber: number,
     animeSlug: string,
   ) {
-    const watchers = await this.prisma.userAnimeList.findMany({
-      where: {
-        animeId,
-        status: 'WATCHING',
-      },
-      select: {
-        userId: true,
-        user: {
-          select: {
-            notificationPreferences: {
-              where: {
-                typeId: NotificationType.NEW_EPISODE,
-                channel: NotificationChannel.IN_APP,
-              },
-              select: { enabled: true },
+    const select = {
+      userId: true,
+      user: {
+        select: {
+          notificationPreferences: {
+            where: {
+              typeId: NotificationType.NEW_EPISODE,
+              channel: NotificationChannel.IN_APP,
             },
+            select: { enabled: true },
           },
         },
       },
-    });
-
-    const enabledWatchers = watchers.filter(
-      (watcher) => watcher.user.notificationPreferences[0]?.enabled !== false,
-    );
+    };
+    const [watchers, favorites] = await Promise.all([
+      this.prisma.userAnimeList.findMany({
+        where: { animeId, status: 'WATCHING' },
+        select,
+      }),
+      this.prisma.favorite.findMany({ where: { animeId }, select }),
+    ]);
+    const enabledWatchers = [
+      ...new Map(
+        [...watchers, ...favorites]
+          .filter((w) => w.user.notificationPreferences[0]?.enabled !== false)
+          .map((w) => [w.userId, w]),
+      ).values(),
+    ];
     if (enabledWatchers.length === 0) return { count: 0 };
 
     return this.prisma.notification.createMany({
@@ -194,10 +204,16 @@ export class NotificationService {
     parentCommentId: string,
     replyAuthorName: string,
     animeSlug?: string,
+    replyId?: string,
   ) {
     const parent = await this.prisma.comment.findUnique({
       where: { id: parentCommentId },
-      select: { userId: true, animeId: true, episodeId: true },
+      select: {
+        userId: true,
+        episode: {
+          select: { number: true, anime: { select: { slug: true } } },
+        },
+      },
     });
 
     if (!parent) return null;
@@ -213,10 +229,54 @@ export class NotificationService {
       type: NotificationType.COMMENT_REPLY,
       title: `${replyAuthorName} respondeu seu comentário`,
       body: 'Clique para ver a resposta.',
-      linkUrl,
+      linkUrl:
+        (parent.episode
+          ? `/animes/${parent.episode.anime.slug}/${parent.episode.number}`
+          : linkUrl) + (replyId ? '#comment-' + parentCommentId : ''),
     });
   }
 
+  async mentions(userId: string, commentId: string, content: string) {
+    const names = Array.from(
+      content.matchAll(/(?:^|\s)@([a-z0-9_-]{3,20})(?![a-z0-9_-])/gi),
+      (m) => m[1]!.toLowerCase(),
+    ).slice(0, 10);
+    if (!names.length) return;
+    const [users, comment] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { userName: { in: names }, id: { not: userId } },
+        select: { id: true },
+      }),
+      this.prisma.comment.findUnique({
+        where: { id: commentId, status: 'VISIBLE' },
+        select: {
+          parentId: true,
+          anime: { select: { slug: true } },
+          episode: {
+            select: { number: true, anime: { select: { slug: true } } },
+          },
+        },
+      }),
+    ]);
+    if (!comment) return;
+    const path = comment.episode
+      ? comment.episode.anime.slug + '/' + comment.episode.number
+      : comment.anime?.slug;
+    if (!path) return;
+    await Promise.all(
+      users.map((u) =>
+        this.create({
+          userId: u.id,
+          actorId: userId,
+          targetId: commentId,
+          type: 'MENTION',
+          title: 'Mencionaram você em um comentário',
+          linkUrl:
+            '/animes/' + path + '#comment-' + (comment.parentId ?? commentId),
+        }),
+      ),
+    );
+  }
   async notifyCommentLike(
     commentId: string,
     likerName: string,

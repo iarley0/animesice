@@ -134,6 +134,10 @@ export class CommentService {
         },
       })
       .then(async (comment) => {
+        if (content.includes('@'))
+          await this.notificationService
+            .mentions(userId, comment.id, content)
+            .catch(() => undefined);
         if (dto.parentId) {
           const author = await this.prisma.user.findUnique({
             where: { id: userId },
@@ -156,6 +160,7 @@ export class CommentService {
               dto.parentId,
               author?.name ?? 'Alguém',
               animeSlug,
+              comment.id,
             )
             .catch(() => undefined);
         }

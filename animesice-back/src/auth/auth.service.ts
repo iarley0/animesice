@@ -30,6 +30,12 @@ import type { Prisma } from '@prisma/client';
 /** Cookie não-httpOnly lido pelo front p/ suprimir anúncios próprios. */
 export const ADFREE_COOKIE_NAME = 'animesice_adfree';
 
+type Device = {
+  userAgent?: string | null;
+  ip?: string | null;
+  sessionStartedAt?: Date;
+};
+
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
@@ -249,7 +255,7 @@ export class AuthService {
     }
   }
 
-  async login(loginDto: LoginDto) {
+  async login(loginDto: LoginDto, device: Device = {}) {
     const { password } = loginDto;
     const email = this.normalizeEmail(loginDto.email);
 
@@ -285,6 +291,7 @@ export class AuthService {
       user.email,
       user.role,
       family,
+      device,
     );
 
     const { password: _, featuredRemainder, ...userWithoutPassword } = user;
@@ -333,8 +340,9 @@ export class AuthService {
     const family = storedToken.family || storedToken.id;
 
     const [accessToken, newRefreshToken] = await Promise.all([
-      this.generateAccessToken(userId, user.email, user.role),
+      this.generateAccessToken(userId, user.email, user.role, family),
       this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
         const claimed = await tx.refreshToken.updateMany({
           where: {
             id: storedToken.id,
@@ -353,6 +361,11 @@ export class AuthService {
           user.role,
           family,
           tx,
+          {
+            userAgent: storedToken.userAgent,
+            ip: storedToken.ip,
+            sessionStartedAt: storedToken.sessionStartedAt,
+          },
         );
       }),
     ]);
@@ -742,8 +755,9 @@ export class AuthService {
     userId: string,
     email: string,
     role: string,
+    sid: string,
   ): Promise<string> {
-    const payload = { sub: userId, email, role, jti: crypto.randomUUID() };
+    const payload = { sub: userId, email, role, sid, jti: crypto.randomUUID() };
     return this.jwtService.signAsync(payload, {
       secret: this.configService.get<string>('JWT_ACCESS_SECRET'),
       expiresIn: this.configService.get<string>(
@@ -757,7 +771,8 @@ export class AuthService {
     email: string,
     role: string,
     family: string,
-    tx: Prisma.TransactionClient = this.prisma,
+    tx: Prisma.TransactionClient,
+    device: Device,
   ): Promise<string> {
     const payload = { sub: userId, email, role, jti: crypto.randomUUID() };
     const refreshToken = await this.jwtService.signAsync(payload, {
@@ -774,7 +789,7 @@ export class AuthService {
     const expiresAt = new Date(Date.now() + maxAge);
 
     await tx.refreshToken.create({
-      data: { token: hashedToken, userId, family, expiresAt },
+      data: { token: hashedToken, userId, family, expiresAt, ...device },
     });
 
     return refreshToken;
@@ -785,19 +800,52 @@ export class AuthService {
     email: string,
     role: string,
     family: string,
+    device: Device,
   ): Promise<{ access_token: string; refresh_token: string }> {
     const [accessToken, refreshToken] = await Promise.all([
-      this.generateAccessToken(userId, email, role),
-      this.createRefreshToken(userId, email, role, family),
+      this.generateAccessToken(userId, email, role, family),
+      this.createRefreshToken(userId, email, role, family, this.prisma, device),
     ]);
 
     return { access_token: accessToken, refresh_token: refreshToken };
   }
 
-  private async revokeAllUserRefreshTokens(userId: string): Promise<void> {
-    await this.prisma.refreshToken.deleteMany({
-      where: { userId },
+  async sessions(userId: string, sid: string) {
+    const rows = await this.prisma.refreshToken.findMany({
+      where: { userId, replacedAt: null, expiresAt: { gt: new Date() } },
+      select: {
+        family: true,
+        ip: true,
+        userAgent: true,
+        sessionStartedAt: true,
+        updatedAt: true,
+      },
+      orderBy: { updatedAt: 'desc' },
     });
+    return rows.map((row) => ({
+      id: row.family,
+      ip: row.ip,
+      userAgent: row.userAgent,
+      createdAt: row.sessionStartedAt,
+      lastActivityAt: row.updatedAt,
+      isCurrent: row.family === sid,
+    }));
+  }
+  async revokeSessions(userId: string, sid: string, id: string) {
+    if (!sid) throw new UnauthorizedException();
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+      return tx.refreshToken.deleteMany({
+        where: {
+          userId,
+          family:
+            id === 'all' ? undefined : id === 'others' ? { not: sid } : id,
+        },
+      });
+    });
+  }
+  private async revokeAllUserRefreshTokens(userId: string) {
+    await this.revokeSessions(userId, 'all', 'all');
   }
 
   private async revokeRefreshTokenFamily(
@@ -811,13 +859,11 @@ export class AuthService {
 
   async revokeRefreshToken(token: string): Promise<void> {
     const tokenHash = this.hashToken(token);
-    const { count } = await this.prisma.refreshToken.deleteMany({
+    const row = await this.prisma.refreshToken.findUnique({
       where: { token: tokenHash },
     });
-
-    if (count === 0) {
-      throw new NotFoundException('Refresh token não encontrado.');
-    }
+    if (!row) throw new NotFoundException('Refresh token não encontrado.');
+    await this.revokeSessions(row.userId, row.family, row.family);
   }
 
   private hashToken(token: string): string {

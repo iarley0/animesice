@@ -1,3 +1,4 @@
+import { activeSession } from '@/auth/session';
 import {
   WebSocketGateway,
   WebSocketServer,
@@ -85,11 +86,15 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       const payload = await this.jwtService.verifyAsync<{
         sub?: unknown;
+        sid?: unknown;
       }>(token, {
         secret: this.configService.get<string>('JWT_ACCESS_SECRET'),
       });
 
-      if (typeof payload.sub !== 'string') {
+      if (
+        typeof payload.sub !== 'string' ||
+        !(await activeSession(this.prisma, payload.sub, payload.sid))
+      ) {
         client.disconnect();
         return;
       }
@@ -105,7 +110,16 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return;
       }
 
-      if (client.connected) this.userMap.set(client.id, payload.sub);
+      const userId = payload.sub;
+      client.use((_packet, next) => {
+        void activeSession(this.prisma, userId, payload.sid)
+          .then((ok) => {
+            if (ok) next();
+            else client.disconnect(true);
+          })
+          .catch(() => client.disconnect(true));
+      });
+      if (client.connected) this.userMap.set(client.id, userId);
     } catch {
       client.disconnect();
     }
@@ -147,6 +161,14 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     try {
       const room = await this.roomService.getRoomBySlug(data.slug);
+      const ban = await this.prisma.roomBan?.findUnique({
+        where: { roomId_userId: { roomId: room.id, userId } },
+        select: { expiresAt: true },
+      });
+      if (ban && ban.expiresAt > new Date()) {
+        client.emit('removed');
+        return;
+      }
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
         select: {
@@ -211,6 +233,11 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (this.roomParticipants.get(room.id)?.get(client.id) !== participant)
         return;
 
+      await this.prisma.roomVisit.upsert({
+        where: { roomId_userId: { roomId: room.id, userId } },
+        create: { roomId: room.id, userId },
+        update: { updatedAt: new Date() },
+      });
       client.emit('joinedRoom', {
         roomId: room.id,
         slug: room.slug,
@@ -314,6 +341,80 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  @SubscribeMessage('hostAction')
+  async hostAction(
+    @ConnectedSocket() client: Socket,
+    @MessageBody()
+    data: { slug: string; action: string; episode?: number; userId?: string },
+  ) {
+    if (typeof data?.slug !== 'string') return;
+    const member = this.findMembership(client.id, data.slug);
+    if (
+      !member?.participant.isHost ||
+      !client.rooms.has('room:' + member.roomId)
+    )
+      return;
+    const { roomId, participant } = member;
+    const channel = 'room:' + roomId;
+    if (data.action === 'kick') {
+      if (typeof data.userId !== 'string' || !data.userId) return;
+      const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+      await this.prisma.roomBan?.upsert({
+        where: { roomId_userId: { roomId, userId: data.userId } },
+        create: { roomId, userId: data.userId, expiresAt },
+        update: { expiresAt },
+      });
+      for (const p of this.roomParticipants.get(roomId)?.values() ?? []) {
+        if (!p.isHost && p.userId === data.userId) {
+          this.server.to(p.socketId).emit('removed');
+          this.server.in(p.socketId).disconnectSockets(true);
+        }
+      }
+      return;
+    }
+    try {
+      const room = await this.roomService.getRoomBySlug(data.slug);
+      if (room.creatorId !== participant.userId || room.id !== roomId) return;
+      const queue = [...room.queue];
+      let episodeNumber = room.episodeNumber;
+      if (
+        data.action === 'add' &&
+        typeof data.episode === 'number' &&
+        Number.isInteger(data.episode) &&
+        queue.length < 50
+      ) {
+        const ep = await this.prisma.episode.findFirst({
+          where: { anime: { slug: room.animeSlug }, number: data.episode },
+          select: { id: true },
+        });
+        if (!ep || queue.includes(data.episode)) throw new Error();
+        queue.push(data.episode);
+      } else if (
+        data.action === 'remove' &&
+        data.episode !== undefined &&
+        queue.includes(data.episode)
+      )
+        queue.splice(queue.indexOf(data.episode), 1);
+      else if (data.action === 'next' && queue.length)
+        episodeNumber = queue.shift()!;
+      else throw new Error();
+      const result = await this.prisma.room.updateMany({
+        where: {
+          id: roomId,
+          queue: { equals: room.queue },
+          episodeNumber: room.episodeNumber,
+        },
+        data: { queue, episodeNumber, lastActivityAt: new Date() },
+      });
+      if (!result.count) throw new Error();
+      if (data.action === 'next') this.playerState.delete(roomId);
+      this.server.to(channel).emit('queueChanged', { queue, episodeNumber });
+    } catch {
+      client.emit('error', {
+        message: 'Não foi possível alterar a fila. Confira o episódio.',
+      });
+    }
+  }
   @SubscribeMessage('playerSync')
   handlePlayerSync(
     @ConnectedSocket() client: Socket,
@@ -433,6 +534,9 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     for (const participant of participants?.values() ?? []) {
       uniqueParticipants.set(participant.userId, participant);
     }
+    if (uniqueParticipants.size)
+      this.roomService.online.set(roomId, uniqueParticipants.size);
+    else this.roomService.online.delete(roomId);
     const list = participants
       ? Array.from(uniqueParticipants.values()).map((p) => ({
           userId: p.userId,

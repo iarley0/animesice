@@ -1,7 +1,17 @@
-import { IsString, IsInt, IsOptional, Min, Max } from 'class-validator';
+import {
+  IsBoolean,
+  IsDateString,
+  IsString,
+  IsInt,
+  IsOptional,
+  Min,
+  Max,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateRoomDto {
+  @IsOptional() @IsBoolean() isPublic?: boolean;
+  @IsOptional() @IsDateString() scheduledAt?: string;
   @ApiProperty({ description: 'Slug do anime' })
   @IsString()
   animeSlug!: string;

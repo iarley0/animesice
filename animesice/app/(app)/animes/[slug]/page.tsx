@@ -9,6 +9,7 @@ import { isOnAir } from "@/lib/status";
 import { CommentSection } from "@/features/social/comments";
 import { FavoriteButton } from "@/components/common/FavoriteButton";
 import { AnimeListButton } from "@/components/common/AnimeListButton";
+import { AddToListButton } from "@/features/community-lists/AddToListButton";
 import { RatingStars, AnimeStatsDisplay } from "@/components/common/RatingStars";
 import { SpotlightCard } from "@/components/core/SpotlightCard";
 import { RelatedSimilarSections } from "@/components/common/RelatedSimilarSections";
@@ -265,6 +266,7 @@ export default function AnimeDetailPage({
             )}
             <FavoriteButton slug={slug} />
             <AnimeListButton slug={slug} />
+            <AddToListButton animeId={anime.id} />
             <div className="col-span-2 sm:col-span-1">
               <AnimeStatsDisplay slug={slug} />
             </div>

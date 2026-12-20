@@ -1,8 +1,10 @@
+import { NotificationModule } from '@/notification/notification.module';
 import { Module } from '@nestjs/common';
 import { CommunityService } from '@/community/community.service';
 import { CommunityController } from '@/community/community.controller';
 
 @Module({
+  imports: [NotificationModule],
   controllers: [CommunityController],
   providers: [CommunityService],
   exports: [CommunityService],
