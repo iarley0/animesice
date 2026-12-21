@@ -46,6 +46,9 @@ services:
     environment:
       - DISPLAY=:99
       - WT_RUST_REPAIR_ENABLED=${WT_RUST_REPAIR_ENABLED:-false}
+      - WT_RECONCILER_BIN=${WT_RECONCILER_BIN:-/usr/local/bin/anime-reconciler}
+      - WT_RECONCILE_ENABLED=${WT_RECONCILE_ENABLED:-false}
+      - WT_RECONCILE_DRY_RUN=${WT_RECONCILE_DRY_RUN:-false}
       # SKIP_MIGRATE=1 pula o migrate deploy (restore de dump). Default: aplica.
       # - SKIP_MIGRATE=${SKIP_MIGRATE:-0}
     depends_on:

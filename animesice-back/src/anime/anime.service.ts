@@ -75,6 +75,14 @@ const CARD_SELECT = {
   ageRating: true,
   status: true,
   audio: true,
+  aliases: {
+    select: {
+      locale: true,
+      title: true,
+      isPrimary: true,
+    },
+    orderBy: [{ isPrimary: 'desc' as const }, { locale: 'asc' as const }],
+  },
 } satisfies Prisma.AnimeSelect;
 
 /** findAll: cards + BroadcastCard (`bannerImage`) + sitemap (`updatedAt`). */
@@ -126,6 +134,11 @@ function buildWhere(filters: AnimeFilterDto): Prisma.AnimeWhereInput {
       { title: { contains: filters.search, mode: 'insensitive' } },
       { japaneseTitle: { contains: filters.search, mode: 'insensitive' } },
       { slug: { contains: filters.search, mode: 'insensitive' } },
+      {
+        aliases: {
+          some: { title: { contains: filters.search, mode: 'insensitive' } },
+        },
+      },
     ];
   }
 
@@ -316,11 +329,13 @@ export class AnimeService {
             GREATEST(
               word_similarity(w, LOWER(a.title)),
               COALESCE(word_similarity(w, LOWER(a."japaneseTitle")), 0),
-              COALESCE(word_similarity(w, LOWER(array_to_string(a."alternativeTitles", ' '))), 0)
+              COALESCE(word_similarity(w, LOWER(array_to_string(a."alternativeTitles", ' '))), 0),
+              COALESCE(word_similarity(w, LOWER((SELECT string_agg(al.title, ' ') FROM "AnimeAlias" al WHERE al."animeId" = a.id))), 0)
             ) AS ws,
             GREATEST(
               similarity(${query}, LOWER(a.title)),
-              COALESCE(similarity(${query}, LOWER(array_to_string(a."alternativeTitles", ' '))), 0)
+              COALESCE(similarity(${query}, LOWER(array_to_string(a."alternativeTitles", ' '))), 0),
+              COALESCE(similarity(${query}, LOWER((SELECT string_agg(al.title, ' ') FROM "AnimeAlias" al WHERE al."animeId" = a.id))), 0)
             ) AS full_sim
           FROM "Anime" a
           CROSS JOIN LATERAL unnest(string_to_array(LOWER(${query}), ' ')) AS w
@@ -340,11 +355,13 @@ export class AnimeService {
           GREATEST(
             word_similarity(w, LOWER(a.title)),
             COALESCE(word_similarity(w, LOWER(a."japaneseTitle")), 0),
-            COALESCE(word_similarity(w, LOWER(array_to_string(a."alternativeTitles", ' '))), 0)
+            COALESCE(word_similarity(w, LOWER(array_to_string(a."alternativeTitles", ' '))), 0),
+            COALESCE(word_similarity(w, LOWER((SELECT string_agg(al.title, ' ') FROM "AnimeAlias" al WHERE al."animeId" = a.id))), 0)
           ) AS ws,
           GREATEST(
             similarity(${query}, LOWER(a.title)),
-            COALESCE(similarity(${query}, LOWER(array_to_string(a."alternativeTitles", ' '))), 0)
+            COALESCE(similarity(${query}, LOWER(array_to_string(a."alternativeTitles", ' '))), 0),
+            COALESCE(similarity(${query}, LOWER((SELECT string_agg(al.title, ' ') FROM "AnimeAlias" al WHERE al."animeId" = a.id))), 0)
           ) AS full_sim
         FROM "Anime" a
         CROSS JOIN LATERAL unnest(string_to_array(LOWER(${query}), ' ')) AS w
@@ -415,6 +432,16 @@ export class AnimeService {
       where: { slug: { in: candidates }, published: true },
       include: {
         genres: true,
+        aliases: {
+          select: {
+            id: true,
+            locale: true,
+            title: true,
+            source: true,
+            isPrimary: true,
+          },
+          orderBy: [{ isPrimary: 'desc' }, { locale: 'asc' }, { title: 'asc' }],
+        },
         episodes: {
           orderBy: { number: 'asc' },
           select: { id: true, number: true, videoUrl: true, embedUrl: true },

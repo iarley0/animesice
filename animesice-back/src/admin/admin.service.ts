@@ -6,7 +6,11 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { NotificationService } from '@/notification/notification.service';
-import { CreateAnimeDto, UpdateAnimeDto } from '@/admin/dto/update-anime.dto';
+import {
+  AnimeAliasInputDto,
+  CreateAnimeDto,
+  UpdateAnimeDto,
+} from '@/admin/dto/update-anime.dto';
 import {
   CreateEpisodeDto,
   UpdateEpisodeDto,
@@ -14,7 +18,12 @@ import {
 import { CreateGenreDto } from '@/admin/dto/create-genre.dto';
 import { AniListService, AniListMedia } from '@/admin/anilist.service';
 import { ImportAnimeDto } from '@/admin/dto/import-anime.dto';
-import { AnimeFormat, AnimeSeason, AudioType } from '@prisma/client';
+import {
+  AnimeAliasSource,
+  AnimeFormat,
+  AnimeSeason,
+  AudioType,
+} from '@prisma/client';
 import { audioTypeFromTitle } from '@/common/anime-audio';
 import { normalizeAnimeTitle } from '@/common/anime-title';
 import { CreateExternalAnimeDto } from '@/admin/dto/create-external-anime.dto';
@@ -123,6 +132,7 @@ export class AdminService {
       japaneseTitle: string | null;
       slug: string | null;
       alternativeTitles: string[];
+      aliases?: Array<{ locale: string; title: string }>;
     },
   ): number {
     let best = Number.MAX_SAFE_INTEGER;
@@ -138,14 +148,61 @@ export class AdminService {
     consider(anime.title);
     consider(anime.japaneseTitle);
     for (const alt of anime.alternativeTitles ?? []) consider(alt);
+    for (const alias of anime.aliases ?? []) consider(alias.title);
     // slug é ASCII puro: cobre a busca sem acento ("pokeoki" → "PokéOki").
     if (anime.slug?.includes(term)) best = Math.min(best, 4);
     return best;
   }
 
+  private normalizeAliasInputs(
+    aliases?: AnimeAliasInputDto[],
+    defaultSource: AnimeAliasSource = AnimeAliasSource.MANUAL,
+  ): Array<{
+    locale: 'en' | 'pt-BR';
+    title: string;
+    source: AnimeAliasSource;
+    isPrimary: boolean;
+  }> {
+    if (!aliases?.length) return [];
+    const seen = new Set<string>();
+    const normalized: Array<{
+      locale: 'en' | 'pt-BR';
+      title: string;
+      source: AnimeAliasSource;
+      isPrimary: boolean;
+    }> = [];
+    for (const entry of aliases) {
+      const title = entry.title?.trim();
+      if (!title) continue;
+      if (entry.locale !== 'en' && entry.locale !== 'pt-BR') continue;
+      const dedupeKey = `${entry.locale}:${title.toLowerCase()}`;
+      if (seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      normalized.push({
+        locale: entry.locale,
+        title,
+        source: defaultSource,
+        isPrimary: Boolean(entry.isPrimary),
+      });
+    }
+    for (const locale of ['en', 'pt-BR'] as const) {
+      const matching = normalized.filter((item) => item.locale === locale);
+      if (matching.length === 0) continue;
+      const firstPrimaryIdx = matching.findIndex((item) => item.isPrimary);
+      matching.forEach((item, idx) => {
+        item.isPrimary =
+          firstPrimaryIdx >= 0 ? idx === firstPrimaryIdx : idx === 0;
+      });
+    }
+    return normalized;
+  }
+
   // --- Anime -------------------------------------------------------------
 
-  async createAnime(dto: CreateAnimeDto) {
+  async createAnime(
+    dto: CreateAnimeDto,
+    aliasSource: AnimeAliasSource = AnimeAliasSource.MANUAL,
+  ) {
     const existing = await this.prisma.anime.findUnique({
       where: { slug: dto.slug },
     });
@@ -162,7 +219,8 @@ export class AdminService {
       );
     }
 
-    const { genreSlugs, ...animeFields } = dto;
+    const { genreSlugs, aliases, ...animeFields } = dto;
+    const normalizedAliases = this.normalizeAliasInputs(aliases, aliasSource);
     return this.prisma.anime.create({
       data: {
         ...animeFields,
@@ -170,8 +228,16 @@ export class AdminService {
         genres: genreSlugs?.length
           ? { connect: genreSlugs.map((slug) => ({ slug })) }
           : undefined,
+        ...(normalizedAliases.length > 0
+          ? { aliases: { create: normalizedAliases } }
+          : {}),
       },
-      include: { genres: true },
+      include: {
+        genres: true,
+        aliases: {
+          orderBy: [{ isPrimary: 'desc' }, { locale: 'asc' }, { title: 'asc' }],
+        },
+      },
     });
   }
 
@@ -305,7 +371,13 @@ export class AdminService {
   async getAnimeForAdmin(slug: string) {
     const anime = await this.prisma.anime.findUnique({
       where: { slug },
-      include: { genres: true, _count: { select: { episodes: true } } },
+      include: {
+        genres: true,
+        aliases: {
+          orderBy: [{ isPrimary: 'desc' }, { locale: 'asc' }, { title: 'asc' }],
+        },
+        _count: { select: { episodes: true } },
+      },
     });
     if (!anime) {
       throw new NotFoundException('Anime não encontrado.');
@@ -319,7 +391,7 @@ export class AdminService {
       throw new NotFoundException('Anime não encontrado.');
     }
 
-    const { genreSlugs, ...fields } = dto;
+    const { genreSlugs, aliases, ...fields } = dto;
     // Convert empty strings to null for clearable optional fields so Prisma
     // actually writes the removal instead of skipping the field entirely.
     const CLEARABLE = [
@@ -350,11 +422,22 @@ export class AdminService {
     if (genreSlugs !== undefined) {
       data.genres = { set: genreSlugs.map((slug) => ({ slug })) };
     }
+    if (aliases !== undefined) {
+      data.aliases = {
+        deleteMany: {},
+        create: this.normalizeAliasInputs(aliases, AnimeAliasSource.MANUAL),
+      };
+    }
 
     return this.prisma.anime.update({
       where: { slug },
       data,
-      include: { genres: true },
+      include: {
+        genres: true,
+        aliases: {
+          orderBy: [{ isPrimary: 'desc' }, { locale: 'asc' }, { title: 'asc' }],
+        },
+      },
     });
   }
 
@@ -609,6 +692,12 @@ export class AdminService {
       media.title?.native,
     ].filter((t): t is string => !!t && t !== title);
 
+    const englishTitle = media.title?.english?.trim();
+    const aliases: AnimeAliasInputDto[] =
+      englishTitle && englishTitle !== title
+        ? [{ locale: 'en', title: englishTitle, isPrimary: true }]
+        : [];
+
     const createDto: CreateAnimeDto = {
       slug,
       title,
@@ -629,6 +718,7 @@ export class AdminService {
       ...(season ? { season } : {}),
       ...(studios.length ? { studios } : {}),
       ...(alternativeTitles.length ? { alternativeTitles } : {}),
+      ...(aliases.length ? { aliases } : {}),
       ...(media.title?.native ? { japaneseTitle: media.title.native } : {}),
       ...(media.source ? { source: media.source } : {}),
       ...(releaseDate ? { releaseDate: releaseDate.toISOString() } : {}),
@@ -638,7 +728,7 @@ export class AdminService {
       anilistId: media.id,
     };
 
-    const anime = await this.createAnime(createDto);
+    const anime = await this.createAnime(createDto, AnimeAliasSource.ANILIST);
 
     return {
       ...anime,
@@ -647,6 +737,39 @@ export class AdminService {
   }
 
   // --- Admin overview -----------------------------------------------------
+
+  private static readonly DIACRITIC_FROM =
+    'ÁÀÂÃÄÅáàâãäåÉÈÊËéèêëÍÌÎÏíìîïÓÒÔÕÖóòôõöÚÙÛÜúùûüÇçÑñÝŸýÿ’‘`´“”–—×✕✖';
+  private static readonly DIACRITIC_TO =
+    "AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuCcNnYYyy''''\"\"--xxx";
+
+  private async findAnimeIdsByFoldedAlias(term: string): Promise<string[]> {
+    if (typeof this.prisma.$queryRaw !== 'function') return [];
+    const escaped = term.replace(/[\\%_]/g, '\\$&');
+    const pattern = `%${escaped}%`;
+    const rows = await this.prisma.$queryRaw<Array<{ animeId: string }>>`
+      SELECT DISTINCT al."animeId"
+      FROM "AnimeAlias" al
+      WHERE LOWER(
+        REGEXP_REPLACE(
+          REPLACE(
+            TRANSLATE(
+              al."title",
+              ${AdminService.DIACRITIC_FROM},
+              ${AdminService.DIACRITIC_TO}
+            ),
+            '…',
+            '...'
+          ),
+          '\\s+',
+          ' ',
+          'g'
+        )
+      ) LIKE ${pattern} ESCAPE '\\'
+      LIMIT ${ANIME_SEARCH_WINDOW}
+    `;
+    return rows.map((row) => row.animeId);
+  }
 
   /**
    * Lista animes para o admin. Com `search`, ordena por relevância (título
@@ -660,11 +783,22 @@ export class AdminService {
     search?: string,
     options: { counts?: boolean } = {},
   ) {
+    const rawSearch = search?.trim().replace(/\s+/g, ' ') ?? '';
+    const term = this.foldForSearch(search);
+    const aliasesInclude = {
+      select: { locale: true, title: true, isPrimary: true },
+      orderBy: [{ isPrimary: 'desc' as const }, { locale: 'asc' as const }],
+    };
     const include =
       options.counts === false
-        ? undefined
-        : { genres: true, _count: { select: { episodes: true } } };
-    const term = this.foldForSearch(search);
+        ? term
+          ? { aliases: aliasesInclude }
+          : undefined
+        : {
+            genres: true,
+            aliases: aliasesInclude,
+            _count: { select: { episodes: true } },
+          };
     const where: Prisma.AnimeWhereInput = {};
 
     if (term) {
@@ -676,7 +810,24 @@ export class AdminService {
         // `has` é igualdade de elemento em text[]; busca parcial dentro do
         // array exigiria raw SQL, então mantemos o título alternativo exato.
         { alternativeTitles: { has: search?.trim() ?? term } },
+        {
+          aliases: { some: { title: { contains: term, mode: 'insensitive' } } },
+        },
       ];
+      if (rawSearch && rawSearch.toLowerCase() !== term) {
+        clauses.push(
+          { title: { contains: rawSearch, mode: 'insensitive' } },
+          {
+            aliases: {
+              some: { title: { contains: rawSearch, mode: 'insensitive' } },
+            },
+          },
+        );
+      }
+      const foldedAliasAnimeIds = await this.findAnimeIdsByFoldedAlias(term);
+      if (foldedAliasAnimeIds.length > 0) {
+        clauses.push({ id: { in: foldedAliasAnimeIds } });
+      }
       if (/^\d+$/.test(term)) {
         const externalId = Number(term);
         clauses.push({ malId: externalId }, { anilistId: externalId });

@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+reconcile-core = { path = "vendor/reconcile-rs/crates/reconcile-core" }
+reconcile-matchers = { path = "vendor/reconcile-rs/crates/reconcile-matchers" }
+reconcile-store = { path = "vendor/reconcile-rs/crates/reconcile-store" }
 regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls", "system-proxy"] }
 serde = { version = "1", features = ["derive"] }
@@ -18,3 +21,7 @@ webpki-roots = "1"
 [[bin]]
 name = "watchtower-worker"
 path = "src/watchtower_worker.rs"
+
+[[bin]]
+name = "anime-reconciler"
+path = "src/anime_reconciler.rs"

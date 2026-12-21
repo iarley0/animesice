@@ -226,6 +226,43 @@ describe('AdminService', () => {
         service.updateAnime('inexistente', {} as any),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
+
+    it('salva e normaliza aliases localizados (pt-BR manual e en) no updateAnime', async () => {
+      prisma.anime.findUnique.mockResolvedValue(anime);
+      prisma.anime.update.mockResolvedValue({
+        ...anime,
+        aliases: [
+          { locale: 'pt-BR', title: 'Ataque dos Titãs', isPrimary: true },
+          { locale: 'en', title: 'Attack on Titan', isPrimary: true },
+        ],
+      });
+
+      await service.updateAnime('naruto', {
+        aliases: [
+          { locale: 'pt-BR', title: '  Ataque dos Titãs  ' },
+          { locale: 'pt-BR', title: 'ataque dos titãs' },
+          { locale: 'en', title: 'Attack on Titan', isPrimary: true },
+        ],
+      });
+
+      expect(prisma.anime.update.mock.calls[0][0].data.aliases).toEqual({
+        deleteMany: {},
+        create: [
+          {
+            locale: 'pt-BR',
+            title: 'Ataque dos Titãs',
+            source: 'MANUAL',
+            isPrimary: true,
+          },
+          {
+            locale: 'en',
+            title: 'Attack on Titan',
+            source: 'MANUAL',
+            isPrimary: true,
+          },
+        ],
+      });
+    });
   });
 
   describe('getAnimeForAdmin', () => {
@@ -488,6 +525,16 @@ describe('AdminService', () => {
       });
       expect(data.alternativeTitles).toEqual(['Frieren', '葬送のフリーレン']);
       expect(data.japaneseTitle).toBe('葬送のフリーレン');
+      expect(data.aliases).toEqual({
+        create: [
+          {
+            locale: 'en',
+            title: 'Frieren',
+            source: 'ANILIST',
+            isPrimary: true,
+          },
+        ],
+      });
       expect(data.source).toBe('MANGA');
       expect(data.published).toBe(true);
       expect(data.audio).toBe(AudioType.LEGENDADO);
@@ -683,6 +730,62 @@ describe('AdminService', () => {
       await service.listAnimesForAdmin(1, 10, undefined, { counts: false });
 
       expect(prisma.anime.findMany.mock.calls[0][0].include).toBeUndefined();
+    });
+
+    it('encontra aliases pt-BR acentuados tanto com acento quanto sem acento', async () => {
+      prisma.$queryRaw = jest
+        .fn()
+        .mockResolvedValue([{ animeId: 'anime-kimetsu' }]);
+      prisma.anime.findMany.mockResolvedValue([
+        {
+          id: 'anime-kimetsu',
+          title: 'Kimetsu no Yaiba',
+          japaneseTitle: '鬼滅の刃',
+          slug: 'kimetsu-no-yaiba',
+          alternativeTitles: [],
+          aliases: [
+            {
+              locale: 'pt-BR',
+              title: 'Caçador de Demônios',
+              isPrimary: true,
+            },
+          ],
+        },
+      ]);
+
+      const withAccents = await service.listAnimesForAdmin(
+        1,
+        10,
+        'Caçador de Demônios',
+      );
+      expect(withAccents.data.map((a) => a.id)).toEqual(['anime-kimetsu']);
+      expect(prisma.anime.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            OR: expect.arrayContaining([
+              {
+                aliases: {
+                  some: {
+                    title: {
+                      contains: 'Caçador de Demônios',
+                      mode: 'insensitive',
+                    },
+                  },
+                },
+              },
+              { id: { in: ['anime-kimetsu'] } },
+            ]),
+          },
+        }),
+      );
+
+      const withoutAccents = await service.listAnimesForAdmin(
+        1,
+        10,
+        'cacador de demonios',
+      );
+      expect(withoutAccents.data.map((a) => a.id)).toEqual(['anime-kimetsu']);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
     });
   });
 });

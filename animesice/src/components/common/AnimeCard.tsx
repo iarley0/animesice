@@ -3,12 +3,13 @@ import type { Anime } from "@/types";
 import { safeImageSrc, upgradeImageUrl } from "@/lib/url";
 import { blur } from "@/lib/blur";
 import { statusLabel, isOnAir } from "@/lib/status";
+import { preferredCardAlias } from "@/lib/anime-aliases";
 import { SpotlightCard } from "@/components/core/SpotlightCard";
 import { AdaptiveImage } from "@/components/common/AdaptiveImage";
 import { AddToListButton } from "@/features/community-lists/AddToListButton";
 
 export interface AnimeCardProps {
-  anime: Pick<Anime, "slug" | "title" | "coverImage" | "rating" | "ageRating" | "status" | "audio"> & { id?: string };
+  anime: Pick<Anime, "slug" | "title" | "coverImage" | "rating" | "ageRating" | "status" | "audio" | "aliases"> & { id?: string };
   /**
    * Posição na prateleira. Imagens above-the-fold (0..3) recebem `priority`
    * para acelerar o LCP; o resto usa lazy nativo.
@@ -41,6 +42,7 @@ export function AnimeCard({ anime, priority = false, spotlight = true, variant =
   const onAir = isOnAir(anime.status);
   const cover = safeImageSrc(anime.coverImage, anime.slug);
   const desktopCover = upgradeImageUrl(anime.coverImage, anime.slug);
+  const localizedSubtitle = preferredCardAlias(anime);
 
   const card = (
     <div className="relative">
@@ -105,6 +107,11 @@ export function AnimeCard({ anime, priority = false, spotlight = true, variant =
       {/* Título abaixo da edge-tag, fora da arte. */}
       <span className="block px-2.5 pb-2.5 pt-2">
         <span className="line-clamp-2 block font-sans text-body-sm font-medium text-snow transition-colors group-hover:text-ice">{anime.title}</span>
+        {localizedSubtitle && (
+          <span className="mt-0.5 line-clamp-1 block font-sans text-caption text-mist">
+            {localizedSubtitle.title}
+          </span>
+        )}
         {variant === "poster" && (
           <span className="mt-1 flex items-center gap-2 font-sans text-label text-mist">
             <span className={onAir ? "text-signal" : undefined}>{onAir ? "No ar" : statusLabel(anime.status)}</span>

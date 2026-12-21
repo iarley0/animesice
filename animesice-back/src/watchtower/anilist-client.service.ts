@@ -37,11 +37,13 @@ export interface MediaScheduleSummary {
 
 export interface AniListMediaSummary {
   id: number;
+  idMal?: number | null;
   title: {
     romaji?: string | null;
     english?: string | null;
     native?: string | null;
   };
+  synonyms?: (string | null)[] | null;
   coverImage?: { large?: string | null; extraLarge?: string | null } | null;
   bannerImage?: string | null;
   description?: string | null;
@@ -95,7 +97,9 @@ export class AniListClient {
       query ($id: Int) {
         Media(id: $id) {
           id
+          idMal
           title { romaji english native }
+          synonyms
           description
           coverImage { large extraLarge }
           bannerImage
@@ -227,7 +231,9 @@ export class AniListClient {
         Page(perPage: $perPage) {
           media(search: $search, type: ANIME, sort: SEARCH_MATCH) {
             id
+            idMal
             title { romaji english native }
+            synonyms
             description
             coverImage { large extraLarge }
             bannerImage
@@ -264,7 +270,9 @@ export class AniListClient {
           pageInfo { hasNextPage currentPage }
           media(season: $season, seasonYear: $year, type: ANIME, sort: POPULARITY_DESC) {
             id
+            idMal
             title { romaji english native }
+            synonyms
             description
             coverImage { large extraLarge }
             bannerImage

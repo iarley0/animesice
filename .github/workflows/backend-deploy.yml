@@ -64,6 +64,7 @@ jobs:
         with:
           ref: refs/tags/${{ steps.ref.outputs.tag }}
           fetch-depth: 0
+          submodules: recursive
 
       - name: Set up Docker Buildx
         if: steps.ref.outputs.tag != ''

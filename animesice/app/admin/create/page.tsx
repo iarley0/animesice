@@ -7,6 +7,7 @@ import { api, ApiError } from "@/lib/api";
 import { isPrivileged } from "@/lib/role";
 import { slugify } from "@/lib/slug";
 import { animeAudioLabelFromTitle } from "@/lib/anime-audio";
+import { parseAliasLines } from "@/lib/anime-aliases";
 import type { Anime, Genre } from "@/types";
 
 export default function AdminCreateAnimePage() {
@@ -21,6 +22,8 @@ export default function AdminCreateAnimePage() {
   const [rating, setRating] = useState("");
   const [status, setStatus] = useState("LANCAMENTO");
   const [ageRating, setAgeRating] = useState("A14");
+  const [ptBrAliases, setPtBrAliases] = useState("");
+  const [enAliases, setEnAliases] = useState("");
   const [genreSlugs, setGenreSlugs] = useState<string[]>([]);
   const [genres, setGenres] = useState<Genre[]>([]);
 
@@ -55,6 +58,7 @@ export default function AdminCreateAnimePage() {
 
     setSubmitting(true);
     try {
+      const parsedAliases = parseAliasLines(ptBrAliases, enAliases);
       const anime = await api.adminCreateAnime({
         slug: computedSlug,
         title: title.trim(),
@@ -65,6 +69,7 @@ export default function AdminCreateAnimePage() {
         status,
         ageRating,
         genreSlugs: genreSlugs.length ? genreSlugs : undefined,
+        aliases: parsedAliases.length ? parsedAliases : undefined,
       });
       await api.revalidateAdminCache(anime.slug);
       setResult(anime);
@@ -160,6 +165,36 @@ export default function AdminCreateAnimePage() {
             </select>
           </label>
         </div>
+
+        <fieldset className="space-y-4 border border-hairline bg-panel/30 p-4">
+          <legend className="px-2 font-sans text-caption uppercase tracking-wider text-ice">
+            Títulos alternativos por idioma
+          </legend>
+
+          <label className="block">
+            <span className="mb-1.5 block font-sans text-caption uppercase tracking-wider text-mist">
+              Português (pt-BR) — manual (um por linha)
+            </span>
+            <textarea
+              className="field min-h-[72px]"
+              value={ptBrAliases}
+              onChange={(e) => setPtBrAliases(e.target.value)}
+              placeholder="Ex: Frieren e a Jornada para o Além"
+            />
+          </label>
+
+          <label className="block">
+            <span className="mb-1.5 block font-sans text-caption uppercase tracking-wider text-mist">
+              Inglês (en) (um por linha)
+            </span>
+            <textarea
+              className="field min-h-[72px]"
+              value={enAliases}
+              onChange={(e) => setEnAliases(e.target.value)}
+              placeholder="Ex: Frieren: Beyond Journey's End"
+            />
+          </label>
+        </fieldset>
 
         {genres.length > 0 && (
           <div>

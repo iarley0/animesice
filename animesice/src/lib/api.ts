@@ -888,6 +888,11 @@ export const api = {
     audio?: "LEGENDADO" | "DUBLADO";
     ageRating?: string;
     genreSlugs?: string[];
+    aliases?: Array<{
+      locale: "en" | "pt-BR";
+      title: string;
+      isPrimary?: boolean;
+    }>;
   }) =>
     request<Anime>("/admin/anime", {
       method: "POST",
@@ -928,7 +933,14 @@ export const api = {
         | "editorialDubbingInfo"
         | "editorialSeasonsInfo"
       >
-    > & { genreSlugs?: string[] },
+    > & {
+      genreSlugs?: string[];
+      aliases?: Array<{
+        locale: "en" | "pt-BR";
+        title: string;
+        isPrimary?: boolean;
+      }>;
+    },
   ) =>
     request<Anime>(`/admin/anime/${slug}`, {
       method: "PATCH",

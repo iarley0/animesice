@@ -116,7 +116,9 @@ run_step unit-tests ci bash -c '
     npm run test:unit -- --coverage --detectOpenHandles --forceExit'
 
 run_step e2e-tests ci bash -c '
+  (cd scraper-rust && cargo build --locked --bin anime-reconciler) &&
   node node_modules/dotenv-cli/cli.js -o -e .env.test -- npx prisma migrate deploy &&
+  WT_RECONCILER_BIN="$PWD/scraper-rust/target/debug/anime-reconciler" \
   NODE_OPTIONS=--experimental-vm-modules \
     node node_modules/dotenv-cli/cli.js -o -e .env.test -- \
       npx jest --config ./test/jest-e2e.json --runInBand --forceExit'

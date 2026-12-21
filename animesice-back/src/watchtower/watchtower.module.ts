@@ -10,6 +10,8 @@ import { EmbedModule } from '@/embed/embed.module';
 import { NotificationModule } from '@/notification/notification.module';
 import { JobsService } from './jobs.service';
 import { AniListClient } from './anilist-client.service';
+import { AnimeReconcilerClient } from './anime-reconciler.client';
+import { ReconciliationService } from './reconciliation.service';
 import { HealthMonitor } from './health-monitor.service';
 import { EpisodeResolution } from './episode-resolution.service';
 import { ReleaseMonitor } from './release-monitor.service';
@@ -35,6 +37,8 @@ import { MangaModule } from '@/manga/manga.module';
   providers: [
     JobsService,
     AniListClient,
+    AnimeReconcilerClient,
+    ReconciliationService,
     HealthMonitor,
     EpisodeResolution,
     ReleaseMonitor,
@@ -47,6 +51,12 @@ import { MangaModule } from '@/manga/manga.module';
     AdultCatalogSyncService,
     AnimeCoverRepair,
   ],
-  exports: [JobsService, HealthMonitor, ReleaseMonitor, EpisodeResolution],
+  exports: [
+    JobsService,
+    HealthMonitor,
+    ReleaseMonitor,
+    EpisodeResolution,
+    ReconciliationService,
+  ],
 })
 export class WatchtowerModule {}
