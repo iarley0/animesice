@@ -41,10 +41,10 @@ export function ProfileLists({ userName }: { userName: string }) {
 
   return (
     <section className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-xl text-snow">Listas</h2>
         {isSelf && (
-          <Link href="/comunidade/listas/nova" className="btn-ghost">
+          <Link href="/comunidade/listas/nova" className="btn-ice">
             Criar lista
           </Link>
         )}
@@ -59,7 +59,7 @@ export function ProfileLists({ userName }: { userName: string }) {
           {isSelf && (
             <Link
               href="/comunidade/listas/nova"
-              className="btn-ghost mt-3 inline-flex"
+              className="btn-ice mt-3"
             >
               Criar primeira lista
             </Link>
@@ -71,7 +71,7 @@ export function ProfileLists({ userName }: { userName: string }) {
             <Link
               key={list.id}
               href={`/comunidade/listas/${list.slug}`}
-              className="border border-hairline bg-panel p-4 hover:border-ice/40"
+              className="min-w-0 rounded border border-hairline bg-panel p-4 transition-colors hover:border-ice/50 active:bg-ice/10 [overflow-wrap:anywhere]"
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
@@ -99,6 +99,7 @@ export function ProfileLists({ userName }: { userName: string }) {
         page={page}
         totalPages={pages}
         onPageChange={setPage}
+        busy={loading}
         label="Listas do perfil"
       />
     </section>

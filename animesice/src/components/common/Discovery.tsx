@@ -19,9 +19,9 @@ type Result = {
   weights: { views: number; comments: number; additions: number };
 };
 const periods = [
-  ["24h", "Hoje (24h)"],
-  ["7d", "Semana (7d)"],
-  ["30d", "Mês (30d)"],
+  ["24h", "24 horas"],
+  ["7d", "7 dias"],
+  ["30d", "30 dias"],
 ];
 export function Discovery({ random = false }: { random?: boolean }) {
   const { user } = useAuth();
@@ -79,7 +79,8 @@ export function Discovery({ random = false }: { random?: boolean }) {
           {periods.map(([id, label]) => (
             <button
               key={id}
-              className="btn-ghost aria-pressed:border-ice aria-pressed:text-ice"
+              type="button"
+              className="btn-filter flex-1 px-1 text-label sm:flex-none sm:px-3 sm:text-body-sm"
               aria-pressed={period === id}
               onClick={() => {
                 select(id);
@@ -92,7 +93,7 @@ export function Discovery({ random = false }: { random?: boolean }) {
         </div>
       )}
       <form
-        className="flex flex-wrap items-end gap-4 border border-hairline bg-panel p-5 text-sm"
+        className="grid grid-cols-2 items-end gap-3 rounded border border-hairline bg-panel p-4 text-sm sm:flex sm:flex-wrap sm:[&>label]:flex-auto [&>label]:min-w-0 [&_.field]:mt-1"
         onSubmit={(e) => {
           e.preventDefault();
           const q = new URLSearchParams();
@@ -144,25 +145,25 @@ export function Discovery({ random = false }: { random?: boolean }) {
                 min={0}
                 max={10}
                 step={0.1}
-                className="field block min-h-11 w-28"
+                className="field block min-h-11 sm:w-28"
               />
             </label>
             {user && (
               <>
-                <label className="py-3">
-                  <input type="checkbox" name="excludeWatched" value="true" />{" "}
+                <label className="flex min-h-11 items-center gap-2">
+                  <input className="size-4 shrink-0 accent-ice" type="checkbox" name="excludeWatched" value="true" />{" "}
                   Não visto
                 </label>
-                <label className="py-3">
-                  <input type="checkbox" name="excludeInLists" value="true" />{" "}
+                <label className="flex min-h-11 items-center gap-2">
+                  <input className="size-4 shrink-0 accent-ice" type="checkbox" name="excludeInLists" value="true" />{" "}
                   Fora das minhas listas
                 </label>
               </>
             )}
           </>
         )}
-        <button className="btn-primary" disabled={busy}>
-          {random ? "Sortear" : "Aplicar"}
+        <button type="submit" className="btn-ice col-span-2" aria-busy={busy} disabled={busy}>
+          {busy ? "Buscando…" : random ? "Sortear" : "Aplicar"}
         </button>
       </form>
       {busy ? (
@@ -171,11 +172,11 @@ export function Discovery({ random = false }: { random?: boolean }) {
         <p role="alert">{error}</p>
       ) : random ? (
         anime ? (
-          <article className="grid gap-6 rounded-lg border border-ice/20 bg-linear-to-br from-ice/10 to-panel p-6 md:grid-cols-[15rem_1fr]">
+          <article key={anime.id} className="grid gap-6 rounded-lg border border-ice/20 bg-linear-to-br from-ice/10 to-panel p-4 sm:p-6 md:grid-cols-[15rem_minmax(0,1fr)]">
             <div className="mx-auto w-full max-w-60">
-              <AnimeCard anime={anime} />
+              <AnimeCard anime={anime} showListAction={false} />
             </div>
-            <div className="space-y-5">
+            <div className="space-y-5 [overflow-wrap:anywhere]">
               <p className="font-mono text-sm uppercase text-ice">
                 {anime.format} · {anime.audio} · ★ {anime.rating ?? "—"}
               </p>
@@ -184,9 +185,9 @@ export function Discovery({ random = false }: { random?: boolean }) {
               <p className="max-w-prose text-mist">
                 {anime.synopsis || "Sem sinopse disponível."}
               </p>
-              <div className="flex flex-wrap gap-3">
+              <div className="grid gap-2 sm:flex sm:flex-wrap">
                 <Link
-                  className="btn-primary"
+                  className="btn-ice"
                   href={
                     "/animes/" +
                     anime.slug +
@@ -199,6 +200,7 @@ export function Discovery({ random = false }: { random?: boolean }) {
                 </Link>
                 <AddToListButton animeId={anime.id} />
                 <button
+                  type="button"
                   className="btn-ghost"
                   onClick={() => {
                     remember((ids) => [...ids, anime.id].slice(-10));
@@ -220,7 +222,7 @@ export function Discovery({ random = false }: { random?: boolean }) {
         results && (
           <>
             <details>
-              <summary className="cursor-pointer text-ice">
+              <summary className="min-h-11 py-2 text-ice hover:underline">
                 Como calculamos a tendência?
               </summary>
               Cada visualização vale {results.weights.views}, cada novo favorito

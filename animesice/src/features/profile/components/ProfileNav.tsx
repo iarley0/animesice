@@ -17,7 +17,7 @@ const TABS: Array<{ id: ProfileTab; label: string }> = [
   { id: "overview", label: "Visão geral" },
   { id: "activity", label: "Atividade" },
   { id: "ratings", label: "Notas" },
-  { id: "collection", label: "Coleção" },
+  { id: "collection", label: "Lista pessoal" },
   { id: "favorites", label: "Favoritos" },
   { id: "gacha", label: "Cartas" },
   { id: "wishlist", label: "Wishlist" },
@@ -52,7 +52,7 @@ export function ProfileNav({
               type="button"
               onClick={() => onNavigate(t.id)}
               aria-current={isActive ? "page" : undefined}
-              className={`relative whitespace-nowrap px-4 py-3 font-mono text-body-sm uppercase tracking-wider transition-colors ${
+              className={`relative min-h-11 whitespace-nowrap active:bg-ice/10 focus-visible:-outline-offset-2 px-4 py-3 font-mono text-body-sm uppercase tracking-wider transition-colors ${
                 isActive ? "text-ice" : "text-mist hover:text-snow"
               }`}
             >

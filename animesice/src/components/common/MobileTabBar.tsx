@@ -146,7 +146,7 @@ export function MobileTabBar() {
               key={tab.href}
               href={tab.href}
               aria-current={active ? "page" : undefined}
-              className={`flex min-h-14 flex-col items-center justify-center gap-0.5 py-1.5 font-mono text-caption uppercase tracking-wider transition-colors active:scale-95 ${
+              className={`flex min-h-14 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium transition-colors hover:text-ice focus-visible:-outline-offset-2 active:bg-ice/10 ${
                 active ? "text-ice" : "text-mist"
               }`}
             >

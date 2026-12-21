@@ -15,6 +15,7 @@ export interface AnimeCardProps {
    * para acelerar o LCP; o resto usa lazy nativo.
    */
   priority?: boolean;
+  showListAction?: boolean;
   /**
    * Spotlight (brilho que segue o cursor). Por padrão ligado nos rails;
    * as grades densas da home desligam para não empilhar efeitos no mesmo
@@ -36,7 +37,7 @@ export interface AnimeCardProps {
  * Performance: usa @/runtime/image → otimizador Rust (/api/image). `sizes` correto garante
  * que o browser baixe o asset certo para a viewport, sem pedir 1 MB em mobile.
  */
-export function AnimeCard({ anime, priority = false, spotlight = true, variant = "standard", rank }: AnimeCardProps) {
+export function AnimeCard({ anime, priority = false, showListAction = true, spotlight = true, variant = "standard", rank }: AnimeCardProps) {
   const age = anime.ageRating;
   const dub = anime.audio === "DUBLADO";
   const onAir = isOnAir(anime.status);
@@ -45,12 +46,12 @@ export function AnimeCard({ anime, priority = false, spotlight = true, variant =
   const localizedSubtitle = preferredCardAlias(anime);
 
   const card = (
-    <div className="relative">
+    <div className="relative flex h-full min-w-0 flex-col bg-panel">
     <Link
       href={`/animes/${anime.slug}`}
       prefetch
       title={anime.title}
-      className="group relative block bg-panel transition-[transform,box-shadow] duration-300 ease-out hover:-translate-y-1 hover:shadow-[0_16px_32px_-14px_rgba(2,4,8,0.9)] focus-visible:outline-offset-4 active:translate-y-0 active:scale-[0.98] active:duration-100"
+      className="group relative block flex-1 bg-panel transition-[transform,box-shadow] duration-300 ease-out motion-safe:hover:-translate-y-1 hover:shadow-[0_16px_32px_-14px_rgba(2,4,8,0.9)] focus-visible:-outline-offset-2 motion-safe:active:translate-y-0 motion-safe:active:scale-[0.98] active:duration-100"
     >
       {rank !== undefined && (
         <span className="absolute left-0 top-0 z-10 min-w-9 bg-snow px-2 py-1 font-display text-xl font-bold leading-none text-ink" aria-label={`Posição ${rank}`}>
@@ -121,7 +122,9 @@ export function AnimeCard({ anime, priority = false, spotlight = true, variant =
         )}
       </span>
       </Link>
-      {anime.id ? <AddToListButton compact animeId={anime.id} className="absolute right-1.5 top-8 z-10" /> : null}
+      {showListAction && anime.id && (
+        <AddToListButton compact animeId={anime.id} animeTitle={anime.title} />
+      )}
     </div>
   );
 

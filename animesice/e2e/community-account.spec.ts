@@ -84,20 +84,136 @@ test("cria uma lista pública a partir do sorteio e adiciona o anime escolhido",
         slug: "inverno",
         title: "Inverno",
         _count: { items: 0 },
+        items: [],
       },
     }),
   );
-  await page.route("**/api/community-lists/inverno/items", (route) =>
-    route.fulfill({ json: {} }),
-  );
+  const pending = Promise.withResolvers<void>();
+  await page.route("**/api/community-lists/inverno/items", async (route) => {
+    await pending.promise;
+    await route.fulfill({
+      json: {
+        id: "nova",
+        slug: "inverno",
+        title: "Inverno",
+        _count: { items: 1 },
+        items: [{ anime: { id: "anime-1" } }],
+      },
+    });
+  });
   await page.goto("/aleatorio");
-  await page.getByRole("button", { name: "Adicionar à lista" }).first().click();
+  await expect(
+    page.getByRole("checkbox", { name: "Fora das minhas listas" }),
+  ).toBeVisible();
+  const trigger = page.getByRole("button", { name: "Adicionar à lista" });
+  await expect(trigger).toHaveCount(1);
+  await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Adicionar à lista" });
   await dialog.getByPlaceholder("Nome da lista").fill("Inverno");
   const item = page.waitForRequest("**/api/community-lists/inverno/items");
-  await dialog.getByRole("button", { name: "Criar", exact: true }).click();
+  await dialog.getByPlaceholder("Nome da lista").press("Enter");
   expect((await item).postDataJSON()).toEqual({ animeId: "anime-1" });
+  const row = dialog.getByRole("button", { name: /Inverno/ });
+  await expect(row).toBeDisabled();
+  await expect(row).toHaveAttribute("aria-busy", "true");
+  pending.resolve();
+  await expect(row).toContainText("Adicionado");
+  await expect(row).toBeDisabled();
   await expect(dialog.getByRole("status")).toHaveText(
     "Lista criada e título adicionado.",
   );
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /Nas listas/ })).toBeFocused();
+});
+
+test("lista pessoal preserva os campos não editados, confirma o status e permite remover", async ({
+  page,
+}) => {
+  await loginAs(page);
+  await page.route("**/api/user-anime-list/lista-e2e/check", (route) =>
+    route.fulfill({ json: { inList: true, status: "WATCHING" } }),
+  );
+  await page.route("**/api/user-anime-list/lista-e2e", (route) =>
+    route.fulfill({ json: {} }),
+  );
+  await page.goto("/animes/lista-e2e");
+  const watching = page.getByRole("button", { name: /Assistindo/ });
+  await watching.click();
+  const modal = page.getByRole("dialog", { name: "Editar lista pessoal" });
+  await modal.getByLabel("Status").selectOption("COMPLETED");
+  await modal.getByRole("button", { name: "Cancelar" }).click();
+  await watching.click();
+  await expect(modal.getByLabel("Status")).toHaveValue("WATCHING");
+  await modal.getByLabel("Status").selectOption("COMPLETED");
+  const save = page.waitForRequest("**/api/user-anime-list/lista-e2e");
+  await modal.getByRole("button", { name: "Salvar" }).click();
+  expect((await save).postDataJSON()).toEqual({ status: "COMPLETED" });
+  await page.getByRole("button", { name: /Concluído/ }).click();
+  await modal.getByRole("button", { name: "Remover" }).click();
+  const confirm = page.getByRole("dialog", {
+    name: "Remover da lista pessoal?",
+  });
+  await confirm.getByRole("button", { name: "Cancelar" }).click();
+  await expect(modal.getByLabel("Status")).toHaveValue("COMPLETED");
+  await modal.getByRole("button", { name: "Remover" }).click();
+  const removal = page.waitForRequest("**/api/user-anime-list/lista-e2e");
+  await confirm.getByRole("button", { name: "Confirmar remoção" }).click();
+  expect((await removal).method()).toBe("DELETE");
+  await expect(
+    page.getByRole("button", { name: "Lista pessoal", exact: true }),
+  ).toBeVisible();
+});
+
+test("ação do card mantém a página e permite repetir uma inclusão que falhou", async ({
+  page,
+}) => {
+  await loginAs(page);
+  const anime = {
+    id: "anime-1",
+    slug: "neve",
+    title: "Neve",
+    audio: "LEGENDADO",
+    status: "FINALIZADO",
+    views: 5,
+    score: 5,
+    additions: 0,
+    comments: 0,
+  };
+  const list = {
+    id: "lista-1",
+    slug: "inverno",
+    title: "Inverno",
+    items: [],
+    _count: { items: 0 },
+  };
+  await page.route("**/api/anime/tendencias*", (route) =>
+    route.fulfill({ json: { data: [anime], weights: {} } }),
+  );
+  await page.route("**/api/community-lists/me*", (route) =>
+    route.fulfill({ json: { data: [list] } }),
+  );
+  let attempts = 0;
+  await page.route("**/api/community-lists/inverno/items", (route) => {
+    attempts++;
+    return attempts === 1
+      ? route.fulfill({ status: 400, json: { message: "Tente outra vez." } })
+      : route.fulfill({
+          json: { ...list, items: [{ anime }], _count: { items: 1 } },
+        });
+  });
+  await page.goto("/tendencias");
+  const trigger = page.getByRole("button", { name: /Adicionar à lista.*Neve/ });
+  await expect(trigger).toHaveCSS("cursor", "pointer");
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: "Adicionar à lista" });
+  const row = dialog.getByRole("button", { name: /Inverno/ });
+  await row.click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await row.click();
+  await expect(row).toContainText("1 título");
+  await expect(row).toBeDisabled();
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Fechar" }).click();
+  await expect(page).toHaveURL(/\/tendencias$/);
+  expect(attempts).toBe(2);
 });

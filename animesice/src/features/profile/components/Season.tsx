@@ -63,7 +63,7 @@ export function Season({
     <section className="my-6 space-y-4 rounded-lg border border-ice/20 bg-linear-to-br from-ice/10 to-panel p-5 text-snow">
       {home ? (
         <Link
-          className="font-display text-xl text-ice"
+          className="inline-flex min-h-11 items-center font-display text-xl text-ice hover:underline active:text-snow"
           href="/comunidade/ranking"
         >
           No topo da temporada ↗
@@ -71,13 +71,13 @@ export function Season({
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-2">
           {userId ? (
-            <Link href="/comunidade/ranking">Conquistas da comunidade ↗</Link>
+            <Link className="btn-ghost" href="/comunidade/ranking">Conquistas da comunidade ↗</Link>
           ) : (
             <PageTitle text="Ranking da comunidade" badge="XP" />
           )}
           <select
             aria-label="Temporada"
-            className="field min-h-11"
+            className="field min-h-11 sm:w-auto"
             value={board.season}
             onChange={(e) => {
               select(e.target.value);
@@ -189,7 +189,7 @@ export function Likes({ id }: { id: string }) {
     <ul>
       {items.map((item) => (
         <li key={item.href} className="border-b border-hairline py-4">
-          <Link href={item.href} className="line-clamp-2 text-ice">
+          <Link href={item.href} className="line-clamp-2 min-h-11 text-ice hover:underline active:text-snow">
             {item.title}
           </Link>
         </li>

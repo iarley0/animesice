@@ -39,7 +39,7 @@ export function NotificationPreferencesSection() {
   const [prefs, setPrefs] = useState<NotificationPreference[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState("");
   const [msg, setMsg] = useState("");
 
   useEffect(() => {
@@ -55,11 +55,12 @@ export function NotificationPreferencesSection() {
   }
 
   async function toggle(typeId: NotificationType, channel: NotificationChannel, enabled: boolean) {
-    setSaving(true);
+    setSaving(typeId + channel);
     setMsg("");
     setError(null);
     try {
       const updated = await api.updateNotificationPreference({ typeId, channel, enabled: !enabled });
+      setMsg("Preferência atualizada.");
       setPrefs((prev) => {
         const idx = prev.findIndex((p) => p.typeId === typeId && p.channel === channel);
         if (idx >= 0) {
@@ -72,7 +73,7 @@ export function NotificationPreferencesSection() {
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Erro ao atualizar.");
     } finally {
-      setSaving(false);
+      setSaving("");
     }
   }
 
@@ -88,12 +89,12 @@ export function NotificationPreferencesSection() {
       </div>
 
       {error && (
-        <div className="mb-4 border border-signal/40 bg-signal/10 p-3 text-body-sm text-signal">
+        <div role="alert" className="mb-4 border border-signal/40 bg-signal/10 p-3 text-body-sm text-signal">
           {error}
         </div>
       )}
       {msg && (
-        <div className="mb-4 border border-ice/40 bg-ice/10 p-3 text-body-sm text-ice">
+        <div role="status" className="mb-4 border border-ice/40 bg-ice/10 p-3 text-body-sm text-ice">
           {msg}
         </div>
       )}
@@ -117,23 +118,24 @@ export function NotificationPreferencesSection() {
                 {channels.map((c) => {
                   const enabled = getPref(typeId, c.key);
                   return (
-                    <td key={c.key} className="py-3 px-3 text-center">
+                    <td key={c.key} className="px-1 py-1 text-center">
                       <button
                         onClick={() => toggle(typeId, c.key, enabled)}
-                        disabled={saving}
-                        className={`relative inline-flex h-7 w-11 items-center rounded-full border transition-colors ${
-                          enabled
-                            ? "border-ice bg-ice/20"
-                            : "border-hairline bg-panel"
-                        }`}
-                        aria-label={`${enabled ? "Desligar" : "Ligar"} ${NOTIFICATION_LABELS[typeId]} (${c.label})`}
+                        type="button"
+                        role="switch"
+                        disabled={!!saving}
+                        aria-checked={enabled}
+                        aria-busy={saving === typeId + c.key}
+                        aria-label={`${NOTIFICATION_LABELS[typeId]} (${c.label})`}
+                        className="group inline-flex size-11 items-center rounded-md aria-busy:cursor-progress"
                       >
-                        <span
-                          className={`inline-block h-5 w-5 transform rounded-full transition-transform ${
-                            enabled ? "translate-x-6" : "translate-x-1"
-                          } ${enabled ? "" : "bg-mist"}`}
-                          style={enabled ? { backgroundColor: "oklch(0.86 0.12 194)" } : {}}
-                        />
+                        <span className={`flex h-7 w-11 items-center rounded-full border px-[3px] transition-colors group-hover:border-ice group-active:bg-ice/30 ${
+                          enabled ? "border-ice bg-ice/20" : "border-white/30 bg-panel"
+                        }`}>
+                          <span className={`size-5 rounded-full motion-safe:transition-transform ${
+                            enabled ? "translate-x-4 bg-ice" : "bg-mist"
+                          }`} />
+                        </span>
                       </button>
                     </td>
                   );

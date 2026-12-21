@@ -14,6 +14,7 @@ export default function NotificationsPage() {
   const { user, loading } = useAuth();
   const [error, setError] = useState("");
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [marking, setMarking] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
 
   useEffect(() => {
@@ -40,12 +41,16 @@ export default function NotificationsPage() {
   }
 
   async function markAllRead() {
+    setMarking(true);
+    setError("");
     try {
       await api.markAllNotificationsRead();
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
       setUnreadCount(0);
     } catch {
       setError("Erro ao marcar notificações.");
+    } finally {
+      setMarking(false);
     }
   }
 
@@ -67,7 +72,7 @@ export default function NotificationsPage() {
 
   return (
     <div className="mx-auto max-w-shelf px-4 py-8">
-      <div className="mb-6 flex items-center justify-between">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
         <h1 className="shelf-label">
           Notificações{" "}
           {unreadCount > 0 && (
@@ -75,8 +80,8 @@ export default function NotificationsPage() {
           )}
         </h1>
         {unreadCount > 0 && (
-          <button onClick={markAllRead} className="btn-ghost">
-            Marcar todas como lidas
+          <button type="button" disabled={marking} aria-busy={marking} onClick={markAllRead} className="btn-ghost">
+            {marking ? "Marcando…" : "Marcar todas como lidas"}
           </button>
         )}
       </div>
@@ -102,7 +107,7 @@ export default function NotificationsPage() {
                       key={n.id}
                       href={n.deepLink ?? n.linkUrl ?? "#"}
                       onClick={() => !n.read && markRead(n.id)}
-                      className={`block border border-hairline p-4 hover:border-ice ${n.read ? "bg-panel" : "border-ice/50 bg-ice/5"}`}
+                      className={`block rounded border border-hairline p-4 transition-colors hover:border-ice active:bg-ice/10 ${n.read ? "bg-panel" : "border-ice/50 bg-ice/5"}`}
                     >
                       {categoryMeta && n.adminCategory && (
                         <span

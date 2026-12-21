@@ -102,16 +102,21 @@
     display: block;
   }
 
-  /* Acessibilidade de foco de teclado refinado */
-  a:focus-visible,
-  button:focus-visible,
-  input:focus-visible,
-  select:focus-visible,
-  textarea:focus-visible {
-    outline: none;
-    box-shadow:
-      0 0 0 2px theme("colors.ink"),
-      0 0 0 4px theme("colors.ice");
+  :where(button, a[href], summary, select, [role="button"], [role="switch"],
+    [role="tab"], input:is([type="checkbox"], [type="radio"], [type="submit"], [type="button"]),
+    label:has(input:is([type="checkbox"], [type="radio"]))) {
+    cursor: pointer;
+  }
+
+  :where(button, select, input, textarea, [role="button"], a):is(:disabled, [aria-disabled="true"]),
+  label:has(input:is([type="checkbox"], [type="radio"]):disabled) {
+    cursor: not-allowed;
+    opacity: 0.55;
+  }
+
+  :where(button, a[href], summary, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid theme("colors.ice");
+    outline-offset: 2px;
   }
 
   /* Scrollbars ultra-discretas */
@@ -146,6 +151,8 @@
   /* Cabeçalho de programação: voz editorial primeiro, telemetria depois. */
   .shelf-label {
     display: flex;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere;
     align-items: center;
     gap: 0.6rem;
     font-family: theme("fontFamily.display");
@@ -221,127 +228,99 @@
     animation: blink 1.6s steps(1) infinite;
   }
 
-  /* Botão primário: accent ice com acabamento premium */
-  .btn-ice {
+  /* Ações compartilhadas por botões e links. */
+  .btn-ice, .btn-primary, .btn-blood, .btn-danger, .btn-ghost, .btn-icon, .btn-filter {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
+    min-height: 2.75rem;
+    max-width: 100%;
     padding: 0.55rem 1.15rem;
+    font-family: theme("fontFamily.sans");
+    font-size: theme("fontSize.body-sm");
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-align: center;
+    border-radius: 3px;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    transition: background-color 160ms, color 160ms, border-color 160ms,
+      box-shadow 160ms, opacity 160ms, transform 160ms;
+
+    & > svg {
+      flex-shrink: 0;
+    }
+
+    &:is(:disabled, [aria-disabled="true"]) {
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    &[aria-busy="true"] {
+      cursor: progress;
+      opacity: 0.8;
+    }
+
+    &:not(:disabled, [aria-disabled="true"]):active {
+      box-shadow: inset 0 2px 6px rgb(0 0 0 / 25%);
+      @media (prefers-reduced-motion: no-preference) {
+        transform: translateY(1px);
+      }
+    }
+  }
+
+  .btn-ice, .btn-primary, .btn-blood {
     background: theme("colors.ice");
     color: theme("colors.ink");
-    font-family: theme("fontFamily.sans");
-    font-size: theme("fontSize.body-sm");
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    border-radius: 3px;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    box-shadow:
-      0 2px 10px rgba(56, 232, 218, 0.2),
-      inset 0 1px 0 rgba(255, 255, 255, 0.3);
-    cursor: pointer;
-    transition:
-      background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
-    will-change: transform, box-shadow;
+    box-shadow: 0 2px 10px rgb(56 232 218 / 20%), inset 0 1px 0 rgb(255 255 255 / 30%);
   }
-  .btn-ice:hover {
-    background: theme("colors.ice-bright");
-    transform: translateY(-2px);
-    box-shadow:
-      0 6px 20px rgba(56, 232, 218, 0.4),
-      inset 0 1px 0 rgba(255, 255, 255, 0.5);
-    color: theme("colors.ink");
+  .btn-primary {
+    padding: 0.75rem 1.5rem;
+    font-size: theme("fontSize.body");
   }
-  .btn-ice:active {
-    transform: translateY(0);
-    scale: 0.97;
-    transition-duration: 100ms;
-  }
-
-  /* Botão primário do evento Guerra Sangrenta: variante vermelho sangue
-     do .btn-ice, mesma engenharia (fundo sólido, texto escuro) para manter
-     o mesmo contraste AA no hero. */
   .btn-blood {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    padding: 0.55rem 1.15rem;
     background: theme("colors.blood");
-    color: theme("colors.ink");
-    font-family: theme("fontFamily.sans");
-    font-size: theme("fontSize.body-sm");
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    border-radius: 3px;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    box-shadow:
-      0 2px 10px rgba(229, 72, 77, 0.25),
-      inset 0 1px 0 rgba(255, 255, 255, 0.3);
-    cursor: pointer;
-    transition:
-      background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
-    will-change: transform, box-shadow;
-  }
-  .btn-blood:hover {
-    background: #F0565B;
-    transform: translateY(-2px);
-    box-shadow:
-      0 6px 20px rgba(229, 72, 77, 0.45),
-      inset 0 1px 0 rgba(255, 255, 255, 0.5);
-    color: theme("colors.ink");
-  }
-  .btn-blood:active {
-    transform: translateY(0);
-    scale: 0.97;
-    transition-duration: 100ms;
+    box-shadow: 0 2px 10px rgb(229 72 77 / 25%), inset 0 1px 0 rgb(255 255 255 / 30%);
   }
 
-  /* Botão secundário / fantasma */
-  .btn-ghost {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    padding: 0.55rem 1.15rem;
-    background: rgba(255, 255, 255, 0.04);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
+  .btn-ghost, .btn-icon, .btn-filter {
+    background: rgb(255 255 255 / 4%);
+    border-color: rgb(255 255 255 / 15%);
     color: theme("colors.snow");
-    font-family: theme("fontFamily.sans");
-    font-size: theme("fontSize.body-sm");
     font-weight: 500;
-    letter-spacing: 0.02em;
-    border-radius: 3px;
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    cursor: pointer;
-    transition:
-      background-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      box-shadow 180ms cubic-bezier(0.16, 1, 0.3, 1),
-      transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
-    will-change: transform, box-shadow;
   }
-  .btn-ghost:hover {
-    border-color: rgba(56, 232, 218, 0.4);
-    background: rgba(56, 232, 218, 0.08);
+  .btn-icon {
+    width: 2.75rem;
+    flex-shrink: 0;
+    padding: 0;
+  }
+  .btn-filter {
+    padding-inline: 0.75rem;
+    color: theme("colors.mist");
+  }
+  :is(.btn-filter, .btn-ghost, .btn-icon):is([aria-pressed="true"], [data-selected="true"]) {
+    border-color: rgb(56 232 218 / 65%);
+    background: rgb(56 232 218 / 13%);
     color: theme("colors.ice");
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(56, 232, 218, 0.15);
   }
-  .btn-ghost:active {
-    transform: translateY(0);
-    scale: 0.97;
-    transition-duration: 100ms;
+  .btn-ghost[data-selected="true"]:disabled:not([aria-busy="true"]) {
+    opacity: 1;
+  }
+
+  @media (hover: hover) {
+    :is(.btn-ice, .btn-primary, .btn-blood):not(:disabled, [aria-disabled="true"]):hover {
+      background: theme("colors.ice-bright");
+      box-shadow: 0 4px 16px rgb(56 232 218 / 30%);
+    }
+    .btn-blood:not(:disabled, [aria-disabled="true"]):hover {
+      background: #f0565b;
+      box-shadow: 0 4px 16px rgb(229 72 77 / 35%);
+    }
+    :is(.btn-ghost, .btn-icon, .btn-filter):not(:disabled, [aria-disabled="true"]):hover {
+      border-color: rgb(56 232 218 / 55%);
+      background: rgb(56 232 218 / 10%);
+      color: theme("colors.ice");
+    }
   }
 
   /* Inputs e formulários */
@@ -448,98 +427,25 @@
     );
   }
 
-  .btn-ice,
-  .btn-ghost,
-  .btn-danger {
-    min-height: 2.75rem;
-  }
-
-  .btn-ice:disabled,
-  .btn-blood:disabled,
-  .btn-ghost:disabled {
-    opacity: 0.45;
-    cursor: not-allowed;
-    transform: none;
-  }
-  .btn-ice:disabled:hover,
-  .btn-blood:disabled:hover,
-  .btn-ghost:disabled:hover {
-    transform: none;
-    box-shadow: none;
-  }
-
-  /* ===== Admin Panel ===== */
-
   /* Botão de perigo (signal/coral) */
   .btn-danger {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
     padding: 0.5rem 1rem;
     background: theme("colors.signal");
     color: theme("colors.ink");
-    font-family: theme("fontFamily.mono");
-    font-size: theme("fontSize.body-sm");
-    font-weight: 500;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    border: 1px solid theme("colors.signal");
-    cursor: pointer;
-    transition:
-      background 120ms ease,
-      color 120ms ease;
+    border-color: theme("colors.signal");
   }
-  .btn-danger:hover {
+  .btn-danger:not(:disabled, [aria-disabled="true"]):hover {
     background: transparent;
     color: theme("colors.signal");
   }
-  .btn-danger:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
+
+  /* ===== Admin Panel ===== */
 
   /* Botão pequeno para ações em tabela */
   .btn-sm {
     padding: 0.25rem 0.6rem;
     font-size: theme("fontSize.caption");
     letter-spacing: 0.06em;
-  }
-
-  /* Botão de ação principal — hierarquia visual clara (Law of Proximity) */
-  .btn-primary {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    padding: 0.75rem 1.5rem;
-    background: theme("colors.ice");
-    color: theme("colors.ink");
-    font-family: theme("fontFamily.sans");
-    font-size: theme("fontSize.body");
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    border-radius: 3px;
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    box-shadow:
-      0 2px 12px rgba(56, 232, 218, 0.25),
-      inset 0 1px 0 rgba(255, 255, 255, 0.3);
-    cursor: pointer;
-    transition: all 180ms cubic-bezier(0.16, 1, 0.3, 1);
-    will-change: transform, box-shadow;
-  }
-  .btn-primary:hover {
-    background: theme("colors.ice-bright");
-    transform: translateY(-2px);
-    box-shadow:
-      0 8px 24px rgba(56, 232, 218, 0.45),
-      inset 0 1px 0 rgba(255, 255, 255, 0.5);
-    color: theme("colors.ink");
-  }
-  .btn-primary:active {
-    transform: translateY(0);
-    scale: 0.97;
-    transition-duration: 100ms;
   }
 
   /* Card admin: border hairline + panel bg, com hover ice */

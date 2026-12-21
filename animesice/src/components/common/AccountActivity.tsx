@@ -33,7 +33,8 @@ export function AccountActivity() {
   const [sessions, setSessions] = useState<Session[]>();
   const [items, setItems] = useState<Submission[]>();
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState("");
+  const busy = !!pending;
   useEffect(() => {
     let live = true;
     request<Session[]>("/auth/sessions")
@@ -69,7 +70,7 @@ export function AccountActivity() {
       )
     )
       return;
-    setBusy(true);
+    setPending(id);
     try {
       await request("/auth/sessions/" + encodeURIComponent(id), {
         method: "DELETE",
@@ -84,7 +85,7 @@ export function AccountActivity() {
     } catch {
       setError("Falha ao encerrar a sessão. Tente novamente.");
     } finally {
-      setBusy(false);
+      setPending("");
     }
   }
   return (
@@ -97,6 +98,7 @@ export function AccountActivity() {
       <section className="border border-hairline bg-panel p-5">
         <h2 className="font-display text-2xl">Sessões ativas</h2>
         {!sessions && !error && <p role="status">Verificando dispositivos…</p>}
+        {busy && <p role="status">Encerrando sessão…</p>}
         {sessions?.map((s) => (
           <article
             className="my-3 space-y-1 border-b border-hairline py-3 text-sm text-mist"
@@ -114,6 +116,8 @@ export function AccountActivity() {
               {formatDateTime(s.lastActivityAt)}
             </p>
             <button
+              type="button"
+              aria-busy={pending === s.id}
               className="btn-ghost"
               disabled={busy}
               onClick={() => revoke(s.id)}
@@ -122,8 +126,10 @@ export function AccountActivity() {
             </button>
           </article>
         ))}
-        <div className="flex flex-wrap gap-2">
+        <div className="grid gap-2 sm:flex sm:flex-wrap">
           <button
+            type="button"
+            aria-busy={pending === "others"}
             className="btn-ghost"
             disabled={busy || !sessions || sessions.length < 2}
             onClick={() => revoke("others")}
@@ -131,6 +137,8 @@ export function AccountActivity() {
             Encerrar outras sessões
           </button>
           <button
+            type="button"
+            aria-busy={pending === "all"}
             className="btn-ghost text-signal"
             disabled={busy}
             onClick={() => revoke("all")}

@@ -125,18 +125,20 @@ export function RatingStars({ slug }: RatingStarsProps) {
     <div className="flex flex-col gap-2">
       {/* Um ClickSpark para a fileira inteira: a faísca sai no ponto exato
           da estrela clicada — 10 canvases por página seria desperdício. */}
-      <ClickSpark className="w-fit" sparkCount={10} sparkRadius={16} sparkSize={7}>
+      <ClickSpark className="w-full max-w-[27.5rem]" sparkCount={10} sparkRadius={16} sparkSize={7}>
       <div
         ref={groupRef}
-        className="flex items-center gap-0.5"
+        className="grid max-w-[27.5rem] grid-cols-5 min-[472px]:grid-cols-10"
+        aria-busy={loading}
         role="radiogroup"
         aria-label="Avaliação de 1 a 10 estrelas"
       >
         {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n, idx) => (
           <button
             key={n}
+            type="button"
             disabled={!user || loading}
-            onMouseEnter={() => setHoverScore(n)}
+            onMouseEnter={() => { if (user && !loading) setHoverScore(n); }}
             onMouseLeave={() => setHoverScore(null)}
             onClick={() => handleRate(n)}
             onFocus={() => setFocusIndex(idx)}
@@ -145,11 +147,11 @@ export function RatingStars({ slug }: RatingStarsProps) {
             aria-checked={userScore === n}
             aria-label={`${n} de 10`}
             onKeyDown={(e) => handleKeyDown(e, n)}
-            className={`p-1.5 transition-colors ${
+            className={`grid min-h-11 place-items-center rounded-sm transition-colors enabled:hover:bg-ice/10 enabled:active:bg-ice/20 ${
               displayScore != null && n <= displayScore
                 ? "text-ice"
-                : "text-mist/40"
-            } ${user ? "hover:text-ice cursor-pointer" : "cursor-default"}`}
+                : "text-mist"
+            }`}
             title={`${n}/10`}
           >
             <StarIcon filled={displayScore != null && n <= displayScore} />
@@ -157,7 +159,7 @@ export function RatingStars({ slug }: RatingStarsProps) {
         ))}
       </div>
       </ClickSpark>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         {stats && (
           <span className="font-display text-body-sm text-mist">
             {stats.average != null
@@ -167,9 +169,10 @@ export function RatingStars({ slug }: RatingStarsProps) {
         )}
         {user && userScore && (
           <button
+            type="button"
             onClick={handleRemove}
             disabled={loading}
-            className="inline-flex min-h-11 items-center px-2 font-mono text-caption text-mist transition-colors hover:text-signal"
+            className="btn-filter text-signal"
           >
             Remover meu voto
           </button>
@@ -198,7 +201,7 @@ export function AnimeStatsDisplay({ slug }: { slug: string }) {
   if (!stats) return null;
 
   return (
-    <div className="flex gap-4">
+    <div className="flex flex-wrap gap-4">
       <span className="inline-flex items-center gap-1 font-mono text-body-sm text-mist">
         <HeartIcon filled className="text-signal" />
         {stats.favorites} favorito{stats.favorites !== 1 ? "s" : ""}

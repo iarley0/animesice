@@ -65,7 +65,10 @@ export function CommunityListsView() {
     <div className="mx-auto max-w-shelf px-4 py-6">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
         <PageTitle text="Listas da comunidade" badge="curadoria" />
-        <Link href="/comunidade/listas/nova" className="btn-ghost">
+        <Link
+          href="/comunidade/listas/nova"
+          className="btn-ice w-full sm:w-auto"
+        >
           Criar lista
         </Link>
       </div>
@@ -75,9 +78,9 @@ export function CommunityListsView() {
         transparentes: recentes, mais vistas, mais salvas ou mais curtidas.
       </p>
 
-      <div className="mb-5 flex flex-wrap gap-3">
+      <div className="mb-5 grid gap-3">
         <form
-          className="flex flex-wrap gap-2"
+          className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto]"
           onSubmit={(e) => {
             e.preventDefault();
             setPage(1);
@@ -89,19 +92,30 @@ export function CommunityListsView() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Buscar listas..."
-            className="field min-w-[180px]"
+            aria-label="Buscar listas"
+            className="field col-span-2 min-w-0 sm:col-span-1"
           />
           <input
             value={tag}
             onChange={(e) => setTag(e.target.value)}
             placeholder="Tag"
-            className="field w-28"
+            aria-label="Tag"
+            className="field min-w-0"
           />
-          <button className="btn-ghost" type="submit">
-            Buscar
+          <button
+            className="btn-ghost"
+            disabled={loading}
+            aria-busy={loading}
+            type="submit"
+          >
+            {loading ? "Buscando…" : "Buscar"}
           </button>
         </form>
-        <div className="flex flex-wrap gap-2">
+        <div
+          role="group"
+          aria-label="Tipo"
+          className="grid grid-cols-3 gap-2 sm:flex"
+        >
           {[
             { value: "", label: "Todos" },
             { value: "ANIME", label: "Anime" },
@@ -114,11 +128,18 @@ export function CommunityListsView() {
                 setType(t.value);
                 setPage(1);
               }}
-              className={`border px-3 py-2 font-mono text-caption uppercase tracking-wider ${type === t.value ? "border-ice text-ice" : "border-hairline text-mist hover:text-snow"}`}
+              aria-pressed={type === t.value}
+              className="btn-filter flex-1 px-2 sm:flex-none sm:px-3"
             >
               {t.label}
             </button>
           ))}
+        </div>
+        <div
+          role="group"
+          aria-label="Ordenar"
+          className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+        >
           {SORTS.map((s) => (
             <button
               key={s.value}
@@ -127,7 +148,8 @@ export function CommunityListsView() {
                 setSort(s.value);
                 setPage(1);
               }}
-              className={`border px-3 py-2 font-mono text-caption uppercase tracking-wider ${sort === s.value ? "border-ice text-ice" : "border-hairline text-mist hover:text-snow"}`}
+              aria-pressed={sort === s.value}
+              className="btn-filter flex-1 px-2 sm:flex-none sm:px-3"
             >
               {s.label}
             </button>
@@ -138,7 +160,9 @@ export function CommunityListsView() {
       {error ? (
         <p role="alert">Não foi possível buscar listas. Tente outra vez.</p>
       ) : loading ? (
-        <p className="text-body-sm text-mist">Carregando listas...</p>
+        <p role="status" className="text-body-sm text-mist">
+          Carregando listas...
+        </p>
       ) : items.length === 0 ? (
         <div className="border border-hairline bg-panel p-8 text-center">
           <p className="font-display text-xl text-snow">
@@ -155,7 +179,7 @@ export function CommunityListsView() {
             <Link
               key={list.id}
               href={`/comunidade/listas/${list.slug}`}
-              className="group border border-hairline bg-panel p-4 transition-colors hover:border-ice/40"
+              className="group min-w-0 rounded border border-hairline bg-panel p-4 transition-colors hover:border-ice/50 active:bg-ice/10 [overflow-wrap:anywhere]"
             >
               <div className="mb-3 grid grid-cols-4 gap-1 overflow-hidden">
                 {(list.items ?? []).slice(0, 4).map((it, i) => (
@@ -212,6 +236,7 @@ export function CommunityListsView() {
       )}
 
       <PaginationControls
+        busy={loading}
         label="Listas"
         page={page}
         totalPages={totalPages}

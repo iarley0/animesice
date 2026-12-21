@@ -20,7 +20,8 @@ export function EditCommunityListView({ slug }: { slug: string }) {
   const [isCollaborative, setCollaborative] = useState(false);
   const [isPublic, setIsPublic] = useState(true);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [pending, setPending] = useState("");
+  const saving = !!pending;
   const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
   const [collabName, setCollabName] = useState("");
@@ -52,12 +53,28 @@ export function EditCommunityListView({ slug }: { slug: string }) {
     };
   }, [slug]);
 
-  async function saveMeta(e: React.FormEvent) {
-    e.preventDefault();
-    setSaving(true);
+  async function run(action: string, change: () => Promise<void>) {
+    if (saving) return;
+    setPending(action);
     setError("");
     setMsg("");
     try {
+      await change();
+      setMsg("Lista atualizada.");
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : "Não foi possível atualizar a lista.",
+      );
+    } finally {
+      setPending("");
+    }
+  }
+
+  function saveMeta(e: React.FormEvent) {
+    e.preventDefault();
+    void run("save", async () => {
       const updated = await api.updateCommunityList(slug, {
         title: title.trim(),
         description: description.trim(),
@@ -81,47 +98,34 @@ export function EditCommunityListView({ slug }: { slug: string }) {
             }
           : prev,
       );
-      setMsg("Lista atualizada.");
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Erro ao salvar.");
-    } finally {
-      setSaving(false);
-    }
+    });
   }
 
-  async function move(index: number, direction: -1 | 1) {
+  function move(index: number, direction: -1 | 1) {
     if (!list) return;
     const ids = list.items.map((i) => i.id);
     const target = index + direction;
     if (target < 0 || target >= ids.length) return;
     [ids[index], ids[target]] = [ids[target], ids[index]];
-    try {
+    void run("move-" + ids[target], async () => {
       setList(await api.reorderCommunityListItems(slug, ids));
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Erro ao reordenar.");
-    }
+    });
   }
 
-  async function remove(itemId: string) {
+  function remove(itemId: string) {
     if (!confirm("Remover este título da lista?")) return;
-    try {
+    void run("remove-" + itemId, async () => {
       setList(await api.removeCommunityListItem(slug, itemId));
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Erro ao remover item.");
-    }
+    });
   }
 
-  async function removeList() {
+  function removeList() {
     if (!confirm("Excluir esta lista? Esta ação não pode ser desfeita."))
       return;
-    try {
+    void run("delete", async () => {
       await api.deleteCommunityList(slug);
       router.push("/comunidade/listas");
-    } catch (err) {
-      setError(
-        err instanceof ApiError ? err.message : "Erro ao excluir lista.",
-      );
-    }
+    });
   }
 
   if (loading)
@@ -141,29 +145,45 @@ export function EditCommunityListView({ slug }: { slug: string }) {
 
   return (
     <div className="mx-auto max-w-shelf space-y-6 px-4 py-6">
-      <PageTitle text="Editar lista" badge={list.title} />
+      <PageTitle
+        text="Editar lista"
+        badge={
+          <span className="whitespace-normal [overflow-wrap:anywhere]">
+            {list.title}
+          </span>
+        }
+      />
       <form
         onSubmit={saveMeta}
-        className="max-w-lg space-y-3 border border-hairline bg-panel p-4"
+        className="max-w-lg space-y-3 rounded border border-hairline bg-panel p-4"
       >
         <div>
-          <label className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist">
+          <label
+            htmlFor="list-title"
+            className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist"
+          >
             Título
           </label>
           <input
             className="field"
+            id="list-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            minLength={3}
             maxLength={80}
             required
           />
         </div>
         <div>
-          <label className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist">
+          <label
+            htmlFor="list-description"
+            className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist"
+          >
             Descrição
           </label>
           <textarea
             className="field"
+            id="list-description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             maxLength={1000}
@@ -171,11 +191,15 @@ export function EditCommunityListView({ slug }: { slug: string }) {
           />
         </div>
         <div>
-          <label className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist">
+          <label
+            htmlFor="list-tags"
+            className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist"
+          >
             Tags
           </label>
           <input
             className="field"
+            id="list-tags"
             value={tags}
             onChange={(e) => setTags(e.target.value)}
             placeholder="ação, drama"
@@ -184,34 +208,51 @@ export function EditCommunityListView({ slug }: { slug: string }) {
         <label className="flex min-h-11 items-center gap-2 text-snow">
           <input
             type="checkbox"
+            className="size-4 shrink-0 accent-ice"
             checked={isCollaborative}
             onChange={(e) => setCollaborative(e.target.checked)}
           />{" "}
           Colaborativa (desativar remove colaboradores)
         </label>
-        <label className="flex items-center gap-2 text-body-sm text-mist">
+        <label className="flex min-h-11 items-center gap-2 text-snow">
           <input
             type="checkbox"
+            className="size-4 shrink-0 accent-ice"
             checked={isPublic}
             onChange={(e) => setIsPublic(e.target.checked)}
           />{" "}
           Lista pública
         </label>
-        {error && <p className="text-body-sm text-signal">{error}</p>}
-        {msg && <p className="text-body-sm text-ice">{msg}</p>}
-        <div className="flex gap-2">
-          <button className="btn-ghost" disabled={saving} type="submit">
-            {saving ? "Salvando..." : "Salvar"}
+        {error && (
+          <p role="alert" className="text-body-sm text-signal">
+            {error}
+          </p>
+        )}
+        {msg && (
+          <p role="status" className="text-body-sm text-ice">
+            {msg}
+          </p>
+        )}
+        <div className="grid gap-2 sm:flex sm:flex-wrap">
+          <button
+            className="btn-ice"
+            disabled={saving || title.trim().length < 3}
+            aria-busy={pending === "save"}
+            type="submit"
+          >
+            {pending === "save" ? "Salvando…" : "Salvar"}
           </button>
           <Link href={`/comunidade/listas/${list.slug}`} className="btn-ghost">
             Ver lista
           </Link>
           <button
             type="button"
+            disabled={saving}
+            aria-busy={pending === "delete"}
             onClick={removeList}
             className="btn-ghost text-signal"
           >
-            Excluir
+            {pending === "delete" ? "Excluindo…" : "Excluir"}
           </button>
         </div>
       </form>
@@ -220,11 +261,11 @@ export function EditCommunityListView({ slug }: { slug: string }) {
         <section className="border border-hairline bg-panel p-4">
           <h2 className="mb-3 font-display text-xl text-snow">Colaboradores</h2>
           <form
-            className="flex gap-2"
-            onSubmit={async (e) => {
+            className="grid gap-2 sm:flex sm:flex-wrap"
+            onSubmit={(e) => {
               e.preventDefault();
               if (!collabName.trim()) return;
-              try {
+              void run("invite", async () => {
                 setList(
                   await api.addCommunityListCollaborator(
                     slug,
@@ -232,23 +273,24 @@ export function EditCommunityListView({ slug }: { slug: string }) {
                   ),
                 );
                 setCollabName("");
-              } catch (err) {
-                setError(
-                  err instanceof ApiError
-                    ? err.message
-                    : "Erro ao adicionar colaborador.",
-                );
-              }
+              });
             }}
           >
             <input
               className="field min-w-0 flex-1"
               value={collabName}
               onChange={(e) => setCollabName(e.target.value)}
+              aria-label="Apelido do usuário"
+              disabled={saving}
               placeholder="Apelido do usuário"
             />
-            <button className="btn-ghost" type="submit">
-              Convidar
+            <button
+              className="btn-ghost"
+              disabled={saving || !collabName.trim()}
+              aria-busy={pending === "invite"}
+              type="submit"
+            >
+              {pending === "invite" ? "Convidando…" : "Convidar"}
             </button>
           </form>
           <div className="mt-3 space-y-2">
@@ -258,27 +300,24 @@ export function EditCommunityListView({ slug }: { slug: string }) {
               list.collaborators.map((c) => (
                 <div
                   key={c.userId}
-                  className="flex items-center justify-between text-body-sm text-mist"
+                  className="flex flex-wrap items-center justify-between gap-2 text-body-sm text-mist"
                 >
                   <span>{c.user.userName || c.user.name || c.userId}</span>
                   <button
                     className="btn-ghost"
-                    onClick={async () => {
-                      try {
+                    type="button"
+                    disabled={saving}
+                    aria-busy={pending === "revoke-" + c.userId}
+                    onClick={() =>
+                      run("revoke-" + c.userId, async () => {
                         setList(
                           await api.removeCommunityListCollaborator(
                             slug,
                             c.userId,
                           ),
                         );
-                      } catch (err) {
-                        setError(
-                          err instanceof ApiError
-                            ? err.message
-                            : "Erro ao remover colaborador.",
-                        );
-                      }
-                    }}
+                      })
+                    }
                   >
                     Remover
                   </button>
@@ -325,30 +364,41 @@ export function EditCommunityListView({ slug }: { slug: string }) {
                 </div>
                 <Link
                   href={`/animes/${item.anime.slug}`}
-                  className="flex-1 font-display text-lg text-snow hover:text-ice"
+                  className="min-w-0 flex-1 [overflow-wrap:anywhere] font-display text-lg text-snow hover:text-ice"
                 >
                   {item.anime.title}
                 </Link>
-                <button
-                  className="btn-ghost"
-                  onClick={() => move(index, -1)}
-                  disabled={index === 0}
-                >
-                  ↑
-                </button>
-                <button
-                  className="btn-ghost"
-                  onClick={() => move(index, 1)}
-                  disabled={index === list.items.length - 1}
-                >
-                  ↓
-                </button>
-                <button
-                  className="btn-ghost text-signal"
-                  onClick={() => remove(item.id)}
-                >
-                  Remover
-                </button>
+                <div className="flex w-full gap-2 sm:w-auto">
+                  <button
+                    type="button"
+                    className="btn-icon"
+                    aria-label={`Subir ${item.anime.title}`}
+                    aria-busy={pending === "move-" + item.id}
+                    onClick={() => move(index, -1)}
+                    disabled={saving || index === 0}
+                  >
+                    ↑
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-icon"
+                    aria-label={`Descer ${item.anime.title}`}
+                    aria-busy={pending === "move-" + item.id}
+                    onClick={() => move(index, 1)}
+                    disabled={saving || index === list.items.length - 1}
+                  >
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost grow text-signal"
+                    disabled={saving}
+                    aria-busy={pending === "remove-" + item.id}
+                    onClick={() => remove(item.id)}
+                  >
+                    {pending === "remove-" + item.id ? "Removendo…" : "Remover"}
+                  </button>
+                </div>
               </div>
             ))}
           </div>

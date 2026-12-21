@@ -58,27 +58,36 @@ export function CreateCommunityListView() {
       <PageTitle text="Criar lista" badge="curadoria" />
       <form
         onSubmit={submit}
-        className="max-w-lg space-y-3 border border-hairline bg-panel p-4"
+        className="max-w-lg space-y-3 rounded border border-hairline bg-panel p-4"
       >
         <div>
-          <label className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist">
+          <label
+            htmlFor="list-title"
+            className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist"
+          >
             Título
           </label>
           <input
             className="field"
+            id="list-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            minLength={3}
             maxLength={80}
             required
             placeholder="Ex: Isekais subestimados"
           />
         </div>
         <div>
-          <label className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist">
+          <label
+            htmlFor="list-description"
+            className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist"
+          >
             Descrição
           </label>
           <textarea
             className="field"
+            id="list-description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             maxLength={1000}
@@ -87,11 +96,15 @@ export function CreateCommunityListView() {
           />
         </div>
         <div>
-          <label className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist">
+          <label
+            htmlFor="list-tags"
+            className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist"
+          >
             Tags (separadas por vírgula)
           </label>
           <input
             className="field"
+            id="list-tags"
             value={tags}
             onChange={(e) => setTags(e.target.value)}
             placeholder="ação, drama, filmes"
@@ -100,21 +113,32 @@ export function CreateCommunityListView() {
         <label className="flex min-h-11 items-center gap-2 text-snow">
           <input
             type="checkbox"
+            className="size-4 shrink-0 accent-ice"
             checked={isCollaborative}
             onChange={(e) => setCollaborative(e.target.checked)}
           />{" "}
           Colaborativa (desativar remove colaboradores)
         </label>
-        <label className="flex items-center gap-2 text-body-sm text-mist">
+        <label className="flex min-h-11 items-center gap-2 text-snow">
           <input
             type="checkbox"
+            className="size-4 shrink-0 accent-ice"
             checked={isPublic}
             onChange={(e) => setIsPublic(e.target.checked)}
           />{" "}
           Lista pública
         </label>
-        {error && <p className="text-body-sm text-signal">{error}</p>}
-        <button className="btn-ghost" disabled={loading} type="submit">
+        {error && (
+          <p role="alert" className="text-body-sm text-signal">
+            {error}
+          </p>
+        )}
+        <button
+          className="btn-ice w-full sm:w-auto"
+          aria-busy={loading}
+          disabled={loading || title.trim().length < 3}
+          type="submit"
+        >
           {loading ? "Criando..." : "Criar lista"}
         </button>
       </form>

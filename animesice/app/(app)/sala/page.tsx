@@ -39,7 +39,7 @@ export default function Lobby() {
           {rooms.map((room) => (
             <article
               key={room.id}
-              className="rounded-md border border-ice/20 bg-panel p-5"
+              className="min-w-0 rounded-md border border-ice/20 bg-panel p-4 [overflow-wrap:anywhere]"
             >
               <p className="font-mono text-sm text-ice">
                 {room.status} · {room.participants}/{room.maxParticipants}{" "}
@@ -49,11 +49,12 @@ export default function Lobby() {
                 {room.animeSlug} · Episódio {room.episodeNumber}
               </h3>
               {room.scheduledAt && <p>{formatDateTime(room.scheduledAt)}</p>}
-              <div className="mt-3 flex flex-wrap gap-3">
-                <Link className="btn-primary" href={"/sala/" + room.slug}>
+              <div className="mt-3 grid gap-2 sm:flex sm:flex-wrap">
+                <Link className="btn-ice" href={"/sala/" + room.slug}>
                   Entrar
                 </Link>
                 <button
+                  type="button"
                   className="btn-ghost"
                   onClick={() =>
                     navigator.clipboard
@@ -75,7 +76,7 @@ export default function Lobby() {
     <div className="mx-auto max-w-shelf space-y-8 px-4 py-6">
       <PageTitle text="Salas" badge="Watch2Gether" />
       <form
-        className="flex flex-wrap gap-2"
+        className="grid max-w-lg gap-2 sm:grid-cols-[1fr_auto]"
         onSubmit={(e) => {
           e.preventDefault();
           router.push("/sala/" + new FormData(e.currentTarget).get("code"));
@@ -87,15 +88,15 @@ export default function Lobby() {
           pattern="[a-zA-Z0-9_\-]{1,64}"
           aria-label="Código da sala"
           placeholder="Código da sala"
-          className="field"
+          className="field min-w-0"
         />
-        <button className="btn-ghost">Entrar por código</button>
+        <button type="submit" className="btn-ghost">Entrar por código</button>
       </form>
       {user ? (
         <details className="border border-hairline bg-panel p-4">
-          <summary className="cursor-pointer py-2 text-ice">Criar sala</summary>
+          <summary className="min-h-11 py-2 text-ice hover:underline">Criar sala</summary>
           <form
-            className="mt-4 flex flex-wrap items-end gap-3"
+            className="mt-4 grid gap-3 sm:flex sm:flex-wrap sm:items-end [&>label]:min-w-0"
             onSubmit={async (e) => {
               e.preventDefault();
               const f = new FormData(e.currentTarget);
@@ -144,12 +145,12 @@ export default function Lobby() {
                 className="field block"
               />
             </label>
-            <label className="py-3">
-              <input type="checkbox" name="public" /> Pública (desmarque para só
+            <label className="flex min-h-11 items-center gap-2">
+              <input type="checkbox" className="size-4 shrink-0 accent-ice" name="public" /> Pública (desmarque para só
               por convite)
             </label>
-            <button className="btn-primary" disabled={busy}>
-              Criar sala
+            <button type="submit" className="btn-ice" disabled={busy} aria-busy={busy}>
+              {busy ? "Criando…" : "Criar sala"}
             </button>
           </form>
         </details>

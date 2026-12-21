@@ -68,15 +68,15 @@ export function ShareButtons({
   }
 
   return (
-    <div className={`flex items-center gap-2 ${className ?? ""}`}>
-      <span className="font-mono text-caption text-mist">Compartilhar:</span>
+    <div className={`flex flex-wrap items-center gap-2 ${className ?? ""}`}>
+      <span className="basis-full font-mono text-caption text-mist sm:basis-auto">Compartilhar</span>
       {shareLinks.map((link) => (
         <a
           key={link.name}
           href={link.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex h-11 w-11 items-center justify-center border border-hairline text-mist transition-colors duration-200 hover:border-ice hover:text-ice"
+          className="btn-icon"
           title={`Compartilhar no ${link.name}`}
           aria-label={`Compartilhar no ${link.name}`}
         >
@@ -86,7 +86,9 @@ export function ShareButtons({
       <button
         type="button"
         onClick={copyToClipboard}
-        className="flex h-11 items-center gap-1 border border-hairline px-3 font-mono text-caption text-mist transition-colors duration-200 hover:border-ice hover:text-ice"
+        aria-live="polite"
+        data-selected={copied}
+        className="btn-ghost min-w-24 px-2"
         title="Copiar link"
       >
         {copied ? (

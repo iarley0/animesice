@@ -38,12 +38,12 @@ export function ProfileCollection({
   onStatusChange: (s: WatchStatus | "ALL") => void;
   loading?: boolean;
 }) {
-  if (items.length === 0 && !loading) {
+  if (items.length === 0 && !loading && status === "ALL") {
     return (
       <section>
-        <SectionLabel level={2}>Coleção</SectionLabel>
+        <SectionLabel level={2}>Lista pessoal</SectionLabel>
         <EmptyState
-          text="Nenhum anime na coleção ainda."
+          text="Nenhum anime na lista pessoal ainda."
           variant="compact"
         />
       </section>
@@ -53,7 +53,7 @@ export function ProfileCollection({
   return (
     <section>
       <SectionLabel level={2}>
-        Coleção <span className="shelf-label-data">{total}</span>
+        Lista pessoal <span className="shelf-label-data">{total}</span>
       </SectionLabel>
 
       <div className="mb-5 flex flex-wrap gap-1.5">
@@ -65,11 +65,7 @@ export function ProfileCollection({
               type="button"
               onClick={() => onStatusChange(f.id)}
               aria-pressed={active}
-              className={`min-h-11 px-3 py-2.5 font-mono text-caption uppercase tracking-wider transition-colors ${
-                active
-                  ? "bg-ice text-ink"
-                  : "border border-hairline text-mist hover:border-ice/50 hover:text-ice"
-              }`}
+              className="btn-filter grow sm:grow-0"
             >
               {f.label}
             </button>

@@ -319,41 +319,47 @@ function CommentRow({
           <p className="mt-1 whitespace-pre-line text-body text-mist">
             {comment.content}
           </p>
-          <div className="mt-2 flex items-center gap-4">
+          <div className="mt-2 flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={() => onLike(comment.id)}
               aria-label="Curtir comentário"
-              className="inline-flex min-h-11 items-center gap-1 px-2 py-2 font-mono text-caption text-mist transition-colors hover:text-ice"
+              className="btn-filter min-w-11"
             >
               <HeartIcon filled />
               {likeCount > 0 ? likeCount : ""}
             </button>
             <button
+              type="button"
+              aria-expanded={showReplyForm}
               onClick={() => setShowReplyForm(!showReplyForm)}
-              className="font-mono text-caption text-mist transition-colors hover:text-ice"
+              className="btn-filter"
             >
               Responder
             </button>
             {isOwner && (
               confirmingDelete ? (
-                <span className="inline-flex items-center gap-2">
+                <span className="inline-flex flex-wrap items-center gap-2">
                   <button
+                    type="button"
                     onClick={() => onDelete(comment.id)}
-                    className="font-mono text-caption text-signal transition-colors hover:opacity-70"
+                    className="btn-filter text-signal"
                   >
                     Confirmar?
                   </button>
                   <button
+                    type="button"
                     onClick={onCancelDelete}
-                    className="font-mono text-caption text-mist transition-colors hover:text-ice"
+                    className="btn-filter"
                   >
                     Cancelar
                   </button>
                 </span>
               ) : (
                 <button
+                  type="button"
                   onClick={() => onDelete(comment.id)}
-                  className="font-mono text-caption text-mist transition-colors hover:text-signal"
+                  className="btn-filter text-signal"
                 >
                   Excluir
                 </button>
@@ -361,8 +367,9 @@ function CommentRow({
             )}
             {replyCount > replies.length && !showAllReplies && (
               <button
+                type="button"
                 onClick={loadAllReplies}
-                className="font-mono text-caption text-mist transition-colors hover:text-ice"
+                className="btn-filter"
               >
                 Ver {replyCount} respostas
               </button>

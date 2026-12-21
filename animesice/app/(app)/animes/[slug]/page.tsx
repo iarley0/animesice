@@ -105,7 +105,7 @@ export default function AnimeDetailPage({
           </div>
         </div>
 
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           {/* Status badge above title */}
           <div className="mb-2 flex items-center gap-2">
             <span className={`px-2 py-0.5 font-mono text-caption font-medium uppercase tracking-wider ${ongoing ? "bg-ice text-ink" : "border border-hairline text-mist"}`}>
@@ -275,14 +275,14 @@ export default function AnimeDetailPage({
             </ul>
           )}
 
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center sm:gap-4">
+          <div className="mt-5 grid grid-cols-2 gap-2 sm:gap-3 lg:flex lg:flex-wrap lg:items-stretch">
             {episodes.length > 0 && (
               <PrefetchEpisodeLink
                 href={`/animes/${slug}/${episodes[0].number}`}
                 animeSlug={slug}
                 episodeNumber={episodes[0].number}
                 prefetch
-                className="btn-primary col-span-2 justify-center sm:col-span-1 sm:justify-start"
+                className="btn-ice col-span-2"
               >
                 <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
                   <path d="M3 2l9 5-9 5z" />
@@ -292,8 +292,8 @@ export default function AnimeDetailPage({
             )}
             <FavoriteButton slug={slug} />
             <AnimeListButton slug={slug} />
-            <AddToListButton animeId={anime.id} />
-            <div className="col-span-2 sm:col-span-1">
+            <AddToListButton animeId={anime.id} className="col-span-2" />
+            <div className="col-span-2 self-center">
               <AnimeStatsDisplay slug={slug} />
             </div>
           </div>

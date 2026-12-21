@@ -14,25 +14,29 @@ interface FavoriteButtonProps {
 export function FavoriteButton({ slug }: FavoriteButtonProps) {
   const { user } = useAuth();
   const [favorited, setFavorited] = useState(false);
+  const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
+    setLoading(true);
     api.checkFavorite(slug)
       .then((data) => { if (!cancelled) setFavorited(data.favorited); })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [slug, user]);
 
   async function handleToggle() {
     if (!user || loading) return;
     setLoading(true);
+    setError(false);
     try {
       const res = await api.toggleFavorite(slug);
       setFavorited(res.favorited);
     } catch {
-      // silent
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -41,8 +45,8 @@ export function FavoriteButton({ slug }: FavoriteButtonProps) {
   // Faísca de gelo no clique — micro-interação da ação de favoritar.
   if (!user) {
     return (
-      <ClickSpark className="w-fit">
-        <Link href="/login" className="btn-ghost">
+      <ClickSpark className="min-w-0">
+        <Link href="/login" className="btn-ghost w-full px-2 sm:px-4 lg:w-auto">
           <HeartIcon filled={false} />
           Favoritar
         </Link>
@@ -51,21 +55,19 @@ export function FavoriteButton({ slug }: FavoriteButtonProps) {
   }
 
   return (
-    <ClickSpark className="w-fit">
+    <ClickSpark className="min-w-0">
       <button
+        type="button"
+        aria-pressed={favorited}
+        aria-busy={loading}
         onClick={handleToggle}
         disabled={loading}
-        className={`btn-ice ${favorited ? "opacity-80" : ""}`}
+        className="btn-ghost w-full px-2 sm:px-4 lg:w-auto"
       >
-        {loading ? (
-          "..."
-        ) : (
-          <>
-            <HeartIcon filled={favorited} />
-            {favorited ? "Favoritado" : "Favoritar"}
-          </>
-        )}
+        <HeartIcon filled={favorited} />
+        {loading ? "Aguarde…" : favorited ? "Favoritado" : "Favoritar"}
       </button>
+      {error && <p role="alert" className="text-caption text-signal">Tente novamente.</p>}
     </ClickSpark>
   );
 }

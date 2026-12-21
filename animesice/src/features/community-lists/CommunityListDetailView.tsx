@@ -22,7 +22,8 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
   const [sort, setSort] = useState<SortMode>("manual");
   const [typeFilter, setTypeFilter] = useState<"ALL" | "TV" | "MOVIE">("ALL");
   const [notice, notify] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState("");
+  const busy = !!pending;
 
   useEffect(() => {
     let cancelled = false;
@@ -67,7 +68,8 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
 
   async function toggleLike() {
     if (!list || !user) return;
-    setBusy(true);
+    notify("");
+    setPending("like");
     try {
       const res = await api.toggleCommunityListLike(list.slug);
       setList({
@@ -81,12 +83,13 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
     } catch {
       notify("Falha ao atualizar lista.");
     } finally {
-      setBusy(false);
+      setPending("");
     }
   }
   async function toggleSave() {
     if (!list || !user) return;
-    setBusy(true);
+    notify("");
+    setPending("save");
     try {
       const res = await api.toggleCommunityListSave(list.slug);
       setList({
@@ -100,14 +103,25 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
     } catch {
       notify("Falha ao atualizar lista.");
     } finally {
-      setBusy(false);
+      setPending("");
     }
   }
-  async function removeItem(itemId: string) {
-    if (!list) return;
-    if (!confirm("Remover este título da lista?")) return;
-    const next = await api.removeCommunityListItem(list.slug, itemId);
-    setList(next);
+  async function updateItem(
+    action: string,
+    request: Promise<CommunityListDetail>,
+  ) {
+    setPending(action);
+    notify("");
+    try {
+      setList(await request);
+      notify("Lista atualizada.");
+    } catch (err) {
+      notify(
+        err instanceof ApiError ? err.message : "Falha ao atualizar a lista.",
+      );
+    } finally {
+      setPending("");
+    }
   }
 
   if (loading)
@@ -132,8 +146,8 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
 
   return (
     <div className="mx-auto max-w-shelf px-4 py-6">
-      <div className="mb-6 grid gap-5 border border-hairline bg-panel p-4 md:grid-cols-[220px_1fr]">
-        <div className="grid grid-cols-2 gap-1 overflow-hidden">
+      <div className="mb-6 grid gap-5 border border-hairline bg-panel p-4 rounded md:grid-cols-[220px_minmax(0,1fr)] [overflow-wrap:anywhere]">
+        <div className="mx-auto grid w-full max-w-56 grid-cols-2 gap-1 self-start overflow-hidden">
           {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="aspect-[3/4] bg-slate/30">
               {covers[i] ? (
@@ -187,23 +201,40 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
               {new Date(list.updatedAt).toLocaleDateString("pt-BR")}
             </span>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap [&>*]:px-2 sm:[&>*]:px-4">
             <button
               className="btn-ghost"
+              type="button"
+              aria-pressed={list.liked}
+              aria-busy={pending === "like"}
               onClick={toggleLike}
               disabled={!user || busy}
             >
-              {list.liked ? "Curtida" : "Curtir"} ({list._count.likes})
+              {pending === "like"
+                ? "Aguarde…"
+                : list.liked
+                  ? "Curtida"
+                  : "Curtir"}{" "}
+              ({list._count.likes})
             </button>
             <button
               className="btn-ghost"
+              type="button"
+              aria-pressed={list.saved}
+              aria-busy={pending === "save"}
               onClick={toggleSave}
               disabled={!user || busy}
             >
-              {list.saved ? "Salva" : "Salvar"} ({list._count.saves})
+              {pending === "save"
+                ? "Salvando…"
+                : list.saved
+                  ? "Salva"
+                  : "Salvar"}{" "}
+              ({list._count.saves})
             </button>
             <button
               className="btn-ghost"
+              type="button"
               onClick={() => {
                 navigator.clipboard
                   .writeText(window.location.href)
@@ -216,13 +247,15 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
             {list.ownerId === user?.id && (
               <Link
                 href={`/comunidade/listas/${list.slug}/editar`}
-                className="btn-ghost"
+                className="btn-ice"
               >
                 Editar
               </Link>
             )}
           </div>
-          <p role="status">{notice}</p>
+          <p role="status" className="mt-2 text-body-sm text-ice empty:hidden">
+            {notice}
+          </p>
           {!user && (
             <p className="mt-2 text-caption text-mist">
               Entre para curtir ou salvar esta lista.
@@ -231,8 +264,8 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
         </div>
       </div>
 
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <span className="font-mono text-caption uppercase tracking-wider text-mist">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <span className="basis-full font-mono text-caption uppercase tracking-wider text-mist sm:basis-auto">
           Ordenar
         </span>
         {(
@@ -243,14 +276,16 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
           ] as const
         ).map(([v, l]) => (
           <button
+            type="button"
             key={v}
             onClick={() => setSort(v)}
-            className={`border px-3 py-2 font-mono text-caption uppercase tracking-wider ${sort === v ? "border-ice text-ice" : "border-hairline text-mist"}`}
+            aria-pressed={sort === v}
+            className="btn-filter flex-1 px-2 sm:flex-none sm:px-3"
           >
             {l}
           </button>
         ))}
-        <span className="ml-2 font-mono text-caption uppercase tracking-wider text-mist">
+        <span className="basis-full font-mono text-caption sm:ml-2 sm:basis-auto uppercase tracking-wider text-mist">
           Tipo
         </span>
         {(
@@ -261,9 +296,11 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
           ] as const
         ).map(([v, l]) => (
           <button
+            type="button"
             key={v}
             onClick={() => setTypeFilter(v)}
-            className={`border px-3 py-2 font-mono text-caption uppercase tracking-wider ${typeFilter === v ? "border-ice text-ice" : "border-hairline text-mist"}`}
+            aria-pressed={typeFilter === v}
+            className="btn-filter flex-1 px-2 sm:flex-none sm:px-3"
           >
             {l}
           </button>
@@ -287,13 +324,14 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
           {items.map((item, idx) => (
             <div
               key={item.id}
-              className="flex flex-wrap gap-3 border border-hairline bg-panel p-3"
+              className="flex flex-wrap items-start gap-3 rounded border border-hairline bg-panel p-3 [overflow-wrap:anywhere]"
             >
-              <div className="w-10 shrink-0 text-center font-mono text-caption text-mist">
+              <div className="w-5 shrink-0 text-center font-mono text-caption text-mist">
                 {idx + 1}
               </div>
               <Link
                 href={`/animes/${item.anime.slug}`}
+                aria-label={item.anime.title}
                 className="h-24 w-16 shrink-0 bg-slate/30"
               >
                 {item.anime.coverImage ? (
@@ -322,20 +360,28 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
                     <span>Nota {item.anime.rating.toFixed(1)}</span>
                   ) : null}
                   {item.anime.episodeCount != null || item.anime.episodes ? (
-                    <span>{item.anime.episodeCount ?? item.anime.episodes?.length ?? 0} eps</span>
+                    <span>
+                      {item.anime.episodeCount ??
+                        item.anime.episodes?.length ??
+                        0}{" "}
+                      eps
+                    </span>
                   ) : null}
                 </div>
                 {item.note ? (
                   <p className="mt-2 text-body-sm text-mist">“{item.note}”</p>
                 ) : null}
               </div>
-              <div className="flex flex-col gap-2">
+              <div className="flex w-full flex-wrap gap-2 sm:w-auto [&>*]:grow [&>*]:px-3">
                 <Link href={`/animes/${item.anime.slug}`} className="btn-ghost">
                   Ver
                 </Link>
                 {list.canEdit && (
                   <>
                     <button
+                      type="button"
+                      disabled={busy}
+                      aria-busy={pending === "note-" + item.id}
                       className="btn-ghost"
                       onClick={() => {
                         const note = prompt(
@@ -343,41 +389,49 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
                           item.note ?? "",
                         );
                         if (note !== null)
-                          api
-                            .editCommunityNote(slug, item.id, note)
-                            .then(setList)
-                            .catch(() => notify("Confira sua nota."));
+                          void updateItem(
+                            "note-" + item.id,
+                            api.editCommunityNote(slug, item.id, note),
+                          );
                       }}
                     >
-                      Nota
+                      {pending === "note-" + item.id ? "Salvando…" : "Nota"}
                     </button>
                     {idx > 0 && sort === "manual" && typeFilter === "ALL" && (
                       <button
+                        type="button"
+                        disabled={busy}
+                        aria-busy={pending === "move-" + item.id}
                         className="btn-ghost"
                         onClick={() => {
                           const ids = items.map((i) => i.id);
                           [ids[idx], ids[idx - 1]] = [ids[idx - 1], ids[idx]];
-                          api
-                            .reorderCommunityListItems(slug, ids)
-                            .then(setList)
-                            .catch(() => notify("Falha ao reordenar."));
+                          void updateItem(
+                            "move-" + item.id,
+                            api.reorderCommunityListItems(slug, ids),
+                          );
                         }}
                       >
-                        Subir
+                        {pending === "move-" + item.id ? "Movendo…" : "Subir"}
                       </button>
                     )}
                   </>
                 )}
                 {list.canEdit && (
                   <button
+                    type="button"
+                    disabled={busy}
+                    aria-busy={pending === "remove-" + item.id}
                     className="btn-ghost text-signal"
-                    onClick={() =>
-                      removeItem(item.id).catch(() =>
-                        notify("Falha ao remover."),
-                      )
-                    }
+                    onClick={() => {
+                      if (confirm("Remover este título da lista?"))
+                        void updateItem(
+                          "remove-" + item.id,
+                          api.removeCommunityListItem(slug, item.id),
+                        );
+                    }}
                   >
-                    Remover
+                    {pending === "remove-" + item.id ? "Removendo…" : "Remover"}
                   </button>
                 )}
               </div>

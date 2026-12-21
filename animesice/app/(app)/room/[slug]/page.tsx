@@ -347,14 +347,14 @@ export default function RoomPage({
 
   return (
     <div className="mx-auto max-w-shelf px-4 py-6">
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <Link
           href={`/animes/${room.animeSlug}/${room.episodeNumber}`}
-          className="text-body-sm text-mist transition-colors hover:text-ice"
+          className="inline-flex min-h-11 items-center text-body-sm text-mist transition-colors hover:text-ice"
         >
           ← Voltar ao episódio
         </Link>
-        <button className="btn-ghost" onClick={()=>navigator.clipboard.writeText(location.href).then(()=>setCopied(true)).catch(()=>setRealtimeError("Copie o endereço desta sala."))}>{copied?"Copiado":"Copiar convite"}</button>
+        <button type="button" aria-live="polite" data-selected={copied} className="btn-ghost" onClick={()=>navigator.clipboard.writeText(location.href).then(()=>setCopied(true)).catch(()=>setRealtimeError("Copie o endereço desta sala."))}>{copied?"Copiado":"Copiar convite"}</button>
         {isHost && (confirmDelete ? (
           <div className="flex gap-2">
             <button
@@ -396,12 +396,12 @@ export default function RoomPage({
             </p>
           )}
           <details className="my-2 border border-hairline p-3">
-            <summary className="cursor-pointer py-2">Fila de episódios ({queue.length}) · Código {slug}</summary>
+            <summary className="min-h-11 py-2 hover:text-ice">Fila de episódios ({queue.length}) · Código {slug}</summary>
             {room.scheduledAt && <p>Agendada para {new Date(room.scheduledAt).toLocaleString("pt-BR")}</p>}
-            {queue.map(n => <p key={n}>Episódio {n} {isHost && <button className="btn-ghost" onClick={()=>socket?.emit("hostAction",{slug, action:"remove",episode:n})}>Remover</button>}</p>)}
+            {queue.map(n => <p key={n} className="mb-2 flex flex-wrap items-center justify-between gap-2">Episódio {n} {isHost && <button type="button" aria-label={`Remover episódio ${n}`} className="btn-ghost" onClick={()=>socket?.emit("hostAction",{slug, action:"remove",episode:n})}>Remover</button>}</p>)}
             {isHost && <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();socket?.emit("hostAction",{slug,action:"add",episode:Number(new FormData(e.currentTarget).get("episode"))})}}>
               <input className="field w-24" aria-label="Episódio" name="episode" type="number" min={1} defaultValue={room.episodeNumber+1} required />
-              <button className="btn-ghost">Adicionar</button>
+              <button type="submit" className="btn-ice">Adicionar</button>
               <button type="button" disabled={!queue.length} className="btn-ghost" onClick={()=>socket?.emit("hostAction",{slug,action:"next"})}>Próximo episódio</button>
             </form>}
           </details>
@@ -478,7 +478,7 @@ export default function RoomPage({
                 return (
                   <span
                     key={p.userId}
-                    className="inline-flex items-center gap-1 rounded bg-hairline/30 px-1.5 py-0.5 text-caption"
+                    className="inline-flex max-w-full flex-wrap items-center gap-1 rounded bg-hairline/30 px-1.5 py-0.5 text-caption"
                   >
                     <UserProfilePreview
                       user={{
@@ -515,7 +515,7 @@ export default function RoomPage({
                         months={p.vipMonths}
                       />
                     )}
-                    {isHost && !p.isHost && <button className="btn-ghost" onClick={()=>socket?.emit("hostAction",{slug,action:"kick", userId:p.userId})}>Remover</button>}
+                    {isHost && !p.isHost && <button type="button" aria-label={`Remover ${p.userName ?? p.name ?? "participante"} da sala`} className="btn-ghost" onClick={()=>socket?.emit("hostAction",{slug,action:"kick", userId:p.userId})}>Remover</button>}
                     {p.isHost && <span className="text-ice">★</span>}
                   </span>
                 );

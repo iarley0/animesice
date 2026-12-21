@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import Link from "@/runtime/link";
-import { useRouter } from "@/runtime/navigation";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { Modal as SharedModal } from "@/components/common/Modal";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import type { WatchStatus } from "@/types";
 
 const STATUS_LABELS: Record<WatchStatus, string> = {
@@ -15,6 +15,8 @@ const STATUS_LABELS: Record<WatchStatus, string> = {
   ON_HOLD: "Em pausa",
   DROPPED: "Dropado",
 };
+
+type ListEntry = Parameters<typeof api.upsertAnimeList>[1] & { status: WatchStatus };
 
 interface AnimeListButtonProps {
   slug: string;
@@ -28,84 +30,44 @@ interface AnimeListButtonProps {
  */
 export function AnimeListButton({ slug, className }: AnimeListButtonProps) {
   const { user } = useAuth();
-  const router = useRouter();
   const [checking, setChecking] = useState(true);
-  const [inList, setInList] = useState(false);
-  const [existing, setExisting] = useState<{
-    status: WatchStatus;
-    score: number | null;
-    episodesWatched: number;
-    notes: string | null;
-    private: boolean;
-  } | null>(null);
-  const [open, setOpen] = useState(false);
+  const [existing, setExisting] = useState<ListEntry | null>(null);
+  const inList = existing !== null;
+  const [draft, setDraft] = useState<ListEntry | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // form state
-  const [status, setStatus] = useState<WatchStatus>("PLANNING");
-  const [score, setScore] = useState<string>("");
-  const [episodesWatched, setEpisodesWatched] = useState<string>("0");
-  const [notes, setNotes] = useState<string>("");
-  const [isPrivate, setIsPrivate] = useState(false);
-  const userTouchedRef = useRef(false);
-
-  async function refreshState() {
-    setChecking(true);
-    try {
-      const res = await api.checkAnimeList(slug);
-      setInList(res.inList);
-      if (res.status) {
-        setStatus(res.status as WatchStatus);
-      }
-    } catch {
-      // silencioso — usuário pode não estar logado
-    } finally {
-      setChecking(false);
-    }
-  }
-
   useEffect(() => {
-    if (!user) {
-      setChecking(false);
-      return;
-    }
-    refreshState();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user, slug]);
+    setDraft(null);
+    if (!user?.id) return;
+    let cancelled = false;
+    setChecking(true);
+    api.checkAnimeList(slug)
+      .then((res) => {
+        if (!cancelled) setExisting(res.inList ? { status: (res.status ?? "PLANNING") as WatchStatus } : null);
+      })
+      .catch(() => { if (!cancelled) setExisting(null); })
+      .finally(() => { if (!cancelled) setChecking(false); });
+    return () => { cancelled = true; };
+  }, [user?.id, slug]);
 
   function openModal() {
-    if (!user) {
-      router.push("/login");
-      return;
-    }
     setError(null);
-    setOpen(true);
+    setConfirming(false);
+    setDraft(existing ?? { status: "PLANNING" });
   }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (!draft || saving) return;
     setSaving(true);
     setError(null);
     try {
-      const body: {
-        status: WatchStatus;
-        score?: number;
-        episodesWatched?: number;
-        notes?: string;
-        private?: boolean;
-      } = { status };
-      if (score !== "") body.score = parseFloat(score);
-      else if (inList) body.score = undefined;
-      if (episodesWatched !== "") body.episodesWatched = parseInt(episodesWatched, 10);
-      else body.episodesWatched = 0;
-      if (notes.trim() !== "") body.notes = notes;
-      else if (inList) body.notes = "";
-      body.private = isPrivate;
-
-      await api.upsertAnimeList(slug, body);
-      await refreshState();
-      setOpen(false);
+      // A consulta inicial só informa o status. Não sobrescreva os campos ausentes com valores padrão.
+      await api.upsertAnimeList(slug, draft);
+      setExisting(draft);
+      setDraft(null);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Erro ao salvar.");
     } finally {
@@ -114,14 +76,15 @@ export function AnimeListButton({ slug, className }: AnimeListButtonProps) {
   }
 
   async function handleRemove() {
-    if (!confirm("Remover este anime da sua lista?")) return;
+    if (saving) return;
     setSaving(true);
     setError(null);
     try {
       await api.removeAnimeList(slug);
-      await refreshState();
-      setOpen(false);
+      setExisting(null);
+      setDraft(null);
     } catch (e) {
+      setConfirming(false);
       setError(e instanceof ApiError ? e.message : "Erro ao remover.");
     } finally {
       setSaving(false);
@@ -130,15 +93,15 @@ export function AnimeListButton({ slug, className }: AnimeListButtonProps) {
 
   if (!user) {
     return (
-      <Link href="/login" className={className ?? "btn-ghost"}>
-        + Lista
+      <Link href="/login" className={className ?? "btn-ghost px-2"}>
+        Lista pessoal
       </Link>
     );
   }
 
   if (checking) {
     return (
-      <button disabled className={className ?? "btn-ghost opacity-50"}>
+      <button type="button" disabled aria-busy="true" className={className ?? "btn-ghost px-2"}>
         Lista...
       </button>
     );
@@ -147,19 +110,32 @@ export function AnimeListButton({ slug, className }: AnimeListButtonProps) {
   return (
     <>
       <button
+        type="button"
+        aria-haspopup="dialog"
+        data-selected={inList}
         onClick={openModal}
-        className={
-          inList
-            ? `btn-ice ${className ?? ""}`.trim()
-            : `btn-ghost ${className ?? ""}`.trim()
-        }
-        title={inList ? "Editar na lista" : "Adicionar à lista"}
+        className={`btn-ghost px-2 sm:px-4 ${className ?? ""}`}
+        title={inList ? "Editar lista pessoal" : "Adicionar à lista pessoal"}
       >
-        {inList ? `✓ ${STATUS_LABELS[status]}` : "+ Lista"}
+        {inList ? `✓ ${STATUS_LABELS[existing.status]}` : "Lista pessoal"}
       </button>
 
-      {open && (
-        <SharedModal open={open} onClose={() => setOpen(false)} title={inList ? "Editar na lista" : "Adicionar à lista"}>
+      {draft && confirming && (
+        <ConfirmDialog
+          open
+          title="Remover da lista pessoal?"
+          confirmLabel="Confirmar remoção"
+          busyLabel="Removendo…"
+          busy={saving}
+          onCancel={() => { if (!saving) setConfirming(false); }}
+          onConfirm={handleRemove}
+        >
+          O progresso e as notas deste anime na lista pessoal serão removidos.
+        </ConfirmDialog>
+      )}
+
+      {draft && !confirming && (
+        <SharedModal open canClose={!saving} hideDefaultFooter onClose={() => setDraft(null)} title={inList ? "Editar lista pessoal" : "Adicionar à lista pessoal"}>
           <form onSubmit={handleSave} className="space-y-4">
             <div>
               <label htmlFor="anime-list-status" className="mb-1.5 block font-mono text-caption uppercase tracking-wider text-mist">
@@ -167,12 +143,11 @@ export function AnimeListButton({ slug, className }: AnimeListButtonProps) {
               </label>
               <select
                 id="anime-list-status"
-                value={status}
+                value={draft.status}
                 onChange={(e) => {
-                  userTouchedRef.current = true;
-                  setStatus(e.target.value as WatchStatus);
+                  setDraft({ ...draft, status: e.target.value as WatchStatus });
                 }}
-                className="field"
+                disabled={saving} className="field"
               >
                 {(Object.keys(STATUS_LABELS) as WatchStatus[]).map((s) => (
                   <option key={s} value={s}>
@@ -182,7 +157,7 @@ export function AnimeListButton({ slug, className }: AnimeListButtonProps) {
               </select>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="anime-list-score" className="mb-1.5 block font-mono text-caption uppercase tracking-wider text-mist">
                   Nota (0-10)
@@ -193,13 +168,10 @@ export function AnimeListButton({ slug, className }: AnimeListButtonProps) {
                   step="0.5"
                   min="0"
                   max="10"
-                  value={score}
-                  onChange={(e) => {
-                    userTouchedRef.current = true;
-                    setScore(e.target.value);
-                  }}
+                  defaultValue={draft.score}
+                  onChange={(e) => setDraft({ ...draft, score: e.target.value === "" ? undefined : e.target.valueAsNumber })}
                   placeholder="—"
-                  className="field"
+                  disabled={saving} className="field"
                 />
               </div>
               <div>
@@ -210,13 +182,10 @@ export function AnimeListButton({ slug, className }: AnimeListButtonProps) {
                   id="anime-list-episodes"
                   type="number"
                   min="0"
-                  value={episodesWatched}
-                  onChange={(e) => {
-                    userTouchedRef.current = true;
-                    setEpisodesWatched(e.target.value);
-                  }}
+                  defaultValue={draft.episodesWatched}
+                  onChange={(e) => setDraft({ ...draft, episodesWatched: Number(e.target.value) })}
                   placeholder="0"
-                  className="field"
+                  disabled={saving} className="field"
                 />
               </div>
             </div>
@@ -227,25 +196,19 @@ export function AnimeListButton({ slug, className }: AnimeListButtonProps) {
               </label>
               <textarea
                 id="anime-list-notes"
-                value={notes}
-                onChange={(e) => {
-                  userTouchedRef.current = true;
-                  setNotes(e.target.value);
-                }}
+                value={draft.notes ?? ""}
+                onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
                 rows={3}
                 placeholder="Sua nota pessoal..."
-                className="field"
+                disabled={saving} className="field"
               />
             </div>
 
-            <label className="flex items-center gap-2 cursor-pointer">
+            <label className="flex min-h-11 items-center gap-2 cursor-pointer">
               <input
-                type="checkbox"
-                checked={isPrivate}
-                onChange={(e) => {
-                  userTouchedRef.current = true;
-                  setIsPrivate(e.target.checked);
-                }}
+                type="checkbox" disabled={saving}
+                checked={draft.private ?? false}
+                onChange={(e) => setDraft({ ...draft, private: e.target.checked })}
                 className="h-4 w-4 accent-ice"
               />
               <span className="text-body-sm text-snow">
@@ -254,24 +217,24 @@ export function AnimeListButton({ slug, className }: AnimeListButtonProps) {
             </label>
 
             {error && (
-              <div className="border border-signal/40 bg-signal/10 p-3 text-caption text-signal">
+              <div role="alert" className="border border-signal/40 bg-signal/10 p-3 text-caption text-signal">
                 {error}
               </div>
             )}
 
-            <div className="flex flex-wrap gap-3">
-              <button type="submit" disabled={saving} className="btn-ice">
-                {saving ? "Salvando..." : "Salvar"}
+            <div className="grid gap-2 sm:flex sm:flex-wrap">
+              <button type="submit" disabled={saving} aria-busy={saving} className="btn-ice">
+                {saving ? "Salvando…" : "Salvar"}
               </button>
-              <button type="button" onClick={() => setOpen(false)} className="btn-ghost">
+              <button type="button" disabled={saving} onClick={() => setDraft(null)} className="btn-ghost">
                 Cancelar
               </button>
               {inList && (
                 <button
                   type="button"
-                  onClick={handleRemove}
+                  onClick={() => setConfirming(true)}
                   disabled={saving}
-                  className="btn-danger ml-auto"
+                  className="btn-ghost text-signal sm:ml-auto"
                 >
                   Remover
                 </button>

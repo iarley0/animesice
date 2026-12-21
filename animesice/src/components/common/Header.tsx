@@ -160,11 +160,11 @@ export function Header() {
           <button
             type="button"
             onClick={() => setMobileSearchOpen(!mobileSearchOpen)}
-            className="flex h-11 w-11 items-center justify-center sm:hidden"
+            className="btn-icon border-transparent bg-transparent text-mist sm:hidden"
             aria-label="Buscar"
             aria-expanded={mobileSearchOpen}
           >
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" className="text-mist transition-colors hover:text-ice">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <circle cx="9" cy="9" r="6" stroke="currentColor" strokeWidth="1.5" />
               <path d="M14 14l4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
@@ -196,18 +196,12 @@ export function Header() {
       {mobileSearchOpen && (
         <>
           {/* Backdrop */}
-          <div
-            className="fixed inset-0 z-[89] bg-black/40 opacity-50 transition-opacity duration-200"
-            role="button"
+          <button
+            type="button"
+            className="fixed inset-0 z-[89] h-full w-full bg-black/40 opacity-50 transition-opacity duration-200"
             aria-label="Fechar busca"
             tabIndex={-1}
             onClick={() => setMobileSearchOpen(false)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape" || e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                setMobileSearchOpen(false);
-              }
-            }}
           />
           <form
             onSubmit={onMobileSubmit}

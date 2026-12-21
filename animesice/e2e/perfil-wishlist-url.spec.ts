@@ -94,7 +94,7 @@ test.describe("Perfil público / wishlist na URL", () => {
 
     // A URL é o sinal estável: se o ?tab= legado sobrevive ao clique, o
     // popstate devolve o usuário para a aba antiga e a navegação não responde.
-    await clickCentered(page.getByRole("button", { name: "Coleção", exact: true }));
+    await clickCentered(page.getByRole("button", { name: "Lista pessoal", exact: true }));
     await expect(page).not.toHaveURL(/[?&]tab=/);
 
     await clickCentered(page.getByRole("button", { name: "Notas", exact: true }));
@@ -111,7 +111,7 @@ test.describe("Perfil público / wishlist na URL", () => {
       page.getByRole("button", { name: "Wishlist", exact: true }),
     ).toHaveAttribute("aria-current", "page");
     await expect(
-      page.getByRole("button", { name: "Coleção", exact: true }),
+      page.getByRole("button", { name: "Lista pessoal", exact: true }),
     ).not.toHaveAttribute("aria-current", "page");
   });
 
@@ -178,7 +178,7 @@ test.describe("Perfil público / wishlist na URL", () => {
       }
 
       await clickCentered(
-        page.getByRole("button", { name: "Coleção", exact: true }),
+        page.getByRole("button", { name: "Lista pessoal", exact: true }),
       );
       await expect(page).not.toHaveURL(/[?&](tab|cardsPage|setsPage)=/);
       await page.goBack();

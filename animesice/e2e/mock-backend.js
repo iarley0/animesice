@@ -211,6 +211,13 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && p === '/api/room') return json(res, { rooms: [], recent: [] });
   if (req.method === 'GET' && p === '/api/anime/tendencias')
     return json(res, { data: [], weights: { views: 1, additions: 4, comments: 2 } });
+  if (req.method === 'GET' && p === '/api/anime/lista-e2e') {
+    return json(res, {
+      id: 'anime-1', slug: 'lista-e2e', title: 'Neve de dezembro',
+      status: 'FINALIZADO', audio: 'LEGENDADO', format: 'TV',
+      genres: [], episodes: [{ id: 'ep-1', number: 1 }], rating: 8,
+    });
+  }
   // Catálogo paginado fake — usado pelo spec de paginação do /buscar.
   // Sem filtros retorna [] (comportamento anterior, outros specs dependem).
   const HAS_FILTER = ['search', 'genres', 'status', 'audio', 'format', 'year', 'season', 'sort'].some(

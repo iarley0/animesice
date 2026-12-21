@@ -16,6 +16,8 @@ export function NotificationBell() {
   const { user } = useAuth();
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [marking, setMarking] = useState(false);
+  const [markError, setMarkError] = useState(false);
   const [open, setOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
   const pathname = usePathname();
@@ -63,13 +65,17 @@ export function NotificationBell() {
   }, []);
 
   async function markAllRead() {
+    setMarking(true);
+    setMarkError(false);
     try {
       const api = await loadApi();
       await api.markAllNotificationsRead();
       setUnreadCount(0);
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     } catch {
-      // silent
+      setMarkError(true);
+    } finally {
+      setMarking(false);
     }
   }
 
@@ -78,8 +84,10 @@ export function NotificationBell() {
   return (
     <div ref={dropdownRef} className="relative">
       <button
+        type="button"
+        aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="relative flex h-11 w-11 items-center justify-center text-mist transition-colors hover:text-ice"
+        className="btn-icon relative border-transparent bg-transparent text-mist"
         aria-label="Notificações"
       >
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -100,19 +108,23 @@ export function NotificationBell() {
 
       {open && (
         <div className="absolute right-0 top-full mt-2 z-50 w-80 max-w-[calc(100vw-2rem)] border border-hairline bg-ink shadow-lg">
-          <div className="flex items-center justify-between border-b border-hairline px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-1 border-b border-hairline px-3 py-2">
             <span className="font-display text-body-sm font-semibold text-ice">
               Notificações
             </span>
             {unreadCount > 0 && (
               <button
+                type="button"
                 onClick={markAllRead}
-                className="font-mono text-caption text-mist hover:text-ice"
+                disabled={marking}
+                aria-busy={marking}
+                className="btn-ghost px-2 text-caption"
               >
-                Marcar todas como lidas
+                {marking ? "Marcando…" : "Marcar todas como lidas"}
               </button>
             )}
           </div>
+          {markError && <p role="alert" className="p-3 text-body-sm text-signal">Erro ao marcar notificações.</p>}
           <div className="max-h-80 overflow-y-auto">
             {notifications.length === 0 ? (
               <p className="px-3 py-4 text-body-sm text-mist">Sem notificações.</p>
@@ -156,7 +168,7 @@ export function NotificationBell() {
           </div>
           <Link
             href="/notificacoes"
-            className="block border-t border-hairline px-3 py-2 text-center font-mono text-caption text-mist hover:text-ice"
+            className="flex min-h-11 items-center justify-center border-t border-hairline px-3 py-2 text-center font-mono text-caption text-mist hover:text-ice"
           >
             Ver todas
           </Link>

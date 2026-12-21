@@ -334,6 +334,7 @@ export function SiteNav() {
       <div className="mx-auto flex max-w-shelf items-center justify-end px-4 sm:hidden">
         <button
           type="button"
+          aria-expanded={mobileOpen}
           onClick={openMobile}
           className="flex min-h-11 items-center gap-1.5 px-1 font-mono text-caption uppercase tracking-wider text-mist transition-colors hover:text-ice [touch-action:manipulation]"
           aria-label="Abrir menu"
@@ -360,14 +361,15 @@ export function SiteNav() {
       {mobileOpen && (
         <div className="fixed inset-0 z-[90] sm:hidden">
           {/* Backdrop */}
-          <div
-            className={`nav-backdrop absolute inset-0 bg-black/60 backdrop-blur-sm [touch-action:manipulation] ${closing ? "closing" : ""}`}
+          <button
+            type="button"
+            aria-label="Fechar menu"
+            className={`nav-backdrop absolute inset-0 h-full w-full bg-black/60 backdrop-blur-sm [touch-action:manipulation] ${closing ? "closing" : ""}`}
             onClick={handleClose}
           />
           {/* Sheet */}
           <div
             className={`nav-sheet absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto border-t border-hairline bg-ink [touch-action:pan-y] ${closing ? "closing" : ""}`}
-            onClick={(e) => e.stopPropagation()}
           >
             {/* Handle */}
             <div className="flex justify-center pt-3 pb-1">
@@ -421,7 +423,7 @@ export function SiteNav() {
                         link.href === "/inicio"
                           ? pathname === "/inicio"
                           : pathname.startsWith(link.href.split("?")[0]);
-                      const className = `flex flex-col items-center gap-1.5 rounded-md border p-3 transition-[border-color,background-color,color] duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice ${
+                      const className = `flex min-w-0 flex-col items-center gap-1.5 rounded-md border px-1 py-3 active:bg-ice/10 transition-[border-color,background-color,color] duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice ${
                         isActive
                           ? "border-ice/40 bg-ice/5 text-ice"
                           : "border-hairline text-mist hover:border-ice/30 hover:text-ice hover:bg-ice/5"
@@ -433,7 +435,7 @@ export function SiteNav() {
                           ) : (
                             <NavIcon d={ICONS[link.icon] || ""} />
                           )}
-                          <span className="font-mono text-caption uppercase tracking-wider text-center leading-tight">
+                          <span className="text-label font-medium text-center leading-tight [overflow-wrap:anywhere]">
                             {link.title}
                             {link.target === "_blank" && (
                               <span className="sr-only">
