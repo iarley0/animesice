@@ -47,10 +47,40 @@ export interface ListReviewsQuery {
   limit?: number;
 }
 
-function parsePositiveInt(value: string): number | null {
-  if (!/^\d+$/.test(value)) return null;
+const PG_INT4_MAX = 2_147_483_647;
+const EXTERNAL_ID_PATTERN = /^[1-9]\d{0,9}$/;
+
+function parsePositiveInt4(value: string): number | null {
+  if (!EXTERNAL_ID_PATTERN.test(value)) return null;
   const parsed = Number(value);
-  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+  return Number.isSafeInteger(parsed) && parsed > 0 && parsed <= PG_INT4_MAX
+    ? parsed
+    : null;
+}
+
+function assertValidExternalId(raw: string, fieldName = 'externalId'): string {
+  const trimmed = typeof raw === 'string' ? raw.trim() : '';
+  if (!trimmed || parsePositiveInt4(trimmed) === null) {
+    throw new BadRequestException(
+      `${fieldName} deve ser string numérica positiva entre 1 e ${PG_INT4_MAX}.`,
+    );
+  }
+  return trimmed;
+}
+
+function isPrismaUniqueError(err: unknown): boolean {
+  if (
+    err instanceof Prisma.PrismaClientKnownRequestError &&
+    err.code === 'P2002'
+  ) {
+    return true;
+  }
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: unknown }).code === 'P2002'
+  );
 }
 
 function normalizeSeasonForRelation(
@@ -94,10 +124,7 @@ export class ReconciliationService {
    * mantendo dual-write nas colunas legadas Anime.anilistId / Anime.malId.
    */
   async linkExternalIdentity(input: LinkExternalIdentityInput) {
-    const externalId = input.externalId.trim();
-    if (!externalId) {
-      throw new BadRequestException('externalId é obrigatório.');
-    }
+    const externalId = assertValidExternalId(input.externalId);
     const relation = input.relation ?? ExternalIdentityRelation.EXACT;
     const season = normalizeSeasonForRelation(relation, input.season);
 
@@ -123,6 +150,16 @@ export class ReconciliationService {
       evidence?: Prisma.InputJsonValue | null;
     },
   ) {
+    const externalId = assertValidExternalId(input.externalId);
+    const season = normalizeSeasonForRelation(input.relation, input.season);
+
+    // Serializa vínculos concorrentes para o mesmo Anime dentro da transação.
+    if (typeof tx.$queryRaw === 'function') {
+      await tx.$queryRaw`
+        SELECT "id" FROM "Anime" WHERE "id" = ${input.animeId} FOR UPDATE
+      `;
+    }
+
     const anime = await tx.anime.findUnique({
       where: { id: input.animeId },
       select: { id: true, anilistId: true, malId: true },
@@ -135,17 +172,17 @@ export class ReconciliationService {
       where: {
         provider_externalId: {
           provider: input.provider,
-          externalId: input.externalId,
+          externalId,
         },
       },
     });
     if (existing && existing.animeId !== input.animeId) {
       throw new ConflictException(
-        `Identidade ${input.provider}:${input.externalId} já vinculada ao anime ${existing.animeId}.`,
+        `Identidade ${input.provider}:${externalId} já vinculada ao anime ${existing.animeId}.`,
       );
     }
 
-    const numericId = parsePositiveInt(input.externalId);
+    const numericId = parsePositiveInt4(externalId);
     if (
       input.provider === ExternalMetadataProvider.ANILIST &&
       numericId !== null
@@ -180,64 +217,112 @@ export class ReconciliationService {
         : input.relation;
     const effectiveSeason =
       effectiveRelation === ExternalIdentityRelation.PART_OF
-        ? (input.season ?? existing?.season ?? 1)
+        ? (season ?? existing?.season ?? 1)
         : null;
 
-    const saved = existing
-      ? await tx.animeExternalId.update({
-          where: { id: existing.id },
-          data: {
-            relation: effectiveRelation,
-            season: effectiveSeason,
-            ...(input.blockingKeys ? { blockingKeys: input.blockingKeys } : {}),
-            ...(input.evidence !== undefined
-              ? {
-                  evidence:
-                    input.evidence === null ? Prisma.JsonNull : input.evidence,
-                }
-              : {}),
-          },
-        })
-      : await tx.animeExternalId.create({
-          data: {
+    // Preserva Anime.anilistId/malId e identidades EXACT já vinculadas a este Anime.
+    if (effectiveRelation === ExternalIdentityRelation.EXACT) {
+      if (
+        input.provider === ExternalMetadataProvider.ANILIST &&
+        anime.anilistId !== null &&
+        anime.anilistId !== numericId
+      ) {
+        throw new ConflictException(
+          `Anime ${input.animeId} já possui anilistId ${anime.anilistId}; não é permitido sobrescrever com ${externalId}.`,
+        );
+      }
+      if (
+        input.provider === ExternalMetadataProvider.MAL &&
+        anime.malId !== null &&
+        anime.malId !== numericId
+      ) {
+        throw new ConflictException(
+          `Anime ${input.animeId} já possui malId ${anime.malId}; não é permitido sobrescrever com ${externalId}.`,
+        );
+      }
+      if (typeof tx.animeExternalId.findFirst === 'function') {
+        const conflictingExact = await tx.animeExternalId.findFirst({
+          where: {
             animeId: input.animeId,
             provider: input.provider,
-            externalId: input.externalId,
-            relation: effectiveRelation,
-            season: effectiveSeason,
-            blockingKeys: input.blockingKeys ?? [],
-            ...(input.evidence !== undefined && input.evidence !== null
-              ? { evidence: input.evidence }
-              : {}),
+            relation: ExternalIdentityRelation.EXACT,
+            externalId: { not: externalId },
           },
+          select: { id: true, externalId: true },
         });
-
-    // Dual-write nas colunas legadas sem sobrescrever múltiplos vínculos PART_OF.
-    if (
-      input.provider === ExternalMetadataProvider.ANILIST &&
-      numericId !== null &&
-      effectiveRelation === ExternalIdentityRelation.EXACT &&
-      anime.anilistId !== numericId
-    ) {
-      await tx.anime.update({
-        where: { id: input.animeId },
-        data: { anilistId: numericId },
-      });
-    } else if (
-      input.provider === ExternalMetadataProvider.MAL &&
-      numericId !== null &&
-      ((effectiveRelation === ExternalIdentityRelation.EXACT &&
-        anime.malId !== numericId) ||
-        (effectiveRelation === ExternalIdentityRelation.PART_OF &&
-          anime.malId === null))
-    ) {
-      await tx.anime.update({
-        where: { id: input.animeId },
-        data: { malId: numericId },
-      });
+        if (conflictingExact) {
+          throw new ConflictException(
+            `Anime ${input.animeId} já possui identidade EXACT ${input.provider}:${conflictingExact.externalId}; não é permitido sobrescrever com ${externalId}.`,
+          );
+        }
+      }
     }
 
-    return saved;
+    try {
+      const saved = existing
+        ? await tx.animeExternalId.update({
+            where: { id: existing.id },
+            data: {
+              relation: effectiveRelation,
+              season: effectiveSeason,
+              ...(input.blockingKeys
+                ? { blockingKeys: input.blockingKeys }
+                : {}),
+              ...(input.evidence !== undefined
+                ? {
+                    evidence:
+                      input.evidence === null
+                        ? Prisma.JsonNull
+                        : input.evidence,
+                  }
+                : {}),
+            },
+          })
+        : await tx.animeExternalId.create({
+            data: {
+              animeId: input.animeId,
+              provider: input.provider,
+              externalId,
+              relation: effectiveRelation,
+              season: effectiveSeason,
+              blockingKeys: input.blockingKeys ?? [],
+              ...(input.evidence !== undefined && input.evidence !== null
+                ? { evidence: input.evidence }
+                : {}),
+            },
+          });
+
+      // Dual-write nas colunas legadas apenas quando ainda estiverem vazias (nunca sobrescreve).
+      if (
+        input.provider === ExternalMetadataProvider.ANILIST &&
+        numericId !== null &&
+        effectiveRelation === ExternalIdentityRelation.EXACT &&
+        anime.anilistId === null
+      ) {
+        await tx.anime.update({
+          where: { id: input.animeId },
+          data: { anilistId: numericId },
+        });
+      } else if (
+        input.provider === ExternalMetadataProvider.MAL &&
+        numericId !== null &&
+        anime.malId === null
+      ) {
+        await tx.anime.update({
+          where: { id: input.animeId },
+          data: { malId: numericId },
+        });
+      }
+
+      return saved;
+    } catch (err) {
+      if (isPrismaUniqueError(err)) {
+        throw new ConflictException(
+          `Conflito concorrente ao vincular ${input.provider}:${externalId} ao anime ${input.animeId}.`,
+        );
+      }
+      throw err;
+    }
   }
 
   /**
@@ -266,17 +351,42 @@ export class ReconciliationService {
       });
     }
 
-    return this.prisma.reconciliationReview.create({
-      data: {
-        animeId: input.animeId,
-        provider: input.provider,
-        status: ReconciliationReviewStatus.PENDING,
-        bestScore: input.bestScore,
-        candidates: input.candidates,
-        incomingSnapshot: input.incomingSnapshot,
-        reason: input.reason ?? null,
-      },
-    });
+    try {
+      return await this.prisma.reconciliationReview.create({
+        data: {
+          animeId: input.animeId,
+          provider: input.provider,
+          status: ReconciliationReviewStatus.PENDING,
+          bestScore: input.bestScore,
+          candidates: input.candidates,
+          incomingSnapshot: input.incomingSnapshot,
+          reason: input.reason ?? null,
+        },
+      });
+    } catch (err) {
+      if (isPrismaUniqueError(err)) {
+        const concurrent = await this.prisma.reconciliationReview.findFirst({
+          where: {
+            animeId: input.animeId,
+            provider: input.provider,
+            status: ReconciliationReviewStatus.PENDING,
+          },
+          select: { id: true },
+        });
+        if (concurrent) {
+          return this.prisma.reconciliationReview.update({
+            where: { id: concurrent.id },
+            data: {
+              bestScore: input.bestScore,
+              candidates: input.candidates,
+              incomingSnapshot: input.incomingSnapshot,
+              reason: input.reason ?? null,
+            },
+          });
+        }
+      }
+      throw err;
+    }
   }
 
   async listReviews(query: ListReviewsQuery = {}) {
@@ -357,12 +467,21 @@ export class ReconciliationService {
     input: ApproveReviewInput,
     reviewerUserId?: string,
   ) {
-    const externalId = input.externalId.trim();
-    if (!externalId) {
-      throw new BadRequestException('externalId é obrigatório para aprovação.');
-    }
+    const externalId = assertValidExternalId(input.externalId);
     const relation = input.relation ?? ExternalIdentityRelation.EXACT;
     const season = normalizeSeasonForRelation(relation, input.season);
+    if (input.malId !== undefined && input.malId !== null) {
+      if (
+        typeof input.malId !== 'number' ||
+        !Number.isInteger(input.malId) ||
+        input.malId < 1 ||
+        input.malId > PG_INT4_MAX
+      ) {
+        throw new BadRequestException(
+          `malId deve ser inteiro positivo entre 1 e ${PG_INT4_MAX}.`,
+        );
+      }
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const review = await tx.reconciliationReview.findUnique({
@@ -374,6 +493,16 @@ export class ReconciliationService {
       if (review.status !== ReconciliationReviewStatus.PENDING) {
         throw new ConflictException(
           `Revisão já está em status ${review.status}.`,
+        );
+      }
+      if (
+        review.provider === ExternalMetadataProvider.MAL &&
+        input.malId !== undefined &&
+        input.malId !== null &&
+        String(input.malId) !== externalId
+      ) {
+        throw new BadRequestException(
+          `malId (${input.malId}) diverge do externalId (${externalId}) em revisão do provedor MAL.`,
         );
       }
 
@@ -408,9 +537,8 @@ export class ReconciliationService {
       });
 
       if (
-        input.malId &&
-        Number.isSafeInteger(input.malId) &&
-        input.malId > 0 &&
+        input.malId !== undefined &&
+        input.malId !== null &&
         review.provider !== ExternalMetadataProvider.MAL
       ) {
         await this.linkExternalIdentityTx(tx, {

@@ -1,3 +1,4 @@
+import { ConflictException } from '@nestjs/common';
 import { ScheduleSync } from '@/watchtower/schedule-sync.service';
 
 function makeMocks() {
@@ -52,6 +53,48 @@ describe('ScheduleSync', () => {
     expect(matched).toBe(1);
     expect(m.prisma.$executeRaw).toHaveBeenCalledTimes(1);
     expect(m.prisma.anime.update).not.toHaveBeenCalled();
+  });
+
+  it('backfillAnilist com dryRun=true nunca grava mesmo com WT_RECONCILE_ENABLED=false', async () => {
+    const prevEnabled = process.env.WT_RECONCILE_ENABLED;
+    const prevDryRun = process.env.WT_RECONCILE_DRY_RUN;
+    process.env.WT_RECONCILE_ENABLED = 'false';
+    delete process.env.WT_RECONCILE_DRY_RUN;
+
+    try {
+      const m = makeMocks();
+      m.prisma.anime.findMany.mockResolvedValue([
+        { id: 'anime-1', slug: 'solo-leveling', title: 'Solo Leveling' },
+      ]);
+      m.anilist.searchMedia.mockResolvedValue({
+        id: 12345,
+        title: { romaji: 'Solo Leveling', english: null, native: null },
+        status: 'RELEASING',
+        season: 'WINTER',
+        seasonYear: 2024,
+        format: 'TV',
+        episodes: 12,
+        studios: { nodes: [{ name: 'A-1 Pictures', isAnimationStudio: true }] },
+      });
+      const svc = new ScheduleSync(
+        m.prisma as any,
+        m.anilist as any,
+        m.jobs as any,
+      );
+      const res = await svc.backfillAnilistPage(undefined, { dryRun: true });
+      expect(res).toEqual({
+        matched: 1,
+        nextAfterId: null,
+        dryRun: true,
+      });
+      expect(m.prisma.$executeRaw).not.toHaveBeenCalled();
+      expect(m.prisma.anime.update).not.toHaveBeenCalled();
+    } finally {
+      if (prevEnabled === undefined) delete process.env.WT_RECONCILE_ENABLED;
+      else process.env.WT_RECONCILE_ENABLED = prevEnabled;
+      if (prevDryRun === undefined) delete process.env.WT_RECONCILE_DRY_RUN;
+      else process.env.WT_RECONCILE_DRY_RUN = prevDryRun;
+    }
   });
 
   it('backfillAnilist ignora match ambíguo (score < 0.6)', async () => {
@@ -774,6 +817,142 @@ describe('ScheduleSync', () => {
       expect(m.prisma.$transaction).not.toHaveBeenCalled();
       expect(m.reconciliation.linkExternalIdentityTx).not.toHaveBeenCalled();
       expect(m.reconciliation.queueReview).not.toHaveBeenCalled();
+    });
+
+    it('WT_RECONCILE_DRY_RUN=true prevalece mesmo se caller enviar dryRun=false', async () => {
+      process.env.WT_RECONCILE_DRY_RUN = 'true';
+      const m = makeReconcileMocks();
+      m.prisma.anime.findMany.mockResolvedValue([
+        {
+          id: 'a1',
+          slug: 'solo-leveling',
+          title: 'Solo Leveling',
+          alternativeTitles: [],
+          japaneseTitle: null,
+          year: 2024,
+          studios: [],
+          format: 'TV',
+          episodeCount: 12,
+          anilistId: null,
+          malId: null,
+          externalIds: [],
+          aliases: [],
+        },
+      ]);
+      m.anilist.searchMediaCandidates.mockResolvedValue([
+        {
+          id: 151807,
+          title: {
+            romaji: 'Ore dake Level Up na Ken',
+            english: 'Solo Leveling',
+          },
+          seasonYear: 2024,
+        },
+      ]);
+      m.reconciler.reconcileBatch.mockResolvedValue({
+        protocolVersion: 1,
+        thresholds: { autoMatch: 0.82, review: 0.6, minGap: 0.15 },
+        results: [
+          {
+            animeId: 'a1',
+            decision: 'AUTO_MATCH',
+            blockingKeys: ['t:solo leveling'],
+            matched: {
+              provider: 'ANILIST',
+              externalId: '151807',
+              relation: 'EXACT',
+              season: null,
+              score: 0.95,
+              breakdown: [{ component: 'title', score: 0.95 }],
+            },
+            candidates: [],
+          },
+        ],
+      });
+
+      const svc = new ScheduleSync(
+        m.prisma as any,
+        m.anilist as any,
+        m.jobs as any,
+        m.reconciler as any,
+        m.reconciliation as any,
+      );
+      const res = await svc.backfillAnilistPage(undefined, { dryRun: false });
+
+      expect(res.dryRun).toBe(true);
+      expect(m.prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('trata malId divergente/conflitante no AUTO_MATCH como conflito sem gravar metadados nem alias', async () => {
+      const m = makeReconcileMocks();
+      m.prisma.anime.findMany.mockResolvedValue([
+        {
+          id: 'a1',
+          slug: 'shingeki-no-kyojin',
+          title: 'Shingeki no Kyojin',
+          alternativeTitles: [],
+          japaneseTitle: null,
+          year: 2013,
+          studios: ['Wit Studio'],
+          format: 'TV',
+          episodeCount: 25,
+          anilistId: null,
+          malId: 16498,
+          externalIds: [],
+          aliases: [],
+        },
+      ]);
+      m.anilist.searchMediaCandidates.mockResolvedValue([
+        {
+          id: 20958,
+          idMal: 25777,
+          title: {
+            romaji: 'Shingeki no Kyojin',
+            english: 'Attack on Titan Season 2',
+          },
+          seasonYear: 2013,
+          format: 'TV',
+        },
+      ]);
+      m.reconciler.reconcileBatch.mockResolvedValue({
+        protocolVersion: 1,
+        thresholds: { autoMatch: 0.82, review: 0.6, minGap: 0.15 },
+        results: [
+          {
+            animeId: 'a1',
+            decision: 'AUTO_MATCH',
+            blockingKeys: ['t:shingeki no kyojin'],
+            matched: {
+              provider: 'ANILIST',
+              externalId: '20958',
+              relation: 'EXACT',
+              season: null,
+              score: 0.92,
+              breakdown: [{ component: 'title', score: 0.92 }],
+            },
+            candidates: [],
+          },
+        ],
+      });
+      m.reconciliation.linkExternalIdentityTx
+        .mockResolvedValueOnce({ id: 'ext-anilist' })
+        .mockRejectedValueOnce(
+          new ConflictException('Anime a1 já possui malId 16498'),
+        );
+
+      const svc = new ScheduleSync(
+        m.prisma as any,
+        m.anilist as any,
+        m.jobs as any,
+        m.reconciler as any,
+        m.reconciliation as any,
+      );
+      const res = await svc.backfillAnilistPage();
+
+      expect(res.matched).toBe(0);
+      expect(res.conflicts).toBe(1);
+      expect(m.tx.anime.update).not.toHaveBeenCalled();
+      expect(m.tx.animeAlias.upsert).not.toHaveBeenCalled();
     });
   });
 });

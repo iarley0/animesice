@@ -15,7 +15,6 @@
  *  POST /admin/watchtower/animes/:animeId/external-ids → registra vínculo EXACT/PART_OF
  */
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
@@ -26,17 +25,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import {
-  ApiBearerAuth,
-  ApiOperation,
-  ApiQuery,
-  ApiTags,
-} from '@nestjs/swagger';
-import {
-  ExternalIdentityRelation,
-  ExternalMetadataProvider,
-  ReconciliationReviewStatus,
-} from '@prisma/client';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { RolesGuard } from '@/auth/roles.guard';
 import { Roles } from '@/auth/roles.decorators';
@@ -50,44 +39,16 @@ import { RepairWorker } from './repair-worker.service';
 import { CatalogScanner } from './catalog-scanner.service';
 import { ScheduleSync } from './schedule-sync.service';
 import { ReconciliationService } from './reconciliation.service';
-
-const VALID_PROVIDERS = new Set<string>(
-  Object.values(ExternalMetadataProvider),
-);
-const VALID_RELATIONS = new Set<string>(
-  Object.values(ExternalIdentityRelation),
-);
-const VALID_REVIEW_STATUSES = new Set<string>(
-  Object.values(ReconciliationReviewStatus),
-);
-
-function parseProvider(raw: string): ExternalMetadataProvider {
-  const upper = raw.trim().toUpperCase();
-  if (!VALID_PROVIDERS.has(upper)) {
-    throw new BadRequestException(`Provedor inválido: ${raw}`);
-  }
-  return upper as ExternalMetadataProvider;
-}
-
-function parseRelation(raw?: string): ExternalIdentityRelation | undefined {
-  if (!raw) return undefined;
-  const upper = raw.trim().toUpperCase();
-  if (!VALID_RELATIONS.has(upper)) {
-    throw new BadRequestException(`Relação inválida: ${raw}`);
-  }
-  return upper as ExternalIdentityRelation;
-}
-
-function parseReviewStatus(
-  raw?: string,
-): ReconciliationReviewStatus | undefined {
-  if (!raw) return undefined;
-  const upper = raw.trim().toUpperCase();
-  if (!VALID_REVIEW_STATUSES.has(upper)) {
-    throw new BadRequestException(`Status de revisão inválido: ${raw}`);
-  }
-  return upper as ReconciliationReviewStatus;
-}
+import {
+  ApproveReconciliationDto,
+  BackfillAnilistDto,
+  LinkExternalIdDto,
+  ListReconciliationsQueryDto,
+  RejectReconciliationDto,
+  RepairSweepDto,
+  ScanAllDto,
+  ToggleSourceDto,
+} from './dto/watchtower-reconcile.dto';
 
 @ApiTags('Watchtower')
 @ApiBearerAuth()
@@ -149,7 +110,7 @@ export class WatchtowerController {
 
   @Post('sources/:id/toggle')
   @ApiOperation({ summary: 'Liga/desliga fonte' })
-  async toggle(@Param('id') id: string, @Body() body: { disabled: boolean }) {
+  async toggle(@Param('id') id: string, @Body() body: ToggleSourceDto) {
     await this.prisma.watchtowerSourceHealth.upsert({
       where: { sourceId: id },
       update: {
@@ -175,21 +136,21 @@ export class WatchtowerController {
 
   @Post('repair')
   @ApiOperation({ summary: 'Força varredura de reparo' })
-  async repairSweep(@Body() body?: { slug?: string }) {
+  async repairSweep(@Body() body?: RepairSweepDto) {
     const enqueued = await this.repair.sweep(body?.slug);
     return { enqueued, slug: body?.slug ?? null };
   }
 
   @Post('scan-all')
   @ApiOperation({ summary: 'Força escaneamento de catálogo de todos animes' })
-  async scanAll(@Body() body?: { force?: boolean }) {
+  async scanAll(@Body() body?: ScanAllDto) {
     const res = await this.catalog.scanAll(body?.force ?? false);
     return res;
   }
 
   @Post('backfill-anilist')
   @ApiOperation({ summary: 'Força backfill de anilistId/metadados (batch)' })
-  async backfillAnilist(@Body() body?: { dryRun?: boolean }) {
+  async backfillAnilist(@Body() body?: BackfillAnilistDto) {
     const matched =
       body?.dryRun !== undefined
         ? await this.schedule.backfillAnilist({ dryRun: body.dryRun })
@@ -206,29 +167,12 @@ export class WatchtowerController {
 
   @Get('reconciliations')
   @ApiOperation({ summary: 'Lista fila de revisão de reconciliação' })
-  @ApiQuery({
-    name: 'status',
-    required: false,
-    enum: ReconciliationReviewStatus,
-  })
-  @ApiQuery({
-    name: 'provider',
-    required: false,
-    enum: ExternalMetadataProvider,
-  })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
-  listReconciliations(
-    @Query('status') status?: string,
-    @Query('provider') provider?: string,
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
-  ) {
+  listReconciliations(@Query() query: ListReconciliationsQueryDto = {}) {
     return this.reconciliation!.listReviews({
-      status: parseReviewStatus(status),
-      provider: provider ? parseProvider(provider) : undefined,
-      page: page ? parseInt(page, 10) || 1 : 1,
-      limit: limit ? parseInt(limit, 10) || 20 : 20,
+      status: query.status,
+      provider: query.provider,
+      page: query.page ?? 1,
+      limit: query.limit ?? 20,
     });
   }
 
@@ -245,24 +189,14 @@ export class WatchtowerController {
   })
   approveReconciliation(
     @Param('id') id: string,
-    @Body()
-    body: {
-      externalId: string;
-      relation?: string;
-      season?: number | null;
-      malId?: number | null;
-      englishTitle?: string | null;
-    },
+    @Body() body: ApproveReconciliationDto,
     @Req() req?: AuthenticatedRequest,
   ) {
-    if (!body?.externalId || typeof body.externalId !== 'string') {
-      throw new BadRequestException('externalId é obrigatório.');
-    }
     return this.reconciliation!.approveReview(
       id,
       {
         externalId: body.externalId,
-        relation: parseRelation(body.relation),
+        relation: body.relation,
         season: body.season,
         malId: body.malId,
         englishTitle: body.englishTitle,
@@ -278,7 +212,7 @@ export class WatchtowerController {
   })
   rejectReconciliation(
     @Param('id') id: string,
-    @Body() body?: { reason?: string },
+    @Body() body?: RejectReconciliationDto,
     @Req() req?: AuthenticatedRequest,
   ) {
     return this.reconciliation!.rejectReview(id, body?.reason, req?.user?.id);
@@ -291,22 +225,13 @@ export class WatchtowerController {
   })
   linkExternalId(
     @Param('animeId') animeId: string,
-    @Body()
-    body: {
-      provider: string;
-      externalId: string;
-      relation?: string;
-      season?: number | null;
-    },
+    @Body() body: LinkExternalIdDto,
   ) {
-    if (!body?.provider || !body?.externalId) {
-      throw new BadRequestException('provider e externalId são obrigatórios.');
-    }
     return this.reconciliation!.linkExternalIdentity({
       animeId,
-      provider: parseProvider(body.provider),
-      externalId: String(body.externalId),
-      relation: parseRelation(body.relation),
+      provider: body.provider,
+      externalId: body.externalId,
+      relation: body.relation,
       season: body.season,
     });
   }

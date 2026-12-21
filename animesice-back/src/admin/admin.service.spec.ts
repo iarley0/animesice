@@ -731,5 +731,61 @@ describe('AdminService', () => {
 
       expect(prisma.anime.findMany.mock.calls[0][0].include).toBeUndefined();
     });
+
+    it('encontra aliases pt-BR acentuados tanto com acento quanto sem acento', async () => {
+      prisma.$queryRaw = jest
+        .fn()
+        .mockResolvedValue([{ animeId: 'anime-kimetsu' }]);
+      prisma.anime.findMany.mockResolvedValue([
+        {
+          id: 'anime-kimetsu',
+          title: 'Kimetsu no Yaiba',
+          japaneseTitle: '鬼滅の刃',
+          slug: 'kimetsu-no-yaiba',
+          alternativeTitles: [],
+          aliases: [
+            {
+              locale: 'pt-BR',
+              title: 'Caçador de Demônios',
+              isPrimary: true,
+            },
+          ],
+        },
+      ]);
+
+      const withAccents = await service.listAnimesForAdmin(
+        1,
+        10,
+        'Caçador de Demônios',
+      );
+      expect(withAccents.data.map((a) => a.id)).toEqual(['anime-kimetsu']);
+      expect(prisma.anime.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            OR: expect.arrayContaining([
+              {
+                aliases: {
+                  some: {
+                    title: {
+                      contains: 'Caçador de Demônios',
+                      mode: 'insensitive',
+                    },
+                  },
+                },
+              },
+              { id: { in: ['anime-kimetsu'] } },
+            ]),
+          },
+        }),
+      );
+
+      const withoutAccents = await service.listAnimesForAdmin(
+        1,
+        10,
+        'cacador de demonios',
+      );
+      expect(withoutAccents.data.map((a) => a.id)).toEqual(['anime-kimetsu']);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+    });
   });
 });

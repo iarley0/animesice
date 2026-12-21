@@ -1,3 +1,25 @@
+import {
+  ExecutionContext,
+  INestApplication,
+  ValidationPipe,
+} from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import {
+  ExternalIdentityRelation,
+  ExternalMetadataProvider,
+  ReconciliationReviewStatus,
+} from '@prisma/client';
+import request from 'supertest';
+import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
+import { RolesGuard } from '@/auth/roles.guard';
+import { PrismaService } from '@/prisma/prisma.service';
+import { CatalogScanner } from './catalog-scanner.service';
+import { JobsService } from './jobs.service';
+import { ReconciliationService } from './reconciliation.service';
+import { ReleaseMonitor } from './release-monitor.service';
+import { RepairWorker } from './repair-worker.service';
+import { ScheduleSync } from './schedule-sync.service';
+import { SeasonDiscovery } from './season-discovery.service';
 import { WatchtowerController } from './watchtower.controller';
 
 function makeMocks() {
@@ -160,7 +182,12 @@ describe('WatchtowerController', () => {
         data: [],
         meta: { total: 0, page: 1, limit: 20, totalPages: 0 },
       });
-      await controller.listReconciliations('PENDING', 'ANILIST', '1', '10');
+      await controller.listReconciliations({
+        status: ReconciliationReviewStatus.PENDING,
+        provider: ExternalMetadataProvider.ANILIST,
+        page: 1,
+        limit: 10,
+      });
       expect(m.reconciliation.listReviews).toHaveBeenCalledWith({
         status: 'PENDING',
         provider: 'ANILIST',
@@ -173,7 +200,7 @@ describe('WatchtowerController', () => {
       });
       await controller.approveReconciliation(
         'r1',
-        { externalId: '16498', relation: 'EXACT' },
+        { externalId: '16498', relation: ExternalIdentityRelation.EXACT },
         { user: { id: 'admin-1' } } as any,
       );
       expect(m.reconciliation.approveReview).toHaveBeenCalledWith(
@@ -197,12 +224,280 @@ describe('WatchtowerController', () => {
 
       m.reconciliation.linkExternalIdentity.mockResolvedValue({ id: 'ext-1' });
       await controller.linkExternalId('anime-1', {
+        provider: ExternalMetadataProvider.MAL,
+        externalId: '25777',
+        relation: ExternalIdentityRelation.PART_OF,
+        season: 2,
+      });
+      expect(m.reconciliation.linkExternalIdentity).toHaveBeenCalledWith({
+        animeId: 'anime-1',
         provider: 'MAL',
         externalId: '25777',
         relation: 'PART_OF',
         season: 2,
       });
-      expect(m.reconciliation.linkExternalIdentity).toHaveBeenCalledWith({
+    });
+  });
+
+  describe('HTTP ValidationPipe (strict DTOs)', () => {
+    let app: INestApplication;
+    let httpMocks: ReturnType<typeof makeMocks>;
+
+    beforeAll(async () => {
+      httpMocks = makeMocks();
+      const moduleRef = await Test.createTestingModule({
+        controllers: [WatchtowerController],
+        providers: [
+          { provide: PrismaService, useValue: httpMocks.prisma },
+          { provide: JobsService, useValue: httpMocks.jobs },
+          { provide: ReleaseMonitor, useValue: httpMocks.release },
+          { provide: SeasonDiscovery, useValue: httpMocks.season },
+          { provide: RepairWorker, useValue: httpMocks.repair },
+          { provide: CatalogScanner, useValue: httpMocks.catalog },
+          { provide: ScheduleSync, useValue: httpMocks.schedule },
+          {
+            provide: ReconciliationService,
+            useValue: httpMocks.reconciliation,
+          },
+        ],
+      })
+        .overrideGuard(JwtAuthGuard)
+        .useValue({
+          canActivate: (ctx: ExecutionContext) => {
+            const req = ctx.switchToHttp().getRequest();
+            req.user = { id: 'superadmin-1', role: 'SUPERADMIN' };
+            return true;
+          },
+        })
+        .overrideGuard(RolesGuard)
+        .useValue({ canActivate: () => true })
+        .compile();
+
+      app = moduleRef.createNestApplication();
+      app.useGlobalPipes(
+        new ValidationPipe({
+          whitelist: true,
+          forbidNonWhitelisted: true,
+          transform: true,
+          transformOptions: { enableImplicitConversion: true },
+        }),
+      );
+      await app.init();
+    });
+
+    afterAll(async () => {
+      await app.close();
+    });
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    it('POST /admin/watchtower/backfill-anilist valida dryRun como booleano estrito', async () => {
+      httpMocks.schedule.backfillAnilist.mockResolvedValue(3);
+
+      await request(app.getHttpServer())
+        .post('/admin/watchtower/backfill-anilist')
+        .send({ dryRun: true })
+        .expect(201)
+        .expect({ matched: 3 });
+      expect(httpMocks.schedule.backfillAnilist).toHaveBeenCalledWith({
+        dryRun: true,
+      });
+
+      for (const badBody of [
+        { dryRun: 'true' },
+        { dryRun: 'false' },
+        { dryRun: 1 },
+        { dryRun: 0 },
+        { dryRun: null },
+        { dryRun: true, extra: 'nope' },
+      ]) {
+        await request(app.getHttpServer())
+          .post('/admin/watchtower/backfill-anilist')
+          .send(badBody)
+          .expect(400);
+      }
+      expect(httpMocks.schedule.backfillAnilist).toHaveBeenCalledTimes(1);
+    });
+
+    it('valida payloads de toggle, scan-all e repair com tipos/limites estritos', async () => {
+      httpMocks.prisma.watchtowerSourceHealth.upsert.mockResolvedValue({});
+      await request(app.getHttpServer())
+        .post('/admin/watchtower/sources/meusanimes/toggle')
+        .send({ disabled: 'false' })
+        .expect(400);
+      await request(app.getHttpServer())
+        .post('/admin/watchtower/sources/meusanimes/toggle')
+        .send({})
+        .expect(400);
+      await request(app.getHttpServer())
+        .post('/admin/watchtower/sources/meusanimes/toggle')
+        .send({ disabled: true })
+        .expect(201);
+
+      await request(app.getHttpServer())
+        .post('/admin/watchtower/scan-all')
+        .send({ force: 'true' })
+        .expect(400);
+
+      await request(app.getHttpServer())
+        .post('/admin/watchtower/repair')
+        .send({ slug: '   ' })
+        .expect(400);
+      await request(app.getHttpServer())
+        .post('/admin/watchtower/repair')
+        .send({ slug: 'a'.repeat(201) })
+        .expect(400);
+    });
+
+    it('GET /admin/watchtower/reconciliations valida enums, page e limit na query', async () => {
+      httpMocks.reconciliation.listReviews.mockResolvedValue({
+        data: [],
+        meta: { total: 0, page: 2, limit: 50, totalPages: 0 },
+      });
+
+      await request(app.getHttpServer())
+        .get('/admin/watchtower/reconciliations')
+        .query({
+          status: 'pending',
+          provider: 'anilist',
+          page: '2',
+          limit: '50',
+        })
+        .expect(200);
+      expect(httpMocks.reconciliation.listReviews).toHaveBeenCalledWith({
+        status: 'PENDING',
+        provider: 'ANILIST',
+        page: 2,
+        limit: 50,
+      });
+
+      for (const badQuery of [
+        { status: 'INVALID' },
+        { provider: 'KITSU' },
+        { page: '0' },
+        { page: 'abc' },
+        { page: '1.5' },
+        { limit: '0' },
+        { limit: '101' },
+        { unknownParam: '1' },
+      ]) {
+        await request(app.getHttpServer())
+          .get('/admin/watchtower/reconciliations')
+          .query(badQuery)
+          .expect(400);
+      }
+      expect(httpMocks.reconciliation.listReviews).toHaveBeenCalledTimes(1);
+    });
+
+    it('POST /admin/watchtower/reconciliations/:id/approve valida externalId, relation, season, malId e englishTitle', async () => {
+      httpMocks.reconciliation.approveReview.mockResolvedValue({
+        review: { id: 'r1', status: 'APPROVED' },
+        externalLink: { id: 'ext-1' },
+      });
+
+      await request(app.getHttpServer())
+        .post('/admin/watchtower/reconciliations/r1/approve')
+        .send({
+          externalId: '16498',
+          relation: 'exact',
+          malId: 16498,
+          englishTitle: 'Attack on Titan',
+        })
+        .expect(201);
+      expect(httpMocks.reconciliation.approveReview).toHaveBeenCalledWith(
+        'r1',
+        {
+          externalId: '16498',
+          relation: 'EXACT',
+          season: undefined,
+          malId: 16498,
+          englishTitle: 'Attack on Titan',
+        },
+        'superadmin-1',
+      );
+
+      for (const badBody of [
+        {},
+        { externalId: 16498 },
+        { externalId: '0' },
+        { externalId: '0123' },
+        { externalId: 'abc' },
+        { externalId: '2147483648' },
+        { externalId: '16498', relation: 'INVALID' },
+        { externalId: '16498', relation: 'PART_OF' },
+        { externalId: '16498', relation: 'PART_OF', season: null },
+        { externalId: '16498', relation: 'PART_OF', season: '2' },
+        { externalId: '16498', relation: 'PART_OF', season: 0 },
+        { externalId: '16498', malId: '16498' },
+        { externalId: '16498', malId: 0 },
+        { externalId: '16498', malId: 1.5 },
+        { externalId: '16498', malId: 2_147_483_648 },
+        { externalId: '16498', englishTitle: '   ' },
+        { externalId: '16498', englishTitle: 123 },
+        { externalId: '16498', englishTitle: 'a'.repeat(301) },
+        { externalId: '16498', unexpected: true },
+      ]) {
+        await request(app.getHttpServer())
+          .post('/admin/watchtower/reconciliations/r1/approve')
+          .send(badBody)
+          .expect(400);
+      }
+      expect(httpMocks.reconciliation.approveReview).toHaveBeenCalledTimes(1);
+    });
+
+    it('POST /admin/watchtower/reconciliations/:id/reject e external-ids validam tipo, enum, externalId e limites', async () => {
+      httpMocks.reconciliation.rejectReview.mockResolvedValue({
+        id: 'r1',
+        status: 'REJECTED',
+      });
+      await request(app.getHttpServer())
+        .post('/admin/watchtower/reconciliations/r1/reject')
+        .send({ reason: 123 })
+        .expect(400);
+      await request(app.getHttpServer())
+        .post('/admin/watchtower/reconciliations/r1/reject')
+        .send({ reason: 'a'.repeat(501) })
+        .expect(400);
+      await request(app.getHttpServer())
+        .post('/admin/watchtower/reconciliations/r1/reject')
+        .send({ reason: 'falso positivo' })
+        .expect(201);
+
+      httpMocks.reconciliation.linkExternalIdentity.mockResolvedValue({
+        id: 'ext-1',
+      });
+      for (const badBody of [
+        { provider: 'UNKNOWN', externalId: '123' },
+        { provider: 'MAL', externalId: 25777 },
+        { provider: 'MAL', externalId: '999999999999' },
+        { provider: 'MAL', externalId: '25777', relation: 'PART_OF' },
+        {
+          provider: 'MAL',
+          externalId: '25777',
+          relation: 'PART_OF',
+          season: 1001,
+        },
+      ]) {
+        await request(app.getHttpServer())
+          .post('/admin/watchtower/animes/anime-1/external-ids')
+          .send(badBody)
+          .expect(400);
+      }
+
+      await request(app.getHttpServer())
+        .post('/admin/watchtower/animes/anime-1/external-ids')
+        .send({
+          provider: 'mal',
+          externalId: '25777',
+          relation: 'part_of',
+          season: 2,
+        })
+        .expect(201);
+      expect(
+        httpMocks.reconciliation.linkExternalIdentity,
+      ).toHaveBeenCalledWith({
         animeId: 'anime-1',
         provider: 'MAL',
         externalId: '25777',

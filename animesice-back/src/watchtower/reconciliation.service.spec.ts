@@ -19,6 +19,7 @@ function makeMocks() {
     },
     animeExternalId: {
       findUnique: jest.fn(),
+      findFirst: jest.fn().mockResolvedValue(null),
       create: jest.fn(),
       update: jest.fn(),
     },
@@ -32,6 +33,7 @@ function makeMocks() {
     animeAlias: {
       upsert: jest.fn(),
     },
+    $queryRaw: jest.fn().mockResolvedValue([{ id: 'a1' }]),
   };
 
   const prisma = {
@@ -265,5 +267,146 @@ describe('ReconciliationService', () => {
     const rejected = await svc.rejectReview('rev-1', 'falso positivo', 'u1');
     expect(rejected?.status).toBe(ReconciliationReviewStatus.REJECTED);
     expect(tx.anime.update).not.toHaveBeenCalled();
+  });
+
+  it('preserva Anime.anilistId, Anime.malId e identidades EXACT existentes em caso de conflito', async () => {
+    const { prisma, tx } = makeMocks();
+    const svc = new ReconciliationService(prisma as any);
+
+    // Conflito com Anime.anilistId já preenchido.
+    tx.anime.findUnique.mockResolvedValueOnce({
+      id: 'a1',
+      anilistId: 16498,
+      malId: null,
+    });
+    tx.animeExternalId.findUnique.mockResolvedValueOnce(null);
+    tx.anime.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      svc.linkExternalIdentity({
+        animeId: 'a1',
+        provider: ExternalMetadataProvider.ANILIST,
+        externalId: '99999',
+      }),
+    ).rejects.toThrow(ConflictException);
+    expect(tx.animeExternalId.create).not.toHaveBeenCalled();
+    expect(tx.anime.update).not.toHaveBeenCalled();
+
+    // Conflito com Anime.malId já preenchido.
+    tx.anime.findUnique.mockResolvedValueOnce({
+      id: 'a1',
+      anilistId: null,
+      malId: 16498,
+    });
+    tx.animeExternalId.findUnique.mockResolvedValueOnce(null);
+    tx.anime.findFirst.mockResolvedValueOnce(null);
+    await expect(
+      svc.linkExternalIdentity({
+        animeId: 'a1',
+        provider: ExternalMetadataProvider.MAL,
+        externalId: '25777',
+      }),
+    ).rejects.toThrow(ConflictException);
+    expect(tx.animeExternalId.create).not.toHaveBeenCalled();
+    expect(tx.anime.update).not.toHaveBeenCalled();
+
+    // Conflito com identidade EXACT já existente para o mesmo (animeId, provider) (ex.: TMDB).
+    tx.anime.findUnique.mockResolvedValueOnce({
+      id: 'a1',
+      anilistId: null,
+      malId: null,
+    });
+    tx.animeExternalId.findUnique.mockResolvedValueOnce(null);
+    tx.animeExternalId.findFirst.mockResolvedValueOnce({
+      id: 'ext-tmdb-1',
+      externalId: '1429',
+    });
+    await expect(
+      svc.linkExternalIdentity({
+        animeId: 'a1',
+        provider: ExternalMetadataProvider.TMDB,
+        externalId: '9999',
+      }),
+    ).rejects.toThrow(ConflictException);
+    expect(tx.animeExternalId.create).not.toHaveBeenCalled();
+  });
+
+  it('converte corrida concorrente P2002 em ConflictException e adquire lock FOR UPDATE', async () => {
+    const { prisma, tx } = makeMocks();
+    tx.anime.findUnique.mockResolvedValue({
+      id: 'a1',
+      anilistId: null,
+      malId: null,
+    });
+    tx.animeExternalId.findUnique.mockResolvedValue(null);
+    tx.anime.findFirst.mockResolvedValue(null);
+    tx.animeExternalId.create.mockRejectedValue({ code: 'P2002' });
+
+    const svc = new ReconciliationService(prisma as any);
+    await expect(
+      svc.linkExternalIdentity({
+        animeId: 'a1',
+        provider: ExternalMetadataProvider.ANILIST,
+        externalId: '154587',
+      }),
+    ).rejects.toThrow(ConflictException);
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('queueReview recupera de corrida concorrente P2002 atualizando revisão PENDING existente', async () => {
+    const { prisma } = makeMocks();
+    prisma.reconciliationReview.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'rev-winner' });
+    prisma.reconciliationReview.create.mockRejectedValueOnce({
+      code: 'P2002',
+    });
+    prisma.reconciliationReview.update.mockResolvedValueOnce({
+      id: 'rev-winner',
+    });
+
+    const svc = new ReconciliationService(prisma as any);
+    const saved = await svc.queueReview({
+      animeId: 'a1',
+      provider: ExternalMetadataProvider.ANILIST,
+      bestScore: 0.77,
+      candidates: [],
+      incomingSnapshot: { title: 'Test' },
+    });
+    expect(saved.id).toBe('rev-winner');
+    expect(prisma.reconciliationReview.update).toHaveBeenCalledWith({
+      where: { id: 'rev-winner' },
+      data: expect.objectContaining({ bestScore: 0.77 }),
+    });
+  });
+
+  it('approveReview valida externalId/malId e rejeita malId divergente em revisão MAL', async () => {
+    const { prisma, tx } = makeMocks();
+    const svc = new ReconciliationService(prisma as any);
+
+    await expect(
+      svc.approveReview('rev-1', { externalId: '2147483648' }),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      svc.approveReview('rev-1', { externalId: '16498', malId: 0 }),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      svc.approveReview('rev-1', {
+        externalId: '16498',
+        malId: 2_147_483_648,
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    tx.reconciliationReview.findUnique.mockResolvedValueOnce({
+      id: 'rev-mal',
+      animeId: 'a1',
+      provider: ExternalMetadataProvider.MAL,
+      status: ReconciliationReviewStatus.PENDING,
+    });
+    await expect(
+      svc.approveReview('rev-mal', { externalId: '16498', malId: 25777 }),
+    ).rejects.toThrow(BadRequestException);
+    expect(tx.reconciliationReview.updateMany).not.toHaveBeenCalled();
   });
 });

@@ -738,6 +738,39 @@ export class AdminService {
 
   // --- Admin overview -----------------------------------------------------
 
+  private static readonly DIACRITIC_FROM =
+    'ÁÀÂÃÄÅáàâãäåÉÈÊËéèêëÍÌÎÏíìîïÓÒÔÕÖóòôõöÚÙÛÜúùûüÇçÑñÝŸýÿ’‘`´“”–—×✕✖';
+  private static readonly DIACRITIC_TO =
+    "AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOoooooUUUUuuuuCcNnYYyy''''\"\"--xxx";
+
+  private async findAnimeIdsByFoldedAlias(term: string): Promise<string[]> {
+    if (typeof this.prisma.$queryRaw !== 'function') return [];
+    const escaped = term.replace(/[\\%_]/g, '\\$&');
+    const pattern = `%${escaped}%`;
+    const rows = await this.prisma.$queryRaw<Array<{ animeId: string }>>`
+      SELECT DISTINCT al."animeId"
+      FROM "AnimeAlias" al
+      WHERE LOWER(
+        REGEXP_REPLACE(
+          REPLACE(
+            TRANSLATE(
+              al."title",
+              ${AdminService.DIACRITIC_FROM},
+              ${AdminService.DIACRITIC_TO}
+            ),
+            '…',
+            '...'
+          ),
+          '\\s+',
+          ' ',
+          'g'
+        )
+      ) LIKE ${pattern} ESCAPE '\\'
+      LIMIT ${ANIME_SEARCH_WINDOW}
+    `;
+    return rows.map((row) => row.animeId);
+  }
+
   /**
    * Lista animes para o admin. Com `search`, ordena por relevância (título
    * exato → prefixo → palavra → conteúdo) em vez de `createdAt`, para que o
@@ -750,6 +783,7 @@ export class AdminService {
     search?: string,
     options: { counts?: boolean } = {},
   ) {
+    const rawSearch = search?.trim().replace(/\s+/g, ' ') ?? '';
     const term = this.foldForSearch(search);
     const aliasesInclude = {
       select: { locale: true, title: true, isPrimary: true },
@@ -780,6 +814,20 @@ export class AdminService {
           aliases: { some: { title: { contains: term, mode: 'insensitive' } } },
         },
       ];
+      if (rawSearch && rawSearch.toLowerCase() !== term) {
+        clauses.push(
+          { title: { contains: rawSearch, mode: 'insensitive' } },
+          {
+            aliases: {
+              some: { title: { contains: rawSearch, mode: 'insensitive' } },
+            },
+          },
+        );
+      }
+      const foldedAliasAnimeIds = await this.findAnimeIdsByFoldedAlias(term);
+      if (foldedAliasAnimeIds.length > 0) {
+        clauses.push({ id: { in: foldedAliasAnimeIds } });
+      }
       if (/^\d+$/.test(term)) {
         const externalId = Number(term);
         clauses.push({ malId: externalId }, { anilistId: externalId });

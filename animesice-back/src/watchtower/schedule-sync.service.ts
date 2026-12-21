@@ -57,6 +57,8 @@ export const SYNC_PAGE_DELAY_MS = Number(
  * NO AR é legacy e não é emitido por mapStatus). */
 const SCHEDULE_ACTIVE_STATUSES = ['LANCAMENTO'] as const;
 
+const PG_INT4_MAX = 2_147_483_647;
+
 export interface BackfillAnilistOptions {
   dryRun?: boolean;
 }
@@ -113,10 +115,12 @@ export class ScheduleSync {
     afterId?: string,
     options?: BackfillAnilistOptions,
   ): Promise<BackfillAnilistPageResult> {
+    const dryRun =
+      options?.dryRun === true || process.env.WT_RECONCILE_DRY_RUN === 'true';
     if (this.isReconcilerEnabled()) {
-      return this.backfillAnilistPageWithReconciler(afterId, options);
+      return this.backfillAnilistPageWithReconciler(afterId, { dryRun });
     }
-    return this.backfillAnilistPageLegacy(afterId);
+    return this.backfillAnilistPageLegacy(afterId, dryRun);
   }
 
   private isReconcilerEnabled(): boolean {
@@ -135,7 +139,7 @@ export class ScheduleSync {
     options?: BackfillAnilistOptions,
   ): Promise<BackfillAnilistPageResult> {
     const dryRun =
-      options?.dryRun ?? process.env.WT_RECONCILE_DRY_RUN === 'true';
+      options?.dryRun === true || process.env.WT_RECONCILE_DRY_RUN === 'true';
 
     const pending = (await this.prisma.anime.findMany({
       where: {
@@ -343,40 +347,26 @@ export class ScheduleSync {
         if (
           media.idMal &&
           Number.isSafeInteger(media.idMal) &&
-          media.idMal > 0
+          media.idMal > 0 &&
+          media.idMal <= PG_INT4_MAX
         ) {
-          const malExternalId = String(media.idMal);
-          const malTakenByOther = await tx.animeExternalId.findUnique({
-            where: {
-              provider_externalId: {
-                provider: ExternalMetadataProvider.MAL,
-                externalId: malExternalId,
-              },
+          // Delega diretamente para linkExternalIdentityTx na mesma transação:
+          // se malId já pertence a outro Anime, diverge do malId/EXACT já salvo
+          // neste Anime ou sofre corrida P2002, lança ConflictException e faz
+          // rollback atômico sem sobrescrever vínculos existentes.
+          await this.reconciliation!.linkExternalIdentityTx(tx, {
+            animeId: anime.id,
+            provider: ExternalMetadataProvider.MAL,
+            externalId: String(media.idMal),
+            relation,
+            season,
+            blockingKeys: decision.blockingKeys,
+            evidence: {
+              source: 'watchtower_reconciler',
+              derivedFromAnilistId: media.id,
+              score: matchedCandidate.score,
             },
-            select: { animeId: true },
           });
-          const malLegacyTakenByOther = await tx.anime.findFirst({
-            where: { malId: media.idMal, id: { not: anime.id } },
-            select: { id: true },
-          });
-          if (
-            (!malTakenByOther || malTakenByOther.animeId === anime.id) &&
-            !malLegacyTakenByOther
-          ) {
-            await this.reconciliation!.linkExternalIdentityTx(tx, {
-              animeId: anime.id,
-              provider: ExternalMetadataProvider.MAL,
-              externalId: malExternalId,
-              relation,
-              season,
-              blockingKeys: decision.blockingKeys,
-              evidence: {
-                source: 'watchtower_reconciler',
-                derivedFromAnilistId: media.id,
-                score: matchedCandidate.score,
-              },
-            });
-          }
         }
 
         await tx.anime.update({
@@ -491,7 +481,8 @@ export class ScheduleSync {
 
   private async backfillAnilistPageLegacy(
     afterId?: string,
-  ): Promise<{ matched: number; nextAfterId: string | null }> {
+    dryRun = false,
+  ): Promise<BackfillAnilistPageResult> {
     const pending = await this.prisma.anime.findMany({
       where: {
         anilistId: null,
@@ -532,6 +523,14 @@ export class ScheduleSync {
           continue; // ambíguo — deixa p/ revisão manual
         }
 
+        if (dryRun) {
+          console.error(
+            `[WATCHTOWER] backfillAnilist(legacy:dry-run) anime=${anime.slug} matched=${media.id}`,
+          );
+          matched++;
+          continue;
+        }
+
         updates.push({
           id: anime.id,
           anilistId: media.id,
@@ -555,7 +554,7 @@ export class ScheduleSync {
       }
     }
 
-    if (updates.length > 0) {
+    if (!dryRun && updates.length > 0) {
       const values = Prisma.join(
         updates.map(
           (row) => Prisma.sql`(
@@ -601,9 +600,11 @@ export class ScheduleSync {
         : null;
 
     console.error(
-      `[WATCHTOWER] backfillAnilist: ${pending.length} processados, ${matched} casados, ${remaining} restantes`,
+      `[WATCHTOWER] backfillAnilist${dryRun ? '(legacy:dry-run)' : ''}: ${pending.length} processados, ${matched} casados, ${remaining} restantes`,
     );
-    return { matched, nextAfterId };
+    return dryRun
+      ? { matched, nextAfterId, dryRun: true }
+      : { matched, nextAfterId };
   }
 
   /**
