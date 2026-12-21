@@ -97,11 +97,15 @@ jobs:
         uses: ./.github/actions/node-setup
         with:
           working-directory: animesice-back
+      - name: Build anime-reconciler binary
+        working-directory: animesice-back/scraper-rust
+        run: cargo build --locked --bin anime-reconciler
       - name: Apply migrations to test database
         run: node node_modules/dotenv-cli/cli.js -e .env.test -- npx prisma migrate deploy
       - name: Run E2E tests
         env:
           NODE_OPTIONS: --experimental-vm-modules
+          WT_RECONCILER_BIN: ${{ github.workspace }}/animesice-back/scraper-rust/target/debug/anime-reconciler
         run: node node_modules/dotenv-cli/cli.js -e .env.test -- npx jest --config ./test/jest-e2e.json --runInBand --forceExit
 
   build:
