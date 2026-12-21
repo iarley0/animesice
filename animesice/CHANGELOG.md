@@ -1,3 +1,9 @@
+# [1.31.0](https://github.com/iarley0/animesice/compare/front-v1.30.0...front-v1.31.0) (2026-12-21)
+
+### Features
+
+* **anime:** support en and manual pt-BR locale aliases across API, search, and frontend ([1c805b3](https://github.com/iarley0/animesice/commit/1c805b3d156fbf7ff65f82f5e096ec2aebc68729))
+
 # [1.30.0](https://github.com/iarley0/animesice/compare/front-v1.27.1...front-v1.30.0) (2026-12-20)
 
 ### Bug Fixes
