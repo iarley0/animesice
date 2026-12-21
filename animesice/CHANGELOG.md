@@ -1,3 +1,9 @@
+# [1.32.0](https://github.com/iarley0/animesice/compare/front-v1.31.0...front-v1.32.0) (2026-12-21)
+
+### Features
+
+* add showListAction prop and improve UI components ([dcc2c07](https://github.com/iarley0/animesice/commit/dcc2c07e7d79e6e383e8d093d0e821787c57c56f))
+
 # [1.31.0](https://github.com/iarley0/animesice/compare/front-v1.30.0...front-v1.31.0) (2026-12-21)
 
 ### Features
