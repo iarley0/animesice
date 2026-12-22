@@ -1,3 +1,11 @@
+## [1.32.1](https://github.com/iarley0/animesice/compare/front-v1.32.0...front-v1.32.1) (2026-12-22)
+
+### Bug Fixes
+
+* **admin:** preserve episode seasons and correct catalog navigation ([818a836](https://github.com/iarley0/animesice/commit/818a836638f7e292cd911c37db27144bff2943a0))
+* **admin:** restore audit records and respect role restrictions ([5c2e1ba](https://github.com/iarley0/animesice/commit/5c2e1bac0d965ff9c6a48179cf1b76839cc8b21d))
+* **watchtower:** queue discovery and repair manual admin operations ([57e0618](https://github.com/iarley0/animesice/commit/57e0618a5e791db7b5351f1ed58df748962a639d))
+
 # [1.32.0](https://github.com/iarley0/animesice/compare/front-v1.31.0...front-v1.32.0) (2026-12-21)
 
 ### Features
