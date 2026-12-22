@@ -115,6 +115,16 @@ export class ScanAllDto {
   force?: boolean;
 }
 
+export class SyncSchedulesDto {
+  @ApiPropertyOptional({ description: 'Último anime da página anterior.' })
+  @ValidateIf((dto: SyncSchedulesDto) => dto.afterId !== undefined)
+  @Transform(trimIfString)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  afterId?: string;
+}
+
 export class BackfillAnilistDto {
   @ApiPropertyOptional({
     description:

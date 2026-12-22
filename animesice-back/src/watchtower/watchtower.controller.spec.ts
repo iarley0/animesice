@@ -27,9 +27,9 @@ function makeMocks() {
     prisma: {
       anime: { findUnique: jest.fn() },
       watchtowerSourceHealth: { findMany: jest.fn(), upsert: jest.fn() },
-      watchtowerJob: { updateMany: jest.fn() },
+      watchtowerJob: { updateMany: jest.fn(), findMany: jest.fn() },
     },
-    jobs: { stats: jest.fn() },
+    jobs: { stats: jest.fn(), enqueue: jest.fn() },
     release: { checkOne: jest.fn(), checkAll: jest.fn() },
     season: { discover: jest.fn() },
     repair: { sweep: jest.fn() },
@@ -66,13 +66,22 @@ describe('WatchtowerController', () => {
 
   describe('status', () => {
     it('retorna stats das jobs e fontes', async () => {
-      m.jobs.stats.mockResolvedValue({ pending: 5 });
+      m.jobs.stats.mockResolvedValue({ PENDING: 5 });
       m.prisma.watchtowerSourceHealth.findMany.mockResolvedValue([
         { sourceId: 'animefire', disabled: false },
       ]);
 
+      const jobs = [{ id: 'job-1', status: 'DEAD', type: 'DISCOVER_SEASON' }];
+      m.prisma.watchtowerJob.findMany.mockResolvedValue(jobs);
       const result = await controller.status();
-      expect(result.jobs).toEqual({ pending: 5 });
+      expect(result).toMatchObject({ retryableJobs: jobs });
+      expect(m.prisma.watchtowerJob.findMany).toHaveBeenCalledWith({
+        where: { status: { in: ['DEAD', 'FAILED'] } },
+        select: { id: true, type: true, status: true },
+        orderBy: { updatedAt: 'desc' },
+        take: 10,
+      });
+      expect(result.jobs).toEqual({ PENDING: 5 });
       expect(result.sources).toHaveLength(1);
     });
   });
@@ -80,8 +89,9 @@ describe('WatchtowerController', () => {
   describe('check', () => {
     it('retorna erro quando anime não encontrado', async () => {
       m.prisma.anime.findUnique.mockResolvedValue(null);
-      const result = await controller.check('not-found');
-      expect(result).toEqual({ error: 'Anime não encontrado' });
+      await expect(controller.check('not-found')).rejects.toMatchObject({
+        status: 404,
+      });
     });
 
     it('chama release.checkOne quando anime existe', async () => {
@@ -170,9 +180,10 @@ describe('WatchtowerController', () => {
 
   describe('syncSchedules', () => {
     it('chama schedule.syncSchedules', async () => {
-      m.schedule.syncSchedules.mockResolvedValue(7);
+      const page = { synced: 7, continued: true, nextAfterId: 'last' };
+      m.schedule.syncSchedules.mockResolvedValue(page);
       const result = await controller.syncSchedules();
-      expect(result).toEqual({ synced: 7 });
+      expect(result).toEqual({ synced: page });
     });
   });
 
@@ -291,6 +302,43 @@ describe('WatchtowerController', () => {
 
     beforeEach(() => {
       jest.clearAllMocks();
+    });
+
+    it('enfileira a descoberta manual sem aguardar o AniList quando o worker está ativo', async () => {
+      const env = jest.replaceProperty(process, 'env', {
+        ...process.env,
+        WATCHTOWER_ENABLED: 'true',
+      });
+      try {
+        await request(app.getHttpServer())
+          .post('/admin/watchtower/discover?queue=true')
+          .expect(201, { queued: true });
+        expect(httpMocks.jobs.enqueue).toHaveBeenCalledWith({
+          type: 'DISCOVER_SEASON',
+          dedupeKey: 'discover-season',
+          payload: {},
+          priority: 65,
+        });
+        expect(httpMocks.season.discover).not.toHaveBeenCalled();
+      } finally {
+        env.restore();
+      }
+    });
+
+    it('continua a sincronização manual pelo cursor da página anterior', async () => {
+      const synced = { synced: 1, continued: false, nextAfterId: null };
+      httpMocks.schedule.syncSchedules.mockResolvedValue(synced);
+      await request(app.getHttpServer())
+        .post('/admin/watchtower/sync-schedules')
+        .send({ afterId: 'last' })
+        .expect(201, { synced });
+      expect(httpMocks.schedule.syncSchedules).toHaveBeenCalledWith({
+        afterId: 'last',
+      });
+      await request(app.getHttpServer())
+        .post('/admin/watchtower/sync-schedules')
+        .send({ afterId: 10 })
+        .expect(400);
     });
 
     it('POST /admin/watchtower/backfill-anilist valida dryRun como booleano estrito', async () => {

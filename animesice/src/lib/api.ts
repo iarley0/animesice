@@ -1595,7 +1595,7 @@ export const api = {
     ),
 
   watchtowerCheck: (slug: string) =>
-    request<{ anime: string; enqueued: boolean }>(
+    request<{ anime: string; enqueued: number }>(
       `/admin/watchtower/check/${encodeURIComponent(slug)}`,
       { method: "POST" },
     ),
@@ -1612,7 +1612,7 @@ export const api = {
     ),
 
   watchtowerDiscover: () =>
-    request<{ created: number }>(`/admin/watchtower/discover`, {
+    request<{ queued: true } | { created: number }>(`/admin/watchtower/discover?queue=true`, {
       method: "POST",
     }),
 
@@ -1622,7 +1622,7 @@ export const api = {
     }),
 
   watchtowerScanAll: (force = false) =>
-    request<{ enqueued: number; skipped: number }>(
+    request<{ scanned: number; enqueued: number }>(
       `/admin/watchtower/scan-all`,
       { method: "POST", body: JSON.stringify({ force }) },
     ),
@@ -1632,10 +1632,11 @@ export const api = {
       method: "POST",
     }),
 
-  watchtowerSyncSchedules: () =>
-    request<{ synced: number }>(`/admin/watchtower/sync-schedules`, {
-      method: "POST",
-    }),
+  watchtowerSyncSchedules: (afterId?: string) =>
+    request<{ synced: { synced: number; continued: boolean; nextAfterId: string | null } }>(
+      `/admin/watchtower/sync-schedules`,
+      { method: "POST", body: JSON.stringify({ afterId }) },
+    ),
 
   // --- Admin: create genre ---
   adminCreateGenre: (body: { slug: string; name: string }) =>
@@ -2787,11 +2788,11 @@ export interface AuditLogItem {
 }
 
 export interface WatchtowerJobStats {
-  pending: number;
-  running: number;
-  completed: number;
-  failed: number;
-  dead: number;
+  PENDING?: number;
+  RUNNING?: number;
+  DONE?: number;
+  FAILED?: number;
+  DEAD?: number;
 }
 
 export interface WatchtowerSourceHealth {
@@ -2810,5 +2811,6 @@ export interface WatchtowerSourceHealth {
 
 export interface WatchtowerStatus {
   jobs: WatchtowerJobStats;
+  retryableJobs?: { id: string; type: string; status: "DEAD" | "FAILED" }[];
   sources: WatchtowerSourceHealth[];
 }
