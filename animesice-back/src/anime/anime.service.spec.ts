@@ -190,18 +190,35 @@ describe('AnimeService (busca/filtros/paginação)', () => {
 
   it('findRelated devolve [] quando o anime não tem gêneros', async () => {
     const { svc, prisma } = build();
-    prisma.anime.findUnique.mockResolvedValue({ id: 'a1', genres: [] });
+    prisma.anime.findMany.mockResolvedValue([
+      {
+        id: 'a1',
+        slug: 'x',
+        title: 'X',
+        anilistId: null,
+        genres: [],
+        episodes: [],
+      },
+    ]);
     expect(await svc.findRelated('x')).toEqual([]);
   });
 
   it('findRelated busca por gêneros excluindo o próprio, com take cap', async () => {
     const { svc, prisma } = build();
-    prisma.anime.findUnique.mockResolvedValue({
-      id: 'a1',
-      genres: [{ id: 'g1' }, { id: 'g2' }],
-    });
+    prisma.anime.findMany
+      .mockResolvedValueOnce([
+        {
+          id: 'a1',
+          slug: 'x',
+          title: 'X',
+          anilistId: null,
+          genres: [{ id: 'g1' }, { id: 'g2' }],
+          episodes: [],
+        },
+      ])
+      .mockResolvedValueOnce([]);
     await svc.findRelated('x', 999);
-    const arg = prisma.anime.findMany.mock.calls[0][0];
+    const arg = prisma.anime.findMany.mock.calls[1][0];
     expect(arg.where.id.not).toBe('a1');
     expect(arg.where.published).toBe(true);
     expect(arg.where.genres).toEqual({
@@ -213,7 +230,9 @@ describe('AnimeService (busca/filtros/paginação)', () => {
 
   it('findStats agrega favoritos e ratings', async () => {
     const { svc, prisma } = build();
-    prisma.anime.findUnique.mockResolvedValue({ id: 'a1' });
+    prisma.anime.findMany.mockResolvedValue([
+      { id: 'a1', slug: 'x', title: 'X', anilistId: null, episodes: [] },
+    ]);
     const stats = await svc.findStats('x');
     expect(stats).toEqual({
       favorites: 0,

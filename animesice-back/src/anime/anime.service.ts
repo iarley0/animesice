@@ -430,10 +430,15 @@ export class AnimeService {
   }
 
   async findRelated(slug: string, limit = 6) {
-    const anime = await this.prisma.anime.findUnique({
-      where: { slug },
-      include: { genres: { select: { id: true } } },
+    const candidates = seasonSlugCandidates(slug);
+    const matches = await this.prisma.anime.findMany({
+      where: { slug: { in: candidates } },
+      include: {
+        genres: { select: { id: true } },
+        episodes: { select: { id: true } },
+      },
     });
+    const anime = selectSeasonRecord(matches, slug);
 
     if (!anime) {
       throw new NotFoundException('Anime não encontrado.');
@@ -462,10 +467,18 @@ export class AnimeService {
   }
 
   async findStats(slug: string) {
-    const anime = await this.prisma.anime.findUnique({
-      where: { slug },
-      select: { id: true },
+    const candidates = seasonSlugCandidates(slug);
+    const matches = await this.prisma.anime.findMany({
+      where: { slug: { in: candidates } },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        anilistId: true,
+        episodes: { select: { id: true } },
+      },
     });
+    const anime = selectSeasonRecord(matches, slug);
 
     if (!anime) {
       throw new NotFoundException('Anime não encontrado.');
