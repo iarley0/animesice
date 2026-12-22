@@ -336,16 +336,18 @@ model MangaChapter {
 }
 
 model MangaPage {
-  id        String       @id @default(uuid())
-  chapterId String
-  chapter   MangaChapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
-  order     Int
-  bytes     Bytes
-  mime      String
-  width     Int
-  height    Int
-  hash      String
-  enabled   Boolean      @default(true)
+  id         String       @id @default(uuid())
+  chapterId  String
+  chapter    MangaChapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  order      Int
+  bytes      Bytes?
+  storageKey String?
+  size       Int?
+  mime       String
+  width      Int
+  height     Int
+  hash       String
+  enabled    Boolean      @default(true)
 
   @@unique([chapterId, order])
   @@index([chapterId, enabled, order])

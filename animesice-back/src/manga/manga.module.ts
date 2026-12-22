@@ -9,6 +9,7 @@ import { MangaSeedService } from './manga-seed.service';
 import { MangaSyncController } from './manga-sync.controller';
 import { MangaSyncService } from './manga-sync.service';
 import { MangaAutoIngestService } from './auto-ingest/auto-ingest.service';
+import { MangaImageStore } from './manga-image-store.service';
 
 @Module({
   controllers: [
@@ -22,12 +23,14 @@ import { MangaAutoIngestService } from './auto-ingest/auto-ingest.service';
     MangaSeedService,
     MangaSyncService,
     MangaAutoIngestService,
+    MangaImageStore,
   ],
   exports: [
     MangaService,
     MangaSeedService,
     MangaSyncService,
     MangaAutoIngestService,
+    MangaImageStore,
   ],
 })
 export class MangaModule {}

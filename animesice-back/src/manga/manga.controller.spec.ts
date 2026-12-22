@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import {
   BadRequestException,
   ExecutionContext,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
@@ -10,6 +11,7 @@ import { MangaStatus } from '@prisma/client';
 import type { AuthenticatedRequest } from '@/common/interfaces/request.interface';
 import { PrismaService } from '@/prisma/prisma.service';
 import { MangaService } from './manga.service';
+import { MangaImageStore } from './manga-image-store.service';
 import {
   MangaAdminController,
   MangaController,
@@ -45,6 +47,7 @@ describe('Manga controllers & upload guard', () => {
   let publicController: MangaController;
   let libraryController: MangaLibraryController;
   let adminController: MangaAdminController;
+  let store: any;
 
   let prisma: {
     manga: {
@@ -127,6 +130,13 @@ describe('Manga controllers & upload guard', () => {
       refreshManga: jest.fn(),
     };
 
+    store = {
+      get: jest.fn(),
+      put: jest.fn(),
+      isEnabled: jest.fn().mockReturnValue(false),
+      objectKeyForHash: jest.fn(),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       controllers: [
         MangaController,
@@ -136,6 +146,7 @@ describe('Manga controllers & upload guard', () => {
       providers: [
         { provide: PrismaService, useValue: prisma },
         { provide: MangaService, useValue: mangaService },
+        { provide: MangaImageStore, useValue: store },
       ],
     }).compile();
 
@@ -396,6 +407,64 @@ describe('Manga controllers & upload guard', () => {
       expect(res304.status).toHaveBeenCalledWith(304);
       expect(res304.end).toHaveBeenCalled();
       expect(res304.send).not.toHaveBeenCalled();
+    });
+
+    it('page serve via storage e não busca o objeto em 304', async () => {
+      const bytes = Buffer.from([10, 11, 12]);
+      const key = 'manga-pages/de/def456.webp';
+      store.get.mockResolvedValue(bytes);
+      prisma.mangaPage.findFirst.mockResolvedValue({
+        id: 'p2',
+        hash: 'def456',
+        mime: 'image/webp',
+        size: 3,
+        bytes: null,
+        storageKey: key,
+      });
+
+      const res200 = createMockResponse();
+      await publicController.page(
+        'obra-a',
+        'p2',
+        undefined,
+        res200 as unknown as Response,
+      );
+      expect(store.get).toHaveBeenCalledWith(key);
+      expect(res200.send).toHaveBeenCalledWith(bytes);
+      expect(res200._headers.get('etag')).toBe('"def456"');
+      expect(res200._headers.get('content-type')).toBe('image/webp');
+      expect(res200._headers.get('content-length')).toBe(3);
+
+      store.get.mockClear();
+      const res304 = createMockResponse();
+      await publicController.page(
+        'obra-a',
+        'p2',
+        '"def456"',
+        res304 as unknown as Response,
+      );
+      expect(store.get).not.toHaveBeenCalled();
+      expect(res304.status).toHaveBeenCalledWith(304);
+    });
+
+    it('page falha com erro interno se a linha não tem conteúdo', async () => {
+      prisma.mangaPage.findFirst.mockResolvedValue({
+        id: 'p3',
+        hash: 'abc',
+        mime: 'image/webp',
+        size: null,
+        bytes: null,
+        storageKey: null,
+      });
+      await expect(
+        publicController.page(
+          'obra-a',
+          'p3',
+          undefined,
+          createMockResponse() as unknown as Response,
+        ),
+      ).rejects.toThrow(InternalServerErrorException);
+      expect(store.get).not.toHaveBeenCalled();
     });
   });
 

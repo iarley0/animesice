@@ -7,6 +7,15 @@ import { createHash } from 'node:crypto';
 import { MangaChapter, MangaStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { validateImage } from './manga-image';
+import { MangaImageStore } from './manga-image-store.service';
+
+type ValidatedPage = {
+  buffer: Buffer;
+  mime: string;
+  width: number;
+  height: number;
+  hash: string;
+};
 
 export type MangaMetadata = {
   slug: string;
@@ -38,7 +47,10 @@ const MAX_PAGES = 100;
 
 @Injectable()
 export class MangaService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly store: MangaImageStore,
+  ) {}
 
   private chapterId(slug: string, number: number, language: string): string {
     if (!Number.isFinite(number) || number < 0 || !language.trim())
@@ -74,22 +86,8 @@ export class MangaService {
 
   private async validateChapterPages(
     pages: Iterable<{ buffer: Buffer; mime: string }>,
-  ): Promise<
-    {
-      buffer: Buffer;
-      mime: string;
-      width: number;
-      height: number;
-      hash: string;
-    }[]
-  > {
-    const validated: {
-      buffer: Buffer;
-      mime: string;
-      width: number;
-      height: number;
-      hash: string;
-    }[] = [];
+  ): Promise<ValidatedPage[]> {
+    const validated: ValidatedPage[] = [];
     let totalBytes = 0;
     for (const page of pages) {
       if (validated.length >= MAX_PAGES || page.buffer.length > MAX_PAGE_BYTES)
@@ -107,6 +105,50 @@ export class MangaService {
     if (!validated.length)
       throw new BadRequestException('Capítulo sem páginas.');
     return validated;
+  }
+
+  private async persistPages(
+    tx: Prisma.TransactionClient,
+    chapterId: string,
+    pages: ValidatedPage[],
+  ): Promise<void> {
+    if (!this.store.isEnabled()) {
+      await tx.mangaPage.createMany({
+        data: pages.map((page, index) => ({
+          chapterId,
+          order: index + 1,
+          bytes: new Uint8Array(page.buffer),
+          size: page.buffer.length,
+          mime: page.mime,
+          width: page.width,
+          height: page.height,
+          hash: page.hash,
+        })),
+      });
+      return;
+    }
+
+    const data: Prisma.MangaPageCreateManyInput[] = [];
+    const uploaded = new Set<string>();
+    for (const [index, page] of pages.entries()) {
+      const storageKey = this.store.objectKeyForHash(page.hash);
+      if (!uploaded.has(storageKey)) {
+        await this.store.put(storageKey, page.buffer, page.mime);
+        uploaded.add(storageKey);
+      }
+      data.push({
+        chapterId,
+        order: index + 1,
+        bytes: null,
+        storageKey,
+        size: page.buffer.length,
+        mime: page.mime,
+        width: page.width,
+        height: page.height,
+        hash: page.hash,
+      });
+    }
+    await tx.mangaPage.createMany({ data });
   }
 
   private async notifyNewChapter(
@@ -249,17 +291,7 @@ export class MangaService {
         previous.pages.every((page, i) => page.hash === validated[i]?.hash);
       if (!samePages) {
         await tx.mangaPage.deleteMany({ where: { chapterId: id } });
-        await tx.mangaPage.createMany({
-          data: validated.map((page, i) => ({
-            chapterId: id,
-            order: i + 1,
-            bytes: new Uint8Array(page.buffer),
-            mime: page.mime,
-            width: page.width,
-            height: page.height,
-            hash: page.hash,
-          })),
-        });
+        await this.persistPages(tx, id, validated);
       }
       if (isNew) {
         await this.notifyNewChapter(
@@ -347,17 +379,7 @@ export class MangaService {
             language: metadata.language.trim().toLowerCase(),
           },
         });
-        await tx.mangaPage.createMany({
-          data: validated.map((page, i) => ({
-            chapterId: id,
-            order: i + 1,
-            bytes: new Uint8Array(page.buffer),
-            mime: page.mime,
-            width: page.width,
-            height: page.height,
-            hash: page.hash,
-          })),
-        });
+        await this.persistPages(tx, id, validated);
         await this.notifyNewChapter(
           tx,
           manga.id,
@@ -369,7 +391,7 @@ export class MangaService {
         await this.refreshManga(tx, manga.id);
         return created;
       },
-      { maxWait: 10_000, timeout: 30_000 },
+      { maxWait: 10_000, timeout: 120_000 },
     );
   }
 
