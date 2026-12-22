@@ -171,6 +171,7 @@ export class SettingsController {
   // ── Admin settings: user management (ADMIN, SUPERADMIN) ──────────────
 
   @Get('admin/users')
+  @Audit('LIST_USERS', 'User')
   @UseGuards(RolesGuard)
   @Roles('ADMIN', 'SUPERADMIN')
   @ApiOperation({ summary: 'Listar usuários (gerenciamento administrativo)' })
@@ -187,6 +188,7 @@ export class SettingsController {
   }
 
   @Get('admin/users/:id')
+  @Audit('VIEW_USER', 'User')
   @UseGuards(RolesGuard)
   @Roles('ADMIN', 'SUPERADMIN')
   @ApiOperation({

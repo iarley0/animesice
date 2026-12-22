@@ -157,7 +157,7 @@ export class JobsService {
     return this.prisma.$transaction(async (tx) => {
       let selected = [...unique.values()];
       if (maxPendingRepairs !== undefined) {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(991233, 2)`;
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(991233, 2)::text`;
         const pending = await tx.watchtowerJob.count({
           where: {
             type: 'REPAIR_EPISODE',

@@ -6,7 +6,7 @@
  * Anti-duplicação por anilistId (@unique no Anime). Ambíguos (sem match por
  * anilistId) vão p/ job de revisão admin.
  */
-import { Injectable } from '@nestjs/common';
+import { BadGatewayException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { normalizeAnimeTitle } from '@/common/anime-title';
@@ -92,7 +92,9 @@ export class SeasonDiscovery {
           '[WATCHTOWER] season discovery falhou:',
           err instanceof Error ? err.message : String(err),
         );
-        break;
+        throw new BadGatewayException(
+          'Falha ao consultar a temporada no AniList.',
+        );
       }
 
       const existing = await this.prisma.anime.findMany({

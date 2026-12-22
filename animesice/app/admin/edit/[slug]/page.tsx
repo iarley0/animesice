@@ -7,13 +7,13 @@ import { useAuth } from "@/lib/auth-context";
 import { api, ApiError } from "@/lib/api";
 import { isPrivileged } from "@/lib/role";
 import { formatAliasesForTextarea, parseAliasLines } from "@/lib/anime-aliases";
-import type { Anime, Genre } from "@/types";
+import type { Genre } from "@/types";
 
 export default function AdminEditAnimePage({ params }: { params: { slug: string } }) {
   const router = useRouter();
   const { user } = useAuth();
   const slug = params.slug;
-  const [anime, setAnime] = useState<Anime | null>(null);
+  const [anime, setAnime] = useState<Awaited<ReturnType<typeof api.adminGetAnime>> | null>(null);
   const [loadingAnime, setLoadingAnime] = useState(true);
   const [loadErr, setLoadErr] = useState<string | null>(null);
 
@@ -137,6 +137,23 @@ export default function AdminEditAnimePage({ params }: { params: { slug: string 
             ver no site
           </Link>
         </p>
+      )}
+
+      {anime && (
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <label>
+            <span className="sr-only">Editar episódio</span>
+            <select className="field" value="" disabled={!anime.episodes?.length} onChange={(e) => router.push(e.target.value)}>
+              <option value="" disabled>{anime.episodes?.length ? "Editar episódio" : "Sem episódios"}</option>
+              {anime.episodes?.map(({ season, number }) => (
+                <option key={`${season}-${number}`} value={`/admin/episode/${slug}/${number}?season=${season}`}>
+                  T{season} · EP {number}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Link href={`/admin/create-episode/${slug}`} className="btn-ghost">Criar episódio</Link>
+        </div>
       )}
 
       {loadingAnime ? (

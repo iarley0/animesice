@@ -3,16 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { api, ApiError } from "@/lib/api";
-import { isPrivileged } from "@/lib/role";
 import type { AuditLogItem } from "@/lib/api";
 
-const RESOURCE_TYPES = ["User", "AdminAuditLog", "Report", "ModerationAction"];
+const RESOURCE_TYPES = ["User", "AdminAuditLog", "Episode"];
 type AuditTab = "access" | "mutations";
 
 const LOAD_TIMEOUT_MS = 15000;
 
 export default function AdminAuditPage() {
   const { user } = useAuth();
+  const isSuperadmin = user?.role === "SUPERADMIN";
   const [tab, setTab] = useState<AuditTab>("access");
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,6 +27,7 @@ export default function AdminAuditPage() {
     abortRef.current = controller;
     const timer = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
     setLoading(true);
+    setLogs([]);
     setError(null);
     try {
       const data = tab === "access" ? await api.adminGetSensitiveAccess(resourceType, days, controller.signal) : await api.adminGetMutationLogs(days, controller.signal);
@@ -43,15 +44,17 @@ export default function AdminAuditPage() {
       }
     } finally {
       clearTimeout(timer);
-      abortRef.current = null;
-      setLoading(false);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setLoading(false);
+      }
     }
   }, [tab, resourceType, days]);
 
   useEffect(() => {
-    if (!isPrivileged(user)) return;
+    if (!isSuperadmin) return;
     loadLogs();
-  }, [user, loadLogs]);
+  }, [isSuperadmin, loadLogs]);
 
   useEffect(
     () => () => {
@@ -60,8 +63,6 @@ export default function AdminAuditPage() {
     },
     [],
   );
-
-  const isSuperadmin = user?.role === "SUPERADMIN";
 
   if (!isSuperadmin) {
     return <div className="mt-2 border border-signal/40 bg-signal/10 p-4 text-body-sm text-signal">Acesso restrito a SUPERADMIN.</div>;
@@ -87,7 +88,7 @@ export default function AdminAuditPage() {
         </button>
       </div>
 
-      {error && <div className="mt-4 border border-signal/40 bg-signal/10 p-3 text-body-sm text-signal">{error}</div>}
+      {error && <div role="alert" className="mt-4 border border-signal/40 bg-signal/10 p-3 text-body-sm text-signal">{error}</div>}
 
       <div className="mt-4 flex flex-wrap gap-3">
         {tab === "access" && (
@@ -120,7 +121,7 @@ export default function AdminAuditPage() {
 
       {loading ? (
         <div className="admin-empty mt-4">Carregando logs...</div>
-      ) : logs.length === 0 ? (
+      ) : error ? null : logs.length === 0 ? (
         <div className="admin-empty mt-4">Nenhum log encontrado no período.</div>
       ) : (
         <div className="mt-4 border border-hairline md:overflow-x-auto">
@@ -141,6 +142,7 @@ export default function AdminAuditPage() {
                 <tr key={log.id}>
                   <td data-label="Ação" className="text-ice">
                     {log.action}
+                    {log.status === "FAILED" && <span className="ml-2 badge badge-signal">Falhou</span>}
                   </td>
                   <td data-label="Recurso" className="text-mist">
                     {log.resourceType}

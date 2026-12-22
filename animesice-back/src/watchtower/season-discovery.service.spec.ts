@@ -108,10 +108,9 @@ describe('SeasonDiscovery', () => {
       expect(result).toBe(0);
     });
 
-    it('lida com falha na chamada AniList', async () => {
+    it('não relata sucesso quando a descoberta falha no AniList', async () => {
       m.anilist.seasonMedia.mockRejectedValue(new Error('API error'));
-      const result = await discovery.discover();
-      expect(result).toBe(0);
+      await expect(discovery.discover()).rejects.toMatchObject({ status: 502 });
     });
 
     it('lida com title fallback para native quando romaji e english são null', async () => {

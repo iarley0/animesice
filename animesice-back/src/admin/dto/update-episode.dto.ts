@@ -1,15 +1,15 @@
-import { IsOptional, IsString, IsNumber, Min } from 'class-validator';
+import { IsOptional, IsString, IsInt, Min } from 'class-validator';
 import { ApiProperty, PartialType } from '@nestjs/swagger';
 
 export class CreateEpisodeDto {
   @ApiProperty({ description: 'Número do episódio' })
-  @IsNumber()
+  @IsInt()
   @Min(1)
   number!: number;
 
   @ApiProperty({ required: false, default: 1, description: 'Temporada' })
   @IsOptional()
-  @IsNumber()
+  @IsInt()
   @Min(1)
   season?: number;
 

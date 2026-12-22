@@ -272,6 +272,12 @@ describe('AdminService', () => {
       const result = await service.getAnimeForAdmin('naruto');
 
       expect(result.published).toBe(false);
+      expect(prisma.anime.findUnique.mock.calls[0][0].include.episodes).toEqual(
+        {
+          select: { season: true, number: true },
+          orderBy: [{ season: 'asc' }, { number: 'asc' }],
+        },
+      );
       // A rota admin de leitura não pode filtrar published, senão o painel não reabre desabilitados.
       expect(prisma.anime.findUnique.mock.calls[0][0].where).toEqual({
         slug: 'naruto',

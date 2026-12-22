@@ -40,6 +40,8 @@ export class AuditInterceptor implements NestInterceptor {
     }
 
     const { action, resourceType } = auditMetadata;
+    const resourceId =
+      typeof req.params?.id === 'string' ? req.params.id : undefined;
     let dataAccessed = 0;
 
     return next.handle().pipe(
@@ -69,7 +71,7 @@ export class AuditInterceptor implements NestInterceptor {
             action,
             resourceType,
             req,
-            undefined,
+            resourceId,
             dataAccessed,
           )
           .catch((error) => {
@@ -79,7 +81,14 @@ export class AuditInterceptor implements NestInterceptor {
       catchError((error) => {
         // Log de erro da auditoria
         this.auditService
-          .logError(user.id, action, resourceType, req, error as Error)
+          .logError(
+            user.id,
+            action,
+            resourceType,
+            req,
+            error as Error,
+            resourceId,
+          )
           .catch((auditError) => {
             console.error('Audit error log failed:', auditError);
           });

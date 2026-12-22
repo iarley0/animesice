@@ -18,6 +18,7 @@ import {
   Body,
   Controller,
   Get,
+  NotFoundException,
   Optional,
   Param,
   Post,
@@ -32,6 +33,7 @@ import { Roles } from '@/auth/roles.decorators';
 import { Audit } from '@/auth/decorators/audit.decorator';
 import type { AuthenticatedRequest } from '@/common/interfaces/request.interface';
 import { PrismaService } from '@/prisma/prisma.service';
+import { JOB_TYPE, PRIORITY } from './watchtower.types';
 import { JobsService } from './jobs.service';
 import { ReleaseMonitor } from './release-monitor.service';
 import { SeasonDiscovery } from './season-discovery.service';
@@ -47,6 +49,7 @@ import {
   RejectReconciliationDto,
   RepairSweepDto,
   ScanAllDto,
+  SyncSchedulesDto,
   ToggleSourceDto,
 } from './dto/watchtower-reconcile.dto';
 
@@ -70,11 +73,17 @@ export class WatchtowerController {
   @Get('status')
   @ApiOperation({ summary: 'Status da fila e saúde das fontes' })
   async status() {
-    const [jobStats, sources] = await Promise.all([
+    const [jobStats, sources, retryableJobs] = await Promise.all([
       this.jobs.stats(),
       this.prisma.watchtowerSourceHealth.findMany(),
+      this.prisma.watchtowerJob.findMany({
+        where: { status: { in: ['DEAD', 'FAILED'] } },
+        select: { id: true, type: true, status: true },
+        orderBy: { updatedAt: 'desc' },
+        take: 10,
+      }),
     ]);
-    return { jobs: jobStats, sources };
+    return { jobs: jobStats, sources, retryableJobs };
   }
 
   @Post('check/:slug')
@@ -84,7 +93,7 @@ export class WatchtowerController {
       where: { slug },
       select: { id: true, title: true },
     });
-    if (!anime) return { error: 'Anime não encontrado' };
+    if (!anime) throw new NotFoundException('Anime não encontrado.');
     const enqueued = await this.release.checkOne(anime.id);
     return { anime: anime.title, enqueued };
   }
@@ -129,7 +138,17 @@ export class WatchtowerController {
 
   @Post('discover')
   @ApiOperation({ summary: 'Força descoberta de temporada' })
-  async discover() {
+  async discover(@Query('queue') queue?: string) {
+    // O painel não precisa manter a conexão aberta durante a paginação do AniList.
+    if (queue === 'true' && process.env.WATCHTOWER_ENABLED === 'true') {
+      await this.jobs.enqueue({
+        type: JOB_TYPE.DISCOVER_SEASON,
+        dedupeKey: 'discover-season',
+        payload: {},
+        priority: PRIORITY.DISCOVER_SEASON,
+      });
+      return { queued: true };
+    }
     const created = await this.season.discover();
     return { created };
   }
@@ -160,8 +179,8 @@ export class WatchtowerController {
 
   @Post('sync-schedules')
   @ApiOperation({ summary: 'Força sync de horários fixos (AnimeSchedule)' })
-  async syncSchedules() {
-    const synced = await this.schedule.syncSchedules();
+  async syncSchedules(@Body() body?: SyncSchedulesDto) {
+    const synced = await this.schedule.syncSchedules(body);
     return { synced };
   }
 

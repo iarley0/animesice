@@ -23,12 +23,12 @@ describe('AuditInterceptor', () => {
 
   afterEach(() => jest.clearAllMocks());
 
-  function buildContext(user?: Record<string, unknown>): any {
+  function buildContext(user?: Record<string, unknown>, params = {}): any {
     return {
       getHandler: () => ({}),
       getClass: () => ({}),
       switchToHttp: () => ({
-        getRequest: () => (user !== undefined ? { user } : ({} as any)),
+        getRequest: () => (user !== undefined ? { user, params } : ({} as any)),
       }),
     } as any;
   }
@@ -166,7 +166,10 @@ describe('AuditInterceptor', () => {
 
     await expect(
       lastValueFrom(
-        interceptor.intercept(buildContext({ id: 'admin-1' }), next as any),
+        interceptor.intercept(
+          buildContext({ id: 'admin-1' }, { id: 'target' }),
+          next as any,
+        ),
       ),
     ).rejects.toBe(error);
 
@@ -176,6 +179,7 @@ describe('AuditInterceptor', () => {
       'User',
       expect.anything(),
       error,
+      'target',
     );
   });
 

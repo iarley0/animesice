@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import Link from "@/runtime/link";
 import { useAuth } from "@/lib/auth-context";
 import { api, ApiError } from "@/lib/api";
@@ -23,30 +23,32 @@ export default function AdminCatalogoPage() {
   const [deleting, setDeleting] = useState<string | null>(null);
   const [confirmSlug, setConfirmSlug] = useState<string | null>(null);
 
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const loadAnimes = useCallback((targetPage: number, targetSearch: string) => {
-    api
-      .adminListAnimes(targetPage, PAGE_SIZE, targetSearch || undefined)
-      .then((res) => {
-        setAnimes(res.data);
-        setMeta(res.meta);
-      })
-      .catch((e) => setError(e instanceof ApiError ? e.message : "Erro ao carregar animes."));
-  }, []);
+  const [revision, reload] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
     if (!isPrivileged(user)) return;
-    loadAnimes(page, search);
-  }, [user, page, loadAnimes, search]);
+    let active = true;
+    setError(null);
+    const timer = setTimeout(() => {
+      api.adminListAnimes(page, PAGE_SIZE, search || undefined)
+        .then((res) => {
+          if (!active) return;
+          setAnimes(res.data);
+          setMeta(res.meta);
+        })
+        .catch((e) => {
+          if (active) setError(e instanceof ApiError ? e.message : "Erro ao carregar animes.");
+        });
+    }, search ? 350 : 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [user, page, search, revision]);
 
   function handleSearchChange(value: string) {
     setSearch(value);
     setPage(1);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      loadAnimes(1, value);
-    }, 350);
   }
 
   async function deleteAnime(slug: string) {
@@ -56,7 +58,8 @@ export default function AdminCatalogoPage() {
       await api.adminDeleteAnime(slug);
       await api.revalidateAdminCache(slug);
       setConfirmSlug(null);
-      loadAnimes(page, search);
+      if (animes.length === 1 && page > 1) setPage(page - 1);
+      else reload();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Erro ao deletar anime.");
     } finally {
@@ -116,7 +119,7 @@ export default function AdminCatalogoPage() {
                 {animes.map((a) => (
                   <tr key={a.id} className="border-b border-hairline/60 align-middle">
                     <td data-label="Título" className="py-2 pr-4 text-mist">
-                      <Link href={`/admin/episode/${a.slug}/1`} className="transition-colors hover:text-ice" title={`Editar episódios de ${a.title}`}>
+                      <Link href={`/admin/edit/${a.slug}`} className="transition-colors hover:text-ice" title={`Editar episódios de ${a.title}`}>
                         {a.title}
                       </Link>
                     </td>

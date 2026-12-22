@@ -381,7 +381,6 @@ export function isProxyEmbed(url: string): boolean {
 
 /**
  * Extrai mensagem de erro do shape `{ message: string | string[] }` do backend.
- * Pura e testável — usado por request + adminUploadVideo.
  */
 export function readErrorMessage(
   data: unknown,
@@ -900,7 +899,10 @@ export const api = {
     }),
 
   adminGetAnime: (slug: string) =>
-    request<Anime & { _count: { episodes: number } }>(`/admin/anime/${slug}`),
+    request<Omit<Anime, "episodes"> & {
+      _count: { episodes: number };
+      episodes: Pick<Episode, "season" | "number">[];
+    }>(`/admin/anime/${slug}`),
 
   adminCreateExternalAnime: (
     url: string,
@@ -1011,33 +1013,6 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-
-  adminUploadVideo: async (
-    slug: string,
-    number: number,
-    file: File,
-    season?: number,
-  ): Promise<Episode> => {
-    const formData = new FormData();
-    formData.append("file", file);
-
-    const qs = season && season > 1 ? `?season=${season}` : "";
-    const res = await fetch(
-      `${API_URL}/admin/episode/${slug}/${number}/upload${qs}`,
-      {
-        method: "POST",
-        credentials: "include",
-        body: formData,
-      },
-    );
-
-    if (!res.ok) {
-      const data = await res.json().catch(() => null);
-      throw new ApiError(res.status, readErrorMessage(data));
-    }
-
-    return (await res.json()) as Episode;
-  },
 
   // --- Comments ---
   listAnimeComments: (animeId: string, page = 1, limit = 50) =>
@@ -1620,7 +1595,7 @@ export const api = {
     ),
 
   watchtowerCheck: (slug: string) =>
-    request<{ anime: string; enqueued: boolean }>(
+    request<{ anime: string; enqueued: number }>(
       `/admin/watchtower/check/${encodeURIComponent(slug)}`,
       { method: "POST" },
     ),
@@ -1637,7 +1612,7 @@ export const api = {
     ),
 
   watchtowerDiscover: () =>
-    request<{ created: number }>(`/admin/watchtower/discover`, {
+    request<{ queued: true } | { created: number }>(`/admin/watchtower/discover?queue=true`, {
       method: "POST",
     }),
 
@@ -1647,7 +1622,7 @@ export const api = {
     }),
 
   watchtowerScanAll: (force = false) =>
-    request<{ enqueued: number; skipped: number }>(
+    request<{ scanned: number; enqueued: number }>(
       `/admin/watchtower/scan-all`,
       { method: "POST", body: JSON.stringify({ force }) },
     ),
@@ -1657,10 +1632,11 @@ export const api = {
       method: "POST",
     }),
 
-  watchtowerSyncSchedules: () =>
-    request<{ synced: number }>(`/admin/watchtower/sync-schedules`, {
-      method: "POST",
-    }),
+  watchtowerSyncSchedules: (afterId?: string) =>
+    request<{ synced: { synced: number; continued: boolean; nextAfterId: string | null } }>(
+      `/admin/watchtower/sync-schedules`,
+      { method: "POST", body: JSON.stringify({ afterId }) },
+    ),
 
   // --- Admin: create genre ---
   adminCreateGenre: (body: { slug: string; name: string }) =>
@@ -2801,7 +2777,8 @@ export interface AuditLogItem {
   id: string;
   action: string;
   resourceType: string;
-  resourceId?: string;
+  resourceId: string | null;
+  status: string;
   admin: {
     email: string;
     role: string;
@@ -2811,11 +2788,11 @@ export interface AuditLogItem {
 }
 
 export interface WatchtowerJobStats {
-  pending: number;
-  running: number;
-  completed: number;
-  failed: number;
-  dead: number;
+  PENDING?: number;
+  RUNNING?: number;
+  DONE?: number;
+  FAILED?: number;
+  DEAD?: number;
 }
 
 export interface WatchtowerSourceHealth {
@@ -2834,5 +2811,6 @@ export interface WatchtowerSourceHealth {
 
 export interface WatchtowerStatus {
   jobs: WatchtowerJobStats;
+  retryableJobs?: { id: string; type: string; status: "DEAD" | "FAILED" }[];
   sources: WatchtowerSourceHealth[];
 }

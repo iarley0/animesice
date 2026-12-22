@@ -3,19 +3,20 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { api, ApiError } from "@/lib/api";
-import { isPrivileged } from "@/lib/role";
 import type { WatchtowerStatus } from "@/lib/api";
 
 const LOAD_TIMEOUT_MS = 15000;
 
 export default function AdminWatchtowerPage() {
   const { user } = useAuth();
+  const isSuperadmin = user?.role === "SUPERADMIN";
   const [status, setStatus] = useState<WatchtowerStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [actioning, setActioning] = useState(false);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const [checkSlug, setCheckSlug] = useState("");
+  const [syncCursor, setSyncCursor] = useState<string>();
   const [scanForce, setScanForce] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -41,15 +42,17 @@ export default function AdminWatchtowerPage() {
       }
     } finally {
       clearTimeout(timer);
-      abortRef.current = null;
-      setLoading(false);
+      if (abortRef.current === controller) {
+        abortRef.current = null;
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (!isPrivileged(user)) return;
+    if (!isSuperadmin) return;
     loadStatus();
-  }, [user, loadStatus]);
+  }, [isSuperadmin, loadStatus]);
 
   // Aborta request pendente ao desmontar — evita setState após unmount.
   useEffect(
@@ -81,7 +84,7 @@ export default function AdminWatchtowerPage() {
       const data = await api.watchtowerCheck(checkSlug.trim());
       return {
         data,
-        msg: `Check: ${data.anime} — ${data.enqueued ? "enfileirado" : "não enfileirado"}`,
+        msg: `Check: ${data.anime} — ${data.enqueued} job(s) enfileirado(s).`,
       };
     });
   }
@@ -111,7 +114,7 @@ export default function AdminWatchtowerPage() {
       const res = await api.watchtowerDiscover();
       return {
         data: res,
-        msg: `Temporada: ${res.created} anime(s) descoberto(s).`,
+        msg: "queued" in res ? "Descoberta de temporada na fila ou em execução." : `Temporada: ${res.created} anime(s) descoberto(s).`,
       };
     });
   }
@@ -131,7 +134,7 @@ export default function AdminWatchtowerPage() {
       const res = await api.watchtowerScanAll(scanForce);
       return {
         data: res,
-        msg: `Scan: ${res.enqueued} enfileirado(s), ${res.skipped} pulado(s).`,
+        msg: `Scan: ${res.scanned} analisado(s), ${res.enqueued} enfileirado(s).`,
       };
     });
   }
@@ -148,15 +151,14 @@ export default function AdminWatchtowerPage() {
 
   async function handleSyncSchedules() {
     await runAction("sync-schedules", async () => {
-      const res = await api.watchtowerSyncSchedules();
+      const { synced } = await api.watchtowerSyncSchedules(syncCursor);
+      setSyncCursor(synced.nextAfterId ?? undefined);
       return {
-        data: res,
-        msg: `Sync: ${res.synced} anime(s) com horário fixo.`,
+        data: synced,
+        msg: `Sync: ${synced.synced} anime(s) sincronizado(s).${synced.continued ? " Há mais páginas." : ""}`,
       };
     });
   }
-
-  const isSuperadmin = user?.role === "SUPERADMIN";
 
   if (!isSuperadmin) {
     return <div className="mt-2 border border-signal/40 bg-signal/10 p-4 text-body-sm text-signal">Acesso restrito a SUPERADMIN.</div>;
@@ -167,38 +169,41 @@ export default function AdminWatchtowerPage() {
     ? [
         {
           label: "Pendentes",
-          value: jobStats.pending ?? 0,
+          value: jobStats.PENDING ?? 0,
           color: "text-snow",
         },
-        { label: "Rodando", value: jobStats.running ?? 0, color: "text-ice" },
+        { label: "Rodando", value: jobStats.RUNNING ?? 0, color: "text-ice" },
         {
           label: "Concluídos",
-          value: jobStats.completed ?? 0,
+          value: jobStats.DONE ?? 0,
           color: "text-ice/60",
         },
         {
           label: "Falhados",
-          value: jobStats.failed ?? 0,
+          value: jobStats.FAILED ?? 0,
           color: "text-signal",
         },
-        { label: "Mortos", value: jobStats.dead ?? 0, color: "text-signal" },
+        { label: "Mortos", value: jobStats.DEAD ?? 0, color: "text-signal" },
       ]
     : [];
 
   return (
     <>
-      <div className="mb-2 flex items-center gap-3">
+      <div className="mb-2 flex flex-wrap items-center gap-3">
         <h1 className="font-display text-display-xl text-snow">Watchtower</h1>
         <span className="badge badge-ice">
           <span className="badge-dot bg-ice animate-blink" />
           Monitoramento
         </span>
+        <button type="button" onClick={loadStatus} disabled={loading || actioning} className="btn-ghost btn-sm">
+          Atualizar status
+        </button>
       </div>
       <p className="text-body-sm text-mist">Fila de jobs, fontes de conteúdo e operações de varredura.</p>
 
-      {error && <div className="mt-4 border border-signal/40 bg-signal/10 p-3 text-body-sm text-signal">{error}</div>}
+      {error && <div role="alert" className="mt-4 border border-signal/40 bg-signal/10 p-3 text-body-sm text-signal">{error}</div>}
 
-      {actionMsg && <div className="mt-4 border border-ice/40 bg-ice/10 p-3 text-body-sm text-ice">{actionMsg}</div>}
+      {actionMsg && <div role="status" className="mt-4 border border-ice/40 bg-ice/10 p-3 text-body-sm text-ice">{actionMsg}</div>}
 
       {loading ? (
         <div className="admin-empty mt-4">Carregando status...</div>
@@ -216,6 +221,20 @@ export default function AdminWatchtowerPage() {
               ))}
             </div>
           </section>
+
+          {!!status.retryableJobs?.length && (
+            <section className="mt-6">
+              <h2 className="shelf-label">Falhas recentes</h2>
+              {status.retryableJobs.map((job) => (
+                <div key={job.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline py-2">
+                  <code className="break-all text-caption text-mist">{job.type} · {job.status} · {job.id}</code>
+                  <button type="button" onClick={() => handleRetry(job.id)} disabled={actioning} className="btn-ghost" aria-label={`Reenfileirar ${job.type} ${job.id}`}>
+                    Reenfileirar
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
 
           {/* Fontes de conteúdo */}
           <section className="mt-6">
@@ -314,7 +333,7 @@ export default function AdminWatchtowerPage() {
             {/* Descoberta de temporada */}
             <div className="admin-card mt-3 p-4">
               <h3 className="font-mono text-caption uppercase tracking-wider text-mist">Descoberta de temporada</h3>
-              <p className="mt-1 text-caption text-mist">Busca novos episódios/temporadas nas fontes.</p>
+              <p className="mt-1 text-caption text-mist">Busca animes da temporada atual no AniList e enfileira episódios já exibidos.</p>
               <button onClick={handleDiscover} disabled={actioning} className="btn-ice mt-3">
                 {actioning ? "..." : "Forçar descoberta"}
               </button>
@@ -334,7 +353,7 @@ export default function AdminWatchtowerPage() {
               <h3 className="font-mono text-caption uppercase tracking-wider text-mist">Sincronizar horários (calendário)</h3>
               <p className="mt-1 text-caption text-mist">Deriva dia + hora fixa de exibição e preenche o calendário semanal.</p>
               <button onClick={handleSyncSchedules} disabled={actioning} className="btn-ice mt-3">
-                {actioning ? "..." : "Sincronizar"}
+                {actioning ? "..." : syncCursor ? "Continuar sincronização" : "Sincronizar"}
               </button>
             </div>
 

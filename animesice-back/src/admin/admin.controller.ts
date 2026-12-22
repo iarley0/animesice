@@ -126,12 +126,13 @@ export class AdminController {
   getEpisode(
     @Param('slug') slug: string,
     @Param('number', ParseIntPipe) number: number,
-    @Query('season') season: string | undefined,
+    @Query('season', new ParseIntPipe({ optional: true }))
+    season: number | undefined,
   ) {
     return this.episodeService.findByAnimeSlugAndNumber(
       slug,
       number,
-      season ? parseInt(season, 10) || 1 : 1,
+      season ?? 1,
       true,
     );
   }
@@ -149,15 +150,11 @@ export class AdminController {
   updateEpisode(
     @Param('slug') slug: string,
     @Param('number', ParseIntPipe) number: number,
-    @Query('season') season: string | undefined,
+    @Query('season', new ParseIntPipe({ optional: true }))
+    season: number | undefined,
     @Body() dto: UpdateEpisodeDto,
   ) {
-    return this.adminService.updateEpisode(
-      slug,
-      number,
-      dto,
-      season ? parseInt(season, 10) || 1 : 1,
-    );
+    return this.adminService.updateEpisode(slug, number, dto, season ?? 1);
   }
 
   @Delete('episode/:slug/:number')
@@ -166,13 +163,10 @@ export class AdminController {
   deleteEpisode(
     @Param('slug') slug: string,
     @Param('number', ParseIntPipe) number: number,
-    @Query('season') season: string | undefined,
+    @Query('season', new ParseIntPipe({ optional: true }))
+    season: number | undefined,
   ) {
-    return this.adminService.deleteEpisode(
-      slug,
-      number,
-      season ? parseInt(season, 10) || 1 : 1,
-    );
+    return this.adminService.deleteEpisode(slug, number, season ?? 1);
   }
 
   // --- Genre --------------------------------------------------------------

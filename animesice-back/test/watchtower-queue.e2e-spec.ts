@@ -3,6 +3,24 @@ import { JOB_TYPE } from '@/watchtower/watchtower.types';
 import { getPrismaService } from './setup/e2e.setup';
 
 describe('Watchtower queue concurrency (e2e)', () => {
+  it('respects the repair backlog cap while holding the PostgreSQL lock', async () => {
+    const prisma = getPrismaService();
+    const jobs = new JobsService(prisma);
+    const dedupeKey = crypto.randomUUID();
+    const repair = { type: JOB_TYPE.REPAIR_EPISODE, dedupeKey, payload: {} };
+    const pending = await prisma.watchtowerJob.count({
+      where: { type: repair.type, status: { in: ['PENDING', 'RUNNING'] } },
+    });
+    try {
+      await expect(jobs.enqueueMany([repair], pending)).resolves.toEqual([]);
+      await expect(jobs.enqueueMany([repair], pending + 1)).resolves.toEqual([
+        dedupeKey,
+      ]);
+    } finally {
+      await prisma.watchtowerJob.deleteMany({ where: { dedupeKey } });
+    }
+  });
+
   it.each([
     {
       scrapeAge: 10,
