@@ -810,6 +810,8 @@ export class CatalogScanner implements OnModuleInit {
           distinctAnilistIds.size > 1 ||
           (semanticMatchesForSeason.length > 1 &&
             distinctAnilistIds.size === 0);
+        let approvedTarget: { id: string; slug: string } | undefined;
+        let approvedTargetMissing = false;
         if (isAmbiguousSemanticMatch) {
           const reviewPayload = {
             bestScore: null,
@@ -822,6 +824,7 @@ export class CatalogScanner implements OnModuleInit {
             incomingSnapshot: {
               sourceId,
               sourceSlug: seriesSlug,
+              sourceUrl: externalUrl,
               baseSlug: baseAnime.slug,
               siblingSlug,
               season: seasonNum,
@@ -870,6 +873,11 @@ export class CatalogScanner implements OnModuleInit {
                     scopeKey,
                     status: { in: ['REJECTED', 'APPROVED'] },
                   },
+                  orderBy: [
+                    { resolvedAt: { sort: 'desc', nulls: 'last' } },
+                    { createdAt: 'desc' },
+                    { id: 'desc' },
+                  ],
                   select: {
                     id: true,
                     status: true,
@@ -878,23 +886,45 @@ export class CatalogScanner implements OnModuleInit {
                     reason: true,
                   },
                 });
-                const sameApproved =
-                  lastResolved?.status === 'APPROVED' &&
-                  Boolean(lastResolved.selectedExternalId);
+                if (lastResolved?.status === 'APPROVED') {
+                  const selectedId =
+                    typeof lastResolved.selectedExternalId === 'string'
+                      ? lastResolved.selectedExternalId.trim()
+                      : '';
+                  if (selectedId) {
+                    approvedTarget = semanticMatchesForSeason.find(
+                      (candidate) => candidate.id === selectedId,
+                    );
+                    if (!approvedTarget) {
+                      const selected = await this.prisma.anime.findUnique({
+                        where: { id: selectedId },
+                        select: { id: true, slug: true },
+                      });
+                      if (selected) {
+                        approvedTarget = selected;
+                      } else {
+                        approvedTargetMissing = true;
+                      }
+                    }
+                  } else {
+                    approvedTargetMissing = true;
+                  }
+                }
                 const sameRejectedCondition =
                   lastResolved?.status === 'REJECTED' &&
                   lastResolved.reason === reviewPayload.reason &&
                   JSON.stringify(lastResolved.candidates) ===
                     JSON.stringify(reviewPayload.candidates);
-                if (sameApproved) {
+                if (sameRejectedCondition) {
+                  continue;
+                }
+                if (approvedTargetMissing) {
                   console.error(
-                    `[CATALOG] review APPROVED existente respeitado para ${animeId} (scope=${scopeKey}, target=${lastResolved.selectedExternalId})`,
+                    `[CATALOG] review APPROVED aponta para candidato ausente (${lastResolved?.selectedExternalId ?? '-'}) em ${animeId} (scope=${scopeKey}, season=${seasonNum})`,
                   );
-                } else if (sameRejectedCondition) {
-                  console.error(
-                    `[CATALOG] review REJECTED idêntico suprimido para ${animeId} (scope=${scopeKey}, season=${seasonNum})`,
-                  );
-                } else {
+                  continue;
+                }
+                if (!approvedTarget) {
                   await reviewModel.create({
                     data: {
                       animeId,
@@ -913,7 +943,7 @@ export class CatalogScanner implements OnModuleInit {
               );
             }
           }
-          continue;
+          if (!approvedTarget) continue;
         }
         const semanticMatch =
           semanticMatchesForSeason.length === 1
@@ -922,7 +952,7 @@ export class CatalogScanner implements OnModuleInit {
               ? anilistMatches[0]
               : null;
         let existing: { id: string; slug: string } | null =
-          semanticMatch ?? null;
+          approvedTarget ?? semanticMatch ?? null;
         if (!existing) {
           const slugCandidates = [
             ...new Set([

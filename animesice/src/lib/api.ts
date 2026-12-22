@@ -2858,7 +2858,7 @@ export interface WatchtowerStatus {
 }
 
 export interface WatchtowerReconciliationCandidate {
-  id: string;
+  id?: string;
   slug?: string;
   title?: string;
   anilistId?: number | null;

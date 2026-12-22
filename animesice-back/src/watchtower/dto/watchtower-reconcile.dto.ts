@@ -254,6 +254,7 @@ export class ResolveLocalReconciliationDto {
   @ApiProperty({ maxLength: 120 })
   @Transform(trimIfString)
   @IsString({ message: 'candidateAnimeId deve ser texto.' })
+  @MinLength(1)
   @MaxLength(120)
   candidateAnimeId!: string;
 }

@@ -50,6 +50,21 @@ export interface ListReviewsQuery {
 
 const PG_INT4_MAX = 2_147_483_647;
 const EXTERNAL_ID_PATTERN = /^[1-9]\d{0,9}$/;
+const SEASON_SCOPE_PATTERN = /^source:[^:]+:season:[1-9]\d*$/;
+
+function normalizeHttpUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+      ? trimmed
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function parsePositiveInt4(value: string): number | null {
   if (!EXTERNAL_ID_PATTERN.test(value)) return null;
@@ -656,8 +671,19 @@ export class ReconciliationService {
       const candidates = Array.isArray(review.candidates)
         ? (review.candidates as Array<{ id?: string }>)
         : [];
-      const inSnapshot = candidates.some((c) => c?.id === trimmedId);
-      if (!inSnapshot) {
+      const inSnapshot = candidates.some(
+        (c) =>
+          typeof c?.id === 'string' &&
+          c.id.trim().length > 0 &&
+          c.id.trim() === trimmedId,
+      );
+      const isSeasonReview =
+        review.scopeKey == null || SEASON_SCOPE_PATTERN.test(review.scopeKey);
+      if (
+        review.scopeKey === 'source:schedule-sync:global' ||
+        !isSeasonReview ||
+        !inSnapshot
+      ) {
         throw new BadRequestException(
           'candidateAnimeId não pertence aos candidatos desta revisão.',
         );
@@ -679,13 +705,7 @@ export class ReconciliationService {
         externalUrl?: string;
       };
       const externalUrl =
-        typeof snap.sourceUrl === 'string' &&
-        /^https?:\/\//i.test(snap.sourceUrl.trim())
-          ? snap.sourceUrl.trim()
-          : typeof snap.externalUrl === 'string' &&
-              /^https?:\/\//i.test(snap.externalUrl.trim())
-            ? snap.externalUrl.trim()
-            : snap.sourceSlug;
+        normalizeHttpUrl(snap.sourceUrl) ?? normalizeHttpUrl(snap.externalUrl);
       const season =
         typeof snap.season === 'number' && snap.season > 0 ? snap.season : null;
 
@@ -706,7 +726,7 @@ export class ReconciliationService {
         );
       }
 
-      if (snap.sourceId && snap.sourceSlug) {
+      if (snap.sourceId && snap.sourceSlug && externalUrl) {
         await tx.animeSource.upsert({
           where: {
             animeId_sourceId: {
@@ -715,6 +735,7 @@ export class ReconciliationService {
             },
           },
           update: {
+            externalUrl,
             externalKey: snap.sourceSlug,
             audio: targetAnime.audio,
             confidence: 1,
@@ -724,7 +745,7 @@ export class ReconciliationService {
           create: {
             animeId: targetAnime.id,
             sourceId: snap.sourceId,
-            externalUrl: externalUrl ?? snap.sourceSlug,
+            externalUrl,
             externalKey: snap.sourceSlug,
             audio: targetAnime.audio,
             confidence: 1,

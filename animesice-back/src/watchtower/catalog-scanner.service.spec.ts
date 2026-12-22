@@ -1,5 +1,5 @@
 import { CatalogScanner } from './catalog-scanner.service';
-import { JOB_TYPE } from './watchtower.types';
+import { JOB_TYPE, extractJobKey, PRIORITY } from './watchtower.types';
 
 function makeMocks() {
   return {
@@ -1148,6 +1148,61 @@ describe('CatalogScanner', () => {
       definitiveMissing: false,
     };
 
+    it('encaminha a temporada aprovada ao candidato local e só extrai faltantes', async () => {
+      const findFirst = jest
+        .fn()
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({
+          status: 'APPROVED',
+          selectedExternalId: 'chosen',
+        });
+      const create = jest.fn();
+      (m.prisma as any).reconciliationReview = { findFirst, create };
+      jest.spyOn(scanner, 'scanAnimeResolved').mockResolvedValue({
+        ...season2Scan,
+        entries: [
+          ...season2Scan.entries,
+          { season: 2, episode: 2, url: 'https://meusanimes.blog/e/2/' },
+        ],
+      });
+      m.prisma.anime.findUnique.mockResolvedValueOnce(baseAnimeFixture);
+      m.prisma.anime.findMany.mockResolvedValueOnce([
+        { id: 'other', slug: 'other', title: 'Obra Exemplo 2', anilistId: 201 },
+        {
+          id: 'chosen',
+          slug: 'chosen-slug',
+          title: 'Obra Exemplo 2',
+          anilistId: 202,
+        },
+      ]);
+      m.prisma.episode.findMany.mockResolvedValueOnce([{ number: 1 }]);
+      await expect(
+        scanner.processScanCatalog('base-1', 'obra-exemplo'),
+      ).resolves.toEqual({ found: 2, missing: 1 });
+      expect(findFirst.mock.calls[1][0]).toMatchObject({
+        where: { scopeKey: 'source:meusanimes:season:2' },
+        orderBy: [
+          { resolvedAt: { sort: 'desc', nulls: 'last' } },
+          { createdAt: 'desc' },
+          { id: 'desc' },
+        ],
+      });
+      expect(create).not.toHaveBeenCalled();
+      expect(m.jobs.enqueue).toHaveBeenCalledTimes(1);
+      expect(m.jobs.enqueue).toHaveBeenCalledWith({
+        type: JOB_TYPE.EXTRACT_EPISODE,
+        dedupeKey: extractJobKey('chosen', 1, 2),
+        priority: PRIORITY.EXTRACT,
+        payload: {
+          animeId: 'chosen',
+          slug: 'chosen-slug',
+          episodeNumber: 2,
+          season: 1,
+          episodeUrl: 'https://meusanimes.blog/e/2/',
+        },
+      });
+    });
+
     it('não cria duplicata e enfileira reconciliationReview quando há anilistIds conflitantes', async () => {
       const reviewFindFirst = jest.fn().mockResolvedValue(null);
       const reviewCreate = jest.fn().mockResolvedValue({});
@@ -1185,6 +1240,9 @@ describe('CatalogScanner', () => {
             animeId: 'base-1',
             provider: 'ANILIST',
             status: 'PENDING',
+            incomingSnapshot: expect.objectContaining({
+              sourceUrl: 'https://meusanimes.blog/a/obra-exemplo/',
+            }),
             reason: 'conflicting_anilist_ids_for_season_candidate',
           }),
         }),

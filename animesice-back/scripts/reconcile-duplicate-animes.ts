@@ -1,7 +1,14 @@
 import 'dotenv/config';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  openSync,
+  readFileSync,
+  writeSync,
+} from 'node:fs';
 import { resolve } from 'node:path';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { Pool } from 'pg';
 import { normalizeAnimeTitle } from '../src/common/anime-title';
@@ -46,6 +53,36 @@ export interface DuplicateGroupReport {
   }>;
 }
 
+type JsonRow = Record<string, unknown>;
+
+function toJsonRow(value: unknown): JsonRow {
+  return JSON.parse(
+    JSON.stringify(value, (_key, val: unknown) =>
+      typeof val === 'bigint' ? val.toString() : val,
+    ),
+  ) as JsonRow;
+}
+
+function omitKeys(row: JsonRow, keys: string[]): JsonRow {
+  const out: JsonRow = { ...row };
+  for (const key of keys) delete out[key];
+  return out;
+}
+
+function writeAuditDurably(filePath: string, content: string): void {
+  const fd = openSync(filePath, 'w');
+  try {
+    const buffer = Buffer.from(content, 'utf8');
+    let offset = 0;
+    while (offset < buffer.length) {
+      offset += writeSync(fd, buffer, offset, buffer.length - offset);
+    }
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export interface ReconcileMergeSnapshot {
   groupKey: string;
   canonicalId: string;
@@ -57,6 +94,7 @@ export interface ReconcileMergeSnapshot {
     anilistId: number | null;
     malId: number | null;
   };
+  canonicalFullRow?: JsonRow;
   canonicalUpdated: {
     anilistId?: number | null;
     malId?: number | null;
@@ -67,28 +105,42 @@ export interface ReconcileMergeSnapshot {
     anilistId: number | null;
     malId: number | null;
   };
+  duplicateFullRow?: JsonRow;
   snapshots: {
-    episodes: Array<{ id: string; animeId: string; season: number; number: number }>;
-    comments: Array<{ id: string; animeId: string | null }>;
-    episodeViews: Array<{ id: string; animeId: string }>;
+    episodes: Array<{
+      id: string;
+      animeId: string;
+      season: number;
+      number: number;
+      fullRow?: JsonRow;
+    }>;
+    comments: Array<{ id: string; animeId: string | null; fullRow?: JsonRow }>;
+    episodeViews: Array<{
+      id: string;
+      animeId: string;
+      fullRow?: JsonRow;
+    }>;
     animeSchedules: Array<{
       id: string;
       animeId: string;
       dayOfWeek: number;
       time: string | null;
       action: 'moved' | 'deleted';
+      fullRow?: JsonRow;
     }>;
     favorites: Array<{
       userId: string;
       animeId: string;
       createdAt: string;
       action: 'moved' | 'deleted';
+      fullRow?: JsonRow;
     }>;
     communityListItems: Array<{
       id: string;
       listId: string;
       animeId: string;
       action: 'moved' | 'deleted';
+      fullRow?: JsonRow;
     }>;
     ratings: Array<{
       userId: string;
@@ -96,12 +148,14 @@ export interface ReconcileMergeSnapshot {
       score: number;
       updatedAt: string;
       action: 'moved' | 'deleted';
+      fullRow?: JsonRow;
       canonicalBefore?: {
         userId: string;
         animeId: string;
         score: number;
         updatedAt: string;
       };
+      canonicalFullRow?: JsonRow;
     }>;
     userAnimeLists: Array<{
       userId: string;
@@ -110,8 +164,13 @@ export interface ReconcileMergeSnapshot {
       score: number | null;
       notes: string | null;
       episodesWatched: number;
+      rewatchCount: number;
+      private: boolean;
+      startedAt: string | null;
+      completedAt: string | null;
       updatedAt: string;
       action: 'moved' | 'deleted';
+      fullRow?: JsonRow;
       canonicalBefore?: {
         userId: string;
         animeId: string;
@@ -119,8 +178,13 @@ export interface ReconcileMergeSnapshot {
         score: number | null;
         notes: string | null;
         episodesWatched: number;
+        rewatchCount: number;
+        private: boolean;
+        startedAt: string | null;
+        completedAt: string | null;
         updatedAt: string;
       };
+      canonicalFullRow?: JsonRow;
     }>;
     animeSources: Array<{
       id: string;
@@ -128,6 +192,7 @@ export interface ReconcileMergeSnapshot {
       sourceId: string;
       externalKey: string | null;
       action: 'moved' | 'deleted';
+      fullRow?: JsonRow;
     }>;
     animeExternalIds: Array<{
       id: string;
@@ -136,6 +201,7 @@ export interface ReconcileMergeSnapshot {
       externalId: string;
       relation: string;
       action: 'moved' | 'deleted';
+      fullRow?: JsonRow;
     }>;
     animeAliases: Array<{
       id: string;
@@ -143,6 +209,7 @@ export interface ReconcileMergeSnapshot {
       locale: string;
       title: string;
       action: 'moved' | 'deleted';
+      fullRow?: JsonRow;
     }>;
     reconciliationReviews: Array<{
       id: string;
@@ -151,34 +218,41 @@ export interface ReconcileMergeSnapshot {
       scopeKey: string;
       status: string;
       action: 'moved' | 'deleted';
+      fullRow?: JsonRow;
     }>;
-    posts: Array<{ id: string; animeId: string | null }>;
+    posts: Array<{ id: string; animeId: string | null; fullRow?: JsonRow }>;
     gachaAnimeRelationCandidateSources: Array<{
       id: string;
       sourceAnimeId: string | null;
+      fullRow?: JsonRow;
     }>;
     gachaAnimeRelationCandidateTargets: Array<{
       id: string;
       targetAnimeId: string | null;
+      fullRow?: JsonRow;
     }>;
     gachaSetAnime: Array<{
       animeId: string;
       gachaSetId: string;
       action: 'moved' | 'deleted';
+      fullRow?: JsonRow;
     }>;
     cardAnimeAppearances: Array<{
       cardId: string;
       animeId: string;
       action: 'moved' | 'deleted';
+      fullRow?: JsonRow;
     }>;
-    cards: Array<{ id: string; animeId: string | null }>;
+    cards: Array<{ id: string; animeId: string | null; fullRow?: JsonRow }>;
     gachaSetWishlists: Array<{
       id: string;
       userId: string;
       animeId: string | null;
       action: 'moved' | 'deleted';
+      fullRow?: JsonRow;
     }>;
     genres: Array<{ id: string }>;
+    genresCanonical?: Array<{ id: string }>;
   };
 }
 
@@ -193,7 +267,11 @@ export interface ReconcileAuditLog {
   conflictGroups: number;
   groups: DuplicateGroupReport[];
   appliedMerges: ReconcileMergeSnapshot[];
-  runtimeConflicts: Array<{ groupKey: string; duplicateId: string; reason: string }>;
+  runtimeConflicts: Array<{
+    groupKey: string;
+    duplicateId: string;
+    reason: string;
+  }>;
 }
 
 /**
@@ -283,10 +361,11 @@ export function buildDuplicateReport(
       (d) => !d.published && d.episodeCount === 0,
     );
     if (canonical!.published && allDuplicatesInactiveAndEmpty) {
+      // Classified optimistically; apply() re-validates remaining non-episode refs.
       reports.push({
         groupKey,
         action: 'SKIP_ALREADY_RECONCILED',
-        reason: 'duplicates_already_unpublished_and_empty',
+        reason: 'duplicates_already_unpublished_and_empty_needs_ref_check',
         canonicalId: canonical!.id,
         duplicateIds: duplicates.map((d) => d.id),
         candidates: mappedCandidates,
@@ -317,11 +396,87 @@ class GroupConflictError extends Error {
   }
 }
 
+type Tx = Prisma.TransactionClient;
+
+async function countNonEpisodeRefs(
+  tx: PrismaClient | Tx,
+  animeId: string,
+): Promise<number> {
+  const [
+    comments,
+    views,
+    schedules,
+    favorites,
+    listItems,
+    ratings,
+    userLists,
+    sources,
+    externalIds,
+    aliases,
+    reviews,
+    posts,
+    gachaSrc,
+    gachaTgt,
+    gachaSetAnime,
+    cardApps,
+    cards,
+    wishlists,
+    genreLinks,
+  ] = await Promise.all([
+    tx.comment.count({ where: { animeId } }),
+    tx.episodeView.count({ where: { animeId } }),
+    tx.animeSchedule.count({ where: { animeId } }),
+    tx.favorite.count({ where: { animeId } }),
+    tx.communityListItem.count({ where: { animeId } }),
+    tx.rating.count({ where: { animeId } }),
+    tx.userAnimeList.count({ where: { animeId } }),
+    tx.animeSource.count({ where: { animeId } }),
+    tx.animeExternalId.count({ where: { animeId } }),
+    tx.animeAlias.count({ where: { animeId } }),
+    tx.reconciliationReview.count({ where: { animeId } }),
+    tx.post.count({ where: { animeId } }),
+    tx.gachaAnimeRelationCandidate.count({ where: { sourceAnimeId: animeId } }),
+    tx.gachaAnimeRelationCandidate.count({ where: { targetAnimeId: animeId } }),
+    tx.gachaSetAnime.count({ where: { animeId } }),
+    tx.cardAnimeAppearance.count({ where: { animeId } }),
+    tx.card.count({ where: { animeId } }),
+    tx.gachaSetWishlist.count({ where: { animeId } }),
+    tx.anime
+      .findUnique({
+        where: { id: animeId },
+        select: { _count: { select: { genres: true } } },
+      })
+      .then((a) => a?._count.genres ?? 0),
+  ]);
+  return (
+    comments +
+    views +
+    schedules +
+    favorites +
+    listItems +
+    ratings +
+    userLists +
+    sources +
+    externalIds +
+    aliases +
+    reviews +
+    posts +
+    gachaSrc +
+    gachaTgt +
+    gachaSetAnime +
+    cardApps +
+    cards +
+    wishlists +
+    genreLinks
+  );
+}
+
 export async function reconcileDuplicateAnimes(
   prisma: PrismaClient,
-  options: { apply?: boolean } = {},
+  options: { apply?: boolean; auditFile?: string } = {},
 ): Promise<ReconcileAuditLog> {
   const apply = Boolean(options.apply);
+  const auditFile = options.auditFile;
   const animes = await prisma.anime.findMany({
     select: {
       id: true,
@@ -372,369 +527,281 @@ export async function reconcileDuplicateAnimes(
     return auditLog;
   }
 
+  const persistAudit = () => {
+    if (auditFile) {
+      writeAuditDurably(resolve(auditFile), JSON.stringify(auditLog, null, 2));
+    }
+  };
+  persistAudit();
+
   for (const group of report) {
+    if (group.action === 'SKIP_ALREADY_RECONCILED' && group.canonicalId) {
+      // Re-validate at apply-time: only skip when all duplicates are truly inert.
+      let canSkip = true;
+      const canonical = await prisma.anime.findUnique({
+        where: { id: group.canonicalId },
+        select: { published: true },
+      });
+      if (!canonical?.published) canSkip = false;
+      for (const dupId of group.duplicateIds) {
+        if (!canSkip) break;
+        const dup = await prisma.anime.findUnique({
+          where: { id: dupId },
+          select: { published: true, _count: { select: { episodes: true } } },
+        });
+        if (!dup) {
+          canSkip = false;
+          break;
+        }
+        if (dup.published || dup._count.episodes > 0) {
+          canSkip = false;
+          break;
+        }
+        const refs = await countNonEpisodeRefs(prisma, dupId);
+        if (refs > 0) {
+          canSkip = false;
+          break;
+        }
+      }
+      if (canSkip) {
+        continue;
+      }
+      // Fall through: treat as AUTO_MERGE so remaining refs get reconciled.
+      group.action = 'AUTO_MERGE';
+      group.reason = 'revalidated_has_remaining_refs_or_unpublished_canonical';
+    }
     if (group.action !== 'AUTO_MERGE' || !group.canonicalId) continue;
     try {
-      const groupSnapshots = await prisma.$transaction(async (tx) => {
-        const snapshotsOut: ReconcileMergeSnapshot[] = [];
-        for (const dupId of group.duplicateIds) {
-          const [canonBefore, dupBefore] = await Promise.all([
-            tx.anime.findUniqueOrThrow({
-              where: { id: group.canonicalId! },
-              select: { id: true, published: true, anilistId: true, malId: true },
-            }),
-            tx.anime.findUniqueOrThrow({
-              where: { id: dupId },
-              select: { id: true, published: true, anilistId: true, malId: true },
-            }),
-          ]);
+      // Phase A: read full before-images (no mutations), persist audit before mutations.
+      const groupSnapshots = await prisma.$transaction(
+        async (tx) => {
+          const snapshotsOut: ReconcileMergeSnapshot[] = [];
+          for (const dupId of group.duplicateIds) {
+            const [canonBefore, dupBefore] = await Promise.all([
+              tx.anime.findUniqueOrThrow({ where: { id: group.canonicalId! } }),
+              tx.anime.findUniqueOrThrow({ where: { id: dupId } }),
+            ]);
 
-          const snapshot: ReconcileMergeSnapshot = {
-            groupKey: group.groupKey,
-            canonicalId: group.canonicalId!,
-            duplicateId: dupId,
-            timestamp: new Date().toISOString(),
-            canonicalBefore: { ...canonBefore },
-            canonicalUpdated: {},
-            duplicateBefore: { ...dupBefore },
-            snapshots: {
-              episodes: [],
-              comments: [],
-              episodeViews: [],
-              animeSchedules: [],
-              favorites: [],
-              communityListItems: [],
-              ratings: [],
-              userAnimeLists: [],
-              animeSources: [],
-              animeExternalIds: [],
-              animeAliases: [],
-              reconciliationReviews: [],
-              posts: [],
-              gachaAnimeRelationCandidateSources: [],
-              gachaAnimeRelationCandidateTargets: [],
-              gachaSetAnime: [],
-              cardAnimeAppearances: [],
-              cards: [],
-              gachaSetWishlists: [],
-              genres: [],
-            },
-          };
-
-          // 0. Inherit malId / anilistId when canonical is missing it
-          const inheritData: { anilistId?: number; malId?: number } = {};
-          if (canonBefore.anilistId === null && dupBefore.anilistId !== null) {
-            inheritData.anilistId = dupBefore.anilistId;
-            snapshot.canonicalUpdated.anilistId = dupBefore.anilistId;
-          }
-          if (canonBefore.malId === null && dupBefore.malId !== null) {
-            inheritData.malId = dupBefore.malId;
-            snapshot.canonicalUpdated.malId = dupBefore.malId;
-          }
-          if (Object.keys(inheritData).length > 0) {
-            // Free unique values on duplicate first before setting on canonical
-            const clearDup: { anilistId?: null; malId?: null } = {};
-            if (inheritData.anilistId !== undefined) clearDup.anilistId = null;
-            if (inheritData.malId !== undefined) clearDup.malId = null;
-            await tx.anime.update({ where: { id: dupId }, data: clearDup });
-            await tx.anime.update({
-              where: { id: group.canonicalId! },
-              data: inheritData,
-            });
-          }
-
-          // 1. Episode (@@unique([animeId, season, number]))
-          const dupEpisodes = await tx.episode.findMany({
-            where: { animeId: dupId },
-            select: { id: true, animeId: true, season: true, number: true },
-          });
-          for (const ep of dupEpisodes) {
-            const existsOnCanonical = await tx.episode.findUnique({
-              where: {
-                animeId_season_number: {
-                  animeId: group.canonicalId!,
-                  season: ep.season,
-                  number: ep.number,
-                },
+            const snapshot: ReconcileMergeSnapshot = {
+              groupKey: group.groupKey,
+              canonicalId: group.canonicalId!,
+              duplicateId: dupId,
+              timestamp: new Date().toISOString(),
+              canonicalBefore: {
+                id: canonBefore.id,
+                published: canonBefore.published,
+                anilistId: canonBefore.anilistId,
+                malId: canonBefore.malId,
               },
-              select: { id: true },
-            });
-            if (existsOnCanonical) {
-              throw new GroupConflictError(
-                `Colisão de episódio (season=${ep.season}, number=${ep.number}) entre ${dupId} e ${group.canonicalId}`,
-              );
-            }
-          }
-          for (const ep of dupEpisodes) {
-            snapshot.snapshots.episodes.push({ ...ep });
-            await tx.episode.update({
-              where: { id: ep.id },
-              data: { animeId: group.canonicalId! },
-            });
-          }
+              canonicalFullRow: toJsonRow(canonBefore),
+              canonicalUpdated: {},
+              duplicateBefore: {
+                id: dupBefore.id,
+                published: dupBefore.published,
+                anilistId: dupBefore.anilistId,
+                malId: dupBefore.malId,
+              },
+              duplicateFullRow: toJsonRow(dupBefore),
+              snapshots: {
+                episodes: [],
+                comments: [],
+                episodeViews: [],
+                animeSchedules: [],
+                favorites: [],
+                communityListItems: [],
+                ratings: [],
+                userAnimeLists: [],
+                animeSources: [],
+                animeExternalIds: [],
+                animeAliases: [],
+                reconciliationReviews: [],
+                posts: [],
+                gachaAnimeRelationCandidateSources: [],
+                gachaAnimeRelationCandidateTargets: [],
+                gachaSetAnime: [],
+                cardAnimeAppearances: [],
+                cards: [],
+                gachaSetWishlists: [],
+                genres: [],
+                genresCanonical: [],
+              },
+            };
 
-          // 2. Comment
-          const dupComments = await tx.comment.findMany({
-            where: { animeId: dupId },
-            select: { id: true, animeId: true },
-          });
-          snapshot.snapshots.comments = dupComments;
-          if (dupComments.length > 0) {
-            await tx.comment.updateMany({
+            // Plan inheritance (no writes)
+            if (
+              canonBefore.anilistId === null &&
+              dupBefore.anilistId !== null
+            ) {
+              snapshot.canonicalUpdated.anilistId = dupBefore.anilistId;
+            }
+            if (canonBefore.malId === null && dupBefore.malId !== null) {
+              snapshot.canonicalUpdated.malId = dupBefore.malId;
+            }
+
+            // 1. Episodes
+            const dupEpisodes = await tx.episode.findMany({
               where: { animeId: dupId },
-              data: { animeId: group.canonicalId! },
             });
-          }
-
-          // 3. EpisodeView
-          const dupViews = await tx.episodeView.findMany({
-            where: { animeId: dupId },
-            select: { id: true, animeId: true },
-          });
-          snapshot.snapshots.episodeViews = dupViews.map((v) => ({
-            id: v.id.toString(),
-            animeId: v.animeId,
-          }));
-          if (dupViews.length > 0) {
-            await tx.episodeView.updateMany({
-              where: { animeId: dupId },
-              data: { animeId: group.canonicalId! },
-            });
-          }
-
-          // 4. AnimeSchedule (@@unique([animeId, dayOfWeek]))
-          const dupSchedules = await tx.animeSchedule.findMany({
-            where: { animeId: dupId },
-          });
-          for (const sched of dupSchedules) {
-            const canonSched = await tx.animeSchedule.findUnique({
-              where: {
-                animeId_dayOfWeek: {
-                  animeId: group.canonicalId!,
-                  dayOfWeek: sched.dayOfWeek,
-                },
-              },
-            });
-            if (canonSched) {
-              snapshot.snapshots.animeSchedules.push({
-                id: sched.id,
-                animeId: sched.animeId,
-                dayOfWeek: sched.dayOfWeek,
-                time: sched.time,
-                action: 'deleted',
-              });
-              await tx.animeSchedule.delete({ where: { id: sched.id } });
-            } else {
-              snapshot.snapshots.animeSchedules.push({
-                id: sched.id,
-                animeId: sched.animeId,
-                dayOfWeek: sched.dayOfWeek,
-                time: sched.time,
-                action: 'moved',
-              });
-              await tx.animeSchedule.update({
-                where: { id: sched.id },
-                data: { animeId: group.canonicalId! },
-              });
-            }
-          }
-
-          // 5. Favorite (@@id([userId, animeId]))
-          const dupFavs = await tx.favorite.findMany({
-            where: { animeId: dupId },
-          });
-          for (const fav of dupFavs) {
-            const exists = await tx.favorite.findUnique({
-              where: {
-                userId_animeId: {
-                  userId: fav.userId,
-                  animeId: group.canonicalId!,
-                },
-              },
-              select: { userId: true },
-            });
-            if (exists) {
-              snapshot.snapshots.favorites.push({
-                userId: fav.userId,
-                animeId: fav.animeId,
-                createdAt: fav.createdAt.toISOString(),
-                action: 'deleted',
-              });
-              await tx.favorite.delete({
+            for (const ep of dupEpisodes) {
+              const existsOnCanonical = await tx.episode.findUnique({
                 where: {
-                  userId_animeId: { userId: fav.userId, animeId: dupId },
-                },
-              });
-            } else {
-              snapshot.snapshots.favorites.push({
-                userId: fav.userId,
-                animeId: fav.animeId,
-                createdAt: fav.createdAt.toISOString(),
-                action: 'moved',
-              });
-              await tx.favorite.update({
-                where: {
-                  userId_animeId: { userId: fav.userId, animeId: dupId },
-                },
-                data: { animeId: group.canonicalId! },
-              });
-            }
-          }
-
-          // 6. CommunityListItem (@@unique([listId, animeId]))
-          const dupListItems = await tx.communityListItem.findMany({
-            where: { animeId: dupId },
-          });
-          for (const item of dupListItems) {
-            const exists = await tx.communityListItem.findUnique({
-              where: {
-                listId_animeId: {
-                  listId: item.listId,
-                  animeId: group.canonicalId!,
-                },
-              },
-              select: { id: true },
-            });
-            if (exists) {
-              snapshot.snapshots.communityListItems.push({
-                id: item.id,
-                listId: item.listId,
-                animeId: item.animeId,
-                action: 'deleted',
-              });
-              await tx.communityListItem.delete({ where: { id: item.id } });
-            } else {
-              snapshot.snapshots.communityListItems.push({
-                id: item.id,
-                listId: item.listId,
-                animeId: item.animeId,
-                action: 'moved',
-              });
-              await tx.communityListItem.update({
-                where: { id: item.id },
-                data: { animeId: group.canonicalId! },
-              });
-            }
-          }
-
-          // 7. Rating (@@id([userId, animeId])): mantém updatedAt mais recente
-          const dupRatings = await tx.rating.findMany({
-            where: { animeId: dupId },
-          });
-          for (const rat of dupRatings) {
-            const canonRat = await tx.rating.findUnique({
-              where: {
-                userId_animeId: {
-                  userId: rat.userId,
-                  animeId: group.canonicalId!,
-                },
-              },
-            });
-            if (canonRat) {
-              snapshot.snapshots.ratings.push({
-                userId: rat.userId,
-                animeId: rat.animeId,
-                score: rat.score,
-                updatedAt: rat.updatedAt.toISOString(),
-                action: 'deleted',
-                canonicalBefore: {
-                  userId: canonRat.userId,
-                  animeId: canonRat.animeId,
-                  score: canonRat.score,
-                  updatedAt: canonRat.updatedAt.toISOString(),
-                },
-              });
-              if (rat.updatedAt > canonRat.updatedAt) {
-                await tx.rating.update({
-                  where: {
-                    userId_animeId: {
-                      userId: canonRat.userId,
-                      animeId: canonRat.animeId,
-                    },
+                  animeId_season_number: {
+                    animeId: group.canonicalId!,
+                    season: ep.season,
+                    number: ep.number,
                   },
-                  data: { score: rat.score, updatedAt: rat.updatedAt },
-                });
+                },
+                select: { id: true },
+              });
+              if (existsOnCanonical) {
+                throw new GroupConflictError(
+                  `Colisão de episódio (season=${ep.season}, number=${ep.number}) entre ${dupId} e ${group.canonicalId}`,
+                );
               }
-              await tx.rating.delete({
-                where: {
-                  userId_animeId: { userId: rat.userId, animeId: dupId },
-                },
-              });
-            } else {
-              snapshot.snapshots.ratings.push({
-                userId: rat.userId,
-                animeId: rat.animeId,
-                score: rat.score,
-                updatedAt: rat.updatedAt.toISOString(),
-                action: 'moved',
-              });
-              await tx.rating.update({
-                where: {
-                  userId_animeId: { userId: rat.userId, animeId: dupId },
-                },
-                data: { animeId: group.canonicalId! },
+              snapshot.snapshots.episodes.push({
+                id: ep.id,
+                animeId: ep.animeId,
+                season: ep.season,
+                number: ep.number,
+                fullRow: toJsonRow(ep),
               });
             }
-          }
 
-          // 8. UserAnimeList (@@id([userId, animeId]))
-          const dupUserLists = await tx.userAnimeList.findMany({
-            where: { animeId: dupId },
-          });
-          for (const ul of dupUserLists) {
-            const canonUl = await tx.userAnimeList.findUnique({
-              where: {
-                userId_animeId: {
-                  userId: ul.userId,
-                  animeId: group.canonicalId!,
-                },
-              },
+            // 2. Comments
+            snapshot.snapshots.comments = (
+              await tx.comment.findMany({ where: { animeId: dupId } })
+            ).map((c) => ({
+              id: c.id,
+              animeId: c.animeId,
+              fullRow: toJsonRow(c),
+            }));
+
+            // 3. EpisodeViews
+            const dupViews = await tx.episodeView.findMany({
+              where: { animeId: dupId },
             });
-            if (canonUl) {
-              snapshot.snapshots.userAnimeLists.push({
-                userId: ul.userId,
-                animeId: ul.animeId,
-                status: ul.status,
-                score: ul.score,
-                notes: ul.notes,
-                episodesWatched: ul.episodesWatched,
-                updatedAt: ul.updatedAt.toISOString(),
-                action: 'deleted',
-                canonicalBefore: {
-                  userId: canonUl.userId,
-                  animeId: canonUl.animeId,
-                  status: canonUl.status,
-                  score: canonUl.score,
-                  notes: canonUl.notes,
-                  episodesWatched: canonUl.episodesWatched,
-                  updatedAt: canonUl.updatedAt.toISOString(),
+            snapshot.snapshots.episodeViews = dupViews.map((v) => ({
+              id: v.id.toString(),
+              animeId: v.animeId,
+              fullRow: toJsonRow(v),
+            }));
+
+            // 4. AnimeSchedule
+            const dupSchedules = await tx.animeSchedule.findMany({
+              where: { animeId: dupId },
+            });
+            for (const sched of dupSchedules) {
+              const canonSched = await tx.animeSchedule.findUnique({
+                where: {
+                  animeId_dayOfWeek: {
+                    animeId: group.canonicalId!,
+                    dayOfWeek: sched.dayOfWeek,
+                  },
                 },
               });
-              const dupIsNewer = ul.updatedAt > canonUl.updatedAt;
-              await tx.userAnimeList.update({
+              snapshot.snapshots.animeSchedules.push({
+                id: sched.id,
+                animeId: sched.animeId,
+                dayOfWeek: sched.dayOfWeek,
+                time: sched.time,
+                action: canonSched ? 'deleted' : 'moved',
+                fullRow: toJsonRow(sched),
+              });
+            }
+
+            // 5. Favorites
+            const dupFavs = await tx.favorite.findMany({
+              where: { animeId: dupId },
+            });
+            for (const fav of dupFavs) {
+              const exists = await tx.favorite.findUnique({
                 where: {
                   userId_animeId: {
-                    userId: canonUl.userId,
-                    animeId: canonUl.animeId,
+                    userId: fav.userId,
+                    animeId: group.canonicalId!,
                   },
                 },
-                data: {
-                  status: dupIsNewer ? ul.status : canonUl.status,
-                  score: dupIsNewer ? ul.score : canonUl.score,
-                  notes: dupIsNewer ? ul.notes : canonUl.notes,
-                  episodesWatched: Math.max(
-                    canonUl.episodesWatched,
-                    ul.episodesWatched,
-                  ),
-                  updatedAt: dupIsNewer ? ul.updatedAt : canonUl.updatedAt,
-                },
+                select: { userId: true },
               });
-              await tx.userAnimeList.delete({
+              snapshot.snapshots.favorites.push({
+                userId: fav.userId,
+                animeId: fav.animeId,
+                createdAt: fav.createdAt.toISOString(),
+                action: exists ? 'deleted' : 'moved',
+                fullRow: toJsonRow(fav),
+              });
+            }
+
+            // 6. CommunityListItem
+            const dupListItems = await tx.communityListItem.findMany({
+              where: { animeId: dupId },
+            });
+            for (const item of dupListItems) {
+              const exists = await tx.communityListItem.findUnique({
                 where: {
-                  userId_animeId: { userId: ul.userId, animeId: dupId },
+                  listId_animeId: {
+                    listId: item.listId,
+                    animeId: group.canonicalId!,
+                  },
+                },
+                select: { id: true },
+              });
+              snapshot.snapshots.communityListItems.push({
+                id: item.id,
+                listId: item.listId,
+                animeId: item.animeId,
+                action: exists ? 'deleted' : 'moved',
+                fullRow: toJsonRow(item),
+              });
+            }
+
+            // 7. Rating
+            const dupRatings = await tx.rating.findMany({
+              where: { animeId: dupId },
+            });
+            for (const rat of dupRatings) {
+              const canonRat = await tx.rating.findUnique({
+                where: {
+                  userId_animeId: {
+                    userId: rat.userId,
+                    animeId: group.canonicalId!,
+                  },
                 },
               });
-            } else {
+              snapshot.snapshots.ratings.push({
+                userId: rat.userId,
+                animeId: rat.animeId,
+                score: rat.score,
+                updatedAt: rat.updatedAt.toISOString(),
+                action: canonRat ? 'deleted' : 'moved',
+                fullRow: toJsonRow(rat),
+                ...(canonRat
+                  ? {
+                      canonicalBefore: {
+                        userId: canonRat.userId,
+                        animeId: canonRat.animeId,
+                        score: canonRat.score,
+                        updatedAt: canonRat.updatedAt.toISOString(),
+                      },
+                      canonicalFullRow: toJsonRow(canonRat),
+                    }
+                  : {}),
+              });
+            }
+
+            // 8. UserAnimeList
+            const dupUserLists = await tx.userAnimeList.findMany({
+              where: { animeId: dupId },
+            });
+            for (const ul of dupUserLists) {
+              const canonUl = await tx.userAnimeList.findUnique({
+                where: {
+                  userId_animeId: {
+                    userId: ul.userId,
+                    animeId: group.canonicalId!,
+                  },
+                },
+              });
               snapshot.snapshots.userAnimeLists.push({
                 userId: ul.userId,
                 animeId: ul.animeId,
@@ -742,33 +809,54 @@ export async function reconcileDuplicateAnimes(
                 score: ul.score,
                 notes: ul.notes,
                 episodesWatched: ul.episodesWatched,
+                rewatchCount: ul.rewatchCount,
+                private: ul.private,
+                startedAt: ul.startedAt ? ul.startedAt.toISOString() : null,
+                completedAt: ul.completedAt
+                  ? ul.completedAt.toISOString()
+                  : null,
                 updatedAt: ul.updatedAt.toISOString(),
-                action: 'moved',
-              });
-              await tx.userAnimeList.update({
-                where: {
-                  userId_animeId: { userId: ul.userId, animeId: dupId },
-                },
-                data: { animeId: group.canonicalId! },
+                action: canonUl ? 'deleted' : 'moved',
+                fullRow: toJsonRow(ul),
+                ...(canonUl
+                  ? {
+                      canonicalBefore: {
+                        userId: canonUl.userId,
+                        animeId: canonUl.animeId,
+                        status: canonUl.status,
+                        score: canonUl.score,
+                        notes: canonUl.notes,
+                        episodesWatched: canonUl.episodesWatched,
+                        rewatchCount: canonUl.rewatchCount,
+                        private: canonUl.private,
+                        startedAt: canonUl.startedAt
+                          ? canonUl.startedAt.toISOString()
+                          : null,
+                        completedAt: canonUl.completedAt
+                          ? canonUl.completedAt.toISOString()
+                          : null,
+                        updatedAt: canonUl.updatedAt.toISOString(),
+                      },
+                      canonicalFullRow: toJsonRow(canonUl),
+                    }
+                  : {}),
               });
             }
-          }
 
-          // 9. AnimeSource (@@unique([animeId, sourceId]))
-          const dupSources = await tx.animeSource.findMany({
-            where: { animeId: dupId },
-          });
-          for (const src of dupSources) {
-            const canonSrc = await tx.animeSource.findUnique({
-              where: {
-                animeId_sourceId: {
-                  animeId: group.canonicalId!,
-                  sourceId: src.sourceId,
-                },
-              },
+            // 9. AnimeSource
+            const dupSources = await tx.animeSource.findMany({
+              where: { animeId: dupId },
             });
-            if (canonSrc) {
-              if (canonSrc.externalKey !== src.externalKey) {
+            for (const src of dupSources) {
+              const canonSrc = await tx.animeSource.findUnique({
+                where: {
+                  animeId_sourceId: {
+                    animeId: group.canonicalId!,
+                    sourceId: src.sourceId,
+                  },
+                },
+              });
+              if (canonSrc && canonSrc.externalKey !== src.externalKey) {
                 throw new GroupConflictError(
                   `Conflito de AnimeSource (${src.sourceId}: ${canonSrc.externalKey} vs ${src.externalKey})`,
                 );
@@ -778,207 +866,146 @@ export async function reconcileDuplicateAnimes(
                 animeId: src.animeId,
                 sourceId: src.sourceId,
                 externalKey: src.externalKey,
-                action: 'deleted',
-              });
-              await tx.animeSource.delete({ where: { id: src.id } });
-            } else {
-              snapshot.snapshots.animeSources.push({
-                id: src.id,
-                animeId: src.animeId,
-                sourceId: src.sourceId,
-                externalKey: src.externalKey,
-                action: 'moved',
-              });
-              await tx.animeSource.update({
-                where: { id: src.id },
-                data: { animeId: group.canonicalId! },
+                action: canonSrc ? 'deleted' : 'moved',
+                fullRow: toJsonRow(src),
               });
             }
-          }
 
-          // 10. AnimeExternalId: preserva chaves distintas, coalescer exatas e valida invariante EXACT/provider
-          const dupExtIds = await tx.animeExternalId.findMany({
-            where: { animeId: dupId },
-          });
-          for (const ext of dupExtIds) {
-            if (ext.relation === 'EXACT') {
-              const conflictingExact = await tx.animeExternalId.findFirst({
+            // 10. AnimeExternalId
+            const dupExtIds = await tx.animeExternalId.findMany({
+              where: { animeId: dupId },
+            });
+            for (const ext of dupExtIds) {
+              if (ext.relation === 'EXACT') {
+                const conflictingExact = await tx.animeExternalId.findFirst({
+                  where: {
+                    animeId: group.canonicalId!,
+                    provider: ext.provider,
+                    relation: 'EXACT',
+                    externalId: { not: ext.externalId },
+                  },
+                  select: { id: true, externalId: true },
+                });
+                if (conflictingExact) {
+                  throw new GroupConflictError(
+                    `Conflito de AnimeExternalId EXACT (${ext.provider}: ${conflictingExact.externalId} vs ${ext.externalId})`,
+                  );
+                }
+              }
+              const exactSame = await tx.animeExternalId.findFirst({
                 where: {
                   animeId: group.canonicalId!,
                   provider: ext.provider,
-                  relation: 'EXACT',
-                  externalId: { not: ext.externalId },
-                },
-                select: { id: true, externalId: true },
-              });
-              if (conflictingExact) {
-                throw new GroupConflictError(
-                  `Conflito de AnimeExternalId EXACT (${ext.provider}: ${conflictingExact.externalId} vs ${ext.externalId})`,
-                );
-              }
-            }
-            const exactSame = await tx.animeExternalId.findFirst({
-              where: {
-                animeId: group.canonicalId!,
-                provider: ext.provider,
-                externalId: ext.externalId,
-              },
-              select: { id: true },
-            });
-            if (exactSame) {
-              snapshot.snapshots.animeExternalIds.push({
-                id: ext.id,
-                animeId: ext.animeId,
-                provider: ext.provider,
-                externalId: ext.externalId,
-                relation: ext.relation,
-                action: 'deleted',
-              });
-              await tx.animeExternalId.delete({ where: { id: ext.id } });
-            } else {
-              snapshot.snapshots.animeExternalIds.push({
-                id: ext.id,
-                animeId: ext.animeId,
-                provider: ext.provider,
-                externalId: ext.externalId,
-                relation: ext.relation,
-                action: 'moved',
-              });
-              await tx.animeExternalId.update({
-                where: { id: ext.id },
-                data: { animeId: group.canonicalId! },
-              });
-            }
-          }
-
-          // 11. AnimeAlias (@@unique([animeId, locale, title]))
-          const dupAliases = await tx.animeAlias.findMany({
-            where: { animeId: dupId },
-          });
-          for (const al of dupAliases) {
-            const exists = await tx.animeAlias.findUnique({
-              where: {
-                animeId_locale_title: {
-                  animeId: group.canonicalId!,
-                  locale: al.locale,
-                  title: al.title,
-                },
-              },
-              select: { id: true },
-            });
-            if (exists) {
-              snapshot.snapshots.animeAliases.push({
-                id: al.id,
-                animeId: al.animeId,
-                locale: al.locale,
-                title: al.title,
-                action: 'deleted',
-              });
-              await tx.animeAlias.delete({ where: { id: al.id } });
-            } else {
-              snapshot.snapshots.animeAliases.push({
-                id: al.id,
-                animeId: al.animeId,
-                locale: al.locale,
-                title: al.title,
-                action: 'moved',
-              });
-              await tx.animeAlias.update({
-                where: { id: al.id },
-                data: { animeId: group.canonicalId! },
-              });
-            }
-          }
-
-          // 12. ReconciliationReview
-          const dupReviews = await tx.reconciliationReview.findMany({
-            where: { animeId: dupId },
-          });
-          for (const rev of dupReviews) {
-            if (rev.status === 'PENDING') {
-              const existsPending = await tx.reconciliationReview.findFirst({
-                where: {
-                  animeId: group.canonicalId!,
-                  provider: rev.provider,
-                  scopeKey: rev.scopeKey,
-                  status: 'PENDING',
+                  externalId: ext.externalId,
                 },
                 select: { id: true },
               });
-              if (existsPending) {
-                snapshot.snapshots.reconciliationReviews.push({
-                  id: rev.id,
-                  animeId: rev.animeId,
-                  provider: rev.provider,
-                  scopeKey: rev.scopeKey,
-                  status: rev.status,
-                  action: 'deleted',
-                });
-                await tx.reconciliationReview.delete({ where: { id: rev.id } });
-                continue;
-              }
+              snapshot.snapshots.animeExternalIds.push({
+                id: ext.id,
+                animeId: ext.animeId,
+                provider: ext.provider,
+                externalId: ext.externalId,
+                relation: ext.relation,
+                action: exactSame ? 'deleted' : 'moved',
+                fullRow: toJsonRow(ext),
+              });
             }
-            snapshot.snapshots.reconciliationReviews.push({
-              id: rev.id,
-              animeId: rev.animeId,
-              provider: rev.provider,
-              scopeKey: rev.scopeKey,
-              status: rev.status,
-              action: 'moved',
-            });
-            await tx.reconciliationReview.update({
-              where: { id: rev.id },
-              data: { animeId: group.canonicalId! },
-            });
-          }
 
-          // 13. Post.animeId
-          const dupPosts = await tx.post.findMany({
-            where: { animeId: dupId },
-            select: { id: true, animeId: true },
-          });
-          snapshot.snapshots.posts = dupPosts;
-          if (dupPosts.length > 0) {
-            await tx.post.updateMany({
+            // 11. AnimeAlias
+            const dupAliases = await tx.animeAlias.findMany({
               where: { animeId: dupId },
-              data: { animeId: group.canonicalId! },
             });
-          }
+            for (const al of dupAliases) {
+              const exists = await tx.animeAlias.findUnique({
+                where: {
+                  animeId_locale_title: {
+                    animeId: group.canonicalId!,
+                    locale: al.locale,
+                    title: al.title,
+                  },
+                },
+                select: { id: true },
+              });
+              snapshot.snapshots.animeAliases.push({
+                id: al.id,
+                animeId: al.animeId,
+                locale: al.locale,
+                title: al.title,
+                action: exists ? 'deleted' : 'moved',
+                fullRow: toJsonRow(al),
+              });
+            }
 
-          // 14. GachaAnimeRelationCandidate (sourceAnimeId / targetAnimeId)
-          const dupGachaSources = await tx.gachaAnimeRelationCandidate.findMany({
-            where: { sourceAnimeId: dupId },
-            select: { id: true, sourceAnimeId: true },
-          });
-          const dupGachaTargets = await tx.gachaAnimeRelationCandidate.findMany({
-            where: { targetAnimeId: dupId },
-            select: { id: true, targetAnimeId: true },
-          });
-          snapshot.snapshots.gachaAnimeRelationCandidateSources = dupGachaSources;
-          snapshot.snapshots.gachaAnimeRelationCandidateTargets = dupGachaTargets;
-          if (dupGachaSources.length > 0) {
-            await tx.gachaAnimeRelationCandidate.updateMany({
-              where: { sourceAnimeId: dupId },
-              data: { sourceAnimeId: group.canonicalId! },
+            // 12. ReconciliationReview
+            const dupReviews = await tx.reconciliationReview.findMany({
+              where: { animeId: dupId },
             });
-          }
-          if (dupGachaTargets.length > 0) {
-            await tx.gachaAnimeRelationCandidate.updateMany({
-              where: { targetAnimeId: dupId },
-              data: { targetAnimeId: group.canonicalId! },
-            });
-          }
+            for (const rev of dupReviews) {
+              let action: 'moved' | 'deleted' = 'moved';
+              if (rev.status === 'PENDING') {
+                const existsPending = await tx.reconciliationReview.findFirst({
+                  where: {
+                    animeId: group.canonicalId!,
+                    provider: rev.provider,
+                    scopeKey: rev.scopeKey,
+                    status: 'PENDING',
+                  },
+                  select: { id: true },
+                });
+                if (existsPending) action = 'deleted';
+              }
+              snapshot.snapshots.reconciliationReviews.push({
+                id: rev.id,
+                animeId: rev.animeId,
+                provider: rev.provider,
+                scopeKey: rev.scopeKey,
+                status: rev.status,
+                action,
+                fullRow: toJsonRow(rev),
+              });
+            }
 
-          // 15. GachaSetAnime (@id animeId)
-          const dupSetAnime = await tx.gachaSetAnime.findUnique({
-            where: { animeId: dupId },
-          });
-          if (dupSetAnime) {
-            const canonSetAnime = await tx.gachaSetAnime.findUnique({
-              where: { animeId: group.canonicalId! },
+            // 13. Post
+            snapshot.snapshots.posts = (
+              await tx.post.findMany({ where: { animeId: dupId } })
+            ).map((p) => ({
+              id: p.id,
+              animeId: p.animeId,
+              fullRow: toJsonRow(p),
+            }));
+
+            // 14. GachaAnimeRelationCandidate
+            snapshot.snapshots.gachaAnimeRelationCandidateSources = (
+              await tx.gachaAnimeRelationCandidate.findMany({
+                where: { sourceAnimeId: dupId },
+              })
+            ).map((row) => ({
+              id: row.id,
+              sourceAnimeId: row.sourceAnimeId,
+              fullRow: toJsonRow(row),
+            }));
+            snapshot.snapshots.gachaAnimeRelationCandidateTargets = (
+              await tx.gachaAnimeRelationCandidate.findMany({
+                where: { targetAnimeId: dupId },
+              })
+            ).map((row) => ({
+              id: row.id,
+              targetAnimeId: row.targetAnimeId,
+              fullRow: toJsonRow(row),
+            }));
+
+            // 15. GachaSetAnime
+            const dupSetAnime = await tx.gachaSetAnime.findUnique({
+              where: { animeId: dupId },
             });
-            if (canonSetAnime) {
-              if (canonSetAnime.gachaSetId !== dupSetAnime.gachaSetId) {
+            if (dupSetAnime) {
+              const canonSetAnime = await tx.gachaSetAnime.findUnique({
+                where: { animeId: group.canonicalId! },
+              });
+              if (
+                canonSetAnime &&
+                canonSetAnime.gachaSetId !== dupSetAnime.gachaSetId
+              ) {
                 throw new GroupConflictError(
                   `Conflito de GachaSetAnime (${canonSetAnime.gachaSetId} vs ${dupSetAnime.gachaSetId})`,
                 );
@@ -986,139 +1013,451 @@ export async function reconcileDuplicateAnimes(
               snapshot.snapshots.gachaSetAnime.push({
                 animeId: dupSetAnime.animeId,
                 gachaSetId: dupSetAnime.gachaSetId,
-                action: 'deleted',
-              });
-              await tx.gachaSetAnime.delete({ where: { animeId: dupId } });
-            } else {
-              snapshot.snapshots.gachaSetAnime.push({
-                animeId: dupSetAnime.animeId,
-                gachaSetId: dupSetAnime.gachaSetId,
-                action: 'moved',
-              });
-              await tx.gachaSetAnime.update({
-                where: { animeId: dupId },
-                data: { animeId: group.canonicalId! },
+                action: canonSetAnime ? 'deleted' : 'moved',
+                fullRow: toJsonRow(dupSetAnime),
               });
             }
-          }
 
-          // 16. CardAnimeAppearance (@@id([cardId, animeId]))
-          const dupCardApps = await tx.cardAnimeAppearance.findMany({
-            where: { animeId: dupId },
-          });
-          for (const app of dupCardApps) {
-            const exists = await tx.cardAnimeAppearance.findUnique({
-              where: {
-                cardId_animeId: {
-                  cardId: app.cardId,
-                  animeId: group.canonicalId!,
-                },
-              },
-              select: { cardId: true },
-            });
-            if (exists) {
-              snapshot.snapshots.cardAnimeAppearances.push({
-                cardId: app.cardId,
-                animeId: app.animeId,
-                action: 'deleted',
-              });
-              await tx.cardAnimeAppearance.delete({
-                where: {
-                  cardId_animeId: { cardId: app.cardId, animeId: dupId },
-                },
-              });
-            } else {
-              snapshot.snapshots.cardAnimeAppearances.push({
-                cardId: app.cardId,
-                animeId: app.animeId,
-                action: 'moved',
-              });
-              await tx.cardAnimeAppearance.update({
-                where: {
-                  cardId_animeId: { cardId: app.cardId, animeId: dupId },
-                },
-                data: { animeId: group.canonicalId! },
-              });
-            }
-          }
-
-          // 17. Card.animeId
-          const dupCards = await tx.card.findMany({
-            where: { animeId: dupId },
-            select: { id: true, animeId: true },
-          });
-          snapshot.snapshots.cards = dupCards;
-          if (dupCards.length > 0) {
-            await tx.card.updateMany({
+            // 16. CardAnimeAppearance
+            const dupCardApps = await tx.cardAnimeAppearance.findMany({
               where: { animeId: dupId },
-              data: { animeId: group.canonicalId! },
             });
-          }
-
-          // 18. GachaSetWishlist (@@unique([userId, animeId]))
-          const dupWishlists = await tx.gachaSetWishlist.findMany({
-            where: { animeId: dupId },
-            select: { id: true, userId: true, animeId: true },
-          });
-          for (const w of dupWishlists) {
-            const exists = await tx.gachaSetWishlist.findUnique({
-              where: {
-                userId_animeId: {
-                  userId: w.userId,
-                  animeId: group.canonicalId!,
+            for (const app of dupCardApps) {
+              const exists = await tx.cardAnimeAppearance.findUnique({
+                where: {
+                  cardId_animeId: {
+                    cardId: app.cardId,
+                    animeId: group.canonicalId!,
+                  },
                 },
-              },
-              select: { id: true },
-            });
-            if (exists) {
-              snapshot.snapshots.gachaSetWishlists.push({
-                ...w,
-                action: 'deleted',
+                select: { cardId: true },
               });
-              await tx.gachaSetWishlist.delete({ where: { id: w.id } });
-            } else {
-              snapshot.snapshots.gachaSetWishlists.push({
-                ...w,
-                action: 'moved',
-              });
-              await tx.gachaSetWishlist.update({
-                where: { id: w.id },
-                data: { animeId: group.canonicalId! },
+              snapshot.snapshots.cardAnimeAppearances.push({
+                cardId: app.cardId,
+                animeId: app.animeId,
+                action: exists ? 'deleted' : 'moved',
+                fullRow: toJsonRow(app),
               });
             }
-          }
 
-          // 19. Genre (M2M implícito)
-          const dupWithGenres = await tx.anime.findUnique({
-            where: { id: dupId },
-            select: { genres: { select: { id: true } } },
-          });
-          snapshot.snapshots.genres = dupWithGenres?.genres ?? [];
-          if (dupWithGenres && dupWithGenres.genres.length > 0) {
-            await tx.anime.update({
-              where: { id: group.canonicalId! },
-              data: {
-                genres: {
-                  connect: dupWithGenres.genres.map((g) => ({ id: g.id })),
+            // 17. Card
+            snapshot.snapshots.cards = (
+              await tx.card.findMany({ where: { animeId: dupId } })
+            ).map((c) => ({
+              id: c.id,
+              animeId: c.animeId,
+              fullRow: toJsonRow(c),
+            }));
+
+            // 18. GachaSetWishlist
+            const dupWishlists = await tx.gachaSetWishlist.findMany({
+              where: { animeId: dupId },
+            });
+            for (const w of dupWishlists) {
+              const exists = await tx.gachaSetWishlist.findUnique({
+                where: {
+                  userId_animeId: {
+                    userId: w.userId,
+                    animeId: group.canonicalId!,
+                  },
                 },
-              },
-            });
-            await tx.anime.update({
-              where: { id: dupId },
-              data: { genres: { set: [] } },
-            });
+                select: { id: true },
+              });
+              snapshot.snapshots.gachaSetWishlists.push({
+                id: w.id,
+                userId: w.userId,
+                animeId: w.animeId,
+                action: exists ? 'deleted' : 'moved',
+                fullRow: toJsonRow(w),
+              });
+            }
+
+            // 19. Genres (captura ambos os lados antes da união)
+            const [dupWithGenres, canonWithGenres] = await Promise.all([
+              tx.anime.findUnique({
+                where: { id: dupId },
+                select: { genres: { select: { id: true } } },
+              }),
+              tx.anime.findUnique({
+                where: { id: group.canonicalId! },
+                select: { genres: { select: { id: true } } },
+              }),
+            ]);
+            snapshot.snapshots.genres = dupWithGenres?.genres ?? [];
+            snapshot.snapshots.genresCanonical = canonWithGenres?.genres ?? [];
+
+            snapshotsOut.push(snapshot);
           }
+          return snapshotsOut;
+        },
+        { timeout: 60_000, maxWait: 10_000 },
+      );
 
-          await tx.anime.update({
-            where: { id: dupId },
-            data: { published: false },
-          });
-
-          snapshotsOut.push(snapshot);
-        }
-        return snapshotsOut;
-      });
+      // Persist complete before-images durably BEFORE mutations commit.
+      const auditInsertIndex = auditLog.appliedMerges.length;
       auditLog.appliedMerges.push(...groupSnapshots);
+      persistAudit();
+
+      // Phase B: apply mutations using the captured snapshots.
+      try {
+        await prisma.$transaction(
+          async (tx) => {
+            for (const snap of groupSnapshots) {
+              // 0. inherit ids
+              if (Object.keys(snap.canonicalUpdated).length > 0) {
+                const clearDup: { anilistId?: null; malId?: null } = {};
+                if (snap.canonicalUpdated.anilistId !== undefined)
+                  clearDup.anilistId = null;
+                if (snap.canonicalUpdated.malId !== undefined)
+                  clearDup.malId = null;
+                if (Object.keys(clearDup).length > 0)
+                  await tx.anime.update({
+                    where: { id: snap.duplicateId },
+                    data: clearDup,
+                  });
+                await tx.anime.update({
+                  where: { id: snap.canonicalId },
+                  data: snap.canonicalUpdated,
+                });
+              }
+
+              // 1. Episodes
+              for (const ep of snap.snapshots.episodes) {
+                await tx.episode.update({
+                  where: { id: ep.id },
+                  data: { animeId: snap.canonicalId },
+                });
+              }
+              // 2. Comments
+              if (snap.snapshots.comments.length > 0)
+                await tx.comment.updateMany({
+                  where: { animeId: snap.duplicateId },
+                  data: { animeId: snap.canonicalId },
+                });
+              // 3. EpisodeViews
+              if (snap.snapshots.episodeViews.length > 0)
+                await tx.episodeView.updateMany({
+                  where: { animeId: snap.duplicateId },
+                  data: { animeId: snap.canonicalId },
+                });
+              // 4. AnimeSchedule
+              for (const sched of snap.snapshots.animeSchedules) {
+                if (sched.action === 'deleted')
+                  await tx.animeSchedule.delete({ where: { id: sched.id } });
+                else
+                  await tx.animeSchedule.update({
+                    where: { id: sched.id },
+                    data: { animeId: snap.canonicalId },
+                  });
+              }
+              // 5. Favorites
+              for (const fav of snap.snapshots.favorites) {
+                if (fav.action === 'deleted')
+                  await tx.favorite.delete({
+                    where: {
+                      userId_animeId: {
+                        userId: fav.userId,
+                        animeId: snap.duplicateId,
+                      },
+                    },
+                  });
+                else
+                  await tx.favorite.update({
+                    where: {
+                      userId_animeId: {
+                        userId: fav.userId,
+                        animeId: snap.duplicateId,
+                      },
+                    },
+                    data: { animeId: snap.canonicalId },
+                  });
+              }
+              // 6. CommunityListItem
+              for (const item of snap.snapshots.communityListItems) {
+                if (item.action === 'deleted')
+                  await tx.communityListItem.delete({ where: { id: item.id } });
+                else
+                  await tx.communityListItem.update({
+                    where: { id: item.id },
+                    data: { animeId: snap.canonicalId },
+                  });
+              }
+              // 7. Rating
+              for (const rat of snap.snapshots.ratings) {
+                if (rat.action === 'deleted') {
+                  const dupRat = await tx.rating.findUnique({
+                    where: {
+                      userId_animeId: {
+                        userId: rat.userId,
+                        animeId: snap.duplicateId,
+                      },
+                    },
+                  });
+                  const canonRat = await tx.rating.findUnique({
+                    where: {
+                      userId_animeId: {
+                        userId: rat.userId,
+                        animeId: snap.canonicalId,
+                      },
+                    },
+                  });
+                  if (
+                    dupRat &&
+                    canonRat &&
+                    dupRat.updatedAt > canonRat.updatedAt
+                  ) {
+                    await tx.rating.update({
+                      where: {
+                        userId_animeId: {
+                          userId: rat.userId,
+                          animeId: snap.canonicalId,
+                        },
+                      },
+                      data: {
+                        score: dupRat.score,
+                        updatedAt: dupRat.updatedAt,
+                      },
+                    });
+                  }
+                  if (dupRat)
+                    await tx.rating.delete({
+                      where: {
+                        userId_animeId: {
+                          userId: rat.userId,
+                          animeId: snap.duplicateId,
+                        },
+                      },
+                    });
+                } else {
+                  await tx.rating.update({
+                    where: {
+                      userId_animeId: {
+                        userId: rat.userId,
+                        animeId: snap.duplicateId,
+                      },
+                    },
+                    data: { animeId: snap.canonicalId },
+                  });
+                }
+              }
+              // 8. UserAnimeList
+              for (const ul of snap.snapshots.userAnimeLists) {
+                if (ul.action === 'deleted') {
+                  const dupUl = await tx.userAnimeList.findUnique({
+                    where: {
+                      userId_animeId: {
+                        userId: ul.userId,
+                        animeId: snap.duplicateId,
+                      },
+                    },
+                  });
+                  const canonUl = await tx.userAnimeList.findUnique({
+                    where: {
+                      userId_animeId: {
+                        userId: ul.userId,
+                        animeId: snap.canonicalId,
+                      },
+                    },
+                  });
+                  if (dupUl && canonUl) {
+                    const dupIsNewer = dupUl.updatedAt > canonUl.updatedAt;
+                    await tx.userAnimeList.update({
+                      where: {
+                        userId_animeId: {
+                          userId: ul.userId,
+                          animeId: snap.canonicalId,
+                        },
+                      },
+                      data: {
+                        status: dupIsNewer ? dupUl.status : canonUl.status,
+                        score: dupIsNewer ? dupUl.score : canonUl.score,
+                        notes: dupIsNewer ? dupUl.notes : canonUl.notes,
+                        episodesWatched: Math.max(
+                          canonUl.episodesWatched,
+                          dupUl.episodesWatched,
+                        ),
+                        rewatchCount: Math.max(
+                          canonUl.rewatchCount,
+                          dupUl.rewatchCount,
+                        ),
+                        private: dupIsNewer ? dupUl.private : canonUl.private,
+                        startedAt:
+                          canonUl.startedAt && dupUl.startedAt
+                            ? canonUl.startedAt < dupUl.startedAt
+                              ? canonUl.startedAt
+                              : dupUl.startedAt
+                            : (canonUl.startedAt ?? dupUl.startedAt),
+                        completedAt:
+                          canonUl.completedAt && dupUl.completedAt
+                            ? canonUl.completedAt > dupUl.completedAt
+                              ? canonUl.completedAt
+                              : dupUl.completedAt
+                            : (canonUl.completedAt ?? dupUl.completedAt),
+                        updatedAt: dupIsNewer
+                          ? dupUl.updatedAt
+                          : canonUl.updatedAt,
+                      },
+                    });
+                  }
+                  if (dupUl)
+                    await tx.userAnimeList.delete({
+                      where: {
+                        userId_animeId: {
+                          userId: ul.userId,
+                          animeId: snap.duplicateId,
+                        },
+                      },
+                    });
+                } else {
+                  await tx.userAnimeList.update({
+                    where: {
+                      userId_animeId: {
+                        userId: ul.userId,
+                        animeId: snap.duplicateId,
+                      },
+                    },
+                    data: { animeId: snap.canonicalId },
+                  });
+                }
+              }
+              // 9. AnimeSource
+              for (const src of snap.snapshots.animeSources) {
+                if (src.action === 'deleted')
+                  await tx.animeSource.delete({ where: { id: src.id } });
+                else
+                  await tx.animeSource.update({
+                    where: { id: src.id },
+                    data: { animeId: snap.canonicalId },
+                  });
+              }
+              // 10. AnimeExternalId
+              for (const ext of snap.snapshots.animeExternalIds) {
+                if (ext.action === 'deleted')
+                  await tx.animeExternalId.delete({ where: { id: ext.id } });
+                else
+                  await tx.animeExternalId.update({
+                    where: { id: ext.id },
+                    data: { animeId: snap.canonicalId },
+                  });
+              }
+              // 11. AnimeAlias
+              for (const al of snap.snapshots.animeAliases) {
+                if (al.action === 'deleted')
+                  await tx.animeAlias.delete({ where: { id: al.id } });
+                else
+                  await tx.animeAlias.update({
+                    where: { id: al.id },
+                    data: { animeId: snap.canonicalId },
+                  });
+              }
+              // 12. ReconciliationReview
+              for (const rev of snap.snapshots.reconciliationReviews) {
+                if (rev.action === 'deleted')
+                  await tx.reconciliationReview.delete({
+                    where: { id: rev.id },
+                  });
+                else
+                  await tx.reconciliationReview.update({
+                    where: { id: rev.id },
+                    data: { animeId: snap.canonicalId },
+                  });
+              }
+              // 13. Post
+              if (snap.snapshots.posts.length > 0)
+                await tx.post.updateMany({
+                  where: { animeId: snap.duplicateId },
+                  data: { animeId: snap.canonicalId },
+                });
+              // 14. GachaAnimeRelationCandidate
+              if (snap.snapshots.gachaAnimeRelationCandidateSources.length > 0)
+                await tx.gachaAnimeRelationCandidate.updateMany({
+                  where: { sourceAnimeId: snap.duplicateId },
+                  data: { sourceAnimeId: snap.canonicalId },
+                });
+              if (snap.snapshots.gachaAnimeRelationCandidateTargets.length > 0)
+                await tx.gachaAnimeRelationCandidate.updateMany({
+                  where: { targetAnimeId: snap.duplicateId },
+                  data: { targetAnimeId: snap.canonicalId },
+                });
+              // 15. GachaSetAnime
+              for (const gsa of snap.snapshots.gachaSetAnime) {
+                if (gsa.action === 'deleted')
+                  await tx.gachaSetAnime.delete({
+                    where: { animeId: snap.duplicateId },
+                  });
+                else
+                  await tx.gachaSetAnime.update({
+                    where: { animeId: snap.duplicateId },
+                    data: { animeId: snap.canonicalId },
+                  });
+              }
+              // 16. CardAnimeAppearance
+              for (const app of snap.snapshots.cardAnimeAppearances) {
+                if (app.action === 'deleted')
+                  await tx.cardAnimeAppearance.delete({
+                    where: {
+                      cardId_animeId: {
+                        cardId: app.cardId,
+                        animeId: snap.duplicateId,
+                      },
+                    },
+                  });
+                else
+                  await tx.cardAnimeAppearance.update({
+                    where: {
+                      cardId_animeId: {
+                        cardId: app.cardId,
+                        animeId: snap.duplicateId,
+                      },
+                    },
+                    data: { animeId: snap.canonicalId },
+                  });
+              }
+              // 17. Card
+              if (snap.snapshots.cards.length > 0)
+                await tx.card.updateMany({
+                  where: { animeId: snap.duplicateId },
+                  data: { animeId: snap.canonicalId },
+                });
+              // 18. GachaSetWishlist
+              for (const w of snap.snapshots.gachaSetWishlists) {
+                if (w.action === 'deleted')
+                  await tx.gachaSetWishlist.delete({ where: { id: w.id } });
+                else
+                  await tx.gachaSetWishlist.update({
+                    where: { id: w.id },
+                    data: { animeId: snap.canonicalId },
+                  });
+              }
+              // 19. Genres
+              if (snap.snapshots.genres.length > 0) {
+                await tx.anime.update({
+                  where: { id: snap.canonicalId },
+                  data: {
+                    genres: {
+                      connect: snap.snapshots.genres.map((g) => ({ id: g.id })),
+                    },
+                  },
+                });
+                await tx.anime.update({
+                  where: { id: snap.duplicateId },
+                  data: { genres: { set: [] } },
+                });
+              }
+
+              await tx.anime.update({
+                where: { id: snap.duplicateId },
+                data: { published: false },
+              });
+            }
+          },
+          { timeout: 60_000, maxWait: 10_000 },
+        );
+      } catch (err) {
+        auditLog.appliedMerges.length = auditInsertIndex;
+        persistAudit();
+        throw err;
+      }
     } catch (err) {
       if (err instanceof GroupConflictError) {
         auditLog.runtimeConflicts.push({
@@ -1126,6 +1465,7 @@ export async function reconcileDuplicateAnimes(
           duplicateId: group.duplicateIds.join(','),
           reason: err.message,
         });
+        persistAudit();
         continue;
       }
       throw err;
@@ -1136,9 +1476,9 @@ export async function reconcileDuplicateAnimes(
 }
 
 /**
- * Reverte em ordem inversa os merges registrados no auditLog (somente linhas movidas
- * e atributos canônicos/duplicados atualizados; registros coalescidos/deletados
- * permanecem preservados no auditLog para auditoria).
+ * Reverte em ordem inversa os merges registrados no auditLog. Restaura as
+ * linhas completas (fullRow) das relações movidas ou coalescidas, inclusive
+ * Genre (ambos os lados) e UserAnimeList, e os campos completos dos Animes.
  */
 export async function rollbackReconcile(
   prisma: PrismaClient,
@@ -1147,259 +1487,430 @@ export async function rollbackReconcile(
   const reversed = [...auditLog.appliedMerges].reverse();
   let rolledBackMerges = 0;
 
+  const updateWithFullRow = async (
+    model: { update: (args: never) => Promise<unknown> },
+    where: Record<string, unknown>,
+    fullRow: JsonRow | undefined,
+    fallback: JsonRow,
+    overrides: JsonRow,
+  ) => {
+    const exclude = new Set<string>();
+    for (const [key, value] of Object.entries(where)) {
+      exclude.add(key);
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        for (const nestedKey of Object.keys(value)) exclude.add(nestedKey);
+      }
+    }
+    const base = fullRow ? omitKeys(fullRow, [...exclude]) : fallback;
+    await model.update({
+      where,
+      data: { ...base, ...overrides },
+    } as never);
+  };
+
   for (const snap of reversed) {
     await prisma.$transaction(async (tx) => {
       const s = snap.snapshots;
 
-      // Genres
-      if (s.genres.length > 0) {
+      // Genres: restaura exatamente os conjuntos antes do merge em ambos os lados.
+      if (Array.isArray(s.genres)) {
         await tx.anime.update({
           where: { id: snap.duplicateId },
-          data: { genres: { connect: s.genres.map((g) => ({ id: g.id })) } },
+          data: {
+            genres: { set: s.genres.map((g) => ({ id: g.id })) },
+          },
+        });
+      }
+      if (Array.isArray(s.genresCanonical)) {
+        await tx.anime.update({
+          where: { id: snap.canonicalId },
+          data: {
+            genres: { set: s.genresCanonical.map((g) => ({ id: g.id })) },
+          },
         });
       }
 
-      // GachaSetWishlist (moved)
+      // GachaSetWishlist (moved/deleted)
       for (const w of s.gachaSetWishlists) {
         if (w.action === 'moved') {
-          await tx.gachaSetWishlist.update({
-            where: { id: w.id },
-            data: { animeId: snap.duplicateId },
-          });
+          await updateWithFullRow(
+            tx.gachaSetWishlist as never,
+            { id: w.id },
+            w.fullRow,
+            { animeId: snap.duplicateId },
+            { animeId: snap.duplicateId },
+          );
+        } else if (w.fullRow) {
+          await tx.gachaSetWishlist.create({ data: w.fullRow as never });
         }
       }
 
       // Card
       for (const c of s.cards) {
-        await tx.card.update({
-          where: { id: c.id },
-          data: { animeId: snap.duplicateId },
-        });
+        await updateWithFullRow(
+          tx.card as never,
+          { id: c.id },
+          c.fullRow,
+          { animeId: snap.duplicateId },
+          { animeId: snap.duplicateId },
+        );
       }
 
-      // CardAnimeAppearance (moved)
+      // CardAnimeAppearance (moved/deleted)
       for (const app of s.cardAnimeAppearances) {
         if (app.action === 'moved') {
-          await tx.cardAnimeAppearance.update({
-            where: {
+          await updateWithFullRow(
+            tx.cardAnimeAppearance as never,
+            {
               cardId_animeId: {
                 cardId: app.cardId,
                 animeId: snap.canonicalId,
               },
             },
-            data: { animeId: snap.duplicateId },
-          });
+            app.fullRow,
+            { role: null, source: 'MAL', observedAt: new Date().toISOString() },
+            { animeId: snap.duplicateId },
+          );
+        } else if (app.fullRow) {
+          await tx.cardAnimeAppearance.create({ data: app.fullRow as never });
         }
       }
 
-      // GachaSetAnime (moved)
+      // GachaSetAnime (moved/deleted)
       for (const gsa of s.gachaSetAnime) {
         if (gsa.action === 'moved') {
-          await tx.gachaSetAnime.update({
-            where: { animeId: snap.canonicalId },
-            data: { animeId: snap.duplicateId },
-          });
+          await updateWithFullRow(
+            tx.gachaSetAnime as never,
+            { animeId: snap.canonicalId },
+            gsa.fullRow,
+            { animeId: snap.duplicateId },
+            { animeId: snap.duplicateId },
+          );
+        } else if (gsa.fullRow) {
+          await tx.gachaSetAnime.create({ data: gsa.fullRow as never });
         }
       }
 
       // GachaAnimeRelationCandidate
       for (const src of s.gachaAnimeRelationCandidateSources) {
-        await tx.gachaAnimeRelationCandidate.update({
-          where: { id: src.id },
-          data: { sourceAnimeId: snap.duplicateId },
-        });
+        await updateWithFullRow(
+          tx.gachaAnimeRelationCandidate as never,
+          { id: src.id },
+          src.fullRow,
+          { sourceAnimeId: snap.duplicateId },
+          { sourceAnimeId: snap.duplicateId },
+        );
       }
       for (const tgt of s.gachaAnimeRelationCandidateTargets) {
-        await tx.gachaAnimeRelationCandidate.update({
-          where: { id: tgt.id },
-          data: { targetAnimeId: snap.duplicateId },
-        });
+        await updateWithFullRow(
+          tx.gachaAnimeRelationCandidate as never,
+          { id: tgt.id },
+          tgt.fullRow,
+          { targetAnimeId: snap.duplicateId },
+          { targetAnimeId: snap.duplicateId },
+        );
       }
 
       // Post
       for (const p of s.posts) {
-        await tx.post.update({
-          where: { id: p.id },
-          data: { animeId: snap.duplicateId },
-        });
+        await updateWithFullRow(
+          tx.post as never,
+          { id: p.id },
+          p.fullRow,
+          { animeId: snap.duplicateId },
+          { animeId: snap.duplicateId },
+        );
       }
 
-      // ReconciliationReview (moved)
+      // ReconciliationReview (moved/deleted)
       for (const r of s.reconciliationReviews) {
         if (r.action === 'moved') {
-          await tx.reconciliationReview.update({
-            where: { id: r.id },
-            data: { animeId: snap.duplicateId },
-          });
+          await updateWithFullRow(
+            tx.reconciliationReview as never,
+            { id: r.id },
+            r.fullRow,
+            { animeId: snap.duplicateId },
+            { animeId: snap.duplicateId },
+          );
+        } else if (r.fullRow) {
+          await tx.reconciliationReview.create({ data: r.fullRow as never });
         }
       }
 
-      // AnimeAlias (moved)
+      // AnimeAlias (moved/deleted)
       for (const al of s.animeAliases) {
         if (al.action === 'moved') {
-          await tx.animeAlias.update({
-            where: { id: al.id },
-            data: { animeId: snap.duplicateId },
-          });
+          await updateWithFullRow(
+            tx.animeAlias as never,
+            { id: al.id },
+            al.fullRow,
+            { animeId: snap.duplicateId },
+            { animeId: snap.duplicateId },
+          );
+        } else if (al.fullRow) {
+          await tx.animeAlias.create({ data: al.fullRow as never });
         }
       }
 
-      // AnimeExternalId (moved)
+      // AnimeExternalId (moved/deleted)
       for (const ext of s.animeExternalIds) {
         if (ext.action === 'moved') {
-          await tx.animeExternalId.update({
-            where: { id: ext.id },
-            data: { animeId: snap.duplicateId },
-          });
+          await updateWithFullRow(
+            tx.animeExternalId as never,
+            { id: ext.id },
+            ext.fullRow,
+            { animeId: snap.duplicateId },
+            { animeId: snap.duplicateId },
+          );
+        } else if (ext.fullRow) {
+          await tx.animeExternalId.create({ data: ext.fullRow as never });
         }
       }
 
-      // AnimeSource (moved)
+      // AnimeSource (moved/deleted)
       for (const src of s.animeSources) {
         if (src.action === 'moved') {
-          await tx.animeSource.update({
-            where: { id: src.id },
-            data: { animeId: snap.duplicateId },
-          });
+          await updateWithFullRow(
+            tx.animeSource as never,
+            { id: src.id },
+            src.fullRow,
+            { animeId: snap.duplicateId },
+            { animeId: snap.duplicateId },
+          );
+        } else if (src.fullRow) {
+          await tx.animeSource.create({ data: src.fullRow as never });
         }
       }
 
-      // UserAnimeList
+      // UserAnimeList: restaura campos completos do canônico e recria o duplicado.
       for (const ul of s.userAnimeLists) {
         if (ul.action === 'moved') {
-          await tx.userAnimeList.update({
-            where: {
+          await updateWithFullRow(
+            tx.userAnimeList as never,
+            {
               userId_animeId: {
                 userId: ul.userId,
                 animeId: snap.canonicalId,
               },
             },
-            data: { animeId: snap.duplicateId },
-          });
-        } else if (ul.canonicalBefore) {
-          await tx.userAnimeList.update({
-            where: {
-              userId_animeId: {
-                userId: ul.canonicalBefore.userId,
-                animeId: ul.canonicalBefore.animeId,
+            ul.fullRow,
+            { animeId: snap.duplicateId },
+            { animeId: snap.duplicateId },
+          );
+        } else if (ul.action === 'deleted') {
+          if (ul.canonicalFullRow) {
+            const canonData = omitKeys(ul.canonicalFullRow, [
+              'userId',
+              'animeId',
+            ]);
+            await tx.userAnimeList.update({
+              where: {
+                userId_animeId: {
+                  userId: ul.userId,
+                  animeId: snap.canonicalId,
+                },
               },
-            },
-            data: {
-              status: ul.canonicalBefore.status as never,
-              score: ul.canonicalBefore.score,
-              notes: ul.canonicalBefore.notes,
-              episodesWatched: ul.canonicalBefore.episodesWatched,
-              updatedAt: new Date(ul.canonicalBefore.updatedAt),
-            },
-          });
+              data: canonData as never,
+            });
+          } else if (ul.canonicalBefore) {
+            await tx.userAnimeList.update({
+              where: {
+                userId_animeId: {
+                  userId: ul.canonicalBefore.userId,
+                  animeId: ul.canonicalBefore.animeId,
+                },
+              },
+              data: {
+                status: ul.canonicalBefore.status as never,
+                score: ul.canonicalBefore.score,
+                notes: ul.canonicalBefore.notes,
+                episodesWatched: ul.canonicalBefore.episodesWatched,
+                rewatchCount: ul.canonicalBefore.rewatchCount,
+                private: ul.canonicalBefore.private,
+                startedAt: ul.canonicalBefore.startedAt
+                  ? new Date(ul.canonicalBefore.startedAt)
+                  : null,
+                completedAt: ul.canonicalBefore.completedAt
+                  ? new Date(ul.canonicalBefore.completedAt)
+                  : null,
+                updatedAt: new Date(ul.canonicalBefore.updatedAt),
+              },
+            });
+          }
+          if (ul.fullRow) {
+            await tx.userAnimeList.create({ data: ul.fullRow as never });
+          }
         }
       }
 
-      // Rating
+      // Rating: restaura campos completos do canônico e recria o duplicado.
       for (const rat of s.ratings) {
         if (rat.action === 'moved') {
-          await tx.rating.update({
-            where: {
+          await updateWithFullRow(
+            tx.rating as never,
+            {
               userId_animeId: {
                 userId: rat.userId,
                 animeId: snap.canonicalId,
               },
             },
-            data: { animeId: snap.duplicateId },
-          });
-        } else if (rat.canonicalBefore) {
-          await tx.rating.update({
-            where: {
-              userId_animeId: {
-                userId: rat.canonicalBefore.userId,
-                animeId: rat.canonicalBefore.animeId,
+            rat.fullRow,
+            { animeId: snap.duplicateId },
+            { animeId: snap.duplicateId },
+          );
+        } else if (rat.action === 'deleted') {
+          if (rat.canonicalFullRow) {
+            const canonData = omitKeys(rat.canonicalFullRow, [
+              'userId',
+              'animeId',
+            ]);
+            await tx.rating.update({
+              where: {
+                userId_animeId: {
+                  userId: rat.userId,
+                  animeId: snap.canonicalId,
+                },
               },
-            },
-            data: {
-              score: rat.canonicalBefore.score,
-              updatedAt: new Date(rat.canonicalBefore.updatedAt),
-            },
-          });
+              data: canonData as never,
+            });
+          } else if (rat.canonicalBefore) {
+            await tx.rating.update({
+              where: {
+                userId_animeId: {
+                  userId: rat.canonicalBefore.userId,
+                  animeId: rat.canonicalBefore.animeId,
+                },
+              },
+              data: {
+                score: rat.canonicalBefore.score,
+                updatedAt: new Date(rat.canonicalBefore.updatedAt),
+              },
+            });
+          }
+          if (rat.fullRow) {
+            await tx.rating.create({ data: rat.fullRow as never });
+          }
         }
       }
 
-      // CommunityListItem (moved)
+      // CommunityListItem (moved/deleted)
       for (const item of s.communityListItems) {
         if (item.action === 'moved') {
-          await tx.communityListItem.update({
-            where: { id: item.id },
-            data: { animeId: snap.duplicateId },
-          });
+          await updateWithFullRow(
+            tx.communityListItem as never,
+            { id: item.id },
+            item.fullRow,
+            { animeId: snap.duplicateId },
+            { animeId: snap.duplicateId },
+          );
+        } else if (item.fullRow) {
+          await tx.communityListItem.create({ data: item.fullRow as never });
         }
       }
 
-      // Favorite (moved)
+      // Favorite (moved/deleted)
       for (const fav of s.favorites) {
         if (fav.action === 'moved') {
-          await tx.favorite.update({
-            where: {
+          await updateWithFullRow(
+            tx.favorite as never,
+            {
               userId_animeId: {
                 userId: fav.userId,
                 animeId: snap.canonicalId,
               },
             },
-            data: { animeId: snap.duplicateId },
-          });
+            fav.fullRow,
+            { animeId: snap.duplicateId },
+            { animeId: snap.duplicateId },
+          );
+        } else if (fav.fullRow) {
+          await tx.favorite.create({ data: fav.fullRow as never });
         }
       }
 
-      // AnimeSchedule (moved)
+      // AnimeSchedule (moved/deleted)
       for (const sched of s.animeSchedules) {
         if (sched.action === 'moved') {
-          await tx.animeSchedule.update({
-            where: { id: sched.id },
-            data: { animeId: snap.duplicateId },
-          });
+          await updateWithFullRow(
+            tx.animeSchedule as never,
+            { id: sched.id },
+            sched.fullRow,
+            { animeId: snap.duplicateId },
+            { animeId: snap.duplicateId },
+          );
+        } else if (sched.fullRow) {
+          await tx.animeSchedule.create({ data: sched.fullRow as never });
         }
       }
 
       // EpisodeView
       for (const v of s.episodeViews) {
-        await tx.episodeView.update({
-          where: { id: BigInt(v.id) },
-          data: { animeId: snap.duplicateId },
-        });
+        await updateWithFullRow(
+          tx.episodeView as never,
+          { id: BigInt(v.id) },
+          v.fullRow,
+          { animeId: snap.duplicateId },
+          { animeId: snap.duplicateId, id: BigInt(v.id) },
+        );
       }
 
       // Comment
       for (const c of s.comments) {
-        await tx.comment.update({
-          where: { id: c.id },
-          data: { animeId: snap.duplicateId },
-        });
+        await updateWithFullRow(
+          tx.comment as never,
+          { id: c.id },
+          c.fullRow,
+          { animeId: snap.duplicateId },
+          { animeId: snap.duplicateId },
+        );
       }
 
       // Episode
       for (const ep of s.episodes) {
-        await tx.episode.update({
-          where: { id: ep.id },
-          data: { animeId: snap.duplicateId },
-        });
+        await updateWithFullRow(
+          tx.episode as never,
+          { id: ep.id },
+          ep.fullRow,
+          { animeId: snap.duplicateId },
+          { animeId: snap.duplicateId },
+        );
       }
 
-      // Restore canonical & duplicate Anime fields
-      if (Object.keys(snap.canonicalUpdated).length > 0) {
+      // Restore canonical & duplicate Anime fields (full row when present)
+      if (
+        Object.keys(snap.canonicalUpdated).length > 0 ||
+        snap.canonicalFullRow
+      ) {
+        if (snap.canonicalFullRow) {
+          await tx.anime.update({
+            where: { id: snap.canonicalId },
+            data: omitKeys(snap.canonicalFullRow, ['id']) as never,
+          });
+        } else {
+          await tx.anime.update({
+            where: { id: snap.canonicalId },
+            data: {
+              anilistId: snap.canonicalBefore.anilistId,
+              malId: snap.canonicalBefore.malId,
+            },
+          });
+        }
+      }
+      if (snap.duplicateFullRow) {
         await tx.anime.update({
-          where: { id: snap.canonicalId },
+          where: { id: snap.duplicateId },
+          data: omitKeys(snap.duplicateFullRow, ['id']) as never,
+        });
+      } else {
+        await tx.anime.update({
+          where: { id: snap.duplicateId },
           data: {
-            anilistId: snap.canonicalBefore.anilistId,
-            malId: snap.canonicalBefore.malId,
+            published: snap.duplicateBefore.published,
+            anilistId: snap.duplicateBefore.anilistId,
+            malId: snap.duplicateBefore.malId,
           },
         });
       }
-      await tx.anime.update({
-        where: { id: snap.duplicateId },
-        data: {
-          published: snap.duplicateBefore.published,
-          anilistId: snap.duplicateBefore.anilistId,
-          malId: snap.duplicateBefore.malId,
-        },
-      });
     });
     rolledBackMerges += 1;
   }
@@ -1433,10 +1944,13 @@ async function main() {
       return;
     }
 
-    const auditLog = await reconcileDuplicateAnimes(prisma, { apply });
+    const auditLog = await reconcileDuplicateAnimes(prisma, {
+      apply,
+      auditFile,
+    });
     const serialized = JSON.stringify(auditLog, null, 2);
     if (auditFile) {
-      writeFileSync(resolve(auditFile), serialized, 'utf8');
+      writeAuditDurably(resolve(auditFile), serialized);
     }
     console.log(serialized);
   } finally {
