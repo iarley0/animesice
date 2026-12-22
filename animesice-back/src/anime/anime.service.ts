@@ -432,7 +432,7 @@ export class AnimeService {
   async findRelated(slug: string, limit = 6) {
     const candidates = seasonSlugCandidates(slug);
     const matches = await this.prisma.anime.findMany({
-      where: { slug: { in: candidates } },
+      where: { slug: { in: candidates }, published: true },
       include: {
         genres: { select: { id: true } },
         episodes: { select: { id: true } },
@@ -469,7 +469,7 @@ export class AnimeService {
   async findStats(slug: string) {
     const candidates = seasonSlugCandidates(slug);
     const matches = await this.prisma.anime.findMany({
-      where: { slug: { in: candidates } },
+      where: { slug: { in: candidates }, published: true },
       select: {
         id: true,
         slug: true,

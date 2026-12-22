@@ -749,4 +749,35 @@ describe('AnimeService (resolução de slug e deduplicação)', () => {
       NotFoundException,
     );
   });
+
+  it('recusa ambiguidade quando slug exato não tem anilistId e existem dois IDs conflitantes', async () => {
+    const { svc, prisma } = build();
+    prisma.anime.findMany.mockResolvedValue([
+      {
+        id: 'exact-no-anilist',
+        slug: 'obra-exemplo-2',
+        title: 'Obra Exemplo 2',
+        anilistId: null,
+        episodes: [],
+      },
+      {
+        id: 'entity-a',
+        slug: 'obra-exemplo-season-2',
+        title: 'Obra Exemplo 2',
+        anilistId: 11111,
+        episodes: [],
+      },
+      {
+        id: 'entity-b',
+        slug: 'obra-exemplo-2nd-season',
+        title: 'Obra Exemplo 2',
+        anilistId: 22222,
+        episodes: [],
+      },
+    ]);
+
+    await expect(svc.findBySlug('obra-exemplo-2')).rejects.toThrow(
+      NotFoundException,
+    );
+  });
 });

@@ -908,11 +908,11 @@ export class CatalogScanner implements OnModuleInit {
               },
             })) ?? [];
           existing = selectSeasonRecord(slugMatches, siblingSlug);
-          if (!existing && slugMatches.length === 0) {
-            existing = await this.prisma.anime.findUnique({
-              where: { slug: `${baseSlugForSibling}-${seasonNum}` },
-              select: { id: true, slug: true },
-            });
+          if (!existing && slugMatches.length > 0) {
+            console.error(
+              `[CATALOG] fallback de slug ambíguo/conflitante para ${animeId} (sibling=${siblingSlug}, audio=${baseAnime.audio}); pulando temporada ${seasonNum}`,
+            );
+            continue;
           }
         }
         if (existing) {

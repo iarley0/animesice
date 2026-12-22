@@ -510,25 +510,34 @@ describe('CatalogScanner', () => {
         ]),
       );
       m.prisma.anime.findUnique
-        .mockResolvedValueOnce({
-          id: 'a1',
-          slug: 'test',
-          title: 'Test',
-          synopsis: '',
-          coverImage: null,
-          bannerImage: null,
-          ageRating: 'A14',
-          status: 'LANCAMENTO',
-          audio: 'LEGENDADO',
-          format: 'TV',
-          year: 2024,
-          season: 'WINTER',
-          studios: [],
-          themes: [],
-          alternativeTitles: [],
-          published: true,
-        })
-        .mockResolvedValueOnce({ id: 'a2-sibling' });
+      m.prisma.anime.findUnique.mockResolvedValueOnce({
+        id: 'a1',
+        slug: 'test',
+        title: 'Test',
+        synopsis: '',
+        coverImage: null,
+        bannerImage: null,
+        ageRating: 'A14',
+        status: 'LANCAMENTO',
+        audio: 'LEGENDADO',
+        format: 'TV',
+        year: 2024,
+        season: 'WINTER',
+        studios: [],
+        themes: [],
+        alternativeTitles: [],
+        published: true,
+      });
+      m.prisma.anime.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          {
+            id: 'a2-sibling',
+            slug: 'test-2',
+            title: 'Test 2',
+            anilistId: null,
+          },
+        ]);
       m.prisma.episode.findMany.mockResolvedValue([{ number: 1 }]);
 
       const result = await scanner.processScanCatalog('a1', 'test');
@@ -1350,6 +1359,55 @@ describe('CatalogScanner', () => {
           }),
         }),
       );
+    });
+
+    it('não reutiliza sibling de áudio diferente no fallback de slug (dublado vs legendado)', async () => {
+      jest.spyOn(scanner, 'scanAnimeResolved').mockResolvedValue(season2Scan);
+      m.prisma.anime.findUnique.mockResolvedValueOnce({
+        ...baseAnimeFixture,
+        slug: 'obra-exemplo-dublado',
+        title: 'Obra Exemplo Dublado',
+        audio: 'DUBLADO',
+      });
+      // Semantic match vazio; fallback por slug com áudio DUBLADO também vazio
+      m.prisma.anime.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+      m.prisma.anime.findFirst.mockResolvedValueOnce(null);
+      m.prisma.anime.create.mockResolvedValueOnce({
+        id: 'created-dub-s2',
+        slug: 'obra-exemplo-dublado-2',
+      });
+      m.prisma.episode.findMany.mockResolvedValueOnce([]);
+
+      await scanner.processScanCatalog('base-1', 'obra-exemplo-dublado');
+
+      // Não deve ter feito findUnique sem filtro de áudio
+      expect(m.prisma.anime.findUnique).toHaveBeenCalledTimes(1);
+    });
+
+    it('pula temporada com segurança quando fallback de slug retorna anilistIds conflitantes', async () => {
+      jest.spyOn(scanner, 'scanAnimeResolved').mockResolvedValue(season2Scan);
+      m.prisma.anime.findUnique.mockResolvedValueOnce(baseAnimeFixture);
+      m.prisma.anime.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
+        {
+          id: 'slug-a',
+          slug: 'obra-exemplo-season-2',
+          title: 'Obra Exemplo 2',
+          anilistId: 301,
+        },
+        {
+          id: 'slug-b',
+          slug: 'obra-exemplo-2nd-season',
+          title: 'Obra Exemplo 2',
+          anilistId: 302,
+        },
+      ]);
+
+      await scanner.processScanCatalog('base-1', 'obra-exemplo');
+
+      expect(m.prisma.anime.create).not.toHaveBeenCalled();
+      expect(m.jobs.enqueue).not.toHaveBeenCalled();
     });
   });
 });

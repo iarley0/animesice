@@ -93,11 +93,11 @@ export function selectSeasonRecord<
   if (matches.length === 1) return matches[0] ?? null;
 
   const exactMatch = matches.find((m) => m.slug === requestedSlug);
-  if (!exactMatch) {
-    const distinctAnilistIds = new Set(
-      matches.map((m) => m.anilistId).filter((id): id is number => id != null),
-    );
-    if (distinctAnilistIds.size > 1) {
+  const distinctAnilistIds = new Set(
+    matches.map((m) => m.anilistId).filter((id): id is number => id != null),
+  );
+  if (distinctAnilistIds.size > 1) {
+    if (!exactMatch || exactMatch.anilistId == null) {
       return null;
     }
   }
