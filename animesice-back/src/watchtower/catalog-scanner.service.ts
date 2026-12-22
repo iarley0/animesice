@@ -4,6 +4,7 @@ import { JobsService } from './jobs.service';
 import { extractJobKey, JOB_TYPE, PRIORITY } from './watchtower.types';
 import { audioTypeFromTitle } from '@/common/anime-audio';
 import { normalizeAnimeTitle } from '@/common/anime-title';
+import { seasonSlugCandidates, selectSeasonRecord } from '@/common/anime-slug';
 import { parseTopanimesCatalog } from '@/embed/scrape/topanimes.catalog';
 
 const UA =
@@ -884,12 +885,36 @@ export class CatalogScanner implements OnModuleInit {
             : distinctAnilistIds.size === 1
               ? anilistMatches[0]
               : null;
-        const existing =
-          semanticMatch ??
-          (await this.prisma.anime.findUnique({
-            where: { slug: `${baseSlugForSibling}-${seasonNum}` },
-            select: { id: true, slug: true },
-          }));
+        let existing: { id: string; slug: string } | null =
+          semanticMatch ?? null;
+        if (!existing) {
+          const slugCandidates = [
+            ...new Set([
+              ...seasonSlugCandidates(siblingSlug),
+              `${baseSlugForSibling}-${seasonNum}`,
+            ]),
+          ];
+          const slugMatches =
+            (await this.prisma.anime.findMany({
+              where: {
+                slug: { in: slugCandidates },
+                audio: baseAnime.audio,
+              },
+              select: {
+                id: true,
+                slug: true,
+                title: true,
+                anilistId: true,
+              },
+            })) ?? [];
+          existing = selectSeasonRecord(slugMatches, siblingSlug);
+          if (!existing && slugMatches.length === 0) {
+            existing = await this.prisma.anime.findUnique({
+              where: { slug: `${baseSlugForSibling}-${seasonNum}` },
+              select: { id: true, slug: true },
+            });
+          }
+        }
         if (existing) {
           targetId = existing.id;
           targetSlug = existing.slug;

@@ -317,7 +317,7 @@ describe('AdminService', () => {
 
   describe('createEpisode', () => {
     it('cria episódio e notifica os assinantes', async () => {
-      prisma.anime.findUnique.mockResolvedValue(anime);
+      prisma.anime.findMany.mockResolvedValue([anime]);
       prisma.episode.create.mockResolvedValue({
         id: 'e1',
         number: 1,
@@ -340,8 +340,38 @@ describe('AdminService', () => {
       );
     });
 
+    it('resolve slug variante para o registro canônico com anilistId', async () => {
+      prisma.anime.findMany.mockResolvedValue([
+        {
+          id: 'dup-no-anilist',
+          slug: 'obra-exemplo-2',
+          title: 'Obra Exemplo 2',
+          anilistId: null,
+          episodes: [{ id: 'e1' }, { id: 'e2' }],
+        },
+        {
+          id: 'canonical-anilist',
+          slug: 'obra-exemplo-2nd-season',
+          title: 'Obra Exemplo 2nd Season',
+          anilistId: 99901,
+          episodes: [],
+        },
+      ]);
+      prisma.episode.create.mockResolvedValue({
+        id: 'e-new',
+        number: 1,
+        animeId: 'canonical-anilist',
+      });
+
+      await service.createEpisode('obra-exemplo-2', { number: 1 });
+
+      expect(prisma.episode.create).toHaveBeenCalledWith({
+        data: { number: 1, season: 1, animeId: 'canonical-anilist' },
+      });
+    });
+
     it('lança NotFoundException quando o anime não existe', async () => {
-      prisma.anime.findUnique.mockResolvedValue(null);
+      prisma.anime.findMany.mockResolvedValue([]);
 
       await expect(
         service.createEpisode('inexistente', { number: 1 } as any),
@@ -351,7 +381,7 @@ describe('AdminService', () => {
 
   describe('updateEpisode', () => {
     it('atualiza episódio com sucesso', async () => {
-      prisma.anime.findUnique.mockResolvedValue(anime);
+      prisma.anime.findMany.mockResolvedValue([anime]);
       prisma.episode.findUnique.mockResolvedValue({ id: 'e1', number: 2 });
       prisma.episode.update.mockResolvedValue({
         id: 'e1',
@@ -371,7 +401,7 @@ describe('AdminService', () => {
     });
 
     it('suporta temporada customizada', async () => {
-      prisma.anime.findUnique.mockResolvedValue(anime);
+      prisma.anime.findMany.mockResolvedValue([anime]);
       prisma.episode.findUnique.mockResolvedValue({ id: 'e1', number: 1 });
       prisma.episode.update.mockResolvedValue({});
 
@@ -385,7 +415,7 @@ describe('AdminService', () => {
     });
 
     it('lança NotFoundException quando o anime não existe', async () => {
-      prisma.anime.findUnique.mockResolvedValue(null);
+      prisma.anime.findMany.mockResolvedValue([]);
 
       await expect(
         service.updateEpisode('inexistente', 1, {} as any),
@@ -393,7 +423,7 @@ describe('AdminService', () => {
     });
 
     it('lança NotFoundException quando o episódio não existe', async () => {
-      prisma.anime.findUnique.mockResolvedValue(anime);
+      prisma.anime.findMany.mockResolvedValue([anime]);
       prisma.episode.findUnique.mockResolvedValue(null);
 
       await expect(
@@ -404,7 +434,7 @@ describe('AdminService', () => {
 
   describe('deleteEpisode', () => {
     it('remove episódio com sucesso', async () => {
-      prisma.anime.findUnique.mockResolvedValue(anime);
+      prisma.anime.findMany.mockResolvedValue([anime]);
       prisma.episode.findUnique.mockResolvedValue({ id: 'e1', number: 3 });
       prisma.episode.delete.mockResolvedValue({});
 
@@ -417,7 +447,7 @@ describe('AdminService', () => {
     });
 
     it('lança NotFoundException quando o anime não existe', async () => {
-      prisma.anime.findUnique.mockResolvedValue(null);
+      prisma.anime.findMany.mockResolvedValue([]);
 
       await expect(
         service.deleteEpisode('inexistente', 1),
