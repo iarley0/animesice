@@ -26,6 +26,7 @@ export interface LinkExternalIdentityInput {
 export interface QueueReviewInput {
   animeId: string;
   provider: ExternalMetadataProvider;
+  scopeKey?: string;
   bestScore: number | null;
   candidates: Prisma.InputJsonValue;
   incomingSnapshot: Prisma.InputJsonValue;
@@ -327,13 +328,15 @@ export class ReconciliationService {
 
   /**
    * Enfileira (ou atualiza de forma idempotente) um item PENDING de revisão
-   * humana para o par (animeId, provider), sem gravar vínculo no Anime.
+   * humana para o trio (animeId, provider, scopeKey), sem gravar vínculo no Anime.
    */
   async queueReview(input: QueueReviewInput) {
+    const scopeKey = input.scopeKey?.trim() || 'global';
     const existing = await this.prisma.reconciliationReview.findFirst({
       where: {
         animeId: input.animeId,
         provider: input.provider,
+        scopeKey,
         status: ReconciliationReviewStatus.PENDING,
       },
       select: { id: true },
@@ -356,6 +359,7 @@ export class ReconciliationService {
         data: {
           animeId: input.animeId,
           provider: input.provider,
+          scopeKey,
           status: ReconciliationReviewStatus.PENDING,
           bestScore: input.bestScore,
           candidates: input.candidates,

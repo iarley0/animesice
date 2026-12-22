@@ -509,7 +509,6 @@ describe('CatalogScanner', () => {
           },
         ]),
       );
-      m.prisma.anime.findUnique
       m.prisma.anime.findUnique.mockResolvedValueOnce({
         id: 'a1',
         slug: 'test',
@@ -528,16 +527,14 @@ describe('CatalogScanner', () => {
         alternativeTitles: [],
         published: true,
       });
-      m.prisma.anime.findMany
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([
-          {
-            id: 'a2-sibling',
-            slug: 'test-2',
-            title: 'Test 2',
-            anilistId: null,
-          },
-        ]);
+      m.prisma.anime.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
+        {
+          id: 'a2-sibling',
+          slug: 'test-2',
+          title: 'Test 2',
+          anilistId: null,
+        },
+      ]);
       m.prisma.episode.findMany.mockResolvedValue([{ number: 1 }]);
 
       const result = await scanner.processScanCatalog('a1', 'test');

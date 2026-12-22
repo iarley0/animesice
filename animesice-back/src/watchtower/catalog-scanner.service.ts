@@ -834,12 +834,14 @@ export class CatalogScanner implements OnModuleInit {
                 : 'ambiguous_season_title_candidates',
           };
           const reviewModel = this.prisma.reconciliationReview;
+          const scopeKey = `source:${sourceId}:season:${seasonNum}`;
           if (reviewModel) {
             try {
               const existingReview = await reviewModel.findFirst({
                 where: {
                   animeId,
                   provider: 'ANILIST',
+                  scopeKey,
                   status: 'PENDING',
                 },
                 select: { id: true, incomingSnapshot: true },
@@ -857,7 +859,7 @@ export class CatalogScanner implements OnModuleInit {
                   });
                 } else {
                   console.error(
-                    `[CATALOG] review PENDING existente preservado para ${animeId} (season=${snap?.season ?? 'unknown'} vs ${seasonNum})`,
+                    `[CATALOG] review PENDING existente preservado para ${animeId} (scope=${scopeKey}, season=${snap?.season ?? 'unknown'} vs ${seasonNum})`,
                   );
                 }
               } else {
@@ -865,6 +867,7 @@ export class CatalogScanner implements OnModuleInit {
                   data: {
                     animeId,
                     provider: 'ANILIST',
+                    scopeKey,
                     status: 'PENDING',
                     ...reviewPayload,
                   },
@@ -872,7 +875,7 @@ export class CatalogScanner implements OnModuleInit {
               }
             } catch (err) {
               console.error(
-                `[CATALOG] falha ao enfileirar reconciliationReview para ${animeId} (season=${seasonNum}):`,
+                `[CATALOG] falha ao enfileirar reconciliationReview para ${animeId} (scope=${scopeKey}, season=${seasonNum}):`,
                 err instanceof Error ? err.message : String(err),
               );
             }
