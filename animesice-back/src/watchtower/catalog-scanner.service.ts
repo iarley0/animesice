@@ -863,21 +863,34 @@ export class CatalogScanner implements OnModuleInit {
                   );
                 }
               } else {
-                const lastRejected = await reviewModel.findFirst({
+                const lastResolved = await reviewModel.findFirst({
                   where: {
                     animeId,
                     provider: 'ANILIST',
                     scopeKey,
-                    status: 'REJECTED',
+                    status: { in: ['REJECTED', 'APPROVED'] },
                   },
-                  select: { id: true, candidates: true, reason: true },
+                  select: {
+                    id: true,
+                    status: true,
+                    selectedExternalId: true,
+                    candidates: true,
+                    reason: true,
+                  },
                 });
+                const sameApproved =
+                  lastResolved?.status === 'APPROVED' &&
+                  Boolean(lastResolved.selectedExternalId);
                 const sameRejectedCondition =
-                  lastRejected != null &&
-                  lastRejected.reason === reviewPayload.reason &&
-                  JSON.stringify(lastRejected.candidates) ===
+                  lastResolved?.status === 'REJECTED' &&
+                  lastResolved.reason === reviewPayload.reason &&
+                  JSON.stringify(lastResolved.candidates) ===
                     JSON.stringify(reviewPayload.candidates);
-                if (sameRejectedCondition) {
+                if (sameApproved) {
+                  console.error(
+                    `[CATALOG] review APPROVED existente respeitado para ${animeId} (scope=${scopeKey}, target=${lastResolved.selectedExternalId})`,
+                  );
+                } else if (sameRejectedCondition) {
                   console.error(
                     `[CATALOG] review REJECTED idêntico suprimido para ${animeId} (scope=${scopeKey}, season=${seasonNum})`,
                   );

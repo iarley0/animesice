@@ -47,6 +47,7 @@ import {
   LinkExternalIdDto,
   ListReconciliationsQueryDto,
   RejectReconciliationDto,
+  ResolveLocalReconciliationDto,
   RepairSweepDto,
   ScanAllDto,
   SyncSchedulesDto,
@@ -245,12 +246,12 @@ export class WatchtowerController {
   })
   resolveLocalReconciliation(
     @Param('id') id: string,
-    @Body() body: { candidateAnimeId: string },
+    @Body() body: ResolveLocalReconciliationDto,
     @Req() req?: AuthenticatedRequest,
   ) {
     return this.reconciliation!.resolveLocalCandidate(
       id,
-      body?.candidateAnimeId,
+      body.candidateAnimeId,
       req?.user?.id,
     );
   }
