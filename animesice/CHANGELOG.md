@@ -1,3 +1,9 @@
+## [1.32.2](https://github.com/iarley0/animesice/compare/front-v1.32.1...front-v1.32.2) (2026-12-22)
+
+### Bug Fixes
+
+* **watchtower:** avoid undefined feedback on anime release check ([9098c24](https://github.com/iarley0/animesice/commit/9098c248b510df3469312d1bddc5c9d7aebd8af4))
+
 ## [1.32.1](https://github.com/iarley0/animesice/compare/front-v1.32.0...front-v1.32.1) (2026-12-22)
 
 ### Bug Fixes
