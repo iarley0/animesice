@@ -834,34 +834,46 @@ export class CatalogScanner implements OnModuleInit {
           };
           const reviewModel = this.prisma.reconciliationReview;
           if (reviewModel) {
-            const existingReview = await reviewModel
-              .findFirst({
+            try {
+              const existingReview = await reviewModel.findFirst({
                 where: {
                   animeId,
                   provider: 'ANILIST',
                   status: 'PENDING',
                 },
-                select: { id: true },
-              })
-              .catch(() => null);
-            if (existingReview) {
-              await reviewModel
-                .update({
-                  where: { id: existingReview.id },
-                  data: reviewPayload,
-                })
-                .catch(() => undefined);
-            } else {
-              await reviewModel
-                .create({
+                select: { id: true, incomingSnapshot: true },
+              });
+              if (existingReview) {
+                const snap = existingReview.incomingSnapshot as
+                  { season?: number; sourceId?: string } | null | undefined;
+                const sameSeason =
+                  snap?.season === seasonNum &&
+                  (snap?.sourceId == null || snap.sourceId === sourceId);
+                if (sameSeason) {
+                  await reviewModel.update({
+                    where: { id: existingReview.id },
+                    data: reviewPayload,
+                  });
+                } else {
+                  console.error(
+                    `[CATALOG] review PENDING existente preservado para ${animeId} (season=${snap?.season ?? 'unknown'} vs ${seasonNum})`,
+                  );
+                }
+              } else {
+                await reviewModel.create({
                   data: {
                     animeId,
                     provider: 'ANILIST',
                     status: 'PENDING',
                     ...reviewPayload,
                   },
-                })
-                .catch(() => undefined);
+                });
+              }
+            } catch (err) {
+              console.error(
+                `[CATALOG] falha ao enfileirar reconciliationReview para ${animeId} (season=${seasonNum}):`,
+                err instanceof Error ? err.message : String(err),
+              );
             }
           }
           continue;

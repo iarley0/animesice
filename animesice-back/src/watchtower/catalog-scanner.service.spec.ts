@@ -1227,7 +1227,10 @@ describe('CatalogScanner', () => {
     });
 
     it('atualiza review PENDING existente de forma idempotente em vez de duplicar', async () => {
-      const reviewFindFirst = jest.fn().mockResolvedValue({ id: 'rev-1' });
+      const reviewFindFirst = jest.fn().mockResolvedValue({
+        id: 'rev-1',
+        incomingSnapshot: { season: 2, sourceId: 'meusanimes' },
+      });
       const reviewCreate = jest.fn().mockResolvedValue({});
       const reviewUpdate = jest.fn().mockResolvedValue({});
       (m.prisma as any).reconciliationReview = {
@@ -1265,6 +1268,43 @@ describe('CatalogScanner', () => {
           }),
         }),
       );
+    });
+
+    it('preserva review PENDING existente de outra temporada ou ScheduleSync sem sobrescrever', async () => {
+      const reviewFindFirst = jest.fn().mockResolvedValue({
+        id: 'rev-other-season',
+        incomingSnapshot: { season: 3, sourceId: 'schedule-sync' },
+      });
+      const reviewCreate = jest.fn();
+      const reviewUpdate = jest.fn();
+      (m.prisma as any).reconciliationReview = {
+        findFirst: reviewFindFirst,
+        create: reviewCreate,
+        update: reviewUpdate,
+      };
+
+      jest.spyOn(scanner, 'scanAnimeResolved').mockResolvedValue(season2Scan);
+      m.prisma.anime.findUnique.mockResolvedValueOnce(baseAnimeFixture);
+      m.prisma.anime.findMany.mockResolvedValueOnce([
+        {
+          id: 'cand-a',
+          slug: 'obra-exemplo-2',
+          title: 'Obra Exemplo 2',
+          anilistId: null,
+        },
+        {
+          id: 'cand-b',
+          slug: 'obra-exemplo-season-2',
+          title: 'Obra Exemplo 2nd Season',
+          anilistId: null,
+        },
+      ]);
+
+      await scanner.processScanCatalog('base-1', 'obra-exemplo');
+
+      expect(m.prisma.anime.create).not.toHaveBeenCalled();
+      expect(reviewCreate).not.toHaveBeenCalled();
+      expect(reviewUpdate).not.toHaveBeenCalled();
     });
 
     it('reutiliza o único candidato com anilistId entre múltiplos matches sem duplicar nem abrir review', async () => {
