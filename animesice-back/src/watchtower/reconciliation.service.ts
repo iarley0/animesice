@@ -373,6 +373,7 @@ export class ReconciliationService {
           where: {
             animeId: input.animeId,
             provider: input.provider,
+            scopeKey,
             status: ReconciliationReviewStatus.PENDING,
           },
           select: { id: true },
