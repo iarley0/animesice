@@ -250,6 +250,15 @@ export class RejectReconciliationDto {
   reason?: string;
 }
 
+export class ResolveLocalReconciliationDto {
+  @ApiProperty({ maxLength: 120 })
+  @Transform(trimIfString)
+  @IsString({ message: 'candidateAnimeId deve ser texto.' })
+  @MinLength(1)
+  @MaxLength(120)
+  candidateAnimeId!: string;
+}
+
 export class LinkExternalIdDto {
   @ApiProperty({ enum: ExternalMetadataProvider })
   @Transform(uppercaseIfString)

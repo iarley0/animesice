@@ -190,18 +190,35 @@ describe('AnimeService (busca/filtros/paginação)', () => {
 
   it('findRelated devolve [] quando o anime não tem gêneros', async () => {
     const { svc, prisma } = build();
-    prisma.anime.findUnique.mockResolvedValue({ id: 'a1', genres: [] });
+    prisma.anime.findMany.mockResolvedValue([
+      {
+        id: 'a1',
+        slug: 'x',
+        title: 'X',
+        anilistId: null,
+        genres: [],
+        episodes: [],
+      },
+    ]);
     expect(await svc.findRelated('x')).toEqual([]);
   });
 
   it('findRelated busca por gêneros excluindo o próprio, com take cap', async () => {
     const { svc, prisma } = build();
-    prisma.anime.findUnique.mockResolvedValue({
-      id: 'a1',
-      genres: [{ id: 'g1' }, { id: 'g2' }],
-    });
+    prisma.anime.findMany
+      .mockResolvedValueOnce([
+        {
+          id: 'a1',
+          slug: 'x',
+          title: 'X',
+          anilistId: null,
+          genres: [{ id: 'g1' }, { id: 'g2' }],
+          episodes: [],
+        },
+      ])
+      .mockResolvedValueOnce([]);
     await svc.findRelated('x', 999);
-    const arg = prisma.anime.findMany.mock.calls[0][0];
+    const arg = prisma.anime.findMany.mock.calls[1][0];
     expect(arg.where.id.not).toBe('a1');
     expect(arg.where.published).toBe(true);
     expect(arg.where.genres).toEqual({
@@ -213,7 +230,9 @@ describe('AnimeService (busca/filtros/paginação)', () => {
 
   it('findStats agrega favoritos e ratings', async () => {
     const { svc, prisma } = build();
-    prisma.anime.findUnique.mockResolvedValue({ id: 'a1' });
+    prisma.anime.findMany.mockResolvedValue([
+      { id: 'a1', slug: 'x', title: 'X', anilistId: null, episodes: [] },
+    ]);
     const stats = await svc.findStats('x');
     expect(stats).toEqual({
       favorites: 0,
@@ -616,5 +635,149 @@ describe('AnimeService (MyAnimeList calendar)', () => {
       })) as any;
       process.env.MAL_CLIENT_ID = 'id';
     }
+  });
+});
+
+describe('AnimeService (resolução de slug e deduplicação)', () => {
+  function build() {
+    const prisma = makePrisma();
+    const svc = new AnimeService(prisma as any);
+    return { svc, prisma };
+  }
+
+  it('prefere registro com anilistId sobre contagem maior de episódios quando equivalentes', async () => {
+    const { svc, prisma } = build();
+    const withoutAnilist = {
+      id: 'dup-no-anilist',
+      slug: 'obra-exemplo-2',
+      title: 'Obra Exemplo 2',
+      anilistId: null,
+      episodes: [
+        { id: 'e1', number: 1 },
+        { id: 'e2', number: 2 },
+      ],
+    };
+    const withAnilist = {
+      id: 'canonical-anilist',
+      slug: 'obra-exemplo-2nd-season',
+      title: 'Obra Exemplo 2nd Season',
+      anilistId: 99901,
+      episodes: [],
+    };
+    prisma.anime.findMany.mockResolvedValue([withoutAnilist, withAnilist]);
+
+    const resolved = await svc.findBySlug('obra-exemplo-2');
+    expect(resolved.id).toBe('canonical-anilist');
+
+    prisma.anime.findMany.mockResolvedValue([withoutAnilist, withAnilist]);
+    const eps = await svc.findEpisodesBySlug('obra-exemplo-2');
+    expect(eps).toEqual([]);
+  });
+
+  it('nunca cruza entidades com anilistIds conflitantes e respeita o slug exato', async () => {
+    const { svc, prisma } = build();
+    const otherEntity = {
+      id: 'other-entity',
+      slug: 'obra-exemplo-season-2',
+      title: 'Obra Exemplo 2',
+      anilistId: 11111,
+      episodes: [{ id: 'e-other', number: 1 }],
+    };
+    const exactEntity = {
+      id: 'exact-entity',
+      slug: 'obra-exemplo-2',
+      title: 'Obra Exemplo 2',
+      anilistId: 22222,
+      episodes: [{ id: 'e-exact', number: 1 }],
+    };
+    prisma.anime.findMany.mockResolvedValue([otherEntity, exactEntity]);
+
+    const resolved = await svc.findBySlug('obra-exemplo-2');
+    expect(resolved.id).toBe('exact-entity');
+
+    prisma.anime.findMany.mockResolvedValue([otherEntity, exactEntity]);
+    const eps = await svc.findEpisodesBySlug('obra-exemplo-2');
+    expect(eps).toEqual([{ id: 'e-exact', number: 1 }]);
+  });
+
+  it('resolve ambos os registros com mesmo anilistId preferindo o com mais episódios', async () => {
+    const { svc, prisma } = build();
+    const fewerEps = {
+      id: 'a-few',
+      slug: 'obra-exemplo-2',
+      title: 'Obra Exemplo 2',
+      anilistId: 33333,
+      episodes: [{ id: 'e1', number: 1 }],
+    };
+    const moreEps = {
+      id: 'a-more',
+      slug: 'obra-exemplo-season-2',
+      title: 'Obra Exemplo 2nd Season',
+      anilistId: 33333,
+      episodes: [
+        { id: 'e1', number: 1 },
+        { id: 'e2', number: 2 },
+      ],
+    };
+    prisma.anime.findMany.mockResolvedValue([fewerEps, moreEps]);
+    expect((await svc.findBySlug('obra-exemplo-2')).id).toBe('a-more');
+
+    prisma.anime.findMany.mockResolvedValue([fewerEps, moreEps]);
+    expect(await svc.findEpisodesBySlug('obra-exemplo-2')).toHaveLength(2);
+  });
+
+  it('recusa ambiguidade com 404 quando há anilistIds conflitantes e nenhum slug exato', async () => {
+    const { svc, prisma } = build();
+    prisma.anime.findMany.mockResolvedValue([
+      {
+        id: 'entity-a',
+        slug: 'obra-exemplo-season-2',
+        title: 'Obra Exemplo 2',
+        anilistId: 11111,
+        episodes: [{ id: 'e1', number: 1 }],
+      },
+      {
+        id: 'entity-b',
+        slug: 'obra-exemplo-2nd-season',
+        title: 'Obra Exemplo 2',
+        anilistId: 22222,
+        episodes: [{ id: 'e2', number: 1 }],
+      },
+    ]);
+
+    await expect(svc.findBySlug('obra-exemplo-2')).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('recusa ambiguidade quando slug exato não tem anilistId e existem dois IDs conflitantes', async () => {
+    const { svc, prisma } = build();
+    prisma.anime.findMany.mockResolvedValue([
+      {
+        id: 'exact-no-anilist',
+        slug: 'obra-exemplo-2',
+        title: 'Obra Exemplo 2',
+        anilistId: null,
+        episodes: [],
+      },
+      {
+        id: 'entity-a',
+        slug: 'obra-exemplo-season-2',
+        title: 'Obra Exemplo 2',
+        anilistId: 11111,
+        episodes: [],
+      },
+      {
+        id: 'entity-b',
+        slug: 'obra-exemplo-2nd-season',
+        title: 'Obra Exemplo 2',
+        anilistId: 22222,
+        episodes: [],
+      },
+    ]);
+
+    await expect(svc.findBySlug('obra-exemplo-2')).rejects.toThrow(
+      NotFoundException,
+    );
   });
 });

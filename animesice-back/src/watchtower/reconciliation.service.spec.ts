@@ -12,6 +12,7 @@ import { ReconciliationService } from './reconciliation.service';
 
 function makeMocks() {
   const tx = {
+    animeSource: { upsert: jest.fn() },
     anime: {
       findUnique: jest.fn(),
       findFirst: jest.fn(),
@@ -50,6 +51,57 @@ function makeMocks() {
 }
 
 describe('ReconciliationService', () => {
+  it('não trata uma revisão do ScheduleSync como seleção local', async () => {
+    const { prisma, tx } = makeMocks();
+    tx.reconciliationReview.findUnique.mockResolvedValue({
+      status: 'PENDING',
+      scopeKey: 'source:schedule-sync:global',
+      candidates: [{ externalId: '42' }],
+    });
+    await expect(
+      new ReconciliationService(prisma as any).resolveLocalCandidate('r', '42'),
+    ).rejects.toThrow(BadRequestException);
+    expect(tx.reconciliationReview.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('atualiza a URL da fonte do candidato e registra a temporada', async () => {
+    const { prisma, tx } = makeMocks();
+    const sourceUrl = 'https://meusanimes.blog/a/obra/';
+    tx.reconciliationReview.findUnique.mockResolvedValue({
+      status: 'PENDING',
+      scopeKey: 'source:meusanimes:season:2',
+      candidates: [{ id: 'a2' }],
+      incomingSnapshot: {
+        season: 2,
+        sourceId: 'meusanimes',
+        sourceSlug: 'obra',
+        sourceUrl,
+      },
+    });
+    tx.anime.findUnique.mockResolvedValue({
+      id: 'a2',
+      slug: 'obra-2',
+      audio: 'LEGENDADO',
+    });
+    tx.reconciliationReview.updateMany.mockResolvedValue({ count: 1 });
+    await new ReconciliationService(prisma as any).resolveLocalCandidate(
+      'r',
+      'a2',
+      'admin',
+    );
+    expect(tx.animeSource.upsert.mock.calls[0][0]).toMatchObject({
+      update: { externalUrl: sourceUrl },
+      create: { animeId: 'a2', externalUrl: sourceUrl },
+    });
+    expect(
+      tx.reconciliationReview.updateMany.mock.calls[0][0].data,
+    ).toMatchObject({
+      selectedExternalId: 'a2',
+      selectedSeason: 2,
+      resolvedByUserId: 'admin',
+    });
+  });
+
   it('vincula externalId EXACT e faz dual-write em Anime.anilistId', async () => {
     const { prisma, tx } = makeMocks();
     tx.anime.findUnique.mockResolvedValue({
@@ -408,5 +460,81 @@ describe('ReconciliationService', () => {
       svc.approveReview('rev-mal', { externalId: '16498', malId: 25777 }),
     ).rejects.toThrow(BadRequestException);
     expect(tx.reconciliationReview.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('resolveLocalCandidate aprova candidato local, persiste sourceUrl válida e vincula AnimeSource', async () => {
+    const { prisma, tx } = makeMocks();
+    const svc = new ReconciliationService(prisma as any);
+
+    tx.reconciliationReview.findUnique.mockResolvedValueOnce({
+      id: 'rev-local',
+      animeId: 'base-1',
+      provider: ExternalMetadataProvider.ANILIST,
+      status: ReconciliationReviewStatus.PENDING,
+      candidates: [{ id: 'cand-1', slug: 'one-piece-2' }],
+      incomingSnapshot: {
+        season: 2,
+        sourceId: 'meusanimes',
+        sourceSlug: 'one-piece',
+        sourceUrl: 'https://meusanimes.blog/a/one-piece/',
+      },
+    });
+    tx.anime.findUnique.mockResolvedValueOnce({
+      id: 'cand-1',
+      slug: 'one-piece-2',
+      audio: 'LEGENDADO',
+    });
+    tx.reconciliationReview.updateMany.mockResolvedValueOnce({ count: 1 });
+    tx.animeSource.upsert.mockResolvedValueOnce({});
+    tx.reconciliationReview.findUnique.mockResolvedValueOnce({
+      id: 'rev-local',
+      status: ReconciliationReviewStatus.APPROVED,
+      selectedExternalId: 'cand-1',
+    });
+
+    const result = await svc.resolveLocalCandidate(
+      'rev-local',
+      'cand-1',
+      'reviewer-1',
+    );
+
+    expect(result.targetAnimeId).toBe('cand-1');
+    expect(tx.reconciliationReview.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'rev-local', status: ReconciliationReviewStatus.PENDING },
+        data: expect.objectContaining({
+          selectedExternalId: 'cand-1',
+          resolvedByUserId: 'reviewer-1',
+        }),
+      }),
+    );
+    expect(tx.animeSource.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          externalKey: 'one-piece',
+          externalUrl: 'https://meusanimes.blog/a/one-piece/',
+        }),
+        create: expect.objectContaining({
+          externalKey: 'one-piece',
+          externalUrl: 'https://meusanimes.blog/a/one-piece/',
+        }),
+      }),
+    );
+  });
+
+  it('resolveLocalCandidate rejeita candidato fora da revisão', async () => {
+    const { prisma, tx } = makeMocks();
+    const svc = new ReconciliationService(prisma as any);
+    tx.reconciliationReview.findUnique.mockResolvedValueOnce({
+      id: 'rev-local',
+      animeId: 'base-1',
+      provider: ExternalMetadataProvider.ANILIST,
+      status: ReconciliationReviewStatus.PENDING,
+      candidates: [{ id: 'cand-1' }],
+      incomingSnapshot: { season: 2 },
+    });
+    await expect(
+      svc.resolveLocalCandidate('rev-local', 'other', 'u1'),
+    ).rejects.toThrow(BadRequestException);
   });
 });

@@ -79,13 +79,39 @@ test("ADMIN não requisita dados restritos ao SUPERADMIN", async ({ page }) => {
   await login(page, "ADMIN");
   const calls: string[] = [];
   page.on("request", (req) => {
-    if (/\/admin\/(watchtower\/status|audit\/sensitive-access)/.test(req.url())) calls.push(req.url());
+    if (/\/admin\/(watchtower\/(status|reconciliations)|audit\/sensitive-access)/.test(req.url())) calls.push(req.url());
   });
-  for (const path of ["/admin/watchtower", "/admin/auditoria"]) {
+  for (const path of ["/admin/watchtower", "/admin/auditoria", "/admin/reconciliacoes"]) {
     await page.goto(path);
     await expect(page.getByText("Acesso restrito a SUPERADMIN.")).toBeVisible();
   }
   expect(calls).toEqual([]);
+});
+
+test("reconciliação só permite selecionar candidatos locais", async ({ page }) => {
+  await login(page);
+  await page.route("**/admin/watchtower/reconciliations?*", (route) =>
+    route.fulfill({
+      json: {
+        data: [
+          { id: "ext", scopeKey: "source:schedule-sync:global", candidates: [{ externalId: "42" }] },
+          { id: "local", scopeKey: "source:meusanimes:season:2", candidates: [{ id: " " }, { id: "s2" }] },
+        ],
+      },
+    }),
+  );
+  await page.route("**/reconciliations/local/resolve-local", (route) => route.fulfill({ json: {} }));
+  await page.route("**/reconciliations/ext/reject", (route) => route.fulfill({ json: {} }));
+  await page.goto("/admin/reconciliacoes");
+  await expect(page.getByText(/Revisão externa/)).toBeVisible();
+  const select = page.getByRole("button", { name: "Selecionar candidato" });
+  await expect(select).toHaveCount(1);
+  const approveRequest = page.waitForRequest("**/reconciliations/local/resolve-local");
+  await select.click();
+  expect((await approveRequest).postDataJSON()).toEqual({ candidateAnimeId: "s2" });
+  const rejectRequest = page.waitForRequest("**/reconciliations/ext/reject");
+  await page.getByRole("button", { name: "Rejeitar" }).first().click();
+  expect((await rejectRequest).method()).toBe("POST");
 });
 
 test("edição e exclusão preservam a temporada selecionada", async ({ page }) => {

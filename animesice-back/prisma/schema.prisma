@@ -2429,6 +2429,7 @@ model ReconciliationReview {
   animeId            String
   anime              Anime                      @relation(fields: [animeId], references: [id], onDelete: Cascade)
   provider           ExternalMetadataProvider
+  scopeKey           String                     @default("global")
   status             ReconciliationReviewStatus @default(PENDING)
   selectedExternalId String?
   selectedRelation   ExternalIdentityRelation?
@@ -2443,7 +2444,7 @@ model ReconciliationReview {
   createdAt          DateTime                   @default(now())
   updatedAt          DateTime                   @updatedAt
 
-  @@unique([animeId, provider], where: raw("status = 'PENDING'"))
+  @@unique([animeId, provider, scopeKey], where: raw("status = 'PENDING'"))
   @@index([status, createdAt(sort: Desc)])
   @@index([animeId, provider, status])
 }

@@ -11,7 +11,6 @@ import {
 } from '@prisma/client';
 import request from 'supertest';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
-import { RolesGuard } from '@/auth/roles.guard';
 import { PrismaService } from '@/prisma/prisma.service';
 import { CatalogScanner } from './catalog-scanner.service';
 import { JobsService } from './jobs.service';
@@ -39,6 +38,7 @@ function makeMocks() {
       listReviews: jest.fn(),
       getReview: jest.fn(),
       approveReview: jest.fn(),
+      resolveLocalCandidate: jest.fn(),
       rejectReview: jest.fn(),
       linkExternalIdentity: jest.fn(),
     },
@@ -292,12 +292,13 @@ describe('WatchtowerController', () => {
         .useValue({
           canActivate: (ctx: ExecutionContext) => {
             const req = ctx.switchToHttp().getRequest();
-            req.user = { id: 'superadmin-1', role: 'SUPERADMIN' };
+            req.user = {
+              id: 'superadmin-1',
+              role: req.headers['x-test-role'] ?? 'SUPERADMIN',
+            };
             return true;
           },
         })
-        .overrideGuard(RolesGuard)
-        .useValue({ canActivate: () => true })
         .compile();
 
       app = moduleRef.createNestApplication();
@@ -453,6 +454,28 @@ describe('WatchtowerController', () => {
           .expect(400);
       }
       expect(httpMocks.reconciliation.listReviews).toHaveBeenCalledTimes(1);
+    });
+
+    it('protege a fila e valida o candidato antes da resolução local', async () => {
+      const path = '/admin/watchtower/reconciliations';
+      const local = path + '/r1/resolve-local';
+      const http = request(app.getHttpServer());
+      await http.get(path).set('x-test-role', 'ADMIN').expect(403);
+      await http
+        .post(local)
+        .set('x-test-role', 'ADMIN')
+        .send({ candidateAnimeId: 'a2' })
+        .expect(403);
+      for (const candidateAnimeId of [undefined, ' ', 17, 'a'.repeat(121)]) {
+        await http.post(local).send({ candidateAnimeId }).expect(400);
+      }
+      expect(
+        httpMocks.reconciliation.resolveLocalCandidate,
+      ).not.toHaveBeenCalled();
+      await http.post(local).send({ candidateAnimeId: ' a2 ' }).expect(201);
+      expect(
+        httpMocks.reconciliation.resolveLocalCandidate,
+      ).toHaveBeenCalledWith('r1', 'a2', 'superadmin-1');
     });
 
     it('POST /admin/watchtower/reconciliations/:id/approve valida externalId, relation, season, malId e englishTitle', async () => {

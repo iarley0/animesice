@@ -469,6 +469,7 @@ export class ScheduleSync {
     await this.reconciliation!.queueReview({
       animeId: anime.id,
       provider: ExternalMetadataProvider.ANILIST,
+      scopeKey: 'source:schedule-sync:global',
       bestScore,
       candidates: candidatesPayload,
       incomingSnapshot,

@@ -1,16 +1,19 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
 import { NON_ADULT_ANIME_FILTERS, shouldExcludeAdult } from '@/common/adult';
+import { seasonSlugCandidates, selectSeasonRecord } from '@/common/anime-slug';
 
 @Injectable()
 export class EpisodeService {
   constructor(private readonly prisma: PrismaService) {}
 
   async findByAnimeSlug(slug: string) {
-    const anime = await this.prisma.anime.findFirst({
-      where: { slug, published: true },
+    const candidates = seasonSlugCandidates(slug);
+    const matches = await this.prisma.anime.findMany({
+      where: { slug: { in: candidates }, published: true },
       include: { episodes: { orderBy: { number: 'asc' } } },
     });
+    const anime = selectSeasonRecord(matches, slug);
 
     if (!anime) {
       throw new NotFoundException('Anime não encontrado.');
@@ -25,16 +28,23 @@ export class EpisodeService {
     season: number = 1,
     includeUnpublished: boolean = false,
   ) {
-    const anime = await this.prisma.anime.findFirst({
-      where: includeUnpublished ? { slug } : { slug, published: true },
+    const candidates = seasonSlugCandidates(slug);
+    const matches = await this.prisma.anime.findMany({
+      where: includeUnpublished
+        ? { slug: { in: candidates } }
+        : { slug: { in: candidates }, published: true },
       select: {
         id: true,
+        slug: true,
+        title: true,
+        anilistId: true,
         episodes: {
           select: { number: true, season: true },
           orderBy: { number: 'asc' },
         },
       },
     });
+    const anime = selectSeasonRecord(matches, slug);
 
     if (!anime) {
       throw new NotFoundException('Anime não encontrado.');
@@ -62,10 +72,18 @@ export class EpisodeService {
   }
 
   async incrementViews(slug: string, number: number, season: number = 1) {
-    const anime = await this.prisma.anime.findUnique({
-      where: { slug },
-      select: { id: true },
+    const candidates = seasonSlugCandidates(slug);
+    const matches = await this.prisma.anime.findMany({
+      where: { slug: { in: candidates }, published: true },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        anilistId: true,
+        episodes: { select: { id: true } },
+      },
     });
+    const anime = selectSeasonRecord(matches, slug);
 
     if (!anime) {
       throw new NotFoundException('Anime não encontrado.');

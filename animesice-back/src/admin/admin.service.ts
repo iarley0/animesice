@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
+import { seasonSlugCandidates, selectSeasonRecord } from '@/common/anime-slug';
 import { NotificationService } from '@/notification/notification.service';
 import {
   AnimeAliasInputDto,
@@ -462,11 +463,27 @@ export class AdminService {
 
   // --- Episode ------------------------------------------------------------
 
-  async createEpisode(slug: string, dto: CreateEpisodeDto) {
-    const anime = await this.prisma.anime.findUnique({ where: { slug } });
+  private async resolveAnimeBySlug(slug: string) {
+    const candidates = seasonSlugCandidates(slug);
+    const matches = await this.prisma.anime.findMany({
+      where: { slug: { in: candidates } },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        anilistId: true,
+        episodes: { select: { id: true } },
+      },
+    });
+    const anime = selectSeasonRecord(matches, slug);
     if (!anime) {
       throw new NotFoundException('Anime não encontrado.');
     }
+    return anime;
+  }
+
+  async createEpisode(slug: string, dto: CreateEpisodeDto) {
+    const anime = await this.resolveAnimeBySlug(slug);
     const { season, ...rest } = dto;
     const episode = await this.prisma.episode.create({
       data: { ...rest, season: season ?? 1, animeId: anime.id },
@@ -485,10 +502,7 @@ export class AdminService {
     dto: UpdateEpisodeDto,
     season: number = 1,
   ) {
-    const anime = await this.prisma.anime.findUnique({ where: { slug } });
-    if (!anime) {
-      throw new NotFoundException('Anime não encontrado.');
-    }
+    const anime = await this.resolveAnimeBySlug(slug);
     const episode = await this.prisma.episode.findUnique({
       where: {
         animeId_season_number: { animeId: anime.id, season, number },
@@ -518,10 +532,7 @@ export class AdminService {
   }
 
   async deleteEpisode(slug: string, number: number, season: number = 1) {
-    const anime = await this.prisma.anime.findUnique({ where: { slug } });
-    if (!anime) {
-      throw new NotFoundException('Anime não encontrado.');
-    }
+    const anime = await this.resolveAnimeBySlug(slug);
     const episode = await this.prisma.episode.findUnique({
       where: {
         animeId_season_number: { animeId: anime.id, season, number },

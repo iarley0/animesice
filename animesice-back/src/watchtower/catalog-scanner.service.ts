@@ -4,6 +4,7 @@ import { JobsService } from './jobs.service';
 import { extractJobKey, JOB_TYPE, PRIORITY } from './watchtower.types';
 import { audioTypeFromTitle } from '@/common/anime-audio';
 import { normalizeAnimeTitle } from '@/common/anime-title';
+import { seasonSlugCandidates, selectSeasonRecord } from '@/common/anime-slug';
 import { parseTopanimesCatalog } from '@/embed/scrape/topanimes.catalog';
 
 const UA =
@@ -697,6 +698,7 @@ export class CatalogScanner implements OnModuleInit {
         id: true,
         slug: true,
         title: true,
+        anilistId: true,
         synopsis: true,
         coverImage: true,
         bannerImage: true,
@@ -801,18 +803,184 @@ export class CatalogScanner implements OnModuleInit {
         const anilistMatches = semanticMatchesForSeason.filter(
           (anime) => anime.anilistId !== null,
         );
+        const distinctAnilistIds = new Set(
+          anilistMatches.map((anime) => anime.anilistId),
+        );
+        const isAmbiguousSemanticMatch =
+          distinctAnilistIds.size > 1 ||
+          (semanticMatchesForSeason.length > 1 &&
+            distinctAnilistIds.size === 0);
+        let approvedTarget: { id: string; slug: string } | undefined;
+        let approvedTargetMissing = false;
+        if (isAmbiguousSemanticMatch) {
+          const reviewPayload = {
+            bestScore: null,
+            candidates: semanticMatchesForSeason.map((m) => ({
+              id: m.id,
+              slug: m.slug,
+              title: m.title,
+              anilistId: m.anilistId,
+            })),
+            incomingSnapshot: {
+              sourceId,
+              sourceSlug: seriesSlug,
+              sourceUrl: externalUrl,
+              baseSlug: baseAnime.slug,
+              siblingSlug,
+              season: seasonNum,
+              expectedTitle,
+              audio: baseAnime.audio,
+            },
+            reason:
+              distinctAnilistIds.size > 1
+                ? 'conflicting_anilist_ids_for_season_candidate'
+                : 'ambiguous_season_title_candidates',
+          };
+          const reviewModel = this.prisma.reconciliationReview;
+          const scopeKey = `source:${sourceId}:season:${seasonNum}`;
+          if (reviewModel) {
+            try {
+              const existingReview = await reviewModel.findFirst({
+                where: {
+                  animeId,
+                  provider: 'ANILIST',
+                  scopeKey,
+                  status: 'PENDING',
+                },
+                select: { id: true, incomingSnapshot: true },
+              });
+              if (existingReview) {
+                const snap = existingReview.incomingSnapshot as
+                  { season?: number; sourceId?: string } | null | undefined;
+                const sameSeason =
+                  snap?.season === seasonNum &&
+                  (snap?.sourceId == null || snap.sourceId === sourceId);
+                if (sameSeason) {
+                  await reviewModel.update({
+                    where: { id: existingReview.id },
+                    data: reviewPayload,
+                  });
+                } else {
+                  console.error(
+                    `[CATALOG] review PENDING existente preservado para ${animeId} (scope=${scopeKey}, season=${snap?.season ?? 'unknown'} vs ${seasonNum})`,
+                  );
+                }
+              } else {
+                const lastResolved = await reviewModel.findFirst({
+                  where: {
+                    animeId,
+                    provider: 'ANILIST',
+                    scopeKey,
+                    status: { in: ['REJECTED', 'APPROVED'] },
+                  },
+                  orderBy: [
+                    { resolvedAt: { sort: 'desc', nulls: 'last' } },
+                    { createdAt: 'desc' },
+                    { id: 'desc' },
+                  ],
+                  select: {
+                    id: true,
+                    status: true,
+                    selectedExternalId: true,
+                    candidates: true,
+                    reason: true,
+                  },
+                });
+                if (lastResolved?.status === 'APPROVED') {
+                  const selectedId =
+                    typeof lastResolved.selectedExternalId === 'string'
+                      ? lastResolved.selectedExternalId.trim()
+                      : '';
+                  if (selectedId) {
+                    approvedTarget = semanticMatchesForSeason.find(
+                      (candidate) => candidate.id === selectedId,
+                    );
+                    if (!approvedTarget) {
+                      const selected = await this.prisma.anime.findUnique({
+                        where: { id: selectedId },
+                        select: { id: true, slug: true },
+                      });
+                      if (selected) {
+                        approvedTarget = selected;
+                      } else {
+                        approvedTargetMissing = true;
+                      }
+                    }
+                  } else {
+                    approvedTargetMissing = true;
+                  }
+                }
+                const sameRejectedCondition =
+                  lastResolved?.status === 'REJECTED' &&
+                  lastResolved.reason === reviewPayload.reason &&
+                  JSON.stringify(lastResolved.candidates) ===
+                    JSON.stringify(reviewPayload.candidates);
+                if (sameRejectedCondition) {
+                  continue;
+                }
+                if (approvedTargetMissing) {
+                  console.error(
+                    `[CATALOG] review APPROVED aponta para candidato ausente (${lastResolved?.selectedExternalId ?? '-'}) em ${animeId} (scope=${scopeKey}, season=${seasonNum})`,
+                  );
+                  continue;
+                }
+                if (!approvedTarget) {
+                  await reviewModel.create({
+                    data: {
+                      animeId,
+                      provider: 'ANILIST',
+                      scopeKey,
+                      status: 'PENDING',
+                      ...reviewPayload,
+                    },
+                  });
+                }
+              }
+            } catch (err) {
+              console.error(
+                `[CATALOG] falha ao enfileirar reconciliationReview para ${animeId} (scope=${scopeKey}, season=${seasonNum}):`,
+                err instanceof Error ? err.message : String(err),
+              );
+            }
+          }
+          if (!approvedTarget) continue;
+        }
         const semanticMatch =
           semanticMatchesForSeason.length === 1
             ? semanticMatchesForSeason[0]
-            : anilistMatches.length === 1
+            : distinctAnilistIds.size === 1
               ? anilistMatches[0]
               : null;
-        const existing =
-          semanticMatch ??
-          (await this.prisma.anime.findUnique({
-            where: { slug: `${baseSlugForSibling}-${seasonNum}` },
-            select: { id: true, slug: true },
-          }));
+        let existing: { id: string; slug: string } | null =
+          approvedTarget ?? semanticMatch ?? null;
+        if (!existing) {
+          const slugCandidates = [
+            ...new Set([
+              ...seasonSlugCandidates(siblingSlug),
+              `${baseSlugForSibling}-${seasonNum}`,
+            ]),
+          ];
+          const slugMatches =
+            (await this.prisma.anime.findMany({
+              where: {
+                slug: { in: slugCandidates },
+                audio: baseAnime.audio,
+              },
+              select: {
+                id: true,
+                slug: true,
+                title: true,
+                anilistId: true,
+              },
+            })) ?? [];
+          existing = selectSeasonRecord(slugMatches, siblingSlug);
+          if (!existing && slugMatches.length > 0) {
+            console.error(
+              `[CATALOG] fallback de slug ambíguo/conflitante para ${animeId} (sibling=${siblingSlug}, audio=${baseAnime.audio}); pulando temporada ${seasonNum}`,
+            );
+            continue;
+          }
+        }
         if (existing) {
           targetId = existing.id;
           targetSlug = existing.slug;

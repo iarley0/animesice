@@ -47,6 +47,7 @@ import {
   LinkExternalIdDto,
   ListReconciliationsQueryDto,
   RejectReconciliationDto,
+  ResolveLocalReconciliationDto,
   RepairSweepDto,
   ScanAllDto,
   SyncSchedulesDto,
@@ -235,6 +236,24 @@ export class WatchtowerController {
     @Req() req?: AuthenticatedRequest,
   ) {
     return this.reconciliation!.rejectReview(id, body?.reason, req?.user?.id);
+  }
+
+  @Post('reconciliations/:id/resolve-local')
+  @Audit('APPROVE', 'ReconciliationReview')
+  @ApiOperation({
+    summary:
+      'Resolve revisão local de temporada selecionando um candidato Anime existente',
+  })
+  resolveLocalReconciliation(
+    @Param('id') id: string,
+    @Body() body: ResolveLocalReconciliationDto,
+    @Req() req?: AuthenticatedRequest,
+  ) {
+    return this.reconciliation!.resolveLocalCandidate(
+      id,
+      body.candidateAnimeId,
+      req?.user?.id,
+    );
   }
 
   @Post('animes/:animeId/external-ids')

@@ -26,6 +26,7 @@ export interface LinkExternalIdentityInput {
 export interface QueueReviewInput {
   animeId: string;
   provider: ExternalMetadataProvider;
+  scopeKey?: string;
   bestScore: number | null;
   candidates: Prisma.InputJsonValue;
   incomingSnapshot: Prisma.InputJsonValue;
@@ -49,6 +50,21 @@ export interface ListReviewsQuery {
 
 const PG_INT4_MAX = 2_147_483_647;
 const EXTERNAL_ID_PATTERN = /^[1-9]\d{0,9}$/;
+const SEASON_SCOPE_PATTERN = /^source:[^:]+:season:[1-9]\d*$/;
+
+function normalizeHttpUrl(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+      ? trimmed
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function parsePositiveInt4(value: string): number | null {
   if (!EXTERNAL_ID_PATTERN.test(value)) return null;
@@ -327,13 +343,15 @@ export class ReconciliationService {
 
   /**
    * Enfileira (ou atualiza de forma idempotente) um item PENDING de revisão
-   * humana para o par (animeId, provider), sem gravar vínculo no Anime.
+   * humana para o trio (animeId, provider, scopeKey), sem gravar vínculo no Anime.
    */
   async queueReview(input: QueueReviewInput) {
+    const scopeKey = input.scopeKey?.trim() || 'global';
     const existing = await this.prisma.reconciliationReview.findFirst({
       where: {
         animeId: input.animeId,
         provider: input.provider,
+        scopeKey,
         status: ReconciliationReviewStatus.PENDING,
       },
       select: { id: true },
@@ -356,6 +374,7 @@ export class ReconciliationService {
         data: {
           animeId: input.animeId,
           provider: input.provider,
+          scopeKey,
           status: ReconciliationReviewStatus.PENDING,
           bestScore: input.bestScore,
           candidates: input.candidates,
@@ -369,6 +388,7 @@ export class ReconciliationService {
           where: {
             animeId: input.animeId,
             provider: input.provider,
+            scopeKey,
             status: ReconciliationReviewStatus.PENDING,
           },
           select: { id: true },
@@ -618,6 +638,130 @@ export class ReconciliationService {
       }
 
       return tx.reconciliationReview.findUnique({ where: { id } });
+    });
+  }
+
+  /**
+   * Resolve uma revisão local de temporada (gerada pelo CatalogScanner) selecionando
+   * um candidato Anime local existente no snapshot, sem vincular externalId ao S1 base.
+   */
+  async resolveLocalCandidate(
+    id: string,
+    candidateAnimeId: string,
+    reviewerUserId?: string,
+  ) {
+    const trimmedId = candidateAnimeId?.trim();
+    if (!trimmedId) {
+      throw new BadRequestException('candidateAnimeId é obrigatório.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const review = await tx.reconciliationReview.findUnique({
+        where: { id },
+      });
+      if (!review) {
+        throw new NotFoundException('Revisão de reconciliação não encontrada.');
+      }
+      if (review.status !== ReconciliationReviewStatus.PENDING) {
+        throw new ConflictException(
+          `Revisão já está em status ${review.status}.`,
+        );
+      }
+
+      const candidates = Array.isArray(review.candidates)
+        ? (review.candidates as Array<{ id?: string }>)
+        : [];
+      const inSnapshot = candidates.some(
+        (c) =>
+          typeof c?.id === 'string' &&
+          c.id.trim().length > 0 &&
+          c.id.trim() === trimmedId,
+      );
+      const isSeasonReview =
+        review.scopeKey == null || SEASON_SCOPE_PATTERN.test(review.scopeKey);
+      if (
+        review.scopeKey === 'source:schedule-sync:global' ||
+        !isSeasonReview ||
+        !inSnapshot
+      ) {
+        throw new BadRequestException(
+          'candidateAnimeId não pertence aos candidatos desta revisão.',
+        );
+      }
+
+      const targetAnime = await tx.anime.findUnique({
+        where: { id: trimmedId },
+        select: { id: true, slug: true, audio: true },
+      });
+      if (!targetAnime) {
+        throw new NotFoundException('Anime candidato não encontrado.');
+      }
+
+      const snap = (review.incomingSnapshot ?? {}) as {
+        season?: number;
+        sourceId?: string;
+        sourceSlug?: string;
+        sourceUrl?: string;
+        externalUrl?: string;
+      };
+      const externalUrl =
+        normalizeHttpUrl(snap.sourceUrl) ?? normalizeHttpUrl(snap.externalUrl);
+      const season =
+        typeof snap.season === 'number' && snap.season > 0 ? snap.season : null;
+
+      const claimed = await tx.reconciliationReview.updateMany({
+        where: { id, status: ReconciliationReviewStatus.PENDING },
+        data: {
+          status: ReconciliationReviewStatus.APPROVED,
+          selectedExternalId: targetAnime.id,
+          selectedRelation: ExternalIdentityRelation.PART_OF,
+          selectedSeason: season,
+          resolvedByUserId: reviewerUserId ?? null,
+          resolvedAt: new Date(),
+        },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException(
+          'Revisão já foi decidida concorrentemente.',
+        );
+      }
+
+      if (snap.sourceId && snap.sourceSlug && externalUrl) {
+        await tx.animeSource.upsert({
+          where: {
+            animeId_sourceId: {
+              animeId: targetAnime.id,
+              sourceId: snap.sourceId,
+            },
+          },
+          update: {
+            externalUrl,
+            externalKey: snap.sourceSlug,
+            audio: targetAnime.audio,
+            confidence: 1,
+            verifiedAt: new Date(),
+            lastError: null,
+          },
+          create: {
+            animeId: targetAnime.id,
+            sourceId: snap.sourceId,
+            externalUrl,
+            externalKey: snap.sourceSlug,
+            audio: targetAnime.audio,
+            confidence: 1,
+            verifiedAt: new Date(),
+          },
+        });
+      }
+
+      const updatedReview = await tx.reconciliationReview.findUnique({
+        where: { id },
+      });
+      return {
+        review: updatedReview,
+        targetAnimeId: targetAnime.id,
+        targetSlug: targetAnime.slug,
+      };
     });
   }
 }

@@ -1,5 +1,5 @@
 import { CatalogScanner } from './catalog-scanner.service';
-import { JOB_TYPE } from './watchtower.types';
+import { JOB_TYPE, extractJobKey, PRIORITY } from './watchtower.types';
 
 function makeMocks() {
   return {
@@ -509,26 +509,32 @@ describe('CatalogScanner', () => {
           },
         ]),
       );
-      m.prisma.anime.findUnique
-        .mockResolvedValueOnce({
-          id: 'a1',
-          slug: 'test',
-          title: 'Test',
-          synopsis: '',
-          coverImage: null,
-          bannerImage: null,
-          ageRating: 'A14',
-          status: 'LANCAMENTO',
-          audio: 'LEGENDADO',
-          format: 'TV',
-          year: 2024,
-          season: 'WINTER',
-          studios: [],
-          themes: [],
-          alternativeTitles: [],
-          published: true,
-        })
-        .mockResolvedValueOnce({ id: 'a2-sibling' });
+      m.prisma.anime.findUnique.mockResolvedValueOnce({
+        id: 'a1',
+        slug: 'test',
+        title: 'Test',
+        synopsis: '',
+        coverImage: null,
+        bannerImage: null,
+        ageRating: 'A14',
+        status: 'LANCAMENTO',
+        audio: 'LEGENDADO',
+        format: 'TV',
+        year: 2024,
+        season: 'WINTER',
+        studios: [],
+        themes: [],
+        alternativeTitles: [],
+        published: true,
+      });
+      m.prisma.anime.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
+        {
+          id: 'a2-sibling',
+          slug: 'test-2',
+          title: 'Test 2',
+          anilistId: null,
+        },
+      ]);
       m.prisma.episode.findMany.mockResolvedValue([{ number: 1 }]);
 
       const result = await scanner.processScanCatalog('a1', 'test');
@@ -1104,6 +1110,359 @@ describe('CatalogScanner', () => {
 
       const result = await scanner.scanAll(false);
       expect(result).toEqual({ scanned: 1, enqueued: 1 });
+    });
+  });
+
+  describe('deduplicação e fila de reconciliação em processScanCatalog', () => {
+    const baseAnimeFixture = {
+      id: 'base-1',
+      slug: 'obra-exemplo',
+      title: 'Obra Exemplo',
+      anilistId: 100,
+      synopsis: '',
+      coverImage: '',
+      bannerImage: '',
+      ageRating: null,
+      status: 'FINISHED',
+      audio: 'LEGENDADO',
+      format: 'TV',
+      year: 2024,
+      season: 'WINTER',
+      studios: [],
+      themes: [],
+      alternativeTitles: [],
+      published: true,
+      catalogUnpublished: false,
+    };
+
+    const season2Scan = {
+      sourceId: 'meusanimes',
+      sourceSlug: 'obra-exemplo',
+      entries: [
+        {
+          season: 2,
+          episode: 1,
+          url: 'https://meusanimes.blog/e/obra-exemplo-2-ep-1/',
+        },
+      ],
+      definitiveMissing: false,
+    };
+
+    it('encaminha a temporada aprovada ao candidato local e só extrai faltantes', async () => {
+      const findFirst = jest
+        .fn()
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({
+          status: 'APPROVED',
+          selectedExternalId: 'chosen',
+        });
+      const create = jest.fn();
+      (m.prisma as any).reconciliationReview = { findFirst, create };
+      jest.spyOn(scanner, 'scanAnimeResolved').mockResolvedValue({
+        ...season2Scan,
+        entries: [
+          ...season2Scan.entries,
+          { season: 2, episode: 2, url: 'https://meusanimes.blog/e/2/' },
+        ],
+      });
+      m.prisma.anime.findUnique.mockResolvedValueOnce(baseAnimeFixture);
+      m.prisma.anime.findMany.mockResolvedValueOnce([
+        { id: 'other', slug: 'other', title: 'Obra Exemplo 2', anilistId: 201 },
+        {
+          id: 'chosen',
+          slug: 'chosen-slug',
+          title: 'Obra Exemplo 2',
+          anilistId: 202,
+        },
+      ]);
+      m.prisma.episode.findMany.mockResolvedValueOnce([{ number: 1 }]);
+      await expect(
+        scanner.processScanCatalog('base-1', 'obra-exemplo'),
+      ).resolves.toEqual({ found: 2, missing: 1 });
+      expect(findFirst.mock.calls[1][0]).toMatchObject({
+        where: { scopeKey: 'source:meusanimes:season:2' },
+        orderBy: [
+          { resolvedAt: { sort: 'desc', nulls: 'last' } },
+          { createdAt: 'desc' },
+          { id: 'desc' },
+        ],
+      });
+      expect(create).not.toHaveBeenCalled();
+      expect(m.jobs.enqueue).toHaveBeenCalledTimes(1);
+      expect(m.jobs.enqueue).toHaveBeenCalledWith({
+        type: JOB_TYPE.EXTRACT_EPISODE,
+        dedupeKey: extractJobKey('chosen', 1, 2),
+        priority: PRIORITY.EXTRACT,
+        payload: {
+          animeId: 'chosen',
+          slug: 'chosen-slug',
+          episodeNumber: 2,
+          season: 1,
+          episodeUrl: 'https://meusanimes.blog/e/2/',
+        },
+      });
+    });
+
+    it('não cria duplicata e enfileira reconciliationReview quando há anilistIds conflitantes', async () => {
+      const reviewFindFirst = jest.fn().mockResolvedValue(null);
+      const reviewCreate = jest.fn().mockResolvedValue({});
+      const reviewUpdate = jest.fn().mockResolvedValue({});
+      (m.prisma as any).reconciliationReview = {
+        findFirst: reviewFindFirst,
+        create: reviewCreate,
+        update: reviewUpdate,
+      };
+
+      jest.spyOn(scanner, 'scanAnimeResolved').mockResolvedValue(season2Scan);
+      m.prisma.anime.findUnique.mockResolvedValueOnce(baseAnimeFixture);
+      m.prisma.anime.findMany.mockResolvedValueOnce([
+        {
+          id: 'cand-a',
+          slug: 'obra-exemplo-2',
+          title: 'Obra Exemplo 2',
+          anilistId: 201,
+        },
+        {
+          id: 'cand-b',
+          slug: 'obra-exemplo-season-2',
+          title: 'Obra Exemplo 2nd Season',
+          anilistId: 202,
+        },
+      ]);
+
+      await scanner.processScanCatalog('base-1', 'obra-exemplo');
+
+      expect(m.prisma.anime.create).not.toHaveBeenCalled();
+      expect(reviewUpdate).not.toHaveBeenCalled();
+      expect(reviewCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            animeId: 'base-1',
+            provider: 'ANILIST',
+            status: 'PENDING',
+            incomingSnapshot: expect.objectContaining({
+              sourceUrl: 'https://meusanimes.blog/a/obra-exemplo/',
+            }),
+            reason: 'conflicting_anilist_ids_for_season_candidate',
+          }),
+        }),
+      );
+    });
+
+    it('não cria duplicata e enfileira review quando há múltiplos candidatos sem anilistId', async () => {
+      const reviewFindFirst = jest.fn().mockResolvedValue(null);
+      const reviewCreate = jest.fn().mockResolvedValue({});
+      (m.prisma as any).reconciliationReview = {
+        findFirst: reviewFindFirst,
+        create: reviewCreate,
+        update: jest.fn(),
+      };
+
+      jest.spyOn(scanner, 'scanAnimeResolved').mockResolvedValue(season2Scan);
+      m.prisma.anime.findUnique.mockResolvedValueOnce(baseAnimeFixture);
+      m.prisma.anime.findMany.mockResolvedValueOnce([
+        {
+          id: 'cand-a',
+          slug: 'obra-exemplo-2',
+          title: 'Obra Exemplo 2',
+          anilistId: null,
+        },
+        {
+          id: 'cand-b',
+          slug: 'obra-exemplo-season-2',
+          title: 'Obra Exemplo 2nd Season',
+          anilistId: null,
+        },
+      ]);
+
+      await scanner.processScanCatalog('base-1', 'obra-exemplo');
+
+      expect(m.prisma.anime.create).not.toHaveBeenCalled();
+      expect(reviewCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            animeId: 'base-1',
+            provider: 'ANILIST',
+            status: 'PENDING',
+            reason: 'ambiguous_season_title_candidates',
+          }),
+        }),
+      );
+    });
+
+    it('atualiza review PENDING existente de forma idempotente em vez de duplicar', async () => {
+      const reviewFindFirst = jest.fn().mockResolvedValue({
+        id: 'rev-1',
+        incomingSnapshot: { season: 2, sourceId: 'meusanimes' },
+      });
+      const reviewCreate = jest.fn().mockResolvedValue({});
+      const reviewUpdate = jest.fn().mockResolvedValue({});
+      (m.prisma as any).reconciliationReview = {
+        findFirst: reviewFindFirst,
+        create: reviewCreate,
+        update: reviewUpdate,
+      };
+
+      jest.spyOn(scanner, 'scanAnimeResolved').mockResolvedValue(season2Scan);
+      m.prisma.anime.findUnique.mockResolvedValueOnce(baseAnimeFixture);
+      m.prisma.anime.findMany.mockResolvedValueOnce([
+        {
+          id: 'cand-a',
+          slug: 'obra-exemplo-2',
+          title: 'Obra Exemplo 2',
+          anilistId: null,
+        },
+        {
+          id: 'cand-b',
+          slug: 'obra-exemplo-season-2',
+          title: 'Obra Exemplo 2nd Season',
+          anilistId: null,
+        },
+      ]);
+
+      await scanner.processScanCatalog('base-1', 'obra-exemplo');
+
+      expect(m.prisma.anime.create).not.toHaveBeenCalled();
+      expect(reviewCreate).not.toHaveBeenCalled();
+      expect(reviewUpdate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'rev-1' },
+          data: expect.objectContaining({
+            reason: 'ambiguous_season_title_candidates',
+          }),
+        }),
+      );
+    });
+
+    it('preserva review PENDING existente de outra temporada ou ScheduleSync sem sobrescrever', async () => {
+      const reviewFindFirst = jest.fn().mockResolvedValue({
+        id: 'rev-other-season',
+        incomingSnapshot: { season: 3, sourceId: 'schedule-sync' },
+      });
+      const reviewCreate = jest.fn();
+      const reviewUpdate = jest.fn();
+      (m.prisma as any).reconciliationReview = {
+        findFirst: reviewFindFirst,
+        create: reviewCreate,
+        update: reviewUpdate,
+      };
+
+      jest.spyOn(scanner, 'scanAnimeResolved').mockResolvedValue(season2Scan);
+      m.prisma.anime.findUnique.mockResolvedValueOnce(baseAnimeFixture);
+      m.prisma.anime.findMany.mockResolvedValueOnce([
+        {
+          id: 'cand-a',
+          slug: 'obra-exemplo-2',
+          title: 'Obra Exemplo 2',
+          anilistId: null,
+        },
+        {
+          id: 'cand-b',
+          slug: 'obra-exemplo-season-2',
+          title: 'Obra Exemplo 2nd Season',
+          anilistId: null,
+        },
+      ]);
+
+      await scanner.processScanCatalog('base-1', 'obra-exemplo');
+
+      expect(m.prisma.anime.create).not.toHaveBeenCalled();
+      expect(reviewCreate).not.toHaveBeenCalled();
+      expect(reviewUpdate).not.toHaveBeenCalled();
+    });
+
+    it('reutiliza o único candidato com anilistId entre múltiplos matches sem duplicar nem abrir review', async () => {
+      const reviewFindFirst = jest.fn();
+      const reviewCreate = jest.fn();
+      const reviewUpdate = jest.fn();
+      (m.prisma as any).reconciliationReview = {
+        findFirst: reviewFindFirst,
+        create: reviewCreate,
+        update: reviewUpdate,
+      };
+
+      jest.spyOn(scanner, 'scanAnimeResolved').mockResolvedValue(season2Scan);
+      m.prisma.anime.findUnique.mockResolvedValueOnce(baseAnimeFixture);
+      m.prisma.anime.findMany.mockResolvedValueOnce([
+        {
+          id: 'cand-no-anilist',
+          slug: 'obra-exemplo-2',
+          title: 'Obra Exemplo 2',
+          anilistId: null,
+        },
+        {
+          id: 'cand-anilist',
+          slug: 'obra-exemplo-season-2',
+          title: 'Obra Exemplo 2nd Season',
+          anilistId: 205,
+        },
+      ]);
+      m.prisma.episode.findMany.mockResolvedValueOnce([]);
+
+      await scanner.processScanCatalog('base-1', 'obra-exemplo');
+
+      expect(m.prisma.anime.create).not.toHaveBeenCalled();
+      expect(reviewFindFirst).not.toHaveBeenCalled();
+      expect(reviewCreate).not.toHaveBeenCalled();
+      expect(reviewUpdate).not.toHaveBeenCalled();
+      expect(m.jobs.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          payload: expect.objectContaining({
+            animeId: 'cand-anilist',
+            slug: 'obra-exemplo-season-2',
+            episodeNumber: 1,
+          }),
+        }),
+      );
+    });
+
+    it('não reutiliza sibling de áudio diferente no fallback de slug (dublado vs legendado)', async () => {
+      jest.spyOn(scanner, 'scanAnimeResolved').mockResolvedValue(season2Scan);
+      m.prisma.anime.findUnique.mockResolvedValueOnce({
+        ...baseAnimeFixture,
+        slug: 'obra-exemplo-dublado',
+        title: 'Obra Exemplo Dublado',
+        audio: 'DUBLADO',
+      });
+      // Semantic match vazio; fallback por slug com áudio DUBLADO também vazio
+      m.prisma.anime.findMany
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+      m.prisma.anime.findFirst.mockResolvedValueOnce(null);
+      m.prisma.anime.create.mockResolvedValueOnce({
+        id: 'created-dub-s2',
+        slug: 'obra-exemplo-dublado-2',
+      });
+      m.prisma.episode.findMany.mockResolvedValueOnce([]);
+
+      await scanner.processScanCatalog('base-1', 'obra-exemplo-dublado');
+
+      // Não deve ter feito findUnique sem filtro de áudio
+      expect(m.prisma.anime.findUnique).toHaveBeenCalledTimes(1);
+    });
+
+    it('pula temporada com segurança quando fallback de slug retorna anilistIds conflitantes', async () => {
+      jest.spyOn(scanner, 'scanAnimeResolved').mockResolvedValue(season2Scan);
+      m.prisma.anime.findUnique.mockResolvedValueOnce(baseAnimeFixture);
+      m.prisma.anime.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([
+        {
+          id: 'slug-a',
+          slug: 'obra-exemplo-season-2',
+          title: 'Obra Exemplo 2',
+          anilistId: 301,
+        },
+        {
+          id: 'slug-b',
+          slug: 'obra-exemplo-2nd-season',
+          title: 'Obra Exemplo 2',
+          anilistId: 302,
+        },
+      ]);
+
+      await scanner.processScanCatalog('base-1', 'obra-exemplo');
+
+      expect(m.prisma.anime.create).not.toHaveBeenCalled();
+      expect(m.jobs.enqueue).not.toHaveBeenCalled();
     });
   });
 });
