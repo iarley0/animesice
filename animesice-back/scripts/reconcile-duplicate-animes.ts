@@ -246,52 +246,56 @@ async function main() {
               data: { animeId: group.canonicalId! },
             });
           }
-          // Verifica FKs secundárias antes de despublicar o duplicado; se houver
-          // registros dependentes, aborta o grupo para evitar perda/desacoplamento.
+          // Reatribui FKs secundárias sem colisão única para o canônico.
+          await tx.comment.updateMany({
+            where: { animeId: dupId },
+            data: { animeId: group.canonicalId! },
+          });
+          await tx.episodeView.updateMany({
+            where: { animeId: dupId },
+            data: { animeId: group.canonicalId! },
+          });
+          await tx.animeSchedule.updateMany({
+            where: { animeId: dupId },
+            data: { animeId: group.canonicalId! },
+          });
+
+          // Verifica FKs com restrição única; se houver colisão ou linha restante, aborta o grupo.
           const [
             favorites,
             ratings,
             listEntries,
-            comments,
-            episodeViews,
             communityItems,
             sources,
             externalIds,
             aliases,
             reviews,
-            schedules,
           ] = await Promise.all([
             tx.favorite.count({ where: { animeId: dupId } }),
             tx.rating.count({ where: { animeId: dupId } }),
             tx.userAnimeList.count({ where: { animeId: dupId } }),
-            tx.comment.count({ where: { animeId: dupId } }),
-            tx.episodeView.count({ where: { animeId: dupId } }),
             tx.communityListItem.count({ where: { animeId: dupId } }),
             tx.animeSource.count({ where: { animeId: dupId } }),
             tx.animeExternalId.count({ where: { animeId: dupId } }),
             tx.animeAlias.count({ where: { animeId: dupId } }),
             tx.reconciliationReview.count({ where: { animeId: dupId } }),
-            tx.animeSchedule.count({ where: { animeId: dupId } }),
           ]);
-          const nonEmptyRelations = Object.entries({
+          const nonEmptyUniqueRelations = Object.entries({
             favorite: favorites,
             rating: ratings,
             userAnimeList: listEntries,
-            comment: comments,
-            episodeView: episodeViews,
             communityListItem: communityItems,
             animeSource: sources,
             animeExternalId: externalIds,
             animeAlias: aliases,
             reconciliationReview: reviews,
-            animeSchedule: schedules,
           }).filter(([, count]) => count > 0);
-          if (nonEmptyRelations.length > 0) {
-            const summary = nonEmptyRelations
+          if (nonEmptyUniqueRelations.length > 0) {
+            const summary = nonEmptyUniqueRelations
               .map(([rel, count]) => `${rel}=${count}`)
               .join(', ');
             throw new Error(
-              `Duplicado ${dupId} possui FKs secundárias (${summary}); abortando grupo ${group.groupKey} sem perda de dados.`,
+              `Duplicado ${dupId} possui FKs com restrição única (${summary}); abortando grupo ${group.groupKey} sem perda de dados.`,
             );
           }
 
