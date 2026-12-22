@@ -376,6 +376,10 @@ export class AdminService {
         aliases: {
           orderBy: [{ isPrimary: 'desc' }, { locale: 'asc' }, { title: 'asc' }],
         },
+        episodes: {
+          select: { season: true, number: true },
+          orderBy: [{ season: 'asc' }, { number: 'asc' }],
+        },
         _count: { select: { episodes: true } },
       },
     });

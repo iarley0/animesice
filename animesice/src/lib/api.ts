@@ -381,7 +381,6 @@ export function isProxyEmbed(url: string): boolean {
 
 /**
  * Extrai mensagem de erro do shape `{ message: string | string[] }` do backend.
- * Pura e testável — usado por request + adminUploadVideo.
  */
 export function readErrorMessage(
   data: unknown,
@@ -900,7 +899,10 @@ export const api = {
     }),
 
   adminGetAnime: (slug: string) =>
-    request<Anime & { _count: { episodes: number } }>(`/admin/anime/${slug}`),
+    request<Omit<Anime, "episodes"> & {
+      _count: { episodes: number };
+      episodes: Pick<Episode, "season" | "number">[];
+    }>(`/admin/anime/${slug}`),
 
   adminCreateExternalAnime: (
     url: string,
@@ -1011,33 +1013,6 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-
-  adminUploadVideo: async (
-    slug: string,
-    number: number,
-    file: File,
-    season?: number,
-  ): Promise<Episode> => {
-    const formData = new FormData();
-    formData.append("file", file);
-
-    const qs = season && season > 1 ? `?season=${season}` : "";
-    const res = await fetch(
-      `${API_URL}/admin/episode/${slug}/${number}/upload${qs}`,
-      {
-        method: "POST",
-        credentials: "include",
-        body: formData,
-      },
-    );
-
-    if (!res.ok) {
-      const data = await res.json().catch(() => null);
-      throw new ApiError(res.status, readErrorMessage(data));
-    }
-
-    return (await res.json()) as Episode;
-  },
 
   // --- Comments ---
   listAnimeComments: (animeId: string, page = 1, limit = 50) =>

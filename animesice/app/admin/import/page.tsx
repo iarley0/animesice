@@ -112,8 +112,8 @@ export default function AdminImportPage() {
                 ver no site
               </Link>
               <span className="text-hairline">·</span>
-              <Link href={`/admin/episode/${result.slug}/1`} className="text-ice transition-colors hover:opacity-70">
-                editar ep 1
+              <Link href={`/admin/create-episode/${result.slug}`} className="text-ice transition-colors hover:opacity-70">
+                criar episódio
               </Link>
             </p>
           </div>

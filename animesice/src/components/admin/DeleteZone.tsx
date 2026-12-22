@@ -6,12 +6,13 @@ import { api, ApiError } from "@/lib/api";
 interface DeleteZoneProps {
   slug: string;
   number: number;
+  season: number;
   animeTitle: string;
   onDeleted: () => void;
 }
 
 /** Zona de exclusão do episódio — confirmado em dois passos. */
-export function DeleteZone({ slug, number, animeTitle, onDeleted }: DeleteZoneProps) {
+export function DeleteZone({ slug, number, season, animeTitle, onDeleted }: DeleteZoneProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +21,7 @@ export function DeleteZone({ slug, number, animeTitle, onDeleted }: DeleteZonePr
     setDeleting(true);
     setError(null);
     try {
-      await api.adminDeleteEpisode(slug, number);
+      await api.adminDeleteEpisode(slug, number, season);
       onDeleted();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Erro ao deletar episódio.");
@@ -40,7 +41,7 @@ export function DeleteZone({ slug, number, animeTitle, onDeleted }: DeleteZonePr
       {confirmDelete ? (
         <div className="mt-2 flex items-center gap-3">
           <span className="text-body-sm text-signal">
-            Confirmar exclusão do EP {number} de {animeTitle}?
+            Confirmar exclusão de T{season} · EP {number} de {animeTitle}?
           </span>
           <button
             type="button"

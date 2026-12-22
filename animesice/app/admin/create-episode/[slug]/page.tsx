@@ -14,8 +14,9 @@ export default function AdminCreateEpisodePage({
 }) {
   const { user } = useAuth();
   const slug = params.slug;
-  const [anime, setAnime] = useState<Anime | null>(null);
+  const [anime, setAnime] = useState<Pick<Anime, "title" | "slug"> | null>(null);
 
+  const [season, setSeason] = useState("1");
   const [number, setNumber] = useState("1");
   const [title, setTitle] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
@@ -32,7 +33,7 @@ export default function AdminCreateEpisodePage({
     api
       .adminGetAnime(slug)
       .then(setAnime)
-      .catch(() => {});
+      .catch((e) => setError(e instanceof ApiError ? e.message : "Erro ao carregar anime."));
   }, [slug, user]);
 
   async function submit(e: React.FormEvent) {
@@ -45,14 +46,16 @@ export default function AdminCreateEpisodePage({
       return;
     }
     const num = Number(number);
-    if (!num || num < 1) {
-      setError("Número do episódio deve ser um inteiro positivo.");
+    const seasonNumber = Number(season);
+    if (![num, seasonNumber].every((n) => Number.isInteger(n) && n > 0 && n <= 2147483647)) {
+      setError("Temporada e episódio devem ser inteiros positivos.");
       return;
     }
 
     setSubmitting(true);
     try {
       const ep = await api.adminCreateEpisode(slug, {
+        season: seasonNumber,
         number: num,
         title: title || undefined,
         videoUrl: videoUrl || undefined,
@@ -88,6 +91,10 @@ export default function AdminCreateEpisodePage({
         )}
 
         <form onSubmit={submit} className="mt-6 space-y-5">
+          <label className="block">
+            <span className="mb-1.5 block font-sans text-caption uppercase tracking-wider text-mist">Temporada *</span>
+            <input className="field" type="number" min={1} value={season} onChange={(e) => setSeason(e.target.value)} required />
+          </label>
           <label className="block">
             <span className="mb-1.5 block font-sans text-caption uppercase tracking-wider text-mist">
               Número do episódio *
@@ -181,19 +188,19 @@ export default function AdminCreateEpisodePage({
           <div className="mt-6 border border-hairline bg-panel p-4">
             <p className="text-body-sm text-ice">Episódio criado com sucesso!</p>
             <p className="mt-1 text-body text-snow">
-              EP {result.number}
+              T{result.season} · EP {result.number}
               {result.title ? ` — ${result.title}` : ""}
             </p>
             <p className="mt-2 flex gap-3 text-body-sm">
               <Link
-                href={`/admin/episode/${slug}/${result.number}`}
+                href={`/admin/episode/${slug}/${result.number}?season=${result.season}`}
                 className="text-ice transition-colors hover:opacity-70"
               >
                 editar episódio
               </Link>
               <span className="text-hairline">·</span>
               <Link
-                href={`/animes/${slug}/${result.number}`}
+                href={result.season === 1 ? `/animes/${slug}/${result.number}` : `/animes/${slug}`}
                 className="text-ice transition-colors hover:opacity-70"
               >
                 ver no site

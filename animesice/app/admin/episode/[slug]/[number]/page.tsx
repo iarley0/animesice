@@ -1,13 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "@/runtime/navigation";
+import { useRouter, useSearchParams } from "@/runtime/navigation";
 import Link from "@/runtime/link";
 import { useAuth } from "@/lib/auth-context";
 import { api, ApiError } from "@/lib/api";
 import { isPrivileged } from "@/lib/role";
 import { FieldLabel, Hint } from "@/components/admin/Field";
-import { VideoUploadPanel } from "@/components/admin/VideoUploadPanel";
 import { ScrapeImportPanel } from "@/components/admin/ScrapeImportPanel";
 import { DeleteZone } from "@/components/admin/DeleteZone";
 import type { Episode, Anime } from "@/types";
@@ -20,7 +19,9 @@ export default function AdminEditEpisodePage({
   const { user } = useAuth();
   const router = useRouter();
   const slug = params.slug;
-  const number: number | null = Number(params.number);
+  const number = Number(params.number);
+  const season = Number(useSearchParams().get("season") ?? 1);
+  const valid = [number, season].every((n) => Number.isInteger(n) && n > 0 && n <= 2147483647);
 
   const [episode, setEpisode] = useState<(Episode & { anime: Anime }) | null>(null);
   const [videoUrl, setVideoUrl] = useState("");
@@ -34,12 +35,16 @@ export default function AdminEditEpisodePage({
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    if (!slug || number == null) return;
-    if (!isPrivileged(user)) return;
+    if (!slug || !valid || !isPrivileged(user)) return;
+    let active = true;
+    setEpisode(null);
+    setError(null);
+    setSaved(false);
     setLoading(true);
     api
-      .adminGetEpisode(slug, number)
+      .adminGetEpisode(slug, number, season)
       .then((ep) => {
+        if (!active) return;
         setEpisode(ep);
         setVideoUrl(ep.videoUrl ?? "");
         setThumbnailUrl(ep.thumbnailUrl ?? "");
@@ -47,13 +52,18 @@ export default function AdminEditEpisodePage({
         setDuration(ep.duration ?? "");
         setEmbedUrl(ep.embedUrl ?? "");
       })
-      .catch((e) => setError(e instanceof ApiError ? e.message : "Erro ao carregar episódio."))
-      .finally(() => setLoading(false));
-  }, [slug, number, user]);
+      .catch((e) => {
+        if (active) setError(e instanceof ApiError ? e.message : "Erro ao carregar episódio.");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [slug, number, season, user, valid]);
+
+  if (!valid) return <p role="alert">Temporada ou episódio inválido.</p>;
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    if (!slug || number == null) return;
+    if (!episode) return;
     setSaving(true);
     setSaved(false);
     setError(null);
@@ -64,7 +74,7 @@ export default function AdminEditEpisodePage({
         thumbnailUrl: thumbnailUrl || null,
         duration: duration || null,
         embedUrl: embedUrl || null,
-      });
+      }, season);
       await api.revalidateAdminCache(slug);
       setSaved(true);
     } catch (err) {
@@ -84,7 +94,7 @@ export default function AdminEditEpisodePage({
         <h1 className="font-display text-display-xl text-snow">Editar episódio</h1>
         {episode && (
           <p className="mt-1 text-body-sm text-mist">
-            {episode.anime.title} — EP {episode.number}
+            {episode.anime.title} — T{episode.season} · EP {episode.number}
             <br />
             <Link href={`/animes/${slug}`} className="text-ice transition-colors hover:opacity-70">
               ver no site
@@ -111,12 +121,6 @@ export default function AdminEditEpisodePage({
                 campo para habilitar o player.
               </Hint>
             </label>
-
-            <VideoUploadPanel
-              slug={slug}
-              number={number ?? 1}
-              onUploaded={setVideoUrl}
-            />
 
             <label className="block">
               <FieldLabel>URL de embed (iframe externo)</FieldLabel>
@@ -172,12 +176,13 @@ export default function AdminEditEpisodePage({
               {saving ? "Salvando..." : "Salvar alterações"}
             </button>
 
-            {number != null && (
+            {episode && (
               <DeleteZone
                 slug={slug}
                 number={number}
-                animeTitle={episode?.anime?.title ?? slug}
-                onDeleted={() => router.push(`/animes/${slug}`)}
+                season={season}
+                animeTitle={episode.anime.title}
+                onDeleted={() => router.push(`/admin/edit/${slug}`)}
               />
             )}
           </form>
