@@ -7,6 +7,9 @@ export interface DuplicateAnimeRow {
   title: string;
   audio: string;
   anilistId: number | null;
+  malId?: number | null;
+  format?: string | null;
+  year?: number | null;
   published: boolean;
   episodeCount: number;
   createdAt: Date;
@@ -14,7 +17,7 @@ export interface DuplicateAnimeRow {
 
 export interface DuplicateGroupReport {
   groupKey: string;
-  action: 'AUTO_MERGE' | 'REPORT_ONLY_CONFLICT';
+  action: 'AUTO_MERGE' | 'REPORT_ONLY_CONFLICT' | 'SKIP_ALREADY_RECONCILED';
   reason: string;
   canonicalId: string | null;
   duplicateIds: string[];
@@ -24,17 +27,20 @@ export interface DuplicateGroupReport {
     title: string;
     audio: string;
     anilistId: number | null;
+    malId: number | null;
+    format: string | null;
+    year: number | null;
+    published: boolean;
     episodeCount: number;
   }>;
 }
 
 /**
- * Classifica grupos de duplicatas de forma determinística.
- * - Grupos com mesmo `anilistId` (>1 linha) são candidatos a AUTO_MERGE.
- * - Grupos com mesmo `normalizeAnimeTitle(title)` + mesmo `audio`:
- *   - Se houver >1 `anilistId` distintos não-nulos → REPORT_ONLY_CONFLICT.
- *   - Se exatamente 1 `anilistId` não-nulo ou todos nulos → AUTO_MERGE.
- *   - Escolha do canônico: `anilistId != null` > mais episódios > `createdAt` mais antigo > `id`.
+ * Classifica grupos de duplicatas de forma determinística e conservadora:
+ * - Nunca escolhe um registro `published: false` como canônico quando existe um `published: true`.
+ * - Se há conflito de `anilistId`, `malId`, `format` ou `year`, classifica como `REPORT_ONLY_CONFLICT`.
+ * - Se apenas um registro está `published: true` e todos os demais estão `published: false` com 0 episódios,
+ *   classifica como `SKIP_ALREADY_RECONCILED` (idempotente após merge anterior).
  */
 export function buildDuplicateReport(
   rows: DuplicateAnimeRow[],
@@ -53,10 +59,10 @@ export function buildDuplicateReport(
   )) {
     if (group.length < 2) continue;
 
-    const distinctAnilistIds = new Set(
-      group.map((r) => r.anilistId).filter((id): id is number => id != null),
-    );
     const candidates = [...group].sort((a, b) => {
+      const aPub = a.published ? 1 : 0;
+      const bPub = b.published ? 1 : 0;
+      if (aPub !== bPub) return bPub - aPub;
       const aHas = a.anilistId != null ? 1 : 0;
       const bHas = b.anilistId != null ? 1 : 0;
       if (aHas !== bHas) return bHas - aHas;
@@ -67,26 +73,66 @@ export function buildDuplicateReport(
       return a.id.localeCompare(b.id);
     });
 
-    if (distinctAnilistIds.size > 1) {
+    const mappedCandidates = candidates.map((c) => ({
+      id: c.id,
+      slug: c.slug,
+      title: c.title,
+      audio: c.audio,
+      anilistId: c.anilistId,
+      malId: c.malId ?? null,
+      format: c.format ?? null,
+      year: c.year ?? null,
+      published: c.published,
+      episodeCount: c.episodeCount,
+    }));
+
+    const distinctAnilistIds = new Set(
+      group.map((r) => r.anilistId).filter((id): id is number => id != null),
+    );
+    const distinctMalIds = new Set(
+      group.map((r) => r.malId).filter((id): id is number => id != null),
+    );
+    const distinctFormats = new Set(
+      group.map((r) => r.format).filter((f): f is string => f != null),
+    );
+    const distinctYears = new Set(
+      group.map((r) => r.year).filter((y): y is number => y != null),
+    );
+
+    let conflictReason: string | null = null;
+    if (distinctAnilistIds.size > 1) conflictReason = 'conflicting_anilist_ids';
+    else if (distinctMalIds.size > 1) conflictReason = 'conflicting_mal_ids';
+    else if (distinctFormats.size > 1) conflictReason = 'conflicting_formats';
+    else if (distinctYears.size > 1) conflictReason = 'conflicting_years';
+
+    if (conflictReason) {
       reports.push({
         groupKey,
         action: 'REPORT_ONLY_CONFLICT',
-        reason: 'conflicting_anilist_ids',
+        reason: conflictReason,
         canonicalId: null,
         duplicateIds: [],
-        candidates: candidates.map((c) => ({
-          id: c.id,
-          slug: c.slug,
-          title: c.title,
-          audio: c.audio,
-          anilistId: c.anilistId,
-          episodeCount: c.episodeCount,
-        })),
+        candidates: mappedCandidates,
       });
       continue;
     }
 
     const [canonical, ...duplicates] = candidates;
+    const allDuplicatesInactiveAndEmpty = duplicates.every(
+      (d) => !d.published && d.episodeCount === 0,
+    );
+    if (canonical!.published && allDuplicatesInactiveAndEmpty) {
+      reports.push({
+        groupKey,
+        action: 'SKIP_ALREADY_RECONCILED',
+        reason: 'duplicates_already_unpublished_and_empty',
+        canonicalId: canonical!.id,
+        duplicateIds: duplicates.map((d) => d.id),
+        candidates: mappedCandidates,
+      });
+      continue;
+    }
+
     reports.push({
       groupKey,
       action: 'AUTO_MERGE',
@@ -96,14 +142,7 @@ export function buildDuplicateReport(
           : 'unambiguous_title_audio',
       canonicalId: canonical!.id,
       duplicateIds: duplicates.map((d) => d.id),
-      candidates: candidates.map((c) => ({
-        id: c.id,
-        slug: c.slug,
-        title: c.title,
-        audio: c.audio,
-        anilistId: c.anilistId,
-        episodeCount: c.episodeCount,
-      })),
+      candidates: mappedCandidates,
     });
   }
 
@@ -121,6 +160,9 @@ async function main() {
         title: true,
         audio: true,
         anilistId: true,
+        malId: true,
+        format: true,
+        year: true,
         published: true,
         createdAt: true,
         _count: { select: { episodes: true } },
@@ -132,6 +174,9 @@ async function main() {
       title: a.title,
       audio: a.audio,
       anilistId: a.anilistId,
+      malId: a.malId,
+      format: a.format,
+      year: a.year,
       published: a.published,
       episodeCount: a._count.episodes,
       createdAt: a.createdAt,
@@ -146,6 +191,9 @@ async function main() {
           groupsFound: report.length,
           autoMergeGroups: report.filter((g) => g.action === 'AUTO_MERGE')
             .length,
+          skippedGroups: report.filter(
+            (g) => g.action === 'SKIP_ALREADY_RECONCILED',
+          ).length,
           conflictGroups: report.filter(
             (g) => g.action === 'REPORT_ONLY_CONFLICT',
           ).length,
@@ -160,12 +208,10 @@ async function main() {
       return;
     }
 
-    // Apply mode is intentionally transactional per group and skips conflicts.
     for (const group of report) {
       if (group.action !== 'AUTO_MERGE' || !group.canonicalId) continue;
       await prisma.$transaction(async (tx) => {
         for (const dupId of group.duplicateIds) {
-          // Move episodes only where (canonicalId, season, number) does not collide.
           const dupEpisodes = await tx.episode.findMany({
             where: { animeId: dupId },
             select: { id: true, season: true, number: true },
@@ -191,7 +237,6 @@ async function main() {
               data: { animeId: group.canonicalId! },
             });
           }
-          // Unpublish duplicate instead of deleting it so original row & FK history remain reversible.
           await tx.anime.update({
             where: { id: dupId },
             data: { published: false },
