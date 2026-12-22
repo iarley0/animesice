@@ -100,6 +100,22 @@ describe('WatchtowerController', () => {
       const result = await controller.check('test');
       expect(result).toEqual({ anime: 'Test', enqueued: 3 });
     });
+
+    it('usa slug como fallback quando title é nulo ou vazio', async () => {
+      m.prisma.anime.findUnique.mockResolvedValue({ id: 'a2', title: null });
+      m.release.checkOne.mockResolvedValue(1);
+      await expect(controller.check('meu-anime')).resolves.toEqual({
+        anime: 'meu-anime',
+        enqueued: 1,
+      });
+
+      m.prisma.anime.findUnique.mockResolvedValue({ id: 'a3', title: '   ' });
+      m.release.checkOne.mockResolvedValue(0);
+      await expect(controller.check('outro-anime')).resolves.toEqual({
+        anime: 'outro-anime',
+        enqueued: 0,
+      });
+    });
   });
 
   describe('retry', () => {

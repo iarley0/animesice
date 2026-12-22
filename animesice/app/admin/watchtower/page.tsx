@@ -79,12 +79,15 @@ export default function AdminWatchtowerPage() {
   }
 
   async function handleCheck() {
-    if (!checkSlug.trim()) return;
+    const slug = checkSlug.trim();
+    if (!slug) return;
     await runAction("check", async () => {
-      const data = await api.watchtowerCheck(checkSlug.trim());
+      const data = await api.watchtowerCheck(slug);
+      const animeLabel = data?.anime?.trim() || slug;
+      const enqueuedCount = typeof data?.enqueued === "number" ? data.enqueued : 0;
       return {
         data,
-        msg: `Check: ${data.anime} — ${data.enqueued} job(s) enfileirado(s).`,
+        msg: `Check: ${animeLabel} — ${enqueuedCount} job(s) enfileirado(s).`,
       };
     });
   }

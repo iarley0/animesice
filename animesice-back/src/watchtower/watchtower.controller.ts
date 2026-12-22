@@ -95,7 +95,7 @@ export class WatchtowerController {
     });
     if (!anime) throw new NotFoundException('Anime não encontrado.');
     const enqueued = await this.release.checkOne(anime.id);
-    return { anime: anime.title, enqueued };
+    return { anime: anime.title?.trim() || slug, enqueued };
   }
 
   @Post('jobs/:id/retry')
