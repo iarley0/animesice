@@ -1,5 +1,14 @@
+import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { Pool } from 'pg';
 import { normalizeAnimeTitle } from '../src/common/anime-title';
+
+function createPrismaClient(): { prisma: PrismaClient; pool: Pool } {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL || '' });
+  const adapter = new PrismaPg(pool);
+  return { prisma: new PrismaClient({ adapter }), pool };
+}
 
 export interface DuplicateAnimeRow {
   id: string;
@@ -151,7 +160,7 @@ export function buildDuplicateReport(
 
 async function main() {
   const apply = process.argv.includes('--apply');
-  const prisma = new PrismaClient();
+  const { prisma, pool } = createPrismaClient();
   try {
     const animes = await prisma.anime.findMany({
       select: {
@@ -246,6 +255,7 @@ async function main() {
     }
   } finally {
     await prisma.$disconnect();
+    await pool.end();
   }
 }
 
