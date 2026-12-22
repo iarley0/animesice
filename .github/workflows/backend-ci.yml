@@ -9,6 +9,7 @@ on:
       - '.github/workflows/backend-ci.yml'
       - '.github/workflows/backend-release.yml'
       - '.github/actions/node-setup/**'
+      - '.gitmodules'
   push:
     branches: [main]
     paths:
@@ -16,6 +17,7 @@ on:
       - '.github/workflows/backend-ci.yml'
       - '.github/workflows/backend-release.yml'
       - '.github/actions/node-setup/**'
+      - '.gitmodules'
 
 concurrency:
   group: ci-backend-${{ github.ref }}

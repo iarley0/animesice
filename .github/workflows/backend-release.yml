@@ -52,7 +52,7 @@ jobs:
           HUSKY: 0
         run: |
           head_sha="$(git rev-parse HEAD)"
-          relevant_sha="$(git log -n 1 --format=%H -- animesice-back .github/workflows/backend-ci.yml .github/actions/node-setup)"
+          relevant_sha="$(git log --first-parent -n 1 --format=%H -- animesice-back .github/workflows/backend-ci.yml .github/actions/node-setup .gitmodules)"
           if [ -z "$relevant_sha" ]; then
             echo "::notice::No backend-relevant commit found at ${head_sha}; skipping release."
             echo "tag=" >> "$GITHUB_OUTPUT"
