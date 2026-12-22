@@ -475,6 +475,116 @@ async function main() {
             });
           }
 
+          // 9. Post.animeId
+          const dupPosts = await tx.post.findMany({
+            where: { animeId: dupId },
+          });
+          auditSnapshots.post = dupPosts;
+          if (dupPosts.length > 0) {
+            await tx.post.updateMany({
+              where: { animeId: dupId },
+              data: { animeId: group.canonicalId! },
+            });
+          }
+
+          // 10. GachaAnimeRelationCandidate (sourceAnimeId / targetAnimeId)
+          const dupGachaSources = await tx.gachaAnimeRelationCandidate.findMany(
+            { where: { sourceAnimeId: dupId } },
+          );
+          const dupGachaTargets = await tx.gachaAnimeRelationCandidate.findMany(
+            { where: { targetAnimeId: dupId } },
+          );
+          auditSnapshots.gachaAnimeRelationCandidateSource = dupGachaSources;
+          auditSnapshots.gachaAnimeRelationCandidateTarget = dupGachaTargets;
+          if (dupGachaSources.length > 0) {
+            await tx.gachaAnimeRelationCandidate.updateMany({
+              where: { sourceAnimeId: dupId },
+              data: { sourceAnimeId: group.canonicalId! },
+            });
+          }
+          if (dupGachaTargets.length > 0) {
+            await tx.gachaAnimeRelationCandidate.updateMany({
+              where: { targetAnimeId: dupId },
+              data: { targetAnimeId: group.canonicalId! },
+            });
+          }
+
+          // 11. GachaSetAnime (@id animeId): coalescer se mesmo gachaSetId, abortar se conflitante
+          const dupSetAnime = await tx.gachaSetAnime.findUnique({
+            where: { animeId: dupId },
+          });
+          auditSnapshots.gachaSetAnime = dupSetAnime ? [dupSetAnime] : [];
+          if (dupSetAnime) {
+            const canonSetAnime = await tx.gachaSetAnime.findUnique({
+              where: { animeId: group.canonicalId! },
+            });
+            if (canonSetAnime) {
+              if (canonSetAnime.gachaSetId !== dupSetAnime.gachaSetId) {
+                throw new Error(
+                  `Conflito de GachaSetAnime (${canonSetAnime.gachaSetId} vs ${dupSetAnime.gachaSetId}); abortando grupo ${group.groupKey}.`,
+                );
+              }
+              await tx.gachaSetAnime.delete({ where: { animeId: dupId } });
+            } else {
+              await tx.gachaSetAnime.update({
+                where: { animeId: dupId },
+                data: { animeId: group.canonicalId! },
+              });
+            }
+          }
+
+          // 12. CardAnimeAppearance (@@id([cardId, animeId])): coalescer exatas
+          const dupCardApps = await tx.cardAnimeAppearance.findMany({
+            where: { animeId: dupId },
+          });
+          auditSnapshots.cardAnimeAppearance = dupCardApps;
+          for (const app of dupCardApps) {
+            const exists = await tx.cardAnimeAppearance.findUnique({
+              where: {
+                cardId_animeId: {
+                  cardId: app.cardId,
+                  animeId: group.canonicalId!,
+                },
+              },
+              select: { cardId: true },
+            });
+            if (exists) {
+              await tx.cardAnimeAppearance.delete({
+                where: {
+                  cardId_animeId: { cardId: app.cardId, animeId: dupId },
+                },
+              });
+            } else {
+              await tx.cardAnimeAppearance.update({
+                where: {
+                  cardId_animeId: { cardId: app.cardId, animeId: dupId },
+                },
+                data: { animeId: group.canonicalId! },
+              });
+            }
+          }
+
+          // 13. Genre (M2M implícito): conectar ao canônico e desconectar do duplicado
+          const dupWithGenres = await tx.anime.findUnique({
+            where: { id: dupId },
+            select: { genres: { select: { id: true } } },
+          });
+          auditSnapshots.genres = dupWithGenres?.genres ?? [];
+          if (dupWithGenres && dupWithGenres.genres.length > 0) {
+            await tx.anime.update({
+              where: { id: group.canonicalId! },
+              data: {
+                genres: {
+                  connect: dupWithGenres.genres.map((g) => ({ id: g.id })),
+                },
+              },
+            });
+            await tx.anime.update({
+              where: { id: dupId },
+              data: { genres: { set: [] } },
+            });
+          }
+
           console.log(
             JSON.stringify({
               auditRollbackSnapshot: {
