@@ -263,7 +263,7 @@ async function main() {
           // --- Policy B: coalesce das 8 relações com restrição única (com snapshot de auditoria) ---
           const auditSnapshots: Record<string, unknown[]> = {};
 
-          // 1. Favorite (userId_animeId)
+          // 1. Favorite (@@id([userId, animeId]))
           const dupFavs = await tx.favorite.findMany({
             where: { animeId: dupId },
           });
@@ -276,13 +276,19 @@ async function main() {
                   animeId: group.canonicalId!,
                 },
               },
-              select: { id: true },
+              select: { userId: true },
             });
             if (exists) {
-              await tx.favorite.delete({ where: { id: fav.id } });
+              await tx.favorite.delete({
+                where: {
+                  userId_animeId: { userId: fav.userId, animeId: dupId },
+                },
+              });
             } else {
               await tx.favorite.update({
-                where: { id: fav.id },
+                where: {
+                  userId_animeId: { userId: fav.userId, animeId: dupId },
+                },
                 data: { animeId: group.canonicalId! },
               });
             }
@@ -313,7 +319,7 @@ async function main() {
             }
           }
 
-          // 3. Rating (userId_animeId): mantém updatedAt mais recente
+          // 3. Rating (@@id([userId, animeId])): mantém updatedAt mais recente
           const dupRatings = await tx.rating.findMany({
             where: { animeId: dupId },
           });
@@ -330,20 +336,31 @@ async function main() {
             if (canonRat) {
               if (rat.updatedAt > canonRat.updatedAt) {
                 await tx.rating.update({
-                  where: { id: canonRat.id },
+                  where: {
+                    userId_animeId: {
+                      userId: canonRat.userId,
+                      animeId: canonRat.animeId,
+                    },
+                  },
                   data: { score: rat.score, updatedAt: rat.updatedAt },
                 });
               }
-              await tx.rating.delete({ where: { id: rat.id } });
+              await tx.rating.delete({
+                where: {
+                  userId_animeId: { userId: rat.userId, animeId: dupId },
+                },
+              });
             } else {
               await tx.rating.update({
-                where: { id: rat.id },
+                where: {
+                  userId_animeId: { userId: rat.userId, animeId: dupId },
+                },
                 data: { animeId: group.canonicalId! },
               });
             }
           }
 
-          // 4. UserAnimeList (userId_animeId): status/score/notes mais recentes + max(episodesWatched)
+          // 4. UserAnimeList (@@id([userId, animeId])): status/score/notes mais recentes + max(episodesWatched)
           const dupUserLists = await tx.userAnimeList.findMany({
             where: { animeId: dupId },
           });
@@ -360,7 +377,12 @@ async function main() {
             if (canonUl) {
               const dupIsNewer = ul.updatedAt > canonUl.updatedAt;
               await tx.userAnimeList.update({
-                where: { id: canonUl.id },
+                where: {
+                  userId_animeId: {
+                    userId: canonUl.userId,
+                    animeId: canonUl.animeId,
+                  },
+                },
                 data: {
                   status: dupIsNewer ? ul.status : canonUl.status,
                   score: dupIsNewer ? ul.score : canonUl.score,
@@ -372,10 +394,16 @@ async function main() {
                   updatedAt: dupIsNewer ? ul.updatedAt : canonUl.updatedAt,
                 },
               });
-              await tx.userAnimeList.delete({ where: { id: ul.id } });
+              await tx.userAnimeList.delete({
+                where: {
+                  userId_animeId: { userId: ul.userId, animeId: dupId },
+                },
+              });
             } else {
               await tx.userAnimeList.update({
-                where: { id: ul.id },
+                where: {
+                  userId_animeId: { userId: ul.userId, animeId: dupId },
+                },
                 data: { animeId: group.canonicalId! },
               });
             }
