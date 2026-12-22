@@ -74,7 +74,7 @@ export class EpisodeService {
   async incrementViews(slug: string, number: number, season: number = 1) {
     const candidates = seasonSlugCandidates(slug);
     const matches = await this.prisma.anime.findMany({
-      where: { slug: { in: candidates } },
+      where: { slug: { in: candidates }, published: true },
       select: {
         id: true,
         slug: true,

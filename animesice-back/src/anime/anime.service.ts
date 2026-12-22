@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { Prisma, AnimeFormat, AnimeSeason, AudioType } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
-import { normalizeAnimeTitle } from '@/common/anime-title';
+import { seasonSlugCandidates, selectSeasonRecord } from '@/common/anime-slug';
 import {
   ADULT_AGE_RATING,
   NON_ADULT_ANIME_FILTERS,
@@ -376,112 +376,8 @@ export class AnimeService {
     return rows.map((r) => r.id);
   }
 
-  private normalizeSeasonSlug(slug: string): string {
-    return slug
-      .replace(/-(\d+)(st|nd|rd|th)-season(?=-|$)/g, '-$1')
-      .replace(/-season-(\d+)(?=-|$)/g, '-$1');
-  }
-
-  private seasonSlugCandidates(slug: string): string[] {
-    const normalized = this.normalizeSeasonSlug(slug);
-    const numeric = normalized.match(/^(.*)-(\d+)(-dublado)?$/);
-    const candidates = [normalized, slug];
-    if (numeric) {
-      const number = Number(numeric[2]);
-      const ordinal =
-        number % 100 >= 11 && number % 100 <= 13
-          ? 'th'
-          : number % 10 === 1
-            ? 'st'
-            : number % 10 === 2
-              ? 'nd'
-              : number % 10 === 3
-                ? 'rd'
-                : 'th';
-      candidates.push(
-        `${numeric[1]}-season-${numeric[2]}${numeric[3] ?? ''}`,
-        `${numeric[1]}-${numeric[2]}${ordinal}-season${numeric[3] ?? ''}`,
-      );
-    }
-    return [...new Set(candidates)];
-  }
-
-  private hasConflictingExternalId(
-    a: { anilistId?: number | null },
-    b: { anilistId?: number | null },
-  ): boolean {
-    return (
-      a.anilistId != null && b.anilistId != null && a.anilistId !== b.anilistId
-    );
-  }
-
-  private areEquivalentRecords(
-    a: { title: string; anilistId?: number | null },
-    b: { title: string; anilistId?: number | null },
-  ): boolean {
-    if (this.hasConflictingExternalId(a, b)) return false;
-    if (a.anilistId != null && b.anilistId != null) return true;
-    return normalizeAnimeTitle(a.title) === normalizeAnimeTitle(b.title);
-  }
-
-  private preferSeasonRecord<
-    T extends {
-      slug?: string;
-      title: string;
-      anilistId: number | null;
-      episodes?: unknown[];
-    },
-  >(candidate: T, current: T, requestedSlug?: string): boolean {
-    if (!this.areEquivalentRecords(candidate, current)) return false;
-
-    const candidateHasAnilist = candidate.anilistId != null;
-    const currentHasAnilist = current.anilistId != null;
-    if (candidateHasAnilist !== currentHasAnilist) {
-      return candidateHasAnilist;
-    }
-
-    const candidateEpisodes = candidate.episodes?.length ?? 0;
-    const currentEpisodes = current.episodes?.length ?? 0;
-    if (candidateEpisodes !== currentEpisodes) {
-      return candidateEpisodes > currentEpisodes;
-    }
-
-    if (requestedSlug) {
-      const candidateExact = candidate.slug === requestedSlug;
-      const currentExact = current.slug === requestedSlug;
-      if (candidateExact !== currentExact) {
-        return candidateExact;
-      }
-    }
-
-    return false;
-  }
-
-  private selectSeasonRecord<
-    T extends {
-      slug: string;
-      title: string;
-      anilistId: number | null;
-      episodes?: unknown[];
-    },
-  >(matches: T[], requestedSlug: string): T | null {
-    if (matches.length === 0) return null;
-    if (matches.length === 1) return matches[0] ?? null;
-
-    const exactMatch = matches.find((m) => m.slug === requestedSlug);
-    const seed = exactMatch ?? matches[0]!;
-    return matches.reduce<T>(
-      (current, candidate) =>
-        candidate !== current &&
-        this.preferSeasonRecord(candidate, current, requestedSlug)
-          ? candidate
-          : current,
-      seed,
-    );
-  }
-
   async findBySlug(slug: string) {
-    const candidates = this.seasonSlugCandidates(slug);
+    const candidates = seasonSlugCandidates(slug);
 
     const matches = await this.prisma.anime.findMany({
       where: { slug: { in: candidates }, published: true },
@@ -504,7 +400,7 @@ export class AnimeService {
         animeSchedules: true,
       },
     });
-    const anime = this.selectSeasonRecord(matches, slug);
+    const anime = selectSeasonRecord(matches, slug);
 
     if (!anime) {
       throw new NotFoundException('Anime não encontrado.');
@@ -514,7 +410,7 @@ export class AnimeService {
   }
 
   async findEpisodesBySlug(slug: string) {
-    const candidates = this.seasonSlugCandidates(slug);
+    const candidates = seasonSlugCandidates(slug);
 
     const matches = await this.prisma.anime.findMany({
       where: { slug: { in: candidates }, published: true },
@@ -524,7 +420,7 @@ export class AnimeService {
         },
       },
     });
-    const anime = this.selectSeasonRecord(matches, slug);
+    const anime = selectSeasonRecord(matches, slug);
 
     if (!anime) {
       throw new NotFoundException('Anime não encontrado.');

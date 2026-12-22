@@ -240,6 +240,16 @@ describe('EpisodeService', () => {
       const result = await svc.incrementViews('anime-slug', 1);
 
       expect(result).toEqual({ message: 'View incrementada.' });
+      expect(prisma.anime.findMany).toHaveBeenCalledWith({
+        where: { slug: { in: ['anime-slug'] }, published: true },
+        select: {
+          id: true,
+          slug: true,
+          title: true,
+          anilistId: true,
+          episodes: { select: { id: true } },
+        },
+      });
       expect(prisma.episode.updateMany).toHaveBeenCalledWith({
         where: { animeId: 'a1', season: 1, number: 1 },
         data: { views: { increment: 1 } },
