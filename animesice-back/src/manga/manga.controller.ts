@@ -8,6 +8,7 @@ import {
   Get,
   Headers,
   HttpCode,
+  InternalServerErrorException,
   NotFoundException,
   Param,
   Patch,
@@ -32,6 +33,7 @@ import { Roles } from '@/auth/roles.decorators';
 import type { AuthenticatedRequest } from '@/common/interfaces/request.interface';
 import { PrismaService } from '@/prisma/prisma.service';
 import { MangaService } from './manga.service';
+import { MangaImageStore } from './manga-image-store.service';
 import { Audit } from '@/auth/decorators/audit.decorator';
 import {
   MangaAdminDto,
@@ -71,6 +73,7 @@ export class MangaController {
   constructor(
     private readonly svc: MangaService,
     private readonly prisma: PrismaService,
+    private readonly store: MangaImageStore,
   ) {}
 
   @Get()
@@ -160,19 +163,36 @@ export class MangaController {
         enabled: true,
         chapter: { enabled: true, manga: { slug, enabled: true } },
       },
+      select: {
+        hash: true,
+        mime: true,
+        size: true,
+        bytes: true,
+        storageKey: true,
+      },
     });
     if (!p) throw new NotFoundException('Página não encontrada');
     const etag = `"${p.hash}"`;
     res.setHeader('ETag', etag);
     res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
     res.setHeader('Content-Type', p.mime);
-    res.setHeader('Content-Length', p.bytes.length);
+    res.setHeader('Content-Length', p.size ?? p.bytes?.length ?? 0);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (match === etag) {
       res.status(304).end();
       return;
     }
-    res.send(Buffer.from(p.bytes));
+
+    const body = p.storageKey
+      ? await this.store.get(p.storageKey)
+      : p.bytes
+        ? Buffer.from(p.bytes)
+        : null;
+    if (!body) {
+      throw new InternalServerErrorException('Página sem conteúdo disponível.');
+    }
+    res.setHeader('Content-Length', p.size ?? body.length);
+    res.send(body);
   }
 }
 

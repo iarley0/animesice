@@ -3,12 +3,14 @@ import { createHash } from 'node:crypto';
 import { MangaStatus } from '@prisma/client';
 import { MangaService } from './manga.service';
 import { validateImage } from './manga-image';
+import { MangaImageStore } from './manga-image-store.service';
 
 jest.mock('./manga-image', () => ({ validateImage: jest.fn() }));
 
 describe('MangaService', () => {
   let service: MangaService;
   let prisma: any;
+  let store: any;
 
   const baseMangaMeta = {
     slug: 'sample-manga',
@@ -49,7 +51,13 @@ describe('MangaService', () => {
       $queryRaw: jest.fn(),
       $transaction: jest.fn(),
     };
-    service = new MangaService(prisma);
+    store = {
+      isEnabled: jest.fn().mockReturnValue(false),
+      objectKeyForHash: jest.fn((hash: string) => `manga-pages/${hash}.webp`),
+      put: jest.fn().mockResolvedValue(undefined),
+      get: jest.fn(),
+    };
+    service = new MangaService(prisma, store as MangaImageStore);
     (validateImage as jest.Mock).mockResolvedValue({ width: 10, height: 20 });
   });
 
@@ -101,6 +109,52 @@ describe('MangaService', () => {
         }),
       }),
     );
+  });
+
+  it('uploads changed pages to object storage and persists key/size instead of bytes', async () => {
+    store.isEnabled.mockReturnValue(true);
+    const tx = prisma;
+    tx.manga.findUnique.mockResolvedValue({
+      id: 'm1',
+      slug: 'sample',
+      enabled: true,
+    });
+    tx.mangaChapter.findUnique.mockResolvedValue({
+      pages: [{ hash: 'old-hash' }],
+    });
+    tx.mangaChapter.upsert.mockResolvedValue({ id: 'sample:1:en' });
+    tx.mangaChapter.findUniqueOrThrow.mockResolvedValue({ id: 'sample:1:en' });
+    tx.mangaPage.findFirst.mockResolvedValue({ id: 'p1' });
+    tx.mangaChapter.findMany.mockResolvedValue([{ language: 'en' }]);
+    tx.manga.update.mockResolvedValue({});
+    tx.$transaction.mockImplementation(
+      (callback: (client: typeof tx) => unknown) => callback(tx),
+    );
+    tx.$queryRaw.mockResolvedValueOnce([{ id: 'm1', enabled: true }]);
+
+    const buffer = Buffer.from('page');
+    const hash = createHash('sha256').update(buffer).digest('hex');
+    await service.importChapter(
+      'sample',
+      { number: 1, title: 'Updated title', language: 'en' },
+      [{ buffer, mime: 'image/png' }],
+    );
+
+    const key = `manga-pages/${hash}.webp`;
+    expect(store.objectKeyForHash).toHaveBeenCalledWith(hash);
+    expect(store.put).toHaveBeenCalledWith(key, buffer, 'image/png');
+    expect(tx.mangaPage.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          chapterId: 'sample:1:en',
+          order: 1,
+          storageKey: key,
+          size: buffer.length,
+          hash,
+          bytes: null,
+        }),
+      ],
+    });
   });
 
   it('curates catalog totals and facets to enabled manga with enabled chapters', async () => {
