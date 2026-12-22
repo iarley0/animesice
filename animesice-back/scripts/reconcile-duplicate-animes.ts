@@ -246,6 +246,55 @@ async function main() {
               data: { animeId: group.canonicalId! },
             });
           }
+          // Verifica FKs secundárias antes de despublicar o duplicado; se houver
+          // registros dependentes, aborta o grupo para evitar perda/desacoplamento.
+          const [
+            favorites,
+            ratings,
+            listEntries,
+            comments,
+            episodeViews,
+            communityItems,
+            sources,
+            externalIds,
+            aliases,
+            reviews,
+            schedules,
+          ] = await Promise.all([
+            tx.favorite.count({ where: { animeId: dupId } }),
+            tx.rating.count({ where: { animeId: dupId } }),
+            tx.userAnimeList.count({ where: { animeId: dupId } }),
+            tx.comment.count({ where: { animeId: dupId } }),
+            tx.episodeView.count({ where: { animeId: dupId } }),
+            tx.communityListItem.count({ where: { animeId: dupId } }),
+            tx.animeSource.count({ where: { animeId: dupId } }),
+            tx.animeExternalId.count({ where: { animeId: dupId } }),
+            tx.animeAlias.count({ where: { animeId: dupId } }),
+            tx.reconciliationReview.count({ where: { animeId: dupId } }),
+            tx.animeSchedule.count({ where: { animeId: dupId } }),
+          ]);
+          const nonEmptyRelations = Object.entries({
+            favorite: favorites,
+            rating: ratings,
+            userAnimeList: listEntries,
+            comment: comments,
+            episodeView: episodeViews,
+            communityListItem: communityItems,
+            animeSource: sources,
+            animeExternalId: externalIds,
+            animeAlias: aliases,
+            reconciliationReview: reviews,
+            animeSchedule: schedules,
+          }).filter(([, count]) => count > 0);
+          if (nonEmptyRelations.length > 0) {
+            const summary = nonEmptyRelations
+              .map(([rel, count]) => `${rel}=${count}`)
+              .join(', ');
+            throw new Error(
+              `Duplicado ${dupId} possui FKs secundárias (${summary}); abortando grupo ${group.groupKey} sem perda de dados.`,
+            );
+          }
+
           await tx.anime.update({
             where: { id: dupId },
             data: { published: false },
