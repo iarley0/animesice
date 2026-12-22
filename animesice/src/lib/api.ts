@@ -2776,7 +2776,8 @@ export interface AuditLogItem {
   id: string;
   action: string;
   resourceType: string;
-  resourceId?: string;
+  resourceId: string | null;
+  status: string;
   admin: {
     email: string;
     role: string;

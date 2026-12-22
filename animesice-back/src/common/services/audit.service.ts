@@ -2,6 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
 import { Request } from 'express';
 
+const READ_ACTIONS = [
+  'LIST_USERS',
+  'VIEW_USER',
+  'LIST_EMAILS',
+  'VIEW_AUDIT_LOGS',
+  'VIEW_EPISODE',
+];
+
 export interface AuditLogInput {
   adminId: string;
   action: string;
@@ -112,7 +120,7 @@ export class AuditService {
         resourceType,
         createdAt: { gte: since },
         action: {
-          in: ['LIST_USERS', 'VIEW_USER', 'LIST_EMAILS'],
+          in: READ_ACTIONS,
         },
       },
       include: {
@@ -137,7 +145,7 @@ export class AuditService {
       where: {
         createdAt: { gte: since },
         action: {
-          in: ['CREATE', 'UPDATE', 'DELETE', 'IMPORT', 'UPLOAD_VIDEO'],
+          notIn: READ_ACTIONS,
         },
       },
       include: {

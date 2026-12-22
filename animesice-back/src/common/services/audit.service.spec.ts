@@ -184,6 +184,14 @@ describe('AuditService', () => {
     });
   });
 
+  it('inclui alterações de cargo e moderação nas mutações e exclui leituras', async () => {
+    await service.getMutationLogs();
+    const { action } = prisma.adminAuditLog.findMany.mock.calls[0][0].where;
+    expect(action.notIn).toContain('VIEW_AUDIT_LOGS');
+    expect(action.notIn).not.toContain('UPDATE_ROLE');
+    expect(action.notIn).not.toContain('MODERATE');
+  });
+
   describe('getSensitiveDataAccess', () => {
     it('busca acessos sensíveis filtrando por resourceType e ações', async () => {
       const logs = [{ id: '1', action: 'VIEW_USER' }];
@@ -196,7 +204,13 @@ describe('AuditService', () => {
       expect(call.where.resourceType).toBe('User');
       expect(call.where.createdAt.gte).toBeInstanceOf(Date);
       expect(call.where.action).toEqual({
-        in: ['LIST_USERS', 'VIEW_USER', 'LIST_EMAILS'],
+        in: expect.arrayContaining([
+          'LIST_USERS',
+          'VIEW_USER',
+          'LIST_EMAILS',
+          'VIEW_AUDIT_LOGS',
+          'VIEW_EPISODE',
+        ]),
       });
       expect(call.include.admin.select).toEqual({
         id: true,

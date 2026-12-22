@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 import Link from "@/runtime/link";
 import { useAuth } from "@/lib/auth-context";
 import { api, ApiError } from "@/lib/api";
@@ -44,6 +44,7 @@ const ACTION_DESC: Record<ModerateAction, string> = {
 
 export default function AdminUsersPage() {
   const { user } = useAuth();
+  const isSuperadmin = user?.role === "SUPERADMIN";
   const [users, setUsers] = useState<AdminUserListItem[]>([]);
   const [meta, setMeta] = useState<Paginated<AdminUserListItem>["meta"] | null>(null);
   const [page, setPage] = useState(1);
@@ -55,32 +56,34 @@ export default function AdminUsersPage() {
   const [roleModal, setRoleModal] = useState<AdminUserListItem | null>(null);
   const [moderateModal, setModerateModal] = useState<AdminUserListItem | null>(null);
 
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const loadUsers = useCallback((targetPage: number, targetSearch: string) => {
-    setLoading(true);
-    api
-      .adminListUsers(targetPage, PAGE_SIZE, targetSearch || undefined)
-      .then((res) => {
-        setUsers(res.data);
-        setMeta(res.meta);
-      })
-      .catch((e) => setError(e instanceof ApiError ? e.message : "Erro ao carregar usuários."))
-      .finally(() => setLoading(false));
-  }, []);
+  const [revision, reload] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
     if (!isPrivileged(user)) return;
-    loadUsers(page, search);
-  }, [user, page, loadUsers, search]);
+    let active = true;
+    setError(null);
+    setLoading(true);
+    const timer = setTimeout(() => {
+      api.adminListUsers(page, PAGE_SIZE, search || undefined)
+        .then((res) => {
+          if (!active) return;
+          setUsers(res.data);
+          setMeta(res.meta);
+        })
+        .catch((e) => {
+          if (active) setError(e instanceof ApiError ? e.message : "Erro ao carregar usuários.");
+        })
+        .finally(() => { if (active) setLoading(false); });
+    }, search ? 350 : 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [user, page, search, revision]);
 
   function handleSearchChange(value: string) {
     setSearch(value);
     setPage(1);
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      loadUsers(1, value);
-    }, 350);
   }
 
   async function deleteUser(id: string) {
@@ -89,7 +92,8 @@ export default function AdminUsersPage() {
     try {
       await api.adminDeleteUser(id);
       setConfirmDelete(null);
-      loadUsers(page, search);
+      if (users.length === 1 && page > 1) setPage(page - 1);
+      else reload();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Erro ao excluir usuário.");
     } finally {
@@ -102,7 +106,7 @@ export default function AdminUsersPage() {
     try {
       await api.adminUpdateUserRole(id, role);
       setRoleModal(null);
-      loadUsers(page, search);
+      reload();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Erro ao alterar cargo.");
     } finally {
@@ -208,7 +212,7 @@ export default function AdminUsersPage() {
                           <Link href={`/admin/usuarios/${u.id}`} className="btn-ghost btn-sm">
                             Ver
                           </Link>
-                          <button onClick={() => setRoleModal(u)} disabled={isSelf} className="btn-ghost btn-sm" title={isSelf ? "Não pode alterar próprio cargo" : "Alterar cargo"}>
+                          <button onClick={() => setRoleModal(u)} disabled={isSelf || (u.role === "SUPERADMIN" && !isSuperadmin)} className="btn-ghost btn-sm" title={isSelf ? "Não pode alterar próprio cargo" : "Alterar cargo"}>
                             Cargo
                           </button>
                           <button onClick={() => setModerateModal(u)} disabled={!canModify} className="btn-ghost btn-sm" title={!canModify ? "Sem permissão" : "Moderar usuário"}>
@@ -255,7 +259,7 @@ export default function AdminUsersPage() {
             Cargo atual: <span className="text-snow">{ROLE_LABELS[roleModal.role]}</span>
           </p>
           <div className="mt-4 flex flex-col gap-2">
-            {(["USER", "ADMIN", "SUPERADMIN"] as const).map((r) => (
+            {(["USER", "ADMIN", "SUPERADMIN"] as const).filter((r) => r !== "SUPERADMIN" || isSuperadmin).map((r) => (
               <button key={r} onClick={() => changeRole(roleModal.id, r)} disabled={r === roleModal.role || actioning === roleModal.id} className={`border px-3 py-2 text-left text-body-sm transition-colors disabled:opacity-50 ${r === roleModal.role ? "border-ice bg-ice/5 text-ice" : "border-hairline text-mist hover:border-ice/40 hover:text-ice"}`}>
                 {ROLE_LABELS[r]}
               </button>
@@ -269,7 +273,7 @@ export default function AdminUsersPage() {
         </SharedModal>
       )}
 
-      {moderateModal && <ModerateUserModal target={moderateModal} onClose={() => setModerateModal(null)} onSuccess={() => loadUsers(page, search)} />}
+      {moderateModal && <ModerateUserModal target={moderateModal} onClose={() => setModerateModal(null)} onSuccess={reload} />}
     </>
   );
 }
