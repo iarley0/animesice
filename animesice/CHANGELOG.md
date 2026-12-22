@@ -1,3 +1,14 @@
+# [1.33.0](https://github.com/iarley0/animesice/compare/front-v1.32.2...front-v1.33.0) (2026-12-22)
+
+### Bug Fixes
+
+* **watchtower:** harden season reconciliation approval flow ([bee3668](https://github.com/iarley0/animesice/commit/bee36688fb3ab26971a3a0ccdc8d8a3f1e7c146e))
+
+### Features
+
+* **admin-ui:** add minimal reconciliations page for local-candidate review ([2d791b7](https://github.com/iarley0/animesice/commit/2d791b7417af2f5b9cd389d0a406c813c21f2f6f))
+* **reconcile:** complete reversible duplicate reconciler and admin UI ([b3fcad7](https://github.com/iarley0/animesice/commit/b3fcad77332e8372b52ea694e3c46197e29dbb8b))
+
 ## [1.32.2](https://github.com/iarley0/animesice/compare/front-v1.32.1...front-v1.32.2) (2026-12-22)
 
 ### Bug Fixes
