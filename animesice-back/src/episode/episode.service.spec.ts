@@ -3,6 +3,7 @@ import { EpisodeService } from '@/episode/episode.service';
 
 function makePrisma() {
   const anime = {
+    findMany: jest.fn(async () => []) as jest.Mock,
     findFirst: jest.fn(async () => null) as jest.Mock,
     findUnique: jest.fn(async () => null) as jest.Mock,
   };
@@ -29,13 +30,21 @@ describe('EpisodeService', () => {
         { id: 'e1', number: 1, animeId: 'a1' },
         { id: 'e2', number: 2, animeId: 'a1' },
       ];
-      prisma.anime.findFirst.mockResolvedValue({ id: 'a1', episodes });
+      prisma.anime.findMany.mockResolvedValue([
+        {
+          id: 'a1',
+          slug: 'anime-slug',
+          title: 'Anime',
+          anilistId: null,
+          episodes,
+        },
+      ]);
 
       const result = await svc.findByAnimeSlug('anime-slug');
 
       expect(result).toEqual(episodes);
-      expect(prisma.anime.findFirst).toHaveBeenCalledWith({
-        where: { slug: 'anime-slug', published: true },
+      expect(prisma.anime.findMany).toHaveBeenCalledWith({
+        where: { slug: { in: ['anime-slug'] }, published: true },
         include: { episodes: { orderBy: { number: 'asc' } } },
       });
     });
@@ -50,7 +59,15 @@ describe('EpisodeService', () => {
 
     it('deve retornar lista vazia quando o anime não tem episódios', async () => {
       const { svc, prisma } = build();
-      prisma.anime.findFirst.mockResolvedValue({ id: 'a1', episodes: [] });
+      prisma.anime.findMany.mockResolvedValue([
+        {
+          id: 'a1',
+          slug: 'anime-slug',
+          title: 'Anime',
+          anilistId: null,
+          episodes: [],
+        },
+      ]);
 
       const result = await svc.findByAnimeSlug('anime-slug');
 
@@ -65,10 +82,15 @@ describe('EpisodeService', () => {
         { number: 1, season: 1 },
         { number: 3, season: 1 },
       ];
-      prisma.anime.findFirst.mockResolvedValue({
-        id: 'a1',
-        episodes: episodeNumbers,
-      });
+      prisma.anime.findMany.mockResolvedValue([
+        {
+          id: 'a1',
+          slug: 'anime-slug',
+          title: 'Anime',
+          anilistId: null,
+          episodes: episodeNumbers,
+        },
+      ]);
       const episode = {
         id: 'e1',
         animeId: 'a1',
@@ -84,10 +106,13 @@ describe('EpisodeService', () => {
         ...episode,
         anime: { ...episode.anime, episodes: episodeNumbers },
       });
-      expect(prisma.anime.findFirst).toHaveBeenCalledWith({
-        where: { slug: 'anime-slug', published: true },
+      expect(prisma.anime.findMany).toHaveBeenCalledWith({
+        where: { slug: { in: ['anime-slug'] }, published: true },
         select: {
           id: true,
+          slug: true,
+          title: true,
+          anilistId: true,
           episodes: {
             select: { number: true, season: true },
             orderBy: { number: 'asc' },
@@ -104,7 +129,15 @@ describe('EpisodeService', () => {
 
     it('deve usar a temporada informada', async () => {
       const { svc, prisma } = build();
-      prisma.anime.findFirst.mockResolvedValue({ id: 'a1', episodes: [] });
+      prisma.anime.findMany.mockResolvedValue([
+        {
+          id: 'a1',
+          slug: 'anime-slug',
+          title: 'Anime',
+          anilistId: null,
+          episodes: [],
+        },
+      ]);
       prisma.episode.findUnique.mockResolvedValue({ id: 'e1', anime: {} });
 
       await svc.findByAnimeSlugAndNumber('anime-slug', 3, 2);
@@ -113,6 +146,51 @@ describe('EpisodeService', () => {
         expect.objectContaining({
           where: {
             animeId_season_number: { animeId: 'a1', season: 2, number: 3 },
+          },
+        }),
+      );
+    });
+
+    it('deve resolver slug variante para o registro canônico com anilistId', async () => {
+      const { svc, prisma } = build();
+      prisma.anime.findMany.mockResolvedValue([
+        {
+          id: 'dup-no-anilist',
+          slug: 'obra-exemplo-2',
+          title: 'Obra Exemplo 2',
+          anilistId: null,
+          episodes: [
+            { number: 1, season: 1 },
+            { number: 2, season: 1 },
+          ],
+        },
+        {
+          id: 'canonical-anilist',
+          slug: 'obra-exemplo-2nd-season',
+          title: 'Obra Exemplo 2nd Season',
+          anilistId: 99901,
+          episodes: [{ number: 1, season: 1 }],
+        },
+      ]);
+      prisma.episode.findUnique.mockResolvedValue({
+        id: 'ep-canonical',
+        animeId: 'canonical-anilist',
+        season: 1,
+        number: 1,
+        anime: {},
+      });
+
+      const result = await svc.findByAnimeSlugAndNumber('obra-exemplo-2', 1);
+
+      expect(result.id).toBe('ep-canonical');
+      expect(prisma.episode.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            animeId_season_number: {
+              animeId: 'canonical-anilist',
+              season: 1,
+              number: 1,
+            },
           },
         }),
       );
@@ -128,7 +206,15 @@ describe('EpisodeService', () => {
 
     it('deve lançar NotFoundException quando o episódio não existe', async () => {
       const { svc, prisma } = build();
-      prisma.anime.findFirst.mockResolvedValue({ id: 'a1', episodes: [] });
+      prisma.anime.findMany.mockResolvedValue([
+        {
+          id: 'a1',
+          slug: 'anime-slug',
+          title: 'Anime',
+          anilistId: null,
+          episodes: [],
+        },
+      ]);
       prisma.episode.findUnique.mockResolvedValue(null);
 
       await expect(
@@ -140,7 +226,15 @@ describe('EpisodeService', () => {
   describe('incrementViews', () => {
     it('deve incrementar as views do episódio', async () => {
       const { svc, prisma } = build();
-      prisma.anime.findUnique.mockResolvedValue({ id: 'a1' });
+      prisma.anime.findMany.mockResolvedValue([
+        {
+          id: 'a1',
+          slug: 'anime-slug',
+          title: 'Anime',
+          anilistId: null,
+          episodes: [],
+        },
+      ]);
       prisma.episode.updateMany.mockResolvedValue({ count: 1 });
 
       const result = await svc.incrementViews('anime-slug', 1);
@@ -154,7 +248,15 @@ describe('EpisodeService', () => {
 
     it('deve usar a temporada informada', async () => {
       const { svc, prisma } = build();
-      prisma.anime.findUnique.mockResolvedValue({ id: 'a1' });
+      prisma.anime.findMany.mockResolvedValue([
+        {
+          id: 'a1',
+          slug: 'anime-slug',
+          title: 'Anime',
+          anilistId: null,
+          episodes: [],
+        },
+      ]);
       prisma.episode.updateMany.mockResolvedValue({ count: 1 });
 
       await svc.incrementViews('anime-slug', 3, 2);

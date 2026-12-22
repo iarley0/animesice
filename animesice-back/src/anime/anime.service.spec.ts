@@ -633,7 +633,10 @@ describe('AnimeService (resolução de slug e deduplicação)', () => {
       slug: 'obra-exemplo-2',
       title: 'Obra Exemplo 2',
       anilistId: null,
-      episodes: [{ id: 'e1', number: 1 }, { id: 'e2', number: 2 }],
+      episodes: [
+        { id: 'e1', number: 1 },
+        { id: 'e2', number: 2 },
+      ],
     };
     const withAnilist = {
       id: 'canonical-anilist',

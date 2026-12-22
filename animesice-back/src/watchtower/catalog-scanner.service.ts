@@ -810,35 +810,60 @@ export class CatalogScanner implements OnModuleInit {
           (semanticMatchesForSeason.length > 1 &&
             distinctAnilistIds.size === 0);
         if (isAmbiguousSemanticMatch) {
-          await this.prisma.reconciliationReview
-            ?.create({
-              data: {
-                animeId,
-                provider: 'ANILIST',
-                status: 'PENDING',
-                bestScore: null,
-                candidates: semanticMatchesForSeason.map((m) => ({
-                  id: m.id,
-                  slug: m.slug,
-                  title: m.title,
-                  anilistId: m.anilistId,
-                })),
-                incomingSnapshot: {
-                  sourceId,
-                  sourceSlug: seriesSlug,
-                  baseSlug: baseAnime.slug,
-                  siblingSlug,
-                  season: seasonNum,
-                  expectedTitle,
-                  audio: baseAnime.audio,
+          const reviewPayload = {
+            bestScore: null,
+            candidates: semanticMatchesForSeason.map((m) => ({
+              id: m.id,
+              slug: m.slug,
+              title: m.title,
+              anilistId: m.anilistId,
+            })),
+            incomingSnapshot: {
+              sourceId,
+              sourceSlug: seriesSlug,
+              baseSlug: baseAnime.slug,
+              siblingSlug,
+              season: seasonNum,
+              expectedTitle,
+              audio: baseAnime.audio,
+            },
+            reason:
+              distinctAnilistIds.size > 1
+                ? 'conflicting_anilist_ids_for_season_candidate'
+                : 'ambiguous_season_title_candidates',
+          };
+          const reviewModel = this.prisma.reconciliationReview;
+          if (reviewModel) {
+            const existingReview = await reviewModel
+              .findFirst({
+                where: {
+                  animeId,
+                  provider: 'ANILIST',
+                  status: 'PENDING',
                 },
-                reason:
-                  distinctAnilistIds.size > 1
-                    ? 'conflicting_anilist_ids_for_season_candidate'
-                    : 'ambiguous_season_title_candidates',
-              },
-            })
-            .catch(() => undefined);
+                select: { id: true },
+              })
+              .catch(() => null);
+            if (existingReview) {
+              await reviewModel
+                .update({
+                  where: { id: existingReview.id },
+                  data: reviewPayload,
+                })
+                .catch(() => undefined);
+            } else {
+              await reviewModel
+                .create({
+                  data: {
+                    animeId,
+                    provider: 'ANILIST',
+                    status: 'PENDING',
+                    ...reviewPayload,
+                  },
+                })
+                .catch(() => undefined);
+            }
+          }
           continue;
         }
         const semanticMatch =
