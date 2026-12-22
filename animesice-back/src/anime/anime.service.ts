@@ -406,23 +406,78 @@ export class AnimeService {
     return [...new Set(candidates)];
   }
 
+  private hasConflictingExternalId(
+    a: { anilistId?: number | null },
+    b: { anilistId?: number | null },
+  ): boolean {
+    return (
+      a.anilistId != null && b.anilistId != null && a.anilistId !== b.anilistId
+    );
+  }
+
+  private areEquivalentRecords(
+    a: { title: string; anilistId?: number | null },
+    b: { title: string; anilistId?: number | null },
+  ): boolean {
+    if (this.hasConflictingExternalId(a, b)) return false;
+    if (a.anilistId != null && b.anilistId != null) return true;
+    return normalizeAnimeTitle(a.title) === normalizeAnimeTitle(b.title);
+  }
+
   private preferSeasonRecord<
     T extends {
+      slug?: string;
       title: string;
       anilistId: number | null;
       episodes?: unknown[];
     },
-  >(candidate: T, current: T): boolean {
-    if (
-      normalizeAnimeTitle(candidate.title) !==
-      normalizeAnimeTitle(current.title)
-    )
-      return false;
-    if ((candidate.episodes?.length ?? 0) !== (current.episodes?.length ?? 0))
-      return (
-        (candidate.episodes?.length ?? 0) > (current.episodes?.length ?? 0)
-      );
-    return Boolean(candidate.anilistId) && !current.anilistId;
+  >(candidate: T, current: T, requestedSlug?: string): boolean {
+    if (!this.areEquivalentRecords(candidate, current)) return false;
+
+    const candidateHasAnilist = candidate.anilistId != null;
+    const currentHasAnilist = current.anilistId != null;
+    if (candidateHasAnilist !== currentHasAnilist) {
+      return candidateHasAnilist;
+    }
+
+    const candidateEpisodes = candidate.episodes?.length ?? 0;
+    const currentEpisodes = current.episodes?.length ?? 0;
+    if (candidateEpisodes !== currentEpisodes) {
+      return candidateEpisodes > currentEpisodes;
+    }
+
+    if (requestedSlug) {
+      const candidateExact = candidate.slug === requestedSlug;
+      const currentExact = current.slug === requestedSlug;
+      if (candidateExact !== currentExact) {
+        return candidateExact;
+      }
+    }
+
+    return false;
+  }
+
+  private selectSeasonRecord<
+    T extends {
+      slug: string;
+      title: string;
+      anilistId: number | null;
+      episodes?: unknown[];
+    },
+  >(matches: T[], requestedSlug: string): T | null {
+    if (matches.length === 0) return null;
+    if (matches.length === 1) return matches[0] ?? null;
+
+    const exactMatch = matches.find((m) => m.slug === requestedSlug);
+    const seed = exactMatch ?? matches[0]!;
+    return matches.reduce<T>(
+      (current, candidate) =>
+        candidate !== current &&
+        this.preferSeasonRecord(candidate, current, requestedSlug)
+          ? candidate
+          : current,
+      seed,
+    );
   }
 
   async findBySlug(slug: string) {
@@ -449,13 +504,7 @@ export class AnimeService {
         animeSchedules: true,
       },
     });
-    const anime = matches.reduce<(typeof matches)[number] | null>(
-      (current, candidate) =>
-        !current || this.preferSeasonRecord(candidate, current)
-          ? candidate
-          : current,
-      null,
-    );
+    const anime = this.selectSeasonRecord(matches, slug);
 
     if (!anime) {
       throw new NotFoundException('Anime não encontrado.');
@@ -467,9 +516,6 @@ export class AnimeService {
   async findEpisodesBySlug(slug: string) {
     const candidates = this.seasonSlugCandidates(slug);
 
-    type AnimeWithEpisodes = Prisma.AnimeGetPayload<{
-      include: { episodes: true };
-    }>;
     const matches = await this.prisma.anime.findMany({
       where: { slug: { in: candidates }, published: true },
       include: {
@@ -478,13 +524,7 @@ export class AnimeService {
         },
       },
     });
-    const anime = matches.reduce<AnimeWithEpisodes | null>(
-      (current, candidate) =>
-        !current || this.preferSeasonRecord(candidate, current)
-          ? candidate
-          : current,
-      null,
-    );
+    const anime = this.selectSeasonRecord(matches, slug);
 
     if (!anime) {
       throw new NotFoundException('Anime não encontrado.');

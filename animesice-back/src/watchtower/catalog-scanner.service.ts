@@ -697,6 +697,7 @@ export class CatalogScanner implements OnModuleInit {
         id: true,
         slug: true,
         title: true,
+        anilistId: true,
         synopsis: true,
         coverImage: true,
         bannerImage: true,
@@ -801,10 +802,49 @@ export class CatalogScanner implements OnModuleInit {
         const anilistMatches = semanticMatchesForSeason.filter(
           (anime) => anime.anilistId !== null,
         );
+        const distinctAnilistIds = new Set(
+          anilistMatches.map((anime) => anime.anilistId),
+        );
+        const isAmbiguousSemanticMatch =
+          distinctAnilistIds.size > 1 ||
+          (semanticMatchesForSeason.length > 1 &&
+            distinctAnilistIds.size === 0);
+        if (isAmbiguousSemanticMatch) {
+          await this.prisma.reconciliationReview
+            ?.create({
+              data: {
+                animeId,
+                provider: 'ANILIST',
+                status: 'PENDING',
+                bestScore: null,
+                candidates: semanticMatchesForSeason.map((m) => ({
+                  id: m.id,
+                  slug: m.slug,
+                  title: m.title,
+                  anilistId: m.anilistId,
+                })),
+                incomingSnapshot: {
+                  sourceId,
+                  sourceSlug: seriesSlug,
+                  baseSlug: baseAnime.slug,
+                  siblingSlug,
+                  season: seasonNum,
+                  expectedTitle,
+                  audio: baseAnime.audio,
+                },
+                reason:
+                  distinctAnilistIds.size > 1
+                    ? 'conflicting_anilist_ids_for_season_candidate'
+                    : 'ambiguous_season_title_candidates',
+              },
+            })
+            .catch(() => undefined);
+          continue;
+        }
         const semanticMatch =
           semanticMatchesForSeason.length === 1
             ? semanticMatchesForSeason[0]
-            : anilistMatches.length === 1
+            : distinctAnilistIds.size === 1
               ? anilistMatches[0]
               : null;
         const existing =

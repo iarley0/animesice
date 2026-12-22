@@ -1106,4 +1106,74 @@ describe('CatalogScanner', () => {
       expect(result).toEqual({ scanned: 1, enqueued: 1 });
     });
   });
+
+  describe('deduplicação e fila de reconciliação em processScanCatalog', () => {
+    it('não cria duplicata e enfileira reconciliationReview quando há anilistIds conflitantes', async () => {
+      const reviewCreate = jest.fn().mockResolvedValue({});
+      (m.prisma as any).reconciliationReview = { create: reviewCreate };
+
+      jest.spyOn(scanner, 'scanAnimeResolved').mockResolvedValue({
+        sourceId: 'meusanimes',
+        sourceSlug: 'obra-exemplo',
+        entries: [
+          {
+            season: 2,
+            episode: 1,
+            url: 'https://meusanimes.blog/e/obra-exemplo-2-ep-1/',
+          },
+        ],
+        definitiveMissing: false,
+      });
+
+      m.prisma.anime.findUnique.mockResolvedValueOnce({
+        id: 'base-1',
+        slug: 'obra-exemplo',
+        title: 'Obra Exemplo',
+        anilistId: 100,
+        synopsis: '',
+        coverImage: '',
+        bannerImage: '',
+        ageRating: null,
+        status: 'FINISHED',
+        audio: 'LEGENDADO',
+        format: 'TV',
+        year: 2024,
+        season: 'WINTER',
+        studios: [],
+        themes: [],
+        alternativeTitles: [],
+        published: true,
+        catalogUnpublished: false,
+      });
+
+      m.prisma.anime.findMany.mockResolvedValueOnce([
+        {
+          id: 'cand-a',
+          slug: 'obra-exemplo-2',
+          title: 'Obra Exemplo 2',
+          anilistId: 201,
+        },
+        {
+          id: 'cand-b',
+          slug: 'obra-exemplo-season-2',
+          title: 'Obra Exemplo 2nd Season',
+          anilistId: 202,
+        },
+      ]);
+
+      await scanner.processScanCatalog('base-1', 'obra-exemplo');
+
+      expect(m.prisma.anime.create).not.toHaveBeenCalled();
+      expect(reviewCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            animeId: 'base-1',
+            provider: 'ANILIST',
+            status: 'PENDING',
+            reason: 'conflicting_anilist_ids_for_season_candidate',
+          }),
+        }),
+      );
+    });
+  });
 });
