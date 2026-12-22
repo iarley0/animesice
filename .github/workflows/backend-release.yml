@@ -12,6 +12,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
+  actions: read
   contents: write
   issues: write
   pull-requests: write
@@ -22,14 +23,19 @@ jobs:
     name: Semantic release (backend)
     runs-on: ubuntu-latest
     if: >
-      github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      (github.event_name == 'workflow_dispatch' &&
+       github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.conclusion == 'success')
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name }}
           persist-credentials: false
 
       - name: Setup Node.js & dependencies
@@ -45,14 +51,31 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HUSKY: 0
         run: |
+          head_sha="$(git rev-parse HEAD)"
+          relevant_sha="$(git log --first-parent -n 1 --format=%H -- animesice-back .github/workflows/backend-ci.yml .github/actions/node-setup .gitmodules)"
+          if [ -z "$relevant_sha" ]; then
+            echo "::notice::No backend-relevant commit found at ${head_sha}; skipping release."
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            printf '{"tag":""}\n' > /tmp/release-info.json
+            exit 0
+          fi
+          ci_ok="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-ci.yml/runs?branch=main&event=push&head_sha=${relevant_sha}&status=completed&per_page=20" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
+          if [ "${ci_ok:-0}" -lt 1 ]; then
+            echo "::notice::No successful CI (backend) push run found for latest backend commit ${relevant_sha} (HEAD=${head_sha}); skipping release."
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            printf '{"tag":""}\n' > /tmp/release-info.json
+            exit 0
+          fi
+          echo "Verified CI (backend) success for ${relevant_sha} (HEAD=${head_sha})."
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          before="$(git tag --list 'back-v*' | sort -V)"
+          before="$(git tag --list 'back-v*' | LC_ALL=C sort)"
           npm run release
           git fetch --tags
-          after="$(git tag --list 'back-v*' | sort -V)"
-          tag="$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | tail -n 1)"
+          after="$(git tag --list 'back-v*' | LC_ALL=C sort)"
+          tag="$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | sort -V | tail -n 1)"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           printf '{"tag":"%s"}\n' "$tag" > /tmp/release-info.json
 
