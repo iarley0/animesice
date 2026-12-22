@@ -1,36 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-
-interface ReviewCandidate {
-  id: string;
-  slug?: string;
-  title?: string;
-  anilistId?: number | null;
-}
-
-interface ReviewItem {
-  id: string;
-  animeId: string;
-  provider: string;
-  scopeKey: string;
-  status: string;
-  reason?: string | null;
-  candidates: ReviewCandidate[];
-  incomingSnapshot?: {
-    sourceId?: string;
-    sourceSlug?: string;
-    season?: number;
-    expectedTitle?: string;
-    audio?: string;
-  } | null;
-}
-
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') ?? '';
+import {
+  api,
+  type WatchtowerReconciliationItem,
+  type WatchtowerReconciliationListResponse,
+} from '@/lib/api';
 
 export default function AdminReconciliacoesPage() {
-  const [items, setItems] = useState<ReviewItem[]>([]);
+  const [items, setItems] = useState<WatchtowerReconciliationItem[]>([]);
+  const [meta, setMeta] = useState<WatchtowerReconciliationListResponse['meta'] | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,15 +18,13 @@ export default function AdminReconciliacoesPage() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(
-        `${API_BASE}/admin/watchtower/reconciliations?status=PENDING&limit=50`,
-        { credentials: 'include' },
-      );
-      if (!res.ok) {
-        throw new Error(`Falha ao carregar revisões (${res.status})`);
-      }
-      const data = await res.json();
-      setItems(Array.isArray(data?.items) ? data.items : []);
+      const response = await api.watchtowerListReconciliations({
+        status: 'PENDING',
+        page: 1,
+        limit: 50,
+      });
+      setItems(Array.isArray(response?.data) ? response.data : []);
+      setMeta(response?.meta ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao carregar revisões');
     } finally {
@@ -63,18 +40,7 @@ export default function AdminReconciliacoesPage() {
     setBusyId(reviewId);
     setError(null);
     try {
-      const res = await fetch(
-        `${API_BASE}/admin/watchtower/reconciliations/${reviewId}/resolve-local`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ candidateAnimeId }),
-        },
-      );
-      if (!res.ok) {
-        throw new Error(`Falha ao aprovar candidato (${res.status})`);
-      }
+      await api.watchtowerResolveLocalReconciliation(reviewId, candidateAnimeId);
       await loadReviews();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao aprovar candidato');
@@ -87,18 +53,7 @@ export default function AdminReconciliacoesPage() {
     setBusyId(reviewId);
     setError(null);
     try {
-      const res = await fetch(
-        `${API_BASE}/admin/watchtower/reconciliations/${reviewId}/reject`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({}),
-        },
-      );
-      if (!res.ok) {
-        throw new Error(`Falha ao rejeitar revisão (${res.status})`);
-      }
+      await api.watchtowerRejectReconciliation(reviewId);
       await loadReviews();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao rejeitar revisão');
@@ -114,7 +69,7 @@ export default function AdminReconciliacoesPage() {
           <h1 className="text-2xl font-bold">Reconciliações pendentes</h1>
           <p className="text-sm text-zinc-400">
             Selecione o candidato local correto para a temporada ou rejeite a
-            sugestão.
+            sugestão.{meta ? ` (${meta.total} pendente${meta.total === 1 ? '' : 's'})` : ''}
           </p>
         </div>
         <button

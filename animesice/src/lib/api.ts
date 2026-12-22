@@ -1638,6 +1638,48 @@ export const api = {
       { method: "POST", body: JSON.stringify({ afterId }) },
     ),
 
+  watchtowerListReconciliations: (params?: {
+    status?: "PENDING" | "APPROVED" | "REJECTED";
+    provider?: "ANILIST" | "MAL" | "TMDB";
+    page?: number;
+    limit?: number;
+  }) => {
+    const qs = new URLSearchParams();
+    if (params?.status) qs.set("status", params.status);
+    if (params?.provider) qs.set("provider", params.provider);
+    if (params?.page) qs.set("page", String(params.page));
+    if (params?.limit) qs.set("limit", String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return request<WatchtowerReconciliationListResponse>(
+      `/admin/watchtower/reconciliations${suffix}`,
+    );
+  },
+
+  watchtowerResolveLocalReconciliation: (
+    reviewId: string,
+    candidateAnimeId: string,
+  ) =>
+    request<{
+      review: WatchtowerReconciliationItem;
+      targetAnimeId: string;
+      targetSlug: string;
+    }>(
+      `/admin/watchtower/reconciliations/${encodeURIComponent(reviewId)}/resolve-local`,
+      {
+        method: "POST",
+        body: JSON.stringify({ candidateAnimeId }),
+      },
+    ),
+
+  watchtowerRejectReconciliation: (reviewId: string, reason?: string) =>
+    request<WatchtowerReconciliationItem>(
+      `/admin/watchtower/reconciliations/${encodeURIComponent(reviewId)}/reject`,
+      {
+        method: "POST",
+        body: JSON.stringify(reason ? { reason } : {}),
+      },
+    ),
+
   // --- Admin: create genre ---
   adminCreateGenre: (body: { slug: string; name: string }) =>
     request<Genre>(`/admin/genre`, {
@@ -2813,4 +2855,48 @@ export interface WatchtowerStatus {
   jobs: WatchtowerJobStats;
   retryableJobs?: { id: string; type: string; status: "DEAD" | "FAILED" }[];
   sources: WatchtowerSourceHealth[];
+}
+
+export interface WatchtowerReconciliationCandidate {
+  id: string;
+  slug?: string;
+  title?: string;
+  anilistId?: number | null;
+}
+
+export interface WatchtowerReconciliationItem {
+  id: string;
+  animeId: string;
+  provider: string;
+  scopeKey: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  reason?: string | null;
+  candidates: WatchtowerReconciliationCandidate[];
+  incomingSnapshot?: {
+    sourceId?: string;
+    sourceSlug?: string;
+    sourceUrl?: string;
+    season?: number;
+    expectedTitle?: string;
+    audio?: string;
+  } | null;
+  anime?: {
+    id: string;
+    slug: string;
+    title: string;
+    year?: number | null;
+    format?: string | null;
+    anilistId?: number | null;
+    malId?: number | null;
+  };
+}
+
+export interface WatchtowerReconciliationListResponse {
+  data: WatchtowerReconciliationItem[];
+  meta: {
+    total: number;
+    page: number;
+    limit: number;
+    totalPages: number;
+  };
 }

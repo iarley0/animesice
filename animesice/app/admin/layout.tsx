@@ -48,6 +48,7 @@ const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
     label: "Sistema",
     items: [
       { href: "/admin/watchtower", label: "Watchtower", superadminOnly: true },
+      { href: "/admin/reconciliacoes", label: "Reconciliações", superadminOnly: true },
       { href: "/admin/auditoria", label: "Auditoria", superadminOnly: true },
       { href: "/admin/config", label: "Config" },
     ],

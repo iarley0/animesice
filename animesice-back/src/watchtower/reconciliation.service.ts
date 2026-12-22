@@ -675,7 +675,17 @@ export class ReconciliationService {
         season?: number;
         sourceId?: string;
         sourceSlug?: string;
+        sourceUrl?: string;
+        externalUrl?: string;
       };
+      const externalUrl =
+        typeof snap.sourceUrl === 'string' &&
+        /^https?:\/\//i.test(snap.sourceUrl.trim())
+          ? snap.sourceUrl.trim()
+          : typeof snap.externalUrl === 'string' &&
+              /^https?:\/\//i.test(snap.externalUrl.trim())
+            ? snap.externalUrl.trim()
+            : snap.sourceSlug;
       const season =
         typeof snap.season === 'number' && snap.season > 0 ? snap.season : null;
 
@@ -714,7 +724,7 @@ export class ReconciliationService {
           create: {
             animeId: targetAnime.id,
             sourceId: snap.sourceId,
-            externalUrl: snap.sourceSlug,
+            externalUrl: externalUrl ?? snap.sourceSlug,
             externalKey: snap.sourceSlug,
             audio: targetAnime.audio,
             confidence: 1,
