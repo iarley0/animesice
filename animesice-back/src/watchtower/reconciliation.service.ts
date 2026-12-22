@@ -625,4 +625,112 @@ export class ReconciliationService {
       return tx.reconciliationReview.findUnique({ where: { id } });
     });
   }
+
+  /**
+   * Resolve uma revisão local de temporada (gerada pelo CatalogScanner) selecionando
+   * um candidato Anime local existente no snapshot, sem vincular externalId ao S1 base.
+   */
+  async resolveLocalCandidate(
+    id: string,
+    candidateAnimeId: string,
+    reviewerUserId?: string,
+  ) {
+    const trimmedId = candidateAnimeId?.trim();
+    if (!trimmedId) {
+      throw new BadRequestException('candidateAnimeId é obrigatório.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const review = await tx.reconciliationReview.findUnique({
+        where: { id },
+      });
+      if (!review) {
+        throw new NotFoundException('Revisão de reconciliação não encontrada.');
+      }
+      if (review.status !== ReconciliationReviewStatus.PENDING) {
+        throw new ConflictException(
+          `Revisão já está em status ${review.status}.`,
+        );
+      }
+
+      const candidates = Array.isArray(review.candidates)
+        ? (review.candidates as Array<{ id?: string }>)
+        : [];
+      const inSnapshot = candidates.some((c) => c?.id === trimmedId);
+      if (!inSnapshot) {
+        throw new BadRequestException(
+          'candidateAnimeId não pertence aos candidatos desta revisão.',
+        );
+      }
+
+      const targetAnime = await tx.anime.findUnique({
+        where: { id: trimmedId },
+        select: { id: true, slug: true, audio: true },
+      });
+      if (!targetAnime) {
+        throw new NotFoundException('Anime candidato não encontrado.');
+      }
+
+      const snap = (review.incomingSnapshot ?? {}) as {
+        season?: number;
+        sourceId?: string;
+        sourceSlug?: string;
+      };
+      const season =
+        typeof snap.season === 'number' && snap.season > 0 ? snap.season : null;
+
+      const claimed = await tx.reconciliationReview.updateMany({
+        where: { id, status: ReconciliationReviewStatus.PENDING },
+        data: {
+          status: ReconciliationReviewStatus.APPROVED,
+          selectedExternalId: targetAnime.id,
+          selectedRelation: ExternalIdentityRelation.PART_OF,
+          selectedSeason: season,
+          resolvedByUserId: reviewerUserId ?? null,
+          resolvedAt: new Date(),
+        },
+      });
+      if (claimed.count !== 1) {
+        throw new ConflictException(
+          'Revisão já foi decidida concorrentemente.',
+        );
+      }
+
+      if (snap.sourceId && snap.sourceSlug) {
+        await tx.animeSource.upsert({
+          where: {
+            animeId_sourceId: {
+              animeId: targetAnime.id,
+              sourceId: snap.sourceId,
+            },
+          },
+          update: {
+            externalKey: snap.sourceSlug,
+            audio: targetAnime.audio,
+            confidence: 1,
+            verifiedAt: new Date(),
+            lastError: null,
+          },
+          create: {
+            animeId: targetAnime.id,
+            sourceId: snap.sourceId,
+            externalUrl: snap.sourceSlug,
+            externalKey: snap.sourceSlug,
+            audio: targetAnime.audio,
+            confidence: 1,
+            verifiedAt: new Date(),
+          },
+        });
+      }
+
+      const updatedReview = await tx.reconciliationReview.findUnique({
+        where: { id },
+      });
+      return {
+        review: updatedReview,
+        targetAnimeId: targetAnime.id,
+        targetSlug: targetAnime.slug,
+      };
+    });
+  }
 }
