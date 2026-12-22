@@ -7,11 +7,15 @@ on:
     paths:
       - 'animesice-back/**'
       - '.github/workflows/backend-ci.yml'
+      - '.github/workflows/backend-release.yml'
+      - '.github/actions/node-setup/**'
   push:
     branches: [main]
     paths:
       - 'animesice-back/**'
       - '.github/workflows/backend-ci.yml'
+      - '.github/workflows/backend-release.yml'
+      - '.github/actions/node-setup/**'
 
 concurrency:
   group: ci-backend-${{ github.ref }}

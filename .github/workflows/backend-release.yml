@@ -52,14 +52,22 @@ jobs:
           HUSKY: 0
         run: |
           head_sha="$(git rev-parse HEAD)"
-          ci_ok="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-ci.yml/runs?branch=main&event=push&head_sha=${head_sha}&status=completed&per_page=20" \
-            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
-          if [ "${ci_ok:-0}" -lt 1 ]; then
-            echo "::notice::No successful CI (backend) push run found for ${head_sha}; skipping release."
+          relevant_sha="$(git log -n 1 --format=%H -- animesice-back .github/workflows/backend-ci.yml .github/actions/node-setup)"
+          if [ -z "$relevant_sha" ]; then
+            echo "::notice::No backend-relevant commit found at ${head_sha}; skipping release."
             echo "tag=" >> "$GITHUB_OUTPUT"
             printf '{"tag":""}\n' > /tmp/release-info.json
             exit 0
           fi
+          ci_ok="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-ci.yml/runs?branch=main&event=push&head_sha=${relevant_sha}&status=completed&per_page=20" \
+            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
+          if [ "${ci_ok:-0}" -lt 1 ]; then
+            echo "::notice::No successful CI (backend) push run found for latest backend commit ${relevant_sha} (HEAD=${head_sha}); skipping release."
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            printf '{"tag":""}\n' > /tmp/release-info.json
+            exit 0
+          fi
+          echo "Verified CI (backend) success for ${relevant_sha} (HEAD=${head_sha})."
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
