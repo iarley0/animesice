@@ -1,3 +1,9 @@
+# [1.35.0](https://github.com/iarley0/animesice/compare/front-v1.34.0...front-v1.35.0) (2026-12-23)
+
+### Features
+
+* reform admin panel flow and expand Rust worker ([72c917d](https://github.com/iarley0/animesice/commit/72c917dac5e81139f07bc1337f45d226a0e97f1a))
+
 # [1.34.0](https://github.com/iarley0/animesice/compare/front-v1.33.0...front-v1.34.0) (2026-12-23)
 
 ### Bug Fixes
