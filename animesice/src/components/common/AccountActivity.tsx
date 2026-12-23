@@ -147,7 +147,7 @@ export function AccountActivity() {
           </button>
         </div>
       </section>
-      <section className="border border-hairline bg-panel p-5">
+      <section id="meus-envios" className="scroll-mt-24 border border-hairline bg-panel p-5">
         <h2 className="font-display text-2xl">Meus pedidos e feedbacks</h2>
         {!items && !error && <p role="status">Carregando…</p>}
         {items?.length === 0 && (

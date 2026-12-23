@@ -36,7 +36,7 @@ export function CreateRoomButton({
 
   function copyLink() {
     if (!room) return;
-    const link = `${window.location.origin}/room/${room.slug}`;
+    const link = `${window.location.origin}/sala/${room.slug}`;
     navigator.clipboard.writeText(link);
   }
 
@@ -52,7 +52,7 @@ export function CreateRoomButton({
   }
 
   if (room) {
-    const link = `${window.location.origin}/room/${room.slug}`;
+    const link = `${window.location.origin}/sala/${room.slug}`;
     return (
       <div className="mt-4 border border-hairline bg-panel p-4">
         <p className="font-mono text-body-sm font-semibold text-ice">
