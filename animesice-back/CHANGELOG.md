@@ -1,3 +1,10 @@
+# [1.84.0](https://github.com/iarley0/animesice/compare/back-v1.83.0...back-v1.84.0) (2026-12-23)
+
+
+### Features
+
+* reform admin panel flow and expand Rust worker ([72c917d](https://github.com/iarley0/animesice/commit/72c917dac5e81139f07bc1337f45d226a0e97f1a))
+
 # [1.83.0](https://github.com/iarley0/animesice/compare/back-v1.82.1...back-v1.83.0) (2026-12-23)
 
 
