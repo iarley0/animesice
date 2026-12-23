@@ -12,12 +12,14 @@ WORKDIR /app
 FROM base AS deps
 
 COPY .npmrc package.json package-lock.json ./
+COPY vendor/catalog-search-rs/packages/napi ./vendor/catalog-search-rs/packages/napi
 RUN npm ci --omit=dev --ignore-scripts
 
 # Stage 3: Build
 FROM base AS build
 
 COPY .npmrc package.json package-lock.json ./
+COPY vendor/catalog-search-rs/packages/napi ./vendor/catalog-search-rs/packages/napi
 RUN npm ci --ignore-scripts
 
 COPY prisma ./prisma/
