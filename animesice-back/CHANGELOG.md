@@ -1,3 +1,17 @@
+# [1.83.0](https://github.com/iarley0/animesice/compare/back-v1.82.1...back-v1.83.0) (2026-12-23)
+
+
+### Bug Fixes
+
+* **discovery:** align canonical room links, home discovery chips, and submission anchor ([1f4cd9e](https://github.com/iarley0/animesice/commit/1f4cd9e48dbdb1060ea44ea42e32f4e174a6fe66))
+* **notifications:** keep read-marking reliable and use canonical deepLinks ([09ab97f](https://github.com/iarley0/animesice/commit/09ab97f58782d54e3f7e813ecf6c7df77dfa0464))
+
+
+### Features
+
+* **lists:** sync discovery filters with URL, clickable tags, and UserProfilePreview ([622cc4b](https://github.com/iarley0/animesice/commit/622cc4b4255474ee405789216e8e6ef457abae02))
+* **watchtower:** add new services and improve watchtower functionality ([6a41f6f](https://github.com/iarley0/animesice/commit/6a41f6f025267465a0e814b76bb3c3b671be05c2))
+
 ## [1.82.1](https://github.com/iarley0/animesice/compare/back-v1.82.0...back-v1.82.1) (2026-12-23)
 
 
