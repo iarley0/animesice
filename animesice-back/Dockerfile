@@ -54,6 +54,7 @@ ENV NODE_ENV=production
 
 COPY --from=base /usr/bin/dumb-init /usr/bin/dumb-init
 COPY --chown=node:node --from=deps /app/node_modules ./node_modules
+COPY --chown=node:node --from=deps /app/vendor/catalog-search-rs/packages/napi ./vendor/catalog-search-rs/packages/napi
 COPY --chown=node:node --from=build /app/dist ./dist
 COPY --chown=node:node --from=build /app/prisma ./prisma
 COPY --chown=node:node --from=build /app/node_modules/.prisma ./node_modules/.prisma
@@ -86,6 +87,8 @@ RUN chown -R node:node /ms-playwright && \
     test -x /app/node_modules/.bin/prisma
 
 USER node
+
+RUN node -e "const { CatalogSearchEngine } = require('@animesice/catalog-search-napi'); const e = new CatalogSearchEngine(); if (e.stats().docCount !== 0) throw new Error('unexpected initial docCount');"
 
 EXPOSE 3000
 
