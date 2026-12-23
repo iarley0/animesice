@@ -3,12 +3,14 @@
 import { AdaptiveImage } from "@/components/common/AdaptiveImage";
 
 import { useEffect, useState } from "react";
+import { useSearchParams } from "@/runtime/navigation";
 import { PaginationControls } from "@/components/ui/PaginationControls";
 import Link from "@/runtime/link";
 import { api } from "@/lib/api";
 import type { CommunityListSummary } from "@/types";
 import { PageTitle } from "@/components/ui/PageTitle";
 import { Avatar } from "@/components/common/Avatar";
+import { UserProfilePreview } from "@/features/social/components/UserProfilePreview";
 import { displayName } from "@/lib/displayName";
 
 const SORTS = [
@@ -19,17 +21,57 @@ const SORTS = [
 ] as const;
 
 export function CommunityListsView() {
+  const searchParams = useSearchParams();
+  const initialQ = searchParams.get("q") ?? "";
+  const initialTag = searchParams.get("tag") ?? "";
+  const initialSort = searchParams.get("sort") ?? "recent";
+  const initialType = searchParams.get("type") ?? "";
+  const initialPage = Math.max(1, Number(searchParams.get("page")) || 1);
+
   const [items, setItems] = useState<CommunityListSummary[]>([]);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(initialPage);
   const [totalPages, setTotalPages] = useState(1);
-  const [sort, setSort] = useState<string>("recent");
-  const [q, setQ] = useState("");
-  const [query, setQuery] = useState("");
-  const [tag, setTag] = useState("");
-  const [activeTag, setActiveTag] = useState("");
-  const [type, setType] = useState("");
+  const [sort, setSort] = useState<string>(
+    SORTS.some((s) => s.value === initialSort) ? initialSort : "recent",
+  );
+  const [q, setQ] = useState(initialQ);
+  const [query, setQuery] = useState(initialQ);
+  const [tag, setTag] = useState(initialTag);
+  const [activeTag, setActiveTag] = useState(initialTag);
+  const [type, setType] = useState(
+    initialType === "ANIME" || initialType === "MOVIE" ? initialType : "",
+  );
+
+  const hasFilters = Boolean(query || activeTag || type);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const setParam = (key: string, value: string, fallback = "") => {
+      if (value && value !== fallback) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    };
+    setParam("q", query);
+    setParam("tag", activeTag);
+    setParam("type", type);
+    setParam("sort", sort, "recent");
+    setParam("page", String(page), "1");
+    const next = `${url.pathname}${url.search}${url.hash}`;
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (next !== current) {
+      window.history.replaceState(null, "", next);
+    }
+  }, [page, sort, query, activeTag, type]);
+
+  function clearFilters() {
+    setQ("");
+    setQuery("");
+    setTag("");
+    setActiveTag("");
+    setType("");
+    setPage(1);
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -169,68 +211,85 @@ export function CommunityListsView() {
             Nenhuma lista encontrada.
           </p>
           <p className="mt-2 text-body-sm text-mist">
-            Seja o primeiro a criar uma curadoria e ajudar a comunidade a
-            descobrir algo bom.
+            {hasFilters
+              ? "Tente ajustar a busca, a tag ou o tipo para encontrar outras curadorias."
+              : "Seja o primeiro a criar uma curadoria e ajudar a comunidade a descobrir algo bom."}
           </p>
+          {hasFilters && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="btn-ghost mt-4"
+            >
+              Limpar filtros
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {items.map((list) => (
-            <Link
+            <article
               key={list.id}
-              href={`/comunidade/listas/${list.slug}`}
-              className="group min-w-0 rounded border border-hairline bg-panel p-4 transition-colors hover:border-ice/50 active:bg-ice/10 [overflow-wrap:anywhere]"
+              className="group min-w-0 rounded border border-hairline bg-panel p-4 transition-colors hover:border-ice/50 [overflow-wrap:anywhere]"
             >
-              <div className="mb-3 grid grid-cols-4 gap-1 overflow-hidden">
-                {(list.items ?? []).slice(0, 4).map((it, i) => (
-                  <div key={i} className="aspect-[3/4] bg-slate/40">
-                    {it.anime.coverImage ? (
-                      <AdaptiveImage
-                        width={144}
-                        height={216}
-                        src={it.anime.coverImage}
-                        alt=""
-                        className="h-full w-full object-cover"
-                        loading="lazy"
-                      />
+              <Link
+                href={`/comunidade/listas/${list.slug}`}
+                className="block active:bg-ice/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice"
+              >
+                <div className="mb-3 grid grid-cols-4 gap-1 overflow-hidden">
+                  {(list.items ?? []).slice(0, 4).map((it, i) => (
+                    <div key={i} className="aspect-[3/4] bg-slate/40">
+                      {it.anime.coverImage ? (
+                        <AdaptiveImage
+                          width={144}
+                          height={216}
+                          src={it.anime.coverImage}
+                          alt=""
+                          className="h-full w-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : null}
+                    </div>
+                  ))}
+                  {Array.from({
+                    length: Math.max(0, 4 - (list.items?.length ?? 0)),
+                  }).map((_, i) => (
+                    <div key={`e${i}`} className="aspect-[3/4] bg-slate/20" />
+                  ))}
+                </div>
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-xl text-snow group-hover:text-ice">
+                      {list.title}
+                    </h2>
+                    {list.description ? (
+                      <p className="mt-1 line-clamp-2 text-body-sm text-mist">
+                        {list.description}
+                      </p>
                     ) : null}
                   </div>
-                ))}
-                {Array.from({
-                  length: Math.max(0, 4 - (list.items?.length ?? 0)),
-                }).map((_, i) => (
-                  <div key={`e${i}`} className="aspect-[3/4] bg-slate/20" />
-                ))}
-              </div>
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="font-display text-xl text-snow group-hover:text-ice">
-                    {list.title}
-                  </h2>
-                  {list.description ? (
-                    <p className="mt-1 line-clamp-2 text-body-sm text-mist">
-                      {list.description}
-                    </p>
-                  ) : null}
+                  <span className="border border-hairline px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-mist">
+                    {list.isPublic ? "Pública" : "Privada"}
+                  </span>
                 </div>
-                <span className="border border-hairline px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-mist">
-                  {list.isPublic ? "Pública" : "Privada"}
-                </span>
-              </div>
+              </Link>
               <div className="mt-3 flex flex-wrap items-center gap-3 text-body-sm text-mist">
-                <span className="inline-flex items-center gap-2">
+                <UserProfilePreview
+                  user={list.owner}
+                  className="inline-flex min-h-11 items-center gap-2 hover:text-ice"
+                >
                   <Avatar
                     name={displayName(list.owner)}
                     src={list.owner.avatar}
                     size={20}
                   />
                   {displayName(list.owner)}
-                </span>
+                </UserProfilePreview>
                 <span>{list._count.items} títulos</span>
                 <span>{list.views} views</span>
                 <span>{list._count.saves} salvos</span>
               </div>
-            </Link>
+            </article>
           ))}
         </div>
       )}

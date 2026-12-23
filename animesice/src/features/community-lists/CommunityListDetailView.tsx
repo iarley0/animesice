@@ -168,12 +168,13 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
               {list.isPublic ? "Pública" : "Privada"}
             </span>
             {list.tags.map((t) => (
-              <span
+              <Link
                 key={t}
-                className="border border-hairline px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-mist"
+                href={`/comunidade/listas?tag=${encodeURIComponent(t)}`}
+                className="inline-flex min-h-8 items-center border border-hairline px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-mist transition-colors hover:border-ice/60 hover:text-ice"
               >
-                {t}
-              </span>
+                #{t}
+              </Link>
             ))}
           </div>
           <PageTitle text={list.title} badge="lista" />
@@ -310,14 +311,28 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
       {items.length === 0 ? (
         <div className="border border-hairline bg-panel p-8 text-center">
           <p className="font-display text-xl text-snow">
-            Lista vazia por enquanto.
+            {list.items.length > 0
+              ? "Nenhum título corresponde ao filtro selecionado."
+              : "Lista vazia por enquanto."}
           </p>
           <p className="mt-2 text-body-sm text-mist">
-            Use “Adicionar à lista” nos animes para começar esta curadoria.
+            {list.items.length > 0
+              ? "Altere o filtro de tipo para ver os demais títulos desta lista."
+              : "Use “Adicionar à lista” nos animes para começar esta curadoria."}
           </p>
-          <Link href="/animes" className="btn-ghost mt-4 inline-flex">
-            Explorar animes
-          </Link>
+          {list.items.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setTypeFilter("ALL")}
+              className="btn-ghost mt-4 inline-flex"
+            >
+              Mostrar todos
+            </button>
+          ) : (
+            <Link href="/animes" className="btn-ghost mt-4 inline-flex">
+              Explorar animes
+            </Link>
+          )}
         </div>
       ) : (
         <div className="space-y-3">

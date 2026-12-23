@@ -103,7 +103,7 @@ export default function NotificationsPage() {
                     n.adminCategory,
                   );
                   return (
-                    <a
+                    <Link
                       key={n.id}
                       href={n.deepLink ?? n.linkUrl ?? "#"}
                       onClick={() => !n.read && markRead(n.id)}
@@ -129,7 +129,7 @@ export default function NotificationsPage() {
                       <p className="mt-2 font-mono text-caption text-mist">
                         {formatDateTime(n.createdAt)}
                       </p>
-                    </a>
+                    </Link>
                   );
                 })}
             </section>

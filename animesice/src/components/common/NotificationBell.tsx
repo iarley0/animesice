@@ -64,6 +64,19 @@ export function NotificationBell() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
+  async function markRead(id: string) {
+    try {
+      const api = await loadApi();
+      await api.markNotificationRead(id);
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === id ? { ...n, read: true } : n)),
+      );
+    } catch {
+      // silent
+    }
+  }
+
   async function markAllRead() {
     setMarking(true);
     setMarkError(false);
@@ -134,11 +147,11 @@ export function NotificationBell() {
                 return (
                 <Link
                   key={n.id}
-                  href={
-                    n.type === "NEW_FOLLOW" && n.actorId
-                      ? `/users/${n.actorId}`
-                      : n.linkUrl ?? "#"
-                  }
+                  href={n.deepLink ?? n.linkUrl ?? "#"}
+                  onClick={() => {
+                    if (!n.read) void markRead(n.id);
+                    setOpen(false);
+                  }}
                   className={`block border-b border-hairline px-3 py-2 transition-colors hover:bg-hairline/50 ${
                     !n.read ? "bg-ice/5" : ""
                   }`}

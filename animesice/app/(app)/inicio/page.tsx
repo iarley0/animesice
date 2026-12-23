@@ -38,7 +38,8 @@ export default function HomePage({ data }: PageProps<HomeData>) {
         <span className="mr-3 w-full py-1 font-mono text-caption uppercase tracking-wider text-mist sm:w-auto">Por onde começar?</span>
         {[
           { href: "/lancamentos", label: "Novos episódios" },
-          { href: "/top", label: "Mais populares" },
+          { href: "/tendencias", label: "Tendências" },
+          { href: "/top", label: "Melhores avaliados" },
           { href: "/buscar?audio=DUBLADO", label: "Dublados" },
           { href: "/calendario", label: "Calendário" },
           { href: "/aleatorio", label: "Surpreenda-me" },

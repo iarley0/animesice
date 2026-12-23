@@ -1127,7 +1127,10 @@ export const api = {
     ),
 
   markNotificationRead: (id: string) =>
-    request<NotificationItem>(`/notification/${id}/read`, { method: "PATCH" }),
+    request<NotificationItem>(`/notification/${id}/read`, {
+      method: "PATCH",
+      keepalive: true,
+    }),
 
   markAllNotificationsRead: () =>
     request<{ message: string }>(`/notification/read-all`, { method: "PATCH" }),

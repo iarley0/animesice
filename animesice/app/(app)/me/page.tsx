@@ -58,8 +58,9 @@ export default function MyProfilePage() {
 
             {user.bio && <p className="mt-5 whitespace-pre-line text-body text-mist">{user.bio}</p>}
 
-            <div className="mt-6 flex gap-3">
-              <Link href="/settings" className="btn-ice">Editar perfil</Link>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link href="/configuracoes" className="btn-ice">Editar perfil</Link>
+              <Link href="/configuracoes#meus-envios" className="btn-ghost">Meus pedidos e feedbacks</Link>
               <UserProfilePreview
                 user={user}
                 ariaLabel="Ver como público"
