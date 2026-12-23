@@ -37,8 +37,8 @@ services:
     image: arthuriarley/animesice-back:latest
     container_name: animesice-back-app-1
     restart: unless-stopped
-    mem_limit: 768m
-    mem_reservation: 384m
+    mem_limit: 2g
+    mem_reservation: 1g
     security_opt:
       - no-new-privileges:true
     env_file:

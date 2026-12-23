@@ -4,6 +4,7 @@ import { json, urlencoded } from 'express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import cookieParser from 'cookie-parser';
+import sharp from 'sharp';
 import { AppModule } from '@/app.module';
 import { HttpExceptionFilter } from '@/common/filters/http-exception.filter';
 import { LoggingInterceptor } from '@/common/interceptors/logging.interceptor';
@@ -12,6 +13,12 @@ import { setupOutboundProxy } from '@/common/outbound-proxy';
 
 async function bootstrap() {
   setupOutboundProxy();
+
+  // libvips mantém cache próprio de operações e threads; sem limite, compete
+  // com o Chromium pelo teto de memória do cgroup (oom-killer acionado por
+  // `libvips worker` enquanto o browser ocupava ~700 MB).
+  sharp.cache({ files: 0, items: 50, memory: 32 });
+  sharp.concurrency(1);
 
   // bodyParser:false para registrar os parsers com o limite real do projeto.
   // O default do Nest/Express é 100kb, incompatível com endpoints que recebem

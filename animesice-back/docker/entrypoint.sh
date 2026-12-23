@@ -35,6 +35,9 @@ fi
 
 # Xvfb: o player do Blogger (blogger.com/video.g?token=...) só renderiza
 # <video> e gera googlevideo.com/videoplayback com headless:false — precisa de X.
+# Reinicios abruptos (OOM) deixam /tmp/.X99-lock no filesystem do container;
+# sem remover, o Xvfb falha no boot com "Server is already active for display 99".
+rm -f /tmp/.X99-lock
 echo "entrypoint: iniciando Xvfb :99"
 /usr/bin/Xvfb :99 -screen 0 1366x768x24 &
 export DISPLAY=:99
