@@ -1,3 +1,6 @@
 [submodule "animesice-back/scraper-rust/vendor/reconcile-rs"]
 	path = animesice-back/scraper-rust/vendor/reconcile-rs
 	url = https://github.com/iarley0/reconcile-rs.git
+[submodule "animesice-back/vendor/catalog-search-rs"]
+	path = animesice-back/vendor/catalog-search-rs
+	url = https://github.com/iarley0/catalog-search-rs.git

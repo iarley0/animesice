@@ -73,6 +73,7 @@
     "docker:pgadmin": "docker compose --profile tools up -d pgadmin"
   },
   "dependencies": {
+    "@animesice/catalog-search-napi": "file:vendor/catalog-search-rs/packages/napi",
     "@libsql/client": "^0.18.0",
     "@nestjs/common": "^12.5.0",
     "@nestjs/config": "^12.1.1",

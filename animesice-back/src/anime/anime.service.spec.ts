@@ -1,4 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
+import { CatalogSearchEngine } from '@animesice/catalog-search-napi';
 import { AnimeService } from '@/anime/anime.service';
 import { DEFAULT_PAGE_SIZE } from '@/common/constants';
 
@@ -468,6 +469,174 @@ describe('AnimeService (busca/filtros/paginação)', () => {
     const arg = prisma.anime.findMany.mock.calls[0][0];
     expect(arg.where.season).toBe('WINTER');
     expect(arg.where.year).toBe(2024);
+  });
+});
+
+describe('AnimeService catalog search rollout', () => {
+  const originalMode = process.env.CATALOG_SEARCH_MODE;
+  let searchSpy: jest.SpyInstance;
+  let statsSpy: jest.SpyInstance;
+  let rebuildSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    process.env.CATALOG_SEARCH_MODE = 'off';
+    rebuildSpy = jest.spyOn(CatalogSearchEngine.prototype, 'rebuild');
+    searchSpy = jest.spyOn(CatalogSearchEngine.prototype, 'search');
+    statsSpy = jest.spyOn(CatalogSearchEngine.prototype, 'stats');
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    if (originalMode === undefined) delete process.env.CATALOG_SEARCH_MODE;
+    else process.env.CATALOG_SEARCH_MODE = originalMode;
+  });
+
+  function build() {
+    const prisma = makePrisma();
+    const svc = new AnimeService(prisma as any);
+    return { svc, prisma };
+  }
+
+  it('off usa somente a busca fuzzy do Postgres', async () => {
+    process.env.CATALOG_SEARCH_MODE = 'off';
+    const { svc, prisma } = build();
+    prisma.$queryRaw.mockResolvedValue([{ id: 'pg-id' }]);
+
+    await svc.findAll({ search: 'kaguya' });
+
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.anime.findMany).toHaveBeenCalledTimes(1);
+    expect(searchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'native error',
+      () =>
+        searchSpy.mockImplementation(() => {
+          throw new Error('native failure');
+        }),
+    ],
+    [
+      'index not ready',
+      () => statsSpy.mockReturnValue({ docCount: 0, isReady: false }),
+    ],
+  ])(
+    'shadow sempre usa o resultado do Postgres quando há %s',
+    async (_reason, configure) => {
+      process.env.CATALOG_SEARCH_MODE = 'shadow';
+      const { svc, prisma } = build();
+      prisma.$queryRaw.mockResolvedValue([{ id: 'pg-id' }]);
+      prisma.anime.findMany.mockImplementation(async (args: any) =>
+        args.select?.id ? [{ id: 'pg-id' }] : [{ id: 'pg-id', genres: [] }],
+      );
+      configure();
+
+      const result = await svc.findAll({ search: 'kaguya' });
+
+      expect(result.data.map((anime: { id: string }) => anime.id)).toEqual([
+        'pg-id',
+      ]);
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('primary mantém a ordem nativa quando o índice está pronto', async () => {
+    process.env.CATALOG_SEARCH_MODE = 'primary';
+    statsSpy.mockReturnValue({ docCount: 2, isReady: true });
+    searchSpy.mockReturnValue(
+      JSON.stringify([
+        { document: { id: 'native-b' } },
+        { document: { id: 'native-a' } },
+      ]),
+    );
+    const { svc, prisma } = build();
+    prisma.anime.findMany.mockImplementation(async (args: any) => {
+      if (args.where.id?.in)
+        return (args.where.id.in as string[]).map((id) => ({ id, genres: [] }));
+      return [];
+    });
+
+    const result = await svc.findAll({ search: 'kaguya' });
+
+    expect(result.data.map((anime: { id: string }) => anime.id)).toEqual([
+      'native-b',
+      'native-a',
+    ]);
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'native error',
+      () =>
+        searchSpy.mockImplementation(() => {
+          throw new Error('native failure');
+        }),
+    ],
+    [
+      'index not ready',
+      () => statsSpy.mockReturnValue({ docCount: 0, isReady: false }),
+    ],
+  ])('primary volta ao Postgres quando há %s', async (_reason, configure) => {
+    process.env.CATALOG_SEARCH_MODE = 'primary';
+    const { svc, prisma } = build();
+    prisma.$queryRaw.mockResolvedValue([{ id: 'pg-id' }]);
+    prisma.anime.findMany.mockImplementation(async (args: any) =>
+      args.select?.id ? [{ id: 'pg-id' }] : [{ id: 'pg-id', genres: [] }],
+    );
+    configure();
+
+    const result = await svc.findAll({ search: 'kaguya' });
+
+    expect(result.data.map((anime: { id: string }) => anime.id)).toEqual([
+      'pg-id',
+    ]);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('monta snapshot só com Anime, aliases e gêneros, sem AnimeSource', async () => {
+    process.env.CATALOG_SEARCH_MODE = 'primary';
+    statsSpy.mockReturnValue({ docCount: 1, isReady: true });
+    searchSpy.mockReturnValue('[]');
+    const { svc, prisma } = build();
+    prisma.anime.findMany.mockResolvedValueOnce([
+      {
+        id: 'a1',
+        title: 'Título',
+        japaneseTitle: 'タイトル',
+        alternativeTitles: ['English title'],
+        year: 2024,
+        rating: 8,
+        aliases: [{ title: 'Alias', locale: 'ja-Latn', isPrimary: false }],
+        genres: [{ slug: 'action' }],
+      },
+    ]);
+
+    await svc.findAll({ search: 'title' });
+
+    const snapshot = prisma.anime.findMany.mock.calls[0][0];
+    expect(snapshot.where).toEqual({ published: true });
+    expect(snapshot.select).toMatchObject({
+      title: true,
+      japaneseTitle: true,
+      alternativeTitles: true,
+      aliases: { select: { title: true, locale: true, isPrimary: true } },
+      genres: { select: { slug: true } },
+    });
+    expect(snapshot.select).not.toHaveProperty('sourceMappings');
+    expect(snapshot.select).not.toHaveProperty('AnimeSource');
+    expect(JSON.parse(rebuildSpy.mock.calls[0][0])).toEqual([
+      expect.objectContaining({
+        id: 'a1',
+        aliases: expect.arrayContaining([
+          { value: 'Título', locale: 'pt-BR', kind: 'MAIN' },
+          { value: 'Alias', locale: 'ja-Latn', kind: 'ALIAS' },
+        ]),
+        tags: ['action'],
+        year: 2024,
+      }),
+    ]);
   });
 });
 
