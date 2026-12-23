@@ -4,14 +4,28 @@ import { useEffect, useReducer, useState } from "react";
 import Link from "@/runtime/link";
 import { useAuth } from "@/lib/auth-context";
 import { api, ApiError } from "@/lib/api";
+import type { AdminAnimeIssueFilter } from "@/lib/api";
 import { isPrivileged } from "@/lib/role";
 import { PaginationControls } from "@/components/ui/PaginationControls";
 import { SearchField } from "@/components/ui/SearchField";
 import type { Anime, Paginated } from "@/types";
 
-type AdminAnime = Anime & { _count: { episodes: number } };
+type AdminAnime = Anime & {
+  _count: { episodes: number };
+  brokenEpisodes?: number;
+  catalogUnpublished?: boolean;
+  anilistId?: number | null;
+};
 
 const PAGE_SIZE = 50;
+
+const ISSUE_FILTERS: Array<{ value: "" | AdminAnimeIssueFilter; label: string }> = [
+  { value: "", label: "Todos" },
+  { value: "broken_episodes", label: "Com eps quebrados" },
+  { value: "no_episodes", label: "Sem episódios" },
+  { value: "catalog_unpublished", label: "Despublicados" },
+  { value: "no_anilist", label: "Sem AniList" },
+];
 
 export default function AdminCatalogoPage() {
   const { user } = useAuth();
@@ -19,6 +33,7 @@ export default function AdminCatalogoPage() {
   const [meta, setMeta] = useState<Paginated<AdminAnime>["meta"] | null>(null);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
+  const [issue, setIssue] = useState<"" | AdminAnimeIssueFilter>("");
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [confirmSlug, setConfirmSlug] = useState<string | null>(null);
@@ -30,7 +45,7 @@ export default function AdminCatalogoPage() {
     let active = true;
     setError(null);
     const timer = setTimeout(() => {
-      api.adminListAnimes(page, PAGE_SIZE, search || undefined)
+      api.adminListAnimes(page, PAGE_SIZE, search || undefined, true, issue || undefined)
         .then((res) => {
           if (!active) return;
           setAnimes(res.data);
@@ -44,10 +59,15 @@ export default function AdminCatalogoPage() {
       active = false;
       clearTimeout(timer);
     };
-  }, [user, page, search, revision]);
+  }, [user, page, search, issue, revision]);
 
   function handleSearchChange(value: string) {
     setSearch(value);
+    setPage(1);
+  }
+
+  function handleIssueChange(next: "" | AdminAnimeIssueFilter) {
+    setIssue(next);
     setPage(1);
   }
 
@@ -84,7 +104,24 @@ export default function AdminCatalogoPage() {
         </Link>
       </div>
 
-      <div className="mt-6 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+      <div className="mt-6 flex flex-wrap items-center gap-2" role="group" aria-label="Filtros rápidos de saúde do catálogo">
+        {ISSUE_FILTERS.map((chip) => {
+          const active = issue === chip.value;
+          return (
+            <button
+              key={chip.label}
+              type="button"
+              onClick={() => handleIssueChange(chip.value)}
+              aria-pressed={active}
+              className={active ? "btn-ice text-caption" : "btn-ghost text-caption"}
+            >
+              {chip.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-4 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
         <h2 className="shelf-label">
           Animes <span className="shelf-label-data">{total}</span>
         </h2>
@@ -130,7 +167,14 @@ export default function AdminCatalogoPage() {
                       {a.status}
                     </td>
                     <td data-label="Episódios" className="py-2 pr-4 text-right font-display tabular-nums text-mist md:text-right">
-                      {a._count.episodes}
+                      <div className="flex flex-wrap items-center justify-end gap-2">
+                        <span>{a._count.episodes}</span>
+                        {(a.brokenEpisodes ?? 0) > 0 && (
+                          <span className="badge badge-signal" title={`${a.brokenEpisodes} episódio(s) quebrado(s)`}>
+                            {a.brokenEpisodes} quebrado{a.brokenEpisodes === 1 ? "" : "s"}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td data-label="Ver" className="py-2 pr-4">
                       <Link href={`/animes/${a.slug}`} className="text-ice transition-colors hover:opacity-70">

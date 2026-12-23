@@ -95,6 +95,25 @@ describe('AdminController', () => {
         { counts: false },
       );
     });
+
+    it('repassa filtro issue válido', async () => {
+      adminService.listAnimesForAdmin.mockResolvedValue([]);
+
+      await controller.listAnimes(
+        '1',
+        '25',
+        undefined,
+        undefined,
+        'broken_episodes',
+      );
+
+      expect(adminService.listAnimesForAdmin).toHaveBeenCalledWith(
+        1,
+        25,
+        undefined,
+        { counts: true, issue: 'broken_episodes' },
+      );
+    });
   });
 
   describe('anime CRUD', () => {

@@ -54,22 +54,51 @@ export class AdminController {
     required: false,
     description: 'false omite genres/_count.episodes (autocomplete leve)',
   })
+  @ApiQuery({
+    name: 'issue',
+    required: false,
+    enum: [
+      'broken_episodes',
+      'no_episodes',
+      'catalog_unpublished',
+      'no_anilist',
+    ],
+    description: 'Filtra animes por problema operacional',
+  })
   listAnimes(
     @Query('page') page: string,
     @Query('limit') limit: string,
     @Query('search') search?: string,
     @Query('counts') counts?: string,
+    @Query('issue') issue?: string,
   ) {
     const pageNumber = Math.max(parseInt(page || '1', 10) || 1, 1);
     const limitNumber = Math.min(
       Math.max(parseInt(limit || '50', 10) || 50, 1),
       200,
     );
+    const allowedIssues = new Set([
+      'broken_episodes',
+      'no_episodes',
+      'catalog_unpublished',
+      'no_anilist',
+    ]);
+    const validIssue =
+      issue && allowedIssues.has(issue)
+        ? (issue as
+            | 'broken_episodes'
+            | 'no_episodes'
+            | 'catalog_unpublished'
+            | 'no_anilist')
+        : undefined;
     return this.adminService.listAnimesForAdmin(
       pageNumber,
       limitNumber,
       search?.trim() || undefined,
-      { counts: counts !== 'false' && counts !== '0' },
+      {
+        counts: counts !== 'false' && counts !== '0',
+        ...(validIssue ? { issue: validIssue } : {}),
+      },
     );
   }
 

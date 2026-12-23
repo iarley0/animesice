@@ -303,3 +303,105 @@ export class LinkExternalIdDto {
   @Max(1000)
   season?: number | null;
 }
+
+export class ListJobsQueryDto {
+  @ApiPropertyOptional({
+    description: 'Status do job (PENDING, RUNNING, DONE, FAILED, DEAD)',
+  })
+  @ValidateIf((dto: ListJobsQueryDto) => dto.status !== undefined)
+  @Transform(uppercaseIfString)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(32)
+  status?: string;
+
+  @ApiPropertyOptional({
+    description: 'Tipo do job (ex: EXTRACT_EPISODE, REPAIR_EPISODE)',
+  })
+  @ValidateIf((dto: ListJobsQueryDto) => dto.type !== undefined)
+  @Transform(uppercaseIfString)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  type?: string;
+
+  @ApiPropertyOptional({ description: 'Busca por slug ou dedupeKey' })
+  @ValidateIf((dto: ListJobsQueryDto) => dto.search !== undefined)
+  @Transform(trimIfString)
+  @IsString()
+  @MaxLength(200)
+  search?: string;
+
+  @ApiPropertyOptional({ default: 1, minimum: 1, maximum: 100000 })
+  @ValidateIf((dto: ListJobsQueryDto) => dto.page !== undefined)
+  @Transform(parseStrictQueryInt)
+  @IsInt({ message: 'page deve ser inteiro positivo.' })
+  @Min(1)
+  @Max(100_000)
+  page?: number;
+
+  @ApiPropertyOptional({ default: 25, minimum: 1, maximum: 100 })
+  @ValidateIf((dto: ListJobsQueryDto) => dto.limit !== undefined)
+  @Transform(parseStrictQueryInt)
+  @IsInt({ message: 'limit deve ser inteiro entre 1 e 100.' })
+  @Min(1)
+  @Max(100)
+  limit?: number;
+}
+
+export class BulkJobsDto {
+  @ApiProperty({
+    enum: ['purge-dead', 'cancel-pending-by-type', 'retry-dead-by-slug'],
+  })
+  @Transform(trimIfString)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  action!: 'purge-dead' | 'cancel-pending-by-type' | 'retry-dead-by-slug';
+
+  @ApiPropertyOptional({
+    description: 'Tipo de job (para cancel-pending-by-type)',
+  })
+  @ValidateIf((dto: BulkJobsDto) => dto.type !== undefined)
+  @Transform(uppercaseIfString)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  type?: string;
+
+  @ApiPropertyOptional({
+    description: 'Slug do anime (para retry-dead-by-slug)',
+  })
+  @ValidateIf((dto: BulkJobsDto) => dto.slug !== undefined)
+  @Transform(trimIfString)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(200)
+  slug?: string;
+}
+
+export class FixAnimeDto {
+  @ApiPropertyOptional({ enum: ['scan', 'repair', 'both'], default: 'both' })
+  @ValidateIf((dto: FixAnimeDto) => dto.mode !== undefined)
+  @Transform(trimIfString)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(16)
+  mode?: 'scan' | 'repair' | 'both';
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 10000 })
+  @ValidateIf((dto: FixAnimeDto) => dto.episodeNumber !== undefined)
+  @Transform(rawInput)
+  @IsInt({ message: 'episodeNumber deve ser inteiro positivo.' })
+  @Min(1)
+  @Max(10_000)
+  episodeNumber?: number;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 1000 })
+  @ValidateIf((dto: FixAnimeDto) => dto.season !== undefined)
+  @Transform(rawInput)
+  @IsInt({ message: 'season deve ser inteiro positivo.' })
+  @Min(1)
+  @Max(1000)
+  season?: number;
+}

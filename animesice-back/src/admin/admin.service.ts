@@ -379,7 +379,14 @@ export class AdminService {
           orderBy: [{ isPrimary: 'desc' }, { locale: 'asc' }, { title: 'asc' }],
         },
         episodes: {
-          select: { season: true, number: true },
+          select: {
+            season: true,
+            number: true,
+            title: true,
+            videoBroken: true,
+            videoUrl: true,
+            embedUrl: true,
+          },
           orderBy: [{ season: 'asc' }, { number: 'asc' }],
         },
         _count: { select: { episodes: true } },
@@ -388,7 +395,61 @@ export class AdminService {
     if (!anime) {
       throw new NotFoundException('Anime não encontrado.');
     }
-    return anime;
+
+    const [sourceMappings, recentJobs] = await Promise.all([
+      typeof this.prisma.animeSource?.findMany === 'function'
+        ? this.prisma.animeSource.findMany({
+            where: { animeId: anime.id },
+            select: {
+              id: true,
+              sourceId: true,
+              externalUrl: true,
+              audio: true,
+              confidence: true,
+              verifiedAt: true,
+              lastError: true,
+              updatedAt: true,
+            },
+            orderBy: [{ sourceId: 'asc' }],
+          })
+        : Promise.resolve([]),
+      typeof this.prisma.watchtowerJob?.findMany === 'function'
+        ? this.prisma.watchtowerJob.findMany({
+            where: {
+              OR: [
+                { dedupeKey: { contains: anime.id } },
+                { dedupeKey: { contains: anime.slug } },
+              ],
+            },
+            select: {
+              id: true,
+              type: true,
+              dedupeKey: true,
+              status: true,
+              priority: true,
+              attempts: true,
+              maxAttempts: true,
+              lastError: true,
+              updatedAt: true,
+            },
+            orderBy: [{ updatedAt: 'desc' }],
+            take: 15,
+          })
+        : Promise.resolve([]),
+    ]);
+
+    return {
+      ...anime,
+      episodes: (anime.episodes ?? []).map((ep) => ({
+        season: ep.season,
+        number: ep.number,
+        title: ep.title,
+        videoBroken: Boolean(ep.videoBroken),
+        hasVideo: Boolean(ep.videoUrl || ep.embedUrl),
+      })),
+      sourceMappings,
+      recentJobs,
+    };
   }
 
   async updateAnime(slug: string, dto: UpdateAnimeDto) {
@@ -832,7 +893,14 @@ export class AdminService {
     page = 1,
     limit = 50,
     search?: string,
-    options: { counts?: boolean } = {},
+    options: {
+      counts?: boolean;
+      issue?:
+        | 'broken_episodes'
+        | 'no_episodes'
+        | 'catalog_unpublished'
+        | 'no_anilist';
+    } = {},
   ) {
     const rawSearch = search?.trim().replace(/\s+/g, ' ') ?? '';
     const term = this.foldForSearch(search);
@@ -851,6 +919,16 @@ export class AdminService {
             _count: { select: { episodes: true } },
           };
     const where: Prisma.AnimeWhereInput = {};
+
+    if (options.issue === 'broken_episodes') {
+      where.episodes = { some: { videoBroken: true } };
+    } else if (options.issue === 'no_episodes') {
+      where.episodes = { none: {} };
+    } else if (options.issue === 'catalog_unpublished') {
+      where.catalogUnpublished = true;
+    } else if (options.issue === 'no_anilist') {
+      where.anilistId = null;
+    }
 
     if (term) {
       const clauses: Prisma.AnimeWhereInput[] = [
@@ -886,6 +964,29 @@ export class AdminService {
       where.OR = clauses;
     }
 
+    const attachBrokenCounts = async <T extends { id: string }>(rows: T[]) => {
+      if (
+        options.counts === false ||
+        rows.length === 0 ||
+        typeof this.prisma.episode?.groupBy !== 'function'
+      ) {
+        return rows;
+      }
+      const counts = await this.prisma.episode.groupBy({
+        by: ['animeId'],
+        where: {
+          animeId: { in: rows.map((row) => row.id) },
+          videoBroken: true,
+        },
+        _count: true,
+      });
+      const brokenMap = new Map(counts.map((c) => [c.animeId, c._count]));
+      return rows.map((row) => ({
+        ...row,
+        brokenEpisodes: brokenMap.get(row.id) ?? 0,
+      }));
+    };
+
     if (!term) {
       const [animes, total] = await this.prisma.$transaction([
         this.prisma.anime.findMany({
@@ -897,8 +998,9 @@ export class AdminService {
         }),
         this.prisma.anime.count({ where }),
       ]);
+      const data = await attachBrokenCounts(animes);
       return {
-        data: animes,
+        data,
         meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
       };
     }
@@ -922,8 +1024,10 @@ export class AdminService {
       );
     const total = ranked.length;
     const start = (page - 1) * limit;
+    const paged = ranked.slice(start, start + limit).map((row) => row.anime);
+    const data = await attachBrokenCounts(paged);
     return {
-      data: ranked.slice(start, start + limit).map((row) => row.anime),
+      data,
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
     };
   }

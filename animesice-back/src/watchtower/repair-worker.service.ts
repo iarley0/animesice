@@ -43,7 +43,7 @@ function rustCanRepair(url: string | null | undefined): boolean {
   }
 }
 
-function hasEligibleRustSource(
+export function hasEligibleRustSource(
   sources: Array<{ pageUrl: string; verifiedAt: Date | null }>,
   animeSlug: string,
   episodeNumber: number,

@@ -51,6 +51,7 @@ export interface EnqueueInput {
   priority?: number;
   maxAttempts?: number;
   force?: boolean;
+  bypassBackpressure?: boolean;
 }
 
 @Injectable()
@@ -104,8 +105,9 @@ export class JobsService {
     type: string,
     priority: number,
     force?: boolean,
+    bypassBackpressure?: boolean,
   ): Promise<boolean> {
-    if (force || priority <= 50) return false;
+    if (force || bypassBackpressure || priority <= 50) return false;
     if (type === JOB_TYPE.EXTRACT_EPISODE) {
       const maxPending = envPositiveInt(
         'WT_EXTRACT_MAX_PENDING',
@@ -164,7 +166,15 @@ export class JobsService {
           ? Date.now() - existing.updatedAt.getTime()
           : DEAD_RESURRECT_MS;
         if (!input.force && ageMs < DEAD_RESURRECT_MS) return;
-        if (await this.isBacklogFull(input.type, priority, input.force)) return;
+        if (
+          await this.isBacklogFull(
+            input.type,
+            priority,
+            input.force,
+            input.bypassBackpressure,
+          )
+        )
+          return;
         await this.prisma.watchtowerJob.updateMany({
           where: { id: existing.id, status: 'DEAD' },
           data: {
@@ -187,7 +197,15 @@ export class JobsService {
           const cooldown = scanCooldownMs(input.payload ?? existing.payload);
           if (ageMs < cooldown) return;
         }
-        if (await this.isBacklogFull(input.type, priority, input.force)) return;
+        if (
+          await this.isBacklogFull(
+            input.type,
+            priority,
+            input.force,
+            input.bypassBackpressure,
+          )
+        )
+          return;
         await this.prisma.watchtowerJob.updateMany({
           where: { id: existing.id, status: 'DONE' },
           data: {
@@ -226,7 +244,15 @@ export class JobsService {
       return;
     }
 
-    if (await this.isBacklogFull(input.type, priority, input.force)) return;
+    if (
+      await this.isBacklogFull(
+        input.type,
+        priority,
+        input.force,
+        input.bypassBackpressure,
+      )
+    )
+      return;
 
     try {
       await this.prisma.watchtowerJob.create({
@@ -371,20 +397,31 @@ export class JobsService {
           },
         });
         const slots = Math.max(0, maxPendingRepairs - pending);
+        const bypass = selected.filter(
+          (input) =>
+            input.type === 'REPAIR_EPISODE' &&
+            (input.bypassBackpressure || input.force),
+        );
         const repairs = selected
-          .filter((input) => input.type === 'REPAIR_EPISODE')
+          .filter(
+            (input) =>
+              input.type === 'REPAIR_EPISODE' &&
+              !input.bypassBackpressure &&
+              !input.force,
+          )
           .sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100));
         const other = selected.filter(
           (input) => input.type !== 'REPAIR_EPISODE',
         );
-        selected = [...other, ...repairs.slice(0, slots)];
+        selected = [...other, ...bypass, ...repairs.slice(0, slots)];
       }
 
-      // Teto de backlog para backfill (jobs com priority <= 50 ou force ignoram).
+      // Teto de backlog para backfill (jobs com priority <= 50, force ou bypassBackpressure ignoram).
       const hasBackfillExtract = selected.some(
         (i) =>
           i.type === JOB_TYPE.EXTRACT_EPISODE &&
           !i.force &&
+          !i.bypassBackpressure &&
           (i.priority ?? 100) > 50,
       );
       if (hasBackfillExtract) {
@@ -401,6 +438,7 @@ export class JobsService {
             (i) =>
               i.type === JOB_TYPE.EXTRACT_EPISODE &&
               !i.force &&
+              !i.bypassBackpressure &&
               (i.priority ?? 100) > 50,
           )
           .sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100));
@@ -409,6 +447,7 @@ export class JobsService {
             !(
               i.type === JOB_TYPE.EXTRACT_EPISODE &&
               !i.force &&
+              !i.bypassBackpressure &&
               (i.priority ?? 100) > 50
             ),
         );
@@ -419,6 +458,7 @@ export class JobsService {
         (i) =>
           i.type === JOB_TYPE.SCAN_CATALOG &&
           !i.force &&
+          !i.bypassBackpressure &&
           (i.priority ?? 100) > 50,
       );
       if (hasBackfillScan) {
@@ -435,6 +475,7 @@ export class JobsService {
             (i) =>
               i.type === JOB_TYPE.SCAN_CATALOG &&
               !i.force &&
+              !i.bypassBackpressure &&
               (i.priority ?? 100) > 50,
           )
           .sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100));
@@ -443,6 +484,7 @@ export class JobsService {
             !(
               i.type === JOB_TYPE.SCAN_CATALOG &&
               !i.force &&
+              !i.bypassBackpressure &&
               (i.priority ?? 100) > 50
             ),
         );
@@ -727,7 +769,7 @@ export class JobsService {
           )
           AND (
             NOT ${rustRepairEnabled}
-            OR "type" <> 'REPAIR_EPISODE'
+            OR "type" NOT IN ('REPAIR_EPISODE', 'EXTRACT_EPISODE')
             OR "payload"->>'rustEligible' IS DISTINCT FROM 'true'
             OR NOT EXISTS (
               SELECT 1 FROM pg_locks

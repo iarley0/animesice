@@ -158,42 +158,51 @@ fn extract_animesdigital(client: &Client, episode: Url, ua: &str) -> Result<Outp
     Ok(parse_animesdigital(&html))
 }
 
+struct ServerTarget<'a> {
+    host: &'a str,
+    tmdb: &'a str,
+    season: &'a str,
+    episode: &'a str,
+}
+
 fn extract_meusanimes(client: &Client, episode: Url, ua: &str) -> Result<Output, String> {
     let html = get(client, episode, ua, None)?;
     let iframe = Regex::new(r"serv(\d+)\.meusdoramas\.club/#/video/(\d+)/(\d+)/(\d+)").unwrap();
     let mut out = Output::default();
     let mut visited = HashSet::new();
     if let Some(m) = iframe.captures(&html) {
-        resolve_server(
-            client,
-            &format!("serv{}.meusdoramas.club", &m[1]),
-            &m[2],
-            &m[3],
-            &m[4],
-            ua,
-            &mut visited,
-            &mut out,
-        )?;
+        let host = format!("serv{}.meusdoramas.club", &m[1]);
+        let target = ServerTarget {
+            host: &host,
+            tmdb: &m[2],
+            season: &m[3],
+            episode: &m[4],
+        };
+        resolve_server(client, &target, ua, &mut visited, &mut out)?;
     }
     Ok(out)
 }
 
 fn resolve_server(
     client: &Client,
-    host: &str,
-    tmdb: &str,
-    season: &str,
-    episode: &str,
+    target: &ServerTarget<'_>,
     ua: &str,
     visited: &mut HashSet<String>,
     out: &mut Output,
 ) -> Result<(), String> {
-    let key = format!("{host}/{tmdb}/{season}/{episode}");
+    let key = format!(
+        "{}/{}/{}/{}",
+        target.host, target.tmdb, target.season, target.episode
+    );
     if visited.len() >= MAX_VISITED || !visited.insert(key) {
         return Ok(());
     }
-    let url = Url::parse(&format!("https://{host}/posts/get-video.php?tmdb={tmdb}&season_number={season}&episode_number={episode}")).map_err(|e| e.to_string())?;
-    let json = get(client, url, ua, Some(&format!("https://{host}/")))?;
+    let url = Url::parse(&format!(
+        "https://{}/posts/get-video.php?tmdb={}&season_number={}&episode_number={}",
+        target.host, target.tmdb, target.season, target.episode
+    ))
+    .map_err(|e| e.to_string())?;
+    let json = get(client, url, ua, Some(&format!("https://{}/", target.host)))?;
     let video = serde_json::from_str::<serde_json::Value>(&json)
         .ok()
         .and_then(|v| {

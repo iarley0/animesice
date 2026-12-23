@@ -7,11 +7,14 @@ use std::{
     net::{IpAddr, SocketAddr},
     process::Stdio,
     str::FromStr,
+    sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tokio::{
     io::AsyncWriteExt,
     process::Command,
+    sync::{watch, Semaphore},
+    task::JoinSet,
     time::{interval, sleep, timeout},
 };
 use tokio_postgres::{Client, NoTls};
@@ -31,9 +34,12 @@ const RUST_PAGE_HOSTS: &[&str] = &[
     "animesdigital.org",
 ];
 
+const DEFAULT_RUST_CONCURRENCY: usize = 6;
+
 #[derive(Debug)]
 struct Job {
     id: String,
+    job_type: String,
     locked_by: String,
     payload: Value,
     attempts: i32,
@@ -75,6 +81,14 @@ fn env_bool(name: &str) -> bool {
     env::var(name)
         .map(|value| value.eq_ignore_ascii_case("true") || value == "1")
         .unwrap_or(false)
+}
+
+fn env_concurrency(name: &str, fallback: usize) -> usize {
+    env::var(name)
+        .ok()
+        .and_then(|value| value.trim().parse::<usize>().ok())
+        .filter(|value| *value > 0)
+        .unwrap_or(fallback)
 }
 
 fn db_uses_tls(database_url: &str) -> bool {
@@ -162,14 +176,14 @@ async fn claim(client: &Client) -> Result<Option<Job>, tokio_postgres::Error> {
                 FROM "WatchtowerJob" AS candidate
                 WHERE candidate."status" = 'PENDING'
                   AND candidate."nextRunAt" <= NOW()
-                  AND candidate."type" = 'REPAIR_EPISODE'
+                  AND candidate."type" IN ('REPAIR_EPISODE', 'EXTRACT_EPISODE')
                   AND candidate."payload"->>'rustEligible' = 'true'
                 ORDER BY candidate."priority" ASC, candidate."nextRunAt" ASC,
                          candidate."createdAt" ASC
                 FOR UPDATE SKIP LOCKED
                 LIMIT 1
             )
-            RETURNING job."id", job."payload", job."attempts", job."maxAttempts"
+            RETURNING job."id", job."type", job."payload", job."attempts", job."maxAttempts"
             "#,
             &[&locked_by],
         )
@@ -177,6 +191,7 @@ async fn claim(client: &Client) -> Result<Option<Job>, tokio_postgres::Error> {
 
     Ok(row.map(|row| Job {
         id: row.get("id"),
+        job_type: row.get("type"),
         locked_by,
         payload: row.get("payload"),
         attempts: row.get("attempts"),
@@ -217,6 +232,20 @@ fn rust_source_host(url: &str) -> bool {
                 .iter()
                 .any(|allowed| host == *allowed || host.ends_with(&format!(".{allowed}")))
         })
+}
+
+fn source_id_from_url(url: &str) -> Option<&'static str> {
+    let parsed = Url::parse(url).ok()?;
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    if host == "meusanimes.blog" || host.ends_with(".meusdoramas.club") {
+        Some("meusanimes")
+    } else if host == "animesonline.cloud" || host == "animesonlinecc.to" {
+        Some("animesonline")
+    } else if host == "animesdigital.org" {
+        Some("animesdigital")
+    } else {
+        None
+    }
 }
 
 fn source_matches_host(source_id: &str, url: &str) -> bool {
@@ -290,8 +319,8 @@ fn extract_episodio_coordinates(path: &str) -> Vec<i32> {
         while digits_end < bytes.len() && bytes[digits_end].is_ascii_digit() {
             digits_end += 1;
         }
-        let valid_after = digits_end == bytes.len()
-            || matches!(bytes[digits_end], b'-' | b'_' | b'/' | b'.');
+        let valid_after =
+            digits_end == bytes.len() || matches!(bytes[digits_end], b'-' | b'_' | b'/' | b'.');
         if valid_before && digits_end > digits_start && valid_after {
             if let Some(num) = parse_ascii_i32(&path[digits_start..digits_end]) {
                 coords.push(num);
@@ -408,8 +437,7 @@ fn explicit_season(slug: &str) -> Option<i32> {
         let season_digits = if parse_ascii_i32(after).is_some() {
             Some(after)
         } else if let Some((first, second)) = after.split_once('-') {
-            (parse_ascii_i32(first).is_some() && parse_ascii_i32(second).is_some())
-                .then_some(first)
+            (parse_ascii_i32(first).is_some() && parse_ascii_i32(second).is_some()).then_some(first)
         } else {
             None
         };
@@ -495,13 +523,9 @@ fn episode_url_identity_conflict(
         return Some("episode");
     }
 
-    let expected_season =
-        franchise_season(anime_slug).or_else(|| season.filter(|s| *s > 1));
+    let expected_season = franchise_season(anime_slug).or_else(|| season.filter(|s| *s > 1));
     let found_season = source_season(slug, !episode_coordinates.is_empty(), x_coordinate);
-    if expected_season.is_some()
-        && found_season.is_some()
-        && expected_season != found_season
-    {
+    if expected_season.is_some() && found_season.is_some() && expected_season != found_season {
         Some("season")
     } else {
         None
@@ -980,10 +1004,7 @@ async fn handoff_browser_required(
     Ok(())
 }
 
-async fn handoff_no_valid_mapping(
-    client: &Client,
-    job: &Job,
-) -> Result<(), tokio_postgres::Error> {
+async fn handoff_no_valid_mapping(client: &Client, job: &Job) -> Result<(), tokio_postgres::Error> {
     let fallback = json!({
         "rustFallbackAt": SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs(),
         "rustFallbackReason": "no_verified_supported_episode_mapping",
@@ -1003,7 +1024,217 @@ async fn handoff_no_valid_mapping(
     Ok(())
 }
 
+async fn extract_candidates(
+    client: &Client,
+    job: &Job,
+    episode: Option<&Episode>,
+) -> Result<Vec<Candidate>, tokio_postgres::Error> {
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    let anime_slug = job
+        .payload
+        .get("slug")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let number = job
+        .payload
+        .get("episodeNumber")
+        .and_then(Value::as_i64)
+        .unwrap_or_default() as i32;
+    let expected_season = job
+        .payload
+        .get("season")
+        .and_then(Value::as_i64)
+        .map(|s| s as i32);
+
+    if let Some(page_url) = job.payload.get("episodeUrl").and_then(Value::as_str) {
+        if rust_source_host(page_url) {
+            if let Some(source_id) = source_id_from_url(page_url) {
+                if episode_url_identity_conflict(page_url, anime_slug, number, expected_season)
+                    .is_none()
+                    && seen.insert(page_url.to_owned())
+                {
+                    out.push(Candidate {
+                        source_id: source_id.to_owned(),
+                        page_url: page_url.to_owned(),
+                    });
+                }
+            }
+        }
+    }
+
+    if let Some(ep) = episode {
+        for cand in candidates(client, job, ep).await? {
+            if seen.insert(cand.page_url.clone()) {
+                out.push(cand);
+            }
+        }
+    }
+    Ok(out)
+}
+
+async fn publish_extract(
+    client: &mut Client,
+    job: &Job,
+    candidate: &Candidate,
+    video_url: &str,
+) -> Result<(), tokio_postgres::Error> {
+    let anime_id = job
+        .payload
+        .get("animeId")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let number = job
+        .payload
+        .get("episodeNumber")
+        .and_then(Value::as_i64)
+        .unwrap_or_default() as i32;
+    let season = job
+        .payload
+        .get("season")
+        .and_then(Value::as_i64)
+        .unwrap_or(1) as i32;
+    let tx = client.transaction().await?;
+    let owned = tx
+        .query_opt(
+            r#"SELECT "id" FROM "WatchtowerJob" WHERE "id" = $1 AND "lockedBy" = $2
+               AND "status" = 'RUNNING' AND "lockedAt" > NOW() - ($3 * INTERVAL '1 second') FOR UPDATE"#,
+            &[&job.id, &job.locked_by, &LEASE_VALID_FOR_SECONDS],
+        )
+        .await?;
+    if owned.is_none() {
+        tx.rollback().await?;
+        return Ok(());
+    }
+    let anime_row = tx
+        .query_opt(
+            r#"SELECT "audio"::text AS "audio" FROM "Anime" WHERE "id" = $1"#,
+            &[&anime_id],
+        )
+        .await?;
+    let Some(anime_row) = anime_row else {
+        tx.execute(
+            r#"UPDATE "WatchtowerJob" SET "status" = 'DONE', "lockedBy" = NULL, "lockedAt" = NULL,
+               "lastError" = NULL, "updatedAt" = NOW() WHERE "id" = $1 AND "lockedBy" = $2 AND "status" = 'RUNNING'"#,
+            &[&job.id, &job.locked_by],
+        )
+        .await?;
+        return tx.commit().await;
+    };
+    let audio: String = anime_row.get("audio");
+    let ep_row = tx
+        .query_one(
+            r#"
+            INSERT INTO "Episode" ("id", "animeId", "season", "number", "videoUrl", "embedUrl", "sourceId",
+                "videoBroken", "videoCheckedAt", "repairQueuedAt", "dateModified", "createdAt", "updatedAt")
+            VALUES (gen_random_uuid()::text, $1, $2, $3, $4, $5, $6, false, NOW(), NULL, NOW(), NOW(), NOW())
+            ON CONFLICT ("animeId", "season", "number") DO UPDATE SET
+                "videoUrl" = EXCLUDED."videoUrl",
+                "embedUrl" = EXCLUDED."embedUrl",
+                "sourceId" = EXCLUDED."sourceId",
+                "videoBroken" = false,
+                "videoCheckedAt" = NOW(),
+                "repairQueuedAt" = NULL,
+                "dateModified" = NOW(),
+                "updatedAt" = NOW()
+            RETURNING "id"
+            "#,
+            &[
+                &anime_id,
+                &season,
+                &number,
+                &video_url,
+                &candidate.page_url,
+                &candidate.source_id,
+            ],
+        )
+        .await?;
+    let episode_id: String = ep_row.get("id");
+    tx.execute(
+        r#"INSERT INTO "EpisodeSource" ("id", "episodeId", "sourceId", "pageUrl", "audio", "verifiedAt", "createdAt", "updatedAt")
+           VALUES (gen_random_uuid()::text, $1, $2, $3, $4::"AudioType", NOW(), NOW(), NOW())
+           ON CONFLICT ("episodeId", "sourceId") DO UPDATE SET
+             "pageUrl" = EXCLUDED."pageUrl", "audio" = EXCLUDED."audio",
+             "verifiedAt" = NOW(), "lastError" = NULL, "updatedAt" = NOW()"#,
+        &[&episode_id, &candidate.source_id, &candidate.page_url, &audio],
+    )
+    .await?;
+    tx.execute(
+        r#"UPDATE "WatchtowerJob" SET "status" = 'DONE', "lockedBy" = NULL, "lockedAt" = NULL,
+           "lastError" = NULL, "updatedAt" = NOW() WHERE "id" = $1 AND "lockedBy" = $2 AND "status" = 'RUNNING'"#,
+        &[&job.id, &job.locked_by],
+    )
+    .await?;
+    tx.commit().await
+}
+
+async fn process_extract_job(client: &mut Client, job: &Job) -> Result<(), tokio_postgres::Error> {
+    let episode = fetch_episode(client, job).await?;
+    if let Some(ep) = episode.as_ref() {
+        if !ep.video_broken {
+            if let Some(video_url) = &ep.video_url {
+                if matches!(media_is_live(video_url).await, Some(true)) {
+                    finish_healthy(client, job, ep).await?;
+                    log_event(
+                        "extract_existing_source_still_live",
+                        json!({"jobId": job.id}),
+                    );
+                    return Ok(());
+                }
+            }
+        }
+    }
+    let candidates = extract_candidates(client, job, episode.as_ref()).await?;
+    if candidates.is_empty() {
+        handoff_no_valid_mapping(client, job).await?;
+        log_event(
+            "extract_no_valid_mapping_handed_to_node",
+            json!({"jobId": job.id}),
+        );
+        return Ok(());
+    }
+
+    let mut browser_candidate = None;
+    for candidate in candidates {
+        let videos = match scrape_candidate(&candidate).await {
+            Ok(ScrapeOutcome::Videos(videos)) => videos,
+            Ok(ScrapeOutcome::BrowserRequired) => {
+                browser_candidate = Some(candidate.clone());
+                continue;
+            }
+            Err(()) => continue,
+        };
+        for video in videos {
+            if matches!(media_is_live(&video).await, Some(true)) {
+                if let Some(ep) = episode.as_ref() {
+                    publish_repair(client, job, ep, &candidate, &video).await?;
+                } else {
+                    publish_extract(client, job, &candidate, &video).await?;
+                }
+                log_event(
+                    "extract_source_published",
+                    json!({"jobId": job.id, "sourceId": candidate.source_id}),
+                );
+                return Ok(());
+            }
+        }
+    }
+
+    if let Some(candidate) = browser_candidate {
+        handoff_browser_required(client, job, &candidate).await?;
+        log_event("extract_delegated_browser_source", json!({"jobId": job.id}));
+        return Ok(());
+    }
+
+    fail_job(client, job, "rust_no_valid_alternative_source").await?;
+    log_event("extract_alternatives_exhausted", json!({"jobId": job.id}));
+    Ok(())
+}
+
 async fn process_job(client: &mut Client, job: &Job) -> Result<(), tokio_postgres::Error> {
+    if job.job_type == "EXTRACT_EPISODE" {
+        return process_extract_job(client, job).await;
+    }
     let Some(episode) = fetch_episode(client, job).await? else {
         enqueue_scan_and_complete(client, job).await?;
         log_event(
@@ -1033,7 +1264,10 @@ async fn process_job(client: &mut Client, job: &Job) -> Result<(), tokio_postgre
     let candidates = candidates(client, job, &episode).await?;
     if candidates.is_empty() {
         handoff_no_valid_mapping(client, job).await?;
-        log_event("repair_no_valid_mapping_handed_to_node", json!({"jobId": job.id}));
+        log_event(
+            "repair_no_valid_mapping_handed_to_node",
+            json!({"jobId": job.id}),
+        );
         return Ok(());
     }
 
@@ -1148,9 +1382,14 @@ async fn main() {
         }
     };
     let enabled = env_bool("WT_RUST_REPAIR_ENABLED");
+    let concurrency = env_concurrency("WT_RUST_CONCURRENCY", DEFAULT_RUST_CONCURRENCY);
     log_event(
         "worker_started",
-        json!({"enabled": enabled, "jobType": "REPAIR_EPISODE"}),
+        json!({
+            "enabled": enabled,
+            "concurrency": concurrency,
+            "jobTypes": ["REPAIR_EPISODE", "EXTRACT_EPISODE"]
+        }),
     );
     tokio::spawn(async {
         loop {
@@ -1160,75 +1399,123 @@ async fn main() {
     });
     let shutdown = shutdown_signal();
     tokio::pin!(shutdown);
+    let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    let semaphore = Arc::new(Semaphore::new(concurrency));
+    let mut in_flight = JoinSet::new();
     let mut client: Option<Client> = None;
     loop {
+        while in_flight.try_join_next().is_some() {}
         if enabled {
             if client.is_none() {
                 match connect(&database_url).await {
                     Ok(connection) => client = Some(connection),
                     Err(_) => {
                         log_event("postgres_reconnect_scheduled", json!({}));
-                        sleep(Duration::from_secs(5)).await;
+                        tokio::select! {
+                            _ = &mut shutdown => {
+                                let _ = shutdown_tx.send(true);
+                                break;
+                            }
+                            _ = sleep(Duration::from_secs(5)) => {}
+                        }
                         continue;
                     }
                 }
             }
+            let permit = tokio::select! {
+                _ = &mut shutdown => {
+                    let _ = shutdown_tx.send(true);
+                    break;
+                }
+                result = semaphore.clone().acquire_owned() => match result {
+                    Ok(permit) => permit,
+                    Err(_) => break,
+                }
+            };
             if let Some(db) = client.as_ref() {
                 match claim(db).await {
                     Ok(Some(job)) => {
-                        let heartbeat_task = tokio::spawn(heartbeat(
-                            database_url.clone(),
-                            job.id.clone(),
-                            job.locked_by.clone(),
-                        ));
-                        let outcome = tokio::select! {
-                            result = timeout(
-                                Duration::from_secs(180),
-                                process_job(client.as_mut().expect("db connection exists"), &job),
-                            ) => Some(result),
-                            _ = &mut shutdown => None,
-                        };
-                        heartbeat_task.abort();
-                        match outcome {
-                            None => {
-                                if let Some(db) = client.as_ref() {
-                                    let _ = release_for_retry(db, &job).await;
+                        let task_db_url = database_url.clone();
+                        let mut task_shutdown = shutdown_rx.clone();
+                        in_flight.spawn(async move {
+                            let _permit = permit;
+                            let Ok(mut task_client) = connect_unlocked(&task_db_url).await else {
+                                log_event("worker_task_connect_failed", json!({"jobId": job.id}));
+                                return;
+                            };
+                            let heartbeat_task = tokio::spawn(heartbeat(
+                                task_db_url.clone(),
+                                job.id.clone(),
+                                job.locked_by.clone(),
+                            ));
+                            let outcome = tokio::select! {
+                                result = timeout(
+                                    Duration::from_secs(180),
+                                    process_job(&mut task_client, &job),
+                                ) => Some(result),
+                                _ = task_shutdown.changed() => None,
+                            };
+                            heartbeat_task.abort();
+                            match outcome {
+                                None => {
+                                    let _ = release_for_retry(&task_client, &job).await;
+                                    log_event("worker_shutdown", json!({"jobId": job.id}));
                                 }
-                                log_event("worker_shutdown", json!({"jobId": job.id}));
+                                Some(Ok(Ok(()))) => {}
+                                Some(Ok(Err(_))) | Some(Err(_)) => {
+                                    let _ = fail_job(
+                                        &task_client,
+                                        &job,
+                                        "rust_repair_transient_failure",
+                                    )
+                                    .await;
+                                    log_event(
+                                        "worker_attempt_failed",
+                                        json!({"jobId": job.id, "jobType": job.job_type}),
+                                    );
+                                }
+                            }
+                        });
+                    }
+                    Ok(None) => {
+                        drop(permit);
+                        tokio::select! {
+                            _ = &mut shutdown => {
+                                let _ = shutdown_tx.send(true);
                                 break;
                             }
-                            Some(Ok(Ok(()))) => {}
-                            Some(Ok(Err(_))) | Some(Err(_)) => {
-                                if let Some(db) = client.as_ref() {
-                                    if fail_job(db, &job, "rust_repair_transient_failure")
-                                        .await
-                                        .is_err()
-                                    {
-                                        client = None;
-                                    }
-                                }
-                                log_event("repair_attempt_failed", json!({"jobId": job.id}));
-                            }
+                            _ = sleep(Duration::from_secs(2)) => {}
                         }
                     }
-                    Ok(None) => sleep(Duration::from_secs(2)).await,
                     Err(_) => {
+                        drop(permit);
                         client = None;
-                        sleep(Duration::from_secs(5)).await;
+                        tokio::select! {
+                            _ = &mut shutdown => {
+                                let _ = shutdown_tx.send(true);
+                                break;
+                            }
+                            _ = sleep(Duration::from_secs(5)) => {}
+                        }
                     }
                 }
+            } else {
+                drop(permit);
             }
         } else {
-            sleep(Duration::from_secs(5)).await;
-        }
-        tokio::select! {
-            _ = &mut shutdown => {
-                log_event("worker_shutdown", json!({}));
-                break;
+            tokio::select! {
+                _ = &mut shutdown => {
+                    let _ = shutdown_tx.send(true);
+                    break;
+                }
+                _ = sleep(Duration::from_secs(5)) => {}
             }
-            _ = sleep(Duration::from_millis(10)) => {}
         }
     }
+    let _ = shutdown_tx.send(true);
+    let drain = async { while in_flight.join_next().await.is_some() {} };
+    let _ = timeout(Duration::from_secs(10), drain).await;
+    log_event("worker_shutdown", json!({}));
 }
 
 #[cfg(test)]

@@ -274,7 +274,14 @@ describe('AdminService', () => {
       expect(result.published).toBe(false);
       expect(prisma.anime.findUnique.mock.calls[0][0].include.episodes).toEqual(
         {
-          select: { season: true, number: true },
+          select: {
+            season: true,
+            number: true,
+            title: true,
+            videoBroken: true,
+            videoUrl: true,
+            embedUrl: true,
+          },
           orderBy: [{ season: 'asc' }, { number: 'asc' }],
         },
       );
@@ -725,6 +732,33 @@ describe('AdminService', () => {
         totalPages: 0,
       });
       expect(prisma.anime.findMany.mock.calls[0][0].where).toEqual({});
+    });
+
+    it('aplica filtros issue em listAnimesForAdmin e anexa brokenEpisodes', async () => {
+      prisma.$transaction.mockResolvedValue([
+        [{ id: 'a1', title: 'Bleach' }],
+        1,
+      ]);
+      prisma.episode = {
+        ...(prisma.episode ?? {}),
+        groupBy: jest.fn().mockResolvedValue([{ animeId: 'a1', _count: 3 }]),
+      };
+
+      for (const [issue, expectedWhere] of [
+        ['broken_episodes', { episodes: { some: { videoBroken: true } } }],
+        ['no_episodes', { episodes: { none: {} } }],
+        ['catalog_unpublished', { catalogUnpublished: true }],
+        ['no_anilist', { anilistId: null }],
+      ] as const) {
+        const res = await service.listAnimesForAdmin(1, 20, undefined, {
+          counts: true,
+          issue,
+        });
+        expect(prisma.anime.findMany).toHaveBeenLastCalledWith(
+          expect.objectContaining({ where: expectedWhere }),
+        );
+        expect(res.data[0]).toMatchObject({ id: 'a1', brokenEpisodes: 3 });
+      }
     });
 
     it('ordena a busca por relevância, com o título exato primeiro', async () => {

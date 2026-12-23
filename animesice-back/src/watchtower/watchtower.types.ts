@@ -29,6 +29,8 @@ export const JOB_TYPE = {
   /** Deriva o horário fixo de exibição (dia da semana + hora) do airingSchedule
    *  e grava em AnimeSchedule — alimenta o calendário semanal */
   SYNC_SCHEDULES: 'SYNC_SCHEDULES',
+  /** Varredura assíncrona de reparo (enfileirada pelo admin) */
+  REPAIR_SWEEP: 'REPAIR_SWEEP',
 } as const;
 
 export type JobType = (typeof JOB_TYPE)[keyof typeof JOB_TYPE];
@@ -41,6 +43,7 @@ export const CONTROL_JOB_TYPES = new Set<string>([
   JOB_TYPE.GAP_CHECK,
   JOB_TYPE.BACKFILL_ANILIST,
   JOB_TYPE.SYNC_SCHEDULES,
+  JOB_TYPE.REPAIR_SWEEP,
 ]);
 
 export const JOB_STATUS = {

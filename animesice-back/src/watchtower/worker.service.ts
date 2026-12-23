@@ -45,6 +45,11 @@ interface RepairPayload {
 interface ScanCatalogPayload {
   animeId?: string;
   slug?: string;
+  force?: boolean;
+}
+
+interface RepairSweepPayload {
+  slug?: string;
 }
 
 @Injectable()
@@ -80,8 +85,13 @@ export class WorkerService {
           if (p.animeId && p.slug) {
             await this.catalog.processScanCatalog(p.animeId, p.slug);
           } else {
-            await this.catalog.scanAll();
+            await this.catalog.scanAll(p.force ?? false);
           }
+          break;
+        }
+        case JOB_TYPE.REPAIR_SWEEP: {
+          const p = (job.payload ?? {}) as RepairSweepPayload;
+          await this.repair.sweep(p.slug);
           break;
         }
         case JOB_TYPE.SYNC_AIRING:
