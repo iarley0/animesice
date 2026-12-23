@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { chromium, type Browser, type BrowserContext } from 'playwright';
 import { playwrightProxy } from '@/common/outbound-proxy';
@@ -8,6 +10,28 @@ const UA_DESKTOP =
 const IDLE_CONTEXT_TTL_MS = 30_000;
 const BROWSER_RESTART_DELAY_MS = 2_000;
 const MAX_RESTART_ATTEMPTS = 5;
+/** Reciclagem próativa: Chromium retém RSS mesmo após fechar todos os contextos. */
+const RECYCLE_MEMORY_RATIO = 0.7;
+const RECYCLE_MAX_CONTEXTS = 200;
+const RECYCLE_COOLDOWN_MS = 60_000;
+
+/** Fração da memória do cgroup (v2) em uso, ou null fora de container. */
+function cgroupMemoryRatio(): number | null {
+  try {
+    const cgroup = readFileSync('/proc/self/cgroup', 'utf8');
+    const v2 = cgroup.split('\n').find((line) => line.startsWith('0::'));
+    if (!v2) return null;
+    const dir = join('/sys/fs/cgroup', v2.slice(3));
+    const current = Number(readFileSync(join(dir, 'memory.current'), 'utf8'));
+    const max = Number(readFileSync(join(dir, 'memory.max'), 'utf8'));
+    if (!Number.isFinite(current) || !Number.isFinite(max) || max <= 0) {
+      return null;
+    }
+    return current / max;
+  } catch {
+    return null;
+  }
+}
 
 interface ManagedContext {
   context: BrowserContext;
@@ -22,6 +46,9 @@ export class BrowserPool implements OnModuleInit, OnModuleDestroy {
   private cleanupTimer: ReturnType<typeof setInterval> | null = null;
   private restartAttempts = 0;
   private starting = false;
+  private recycling = false;
+  private contextsCreated = 0;
+  private lastRecycleAt = 0;
 
   onModuleInit(): void {
     // eslint-disable-next-line @typescript-eslint/no-misused-promises -- cleanup is fire-and-forget
@@ -61,6 +88,7 @@ export class BrowserPool implements OnModuleInit, OnModuleDestroy {
         ],
       });
       this.restartAttempts = 0;
+      this.contextsCreated = 0;
       console.error('[BROWSER-POOL] Chromium started');
       return this.browser;
     } finally {
@@ -88,6 +116,7 @@ export class BrowserPool implements OnModuleInit, OnModuleDestroy {
     };
     const key = Symbol(label);
     this.contexts.set(key, entry);
+    this.contextsCreated += 1;
 
     let released = false;
     const release = async () => {
@@ -109,6 +138,43 @@ export class BrowserPool implements OnModuleInit, OnModuleDestroy {
         await entry.context.close().catch(() => undefined);
         this.contexts.delete(key);
       }
+    }
+
+    // Só recicla quando não há extração em andamento: matar o browser no meio
+    // de um scrape cancelaria a requisição do usuário. Antes do cgroup OOM-killer
+    // derrubar o container inteiro, trocamos apenas o processo Chromium.
+    if (
+      this.recycling ||
+      this.contexts.size > 0 ||
+      !this.browser?.isConnected() ||
+      now - this.lastRecycleAt < RECYCLE_COOLDOWN_MS
+    ) {
+      return;
+    }
+
+    const ratio = cgroupMemoryRatio();
+    const reason =
+      ratio !== null && ratio >= RECYCLE_MEMORY_RATIO
+        ? 'memory'
+        : this.contextsCreated >= RECYCLE_MAX_CONTEXTS
+          ? 'contexts'
+          : null;
+    if (!reason) return;
+
+    this.recycling = true;
+    this.lastRecycleAt = now;
+    console.error(
+      `[BROWSER-POOL] recycling (reason=${reason}, memoryRatio=${ratio?.toFixed(2) ?? 'n/a'}, contexts=${this.contextsCreated})`,
+    );
+    try {
+      await this.closeAll();
+      await this.startBrowser();
+    } catch (err) {
+      console.error(
+        `[BROWSER-POOL] recycle falhou: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    } finally {
+      this.recycling = false;
     }
   }
 

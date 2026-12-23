@@ -1,11 +1,25 @@
 import { BrowserPool } from './browser-pool.service';
 import { chromium } from 'playwright';
+import { readFileSync } from 'node:fs';
 
 jest.mock('playwright', () => ({
   chromium: { launch: jest.fn() },
 }));
+jest.mock('node:fs', () => ({
+  readFileSync: jest.fn(),
+}));
 
 const mockedLaunch = chromium.launch as jest.Mock;
+const mockedReadFileSync = readFileSync as jest.Mock;
+
+function mockCgroupMemory(current: number, max: number): void {
+  mockedReadFileSync.mockImplementation((path: string) => {
+    if (path === '/proc/self/cgroup') return '0::/system.slice/test.scope\n';
+    if (path.endsWith('memory.current')) return `${current}\n`;
+    if (path.endsWith('memory.max')) return `${max}\n`;
+    throw new Error(`unexpected read: ${path}`);
+  });
+}
 
 function makeBrowser(overrides: Record<string, any> = {}) {
   return {
@@ -52,6 +66,8 @@ describe('BrowserPool', () => {
 
   beforeEach(() => {
     mockedLaunch.mockReset();
+    mockedReadFileSync.mockReset();
+    mockCgroupMemory(100, 1000);
   });
 
   function build() {
@@ -185,6 +201,69 @@ describe('BrowserPool', () => {
     expect((pool as any).contexts.has('idle-old')).toBe(false);
     expect((pool as any).contexts.has('idle-fresh')).toBe(true);
     expect(pool.getStats().idleContexts).toBe(1);
+    await pool.onModuleDestroy();
+  });
+
+  it('recicla browser ocioso quando a memória do cgroup passa do limite', async () => {
+    const first = makeBrowser();
+    const second = makeBrowser();
+    mockedLaunch.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+    mockCgroupMemory(800, 1000);
+    const { pool } = build();
+
+    const acquired = await pool.acquireContext('a');
+    await acquired.release();
+    await (pool as any).cleanupIdle();
+
+    expect(first.close).toHaveBeenCalledTimes(1);
+    expect(mockedLaunch).toHaveBeenCalledTimes(2);
+    expect(pool.getStats().browserAlive).toBe(true);
+    await pool.onModuleDestroy();
+  });
+
+  it('recicla browser ocioso após muitos contextos mesmo com memória baixa', async () => {
+    const first = makeBrowser();
+    const second = makeBrowser();
+    mockedLaunch.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+    const { pool } = build();
+
+    const acquired = await pool.acquireContext('a');
+    await acquired.release();
+    (pool as any).contextsCreated = 200;
+    await (pool as any).cleanupIdle();
+
+    expect(first.close).toHaveBeenCalledTimes(1);
+    expect(mockedLaunch).toHaveBeenCalledTimes(2);
+    await pool.onModuleDestroy();
+  });
+
+  it('não recicla enquanto houver contexto ativo', async () => {
+    const browser = makeBrowser();
+    mockedLaunch.mockResolvedValue(browser);
+    mockCgroupMemory(900, 1000);
+    const { pool } = build();
+
+    await pool.acquireContext('a');
+    await (pool as any).cleanupIdle();
+
+    expect(browser.close).not.toHaveBeenCalled();
+    expect(mockedLaunch).toHaveBeenCalledTimes(1);
+    await pool.onModuleDestroy();
+  });
+
+  it('respeita cooldown entre reciclagens', async () => {
+    const first = makeBrowser();
+    const second = makeBrowser();
+    mockedLaunch.mockResolvedValueOnce(first).mockResolvedValueOnce(second);
+    mockCgroupMemory(800, 1000);
+    const { pool } = build();
+
+    const acquired = await pool.acquireContext('a');
+    await acquired.release();
+    await (pool as any).cleanupIdle();
+    await (pool as any).cleanupIdle();
+
+    expect(mockedLaunch).toHaveBeenCalledTimes(2);
     await pool.onModuleDestroy();
   });
 });
