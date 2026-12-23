@@ -1,3 +1,14 @@
+# [1.34.0](https://github.com/iarley0/animesice/compare/front-v1.33.0...front-v1.34.0) (2026-12-23)
+
+### Bug Fixes
+
+* **discovery:** align canonical room links, home discovery chips, and submission anchor ([1f4cd9e](https://github.com/iarley0/animesice/commit/1f4cd9e48dbdb1060ea44ea42e32f4e174a6fe66))
+* **notifications:** keep read-marking reliable and use canonical deepLinks ([09ab97f](https://github.com/iarley0/animesice/commit/09ab97f58782d54e3f7e813ecf6c7df77dfa0464))
+
+### Features
+
+* **lists:** sync discovery filters with URL, clickable tags, and UserProfilePreview ([622cc4b](https://github.com/iarley0/animesice/commit/622cc4b4255474ee405789216e8e6ef457abae02))
+
 # [1.33.0](https://github.com/iarley0/animesice/compare/front-v1.32.2...front-v1.33.0) (2026-12-22)
 
 ### Bug Fixes
