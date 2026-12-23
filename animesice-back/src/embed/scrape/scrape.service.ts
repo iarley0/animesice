@@ -279,6 +279,7 @@ export class ScrapeService implements OnModuleInit {
     wrap = false,
     forceRefresh = false,
     audio?: AudioType,
+    signal?: AbortSignal,
   ): Promise<ScrapeEpisodeResult> {
     const source = await this.resolveSource(episodeUrl, sourceId);
     const cacheKey = this.cacheKey(source.id, episodeUrl, audio);
@@ -321,6 +322,7 @@ export class ScrapeService implements OnModuleInit {
         episodeUrl,
         source,
         audio,
+        signal,
       );
       return this.wrapResult(result, episodeUrl, wrap);
     } catch (err) {
@@ -365,6 +367,7 @@ export class ScrapeService implements OnModuleInit {
     episodeUrl: string,
     source: ScrapeSource,
     audio?: AudioType,
+    signal?: AbortSignal,
   ): Promise<ScrapeEpisodeResult> {
     let inflight = this.inflight.get(cacheKey);
     if (!inflight) {
@@ -373,6 +376,7 @@ export class ScrapeService implements OnModuleInit {
         source,
         cacheKey,
         audio,
+        signal,
       ).finally(() => {
         if (this.inflight.get(cacheKey) === inflight) {
           this.inflight.delete(cacheKey);
@@ -392,6 +396,7 @@ export class ScrapeService implements OnModuleInit {
     source: ScrapeSource,
     cacheKey: string,
     audio?: AudioType,
+    signal?: AbortSignal,
   ): Promise<ScrapeEpisodeResult> {
     await this.acquireScrapeSlot();
     const t0 = Date.now();
@@ -399,7 +404,12 @@ export class ScrapeService implements OnModuleInit {
       dbg(
         `[SCRAPE] extraindo source=${source.id} url=${sanitizeLog(episodeUrl.slice(0, 120))}`,
       );
-      const result = await this.fetchRawVideos(episodeUrl, source, audio);
+      const result = await this.fetchRawVideos(
+        episodeUrl,
+        source,
+        audio,
+        signal,
+      );
       // Só cacheia resultados úteis (vídeo OU player token). Resultado vazio
       // vira failure p/ demover o provider (página mudou/foi bloqueada).
       const ok =
@@ -482,6 +492,7 @@ export class ScrapeService implements OnModuleInit {
     episodeUrl: string,
     source: ScrapeSource,
     audio?: AudioType,
+    signal?: AbortSignal,
   ): Promise<ScrapeEpisodeResult> {
     // Caminho HTTP puro: se o adapter implementa extractHttp, pula o Playwright.
     if (typeof source.extractHttp === 'function') {
@@ -523,6 +534,7 @@ export class ScrapeService implements OnModuleInit {
           }
           const { context, release } = await this.browserPool.acquireContext(
             `player-${source.id}`,
+            signal,
           );
           try {
             const out = await resolvePlayerToken(
@@ -611,6 +623,7 @@ export class ScrapeService implements OnModuleInit {
     // Caminho Playwright completo: utiliza BrowserPool
     const { context, release } = await this.browserPool.acquireContext(
       `scrape-${source.id}`,
+      signal,
     );
     try {
       const page = await context.newPage();

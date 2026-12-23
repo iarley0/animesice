@@ -398,6 +398,60 @@ describe('AdminService', () => {
           animeId_season_number: { animeId: 'a1', season: 1, number: 2 },
         },
       });
+      expect(prisma.episode.update).toHaveBeenCalledWith({
+        where: { id: 'e1' },
+        data: expect.objectContaining({
+          videoUrl: 'https://cdn/x.mp4',
+          videoBroken: false,
+          videoCheckedAt: expect.any(Date),
+        }),
+      });
+    });
+
+    it('ao salvar videoUrl/embedUrl republica anime, fecha jobs e limpa embedUrl/thumbnailUrl vazios', async () => {
+      prisma.anime.findMany.mockResolvedValue([anime]);
+      prisma.anime.updateMany = jest.fn().mockResolvedValue({ count: 1 });
+      prisma.watchtowerJob = {
+        updateMany: jest.fn().mockResolvedValue({ count: 2 }),
+      };
+      prisma.episode.findUnique.mockResolvedValue({ id: 'e1', number: 2 });
+      prisma.episode.update.mockResolvedValue({ id: 'e1' });
+
+      await service.updateEpisode('naruto', 2, {
+        videoUrl: 'https://cdn/fixed.mp4',
+        embedUrl: '',
+        thumbnailUrl: '',
+      });
+
+      expect(prisma.episode.update).toHaveBeenCalledWith({
+        where: { id: 'e1' },
+        data: expect.objectContaining({
+          videoUrl: 'https://cdn/fixed.mp4',
+          embedUrl: null,
+          thumbnailUrl: null,
+          videoBroken: false,
+          videoCheckedAt: expect.any(Date),
+        }),
+      });
+      expect(prisma.anime.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: 'a1', catalogUnpublished: true },
+          data: expect.objectContaining({
+            published: true,
+            catalogUnpublished: false,
+          }),
+        }),
+      );
+      expect(prisma.watchtowerJob.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            type: { in: ['REPAIR_EPISODE', 'EXTRACT_EPISODE'] },
+            dedupeKey: { in: ['repair:a1:1:2', 'extract:a1:1:2'] },
+            status: { in: ['PENDING', 'DEAD'] },
+          }),
+          data: expect.objectContaining({ status: 'DONE' }),
+        }),
+      );
     });
 
     it('suporta temporada customizada', async () => {

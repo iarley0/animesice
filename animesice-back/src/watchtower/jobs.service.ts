@@ -7,28 +7,127 @@
  *
  * Backoff exponencial em nextRunAt; DEAD após maxAttempts.
  */
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
+import { HealthMonitor } from './health-monitor.service';
 import {
   CONTROL_JOB_TYPES,
   JOB_TYPE,
   nextBackoffMs,
   priorityForSlug,
+  sourceIdFromEpisodeUrl,
 } from './watchtower.types';
 
-interface EnqueueInput {
+const DEFAULT_EXTRACT_MAX_PENDING = 1000;
+const DEFAULT_SCAN_MAX_PENDING = 200;
+const DEAD_RESURRECT_MS = 30 * 24 * 60 * 60_000;
+const SCAN_COOLDOWN_AIRING_MS = 6 * 60 * 60_000;
+const SCAN_COOLDOWN_FINISHED_MS = 7 * 24 * 60 * 60_000;
+const DONE_TTL_MS = 3 * 24 * 60 * 60_000;
+const DEAD_TTL_MS = 14 * 24 * 60 * 60_000;
+
+function envPositiveInt(name: string, fallback: number): number {
+  const raw = Number(process.env[name]);
+  return Number.isSafeInteger(raw) && raw > 0 ? raw : fallback;
+}
+
+function defaultMaxAttempts(type: string, priority: number): number {
+  if (type === JOB_TYPE.EXTRACT_EPISODE && priority >= 80) return 3;
+  return 5;
+}
+
+function scanCooldownMs(payload: unknown): number {
+  const status = (payload as { status?: string } | null)?.status;
+  return status === 'LANCAMENTO'
+    ? SCAN_COOLDOWN_AIRING_MS
+    : SCAN_COOLDOWN_FINISHED_MS;
+}
+
+export interface EnqueueInput {
   type: string;
   dedupeKey: string;
   payload: unknown;
   priority?: number;
   maxAttempts?: number;
+  force?: boolean;
 }
 
 @Injectable()
 export class JobsService {
   private readonly logger = new Logger(JobsService.name);
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly health?: HealthMonitor,
+  ) {}
+
+  private async isExtractRejected(input: EnqueueInput): Promise<boolean> {
+    if (input.type !== JOB_TYPE.EXTRACT_EPISODE || input.force) return false;
+    const p = input.payload as {
+      episodeUrl?: string;
+      animeId?: string;
+      episodeNumber?: number;
+    } | null;
+    if (p?.episodeUrl && this.health) {
+      const sourceId = sourceIdFromEpisodeUrl(p.episodeUrl);
+      if (sourceId && (await this.health.isDisabled(sourceId))) {
+        this.logger.debug(
+          `enqueue skip: fonte desabilitada (${sourceId}) para ${input.dedupeKey}`,
+        );
+        return true;
+      }
+    }
+    if (
+      p?.animeId &&
+      typeof p.episodeNumber === 'number' &&
+      this.prisma.anime?.findUnique
+    ) {
+      const anime = await this.prisma.anime.findUnique({
+        where: { id: p.animeId },
+        select: { status: true, episodeCount: true },
+      });
+      if (
+        anime?.status === 'FINALIZADO' &&
+        (anime.episodeCount ?? 0) > 0 &&
+        p.episodeNumber > (anime.episodeCount ?? 0) + 2
+      ) {
+        this.logger.debug(
+          `enqueue skip: ep ${p.episodeNumber} > episodeCount+2 (${anime.episodeCount}) para ${input.dedupeKey}`,
+        );
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private async isBacklogFull(
+    type: string,
+    priority: number,
+    force?: boolean,
+  ): Promise<boolean> {
+    if (force || priority <= 50) return false;
+    if (type === JOB_TYPE.EXTRACT_EPISODE) {
+      const maxPending = envPositiveInt(
+        'WT_EXTRACT_MAX_PENDING',
+        DEFAULT_EXTRACT_MAX_PENDING,
+      );
+      const pending = await this.prisma.watchtowerJob.count({
+        where: { type: JOB_TYPE.EXTRACT_EPISODE, status: 'PENDING' },
+      });
+      return pending >= maxPending;
+    }
+    if (type === JOB_TYPE.SCAN_CATALOG) {
+      const maxPending = envPositiveInt(
+        'WT_SCAN_MAX_PENDING',
+        DEFAULT_SCAN_MAX_PENDING,
+      );
+      const pending = await this.prisma.watchtowerJob.count({
+        where: { type: JOB_TYPE.SCAN_CATALOG, status: 'PENDING' },
+      });
+      return pending >= maxPending;
+    }
+    return false;
+  }
 
   async enqueue(input: EnqueueInput): Promise<void> {
     const nextRunAt = new Date();
@@ -36,12 +135,22 @@ export class JobsService {
     // PRIORITY_SLUGS, o job entra com prioridade urgente (PRIORITY_BOOST).
     const slug = (input.payload as { slug?: string } | null)?.slug ?? null;
     const priority = priorityForSlug(slug, input.priority ?? 100);
+    const maxAttempts =
+      input.maxAttempts ?? defaultMaxAttempts(input.type, priority);
+
+    if (await this.isExtractRejected(input)) return;
 
     const existing = await this.prisma.watchtowerJob.findUnique({
       where: {
         type_dedupeKey: { type: input.type, dedupeKey: input.dedupeKey },
       },
-      select: { id: true, status: true, priority: true, payload: true },
+      select: {
+        id: true,
+        status: true,
+        priority: true,
+        payload: true,
+        updatedAt: true,
+      },
     });
 
     if (existing) {
@@ -50,9 +159,14 @@ export class JobsService {
 
       if (existing.status === 'RUNNING') return;
 
-      if (existing.status === 'DONE' || existing.status === 'DEAD') {
+      if (existing.status === 'DEAD') {
+        const ageMs = existing.updatedAt
+          ? Date.now() - existing.updatedAt.getTime()
+          : DEAD_RESURRECT_MS;
+        if (!input.force && ageMs < DEAD_RESURRECT_MS) return;
+        if (await this.isBacklogFull(input.type, priority, input.force)) return;
         await this.prisma.watchtowerJob.updateMany({
-          where: { id: existing.id, status: existing.status },
+          where: { id: existing.id, status: 'DEAD' },
           data: {
             status: 'PENDING',
             nextRunAt,
@@ -62,6 +176,30 @@ export class JobsService {
             lockedAt: null,
             payload: input.payload as object,
             priority,
+            maxAttempts,
+          },
+        });
+      } else if (existing.status === 'DONE') {
+        if (input.type === JOB_TYPE.SCAN_CATALOG && !input.force) {
+          const ageMs = existing.updatedAt
+            ? Date.now() - existing.updatedAt.getTime()
+            : Infinity;
+          const cooldown = scanCooldownMs(input.payload ?? existing.payload);
+          if (ageMs < cooldown) return;
+        }
+        if (await this.isBacklogFull(input.type, priority, input.force)) return;
+        await this.prisma.watchtowerJob.updateMany({
+          where: { id: existing.id, status: 'DONE' },
+          data: {
+            status: 'PENDING',
+            nextRunAt,
+            attempts: 0,
+            lastError: null,
+            lockedBy: null,
+            lockedAt: null,
+            payload: input.payload as object,
+            priority,
+            maxAttempts,
           },
         });
       } else {
@@ -88,6 +226,8 @@ export class JobsService {
       return;
     }
 
+    if (await this.isBacklogFull(input.type, priority, input.force)) return;
+
     try {
       await this.prisma.watchtowerJob.create({
         data: {
@@ -95,7 +235,7 @@ export class JobsService {
           dedupeKey: input.dedupeKey,
           payload: input.payload as object,
           priority,
-          maxAttempts: input.maxAttempts ?? 5,
+          maxAttempts,
           nextRunAt,
         },
       });
@@ -150,12 +290,78 @@ export class JobsService {
     for (const input of inputs) {
       const key = `${input.type}:${input.dedupeKey}`;
       const existing = unique.get(key);
-      if (!existing || (input.priority ?? 100) < (existing.priority ?? 100)) {
+      if (
+        !existing ||
+        (input.priority ?? 100) < (existing.priority ?? 100) ||
+        (input.force && !existing.force)
+      ) {
         unique.set(key, input);
       }
     }
+
+    // Rejeita EXTRACT_EPISODE de fontes desabilitadas ou episódios fora do limite.
+    let candidates = [...unique.values()];
+    if (this.health) {
+      const disabledCache = new Map<string, boolean>();
+      const filtered: EnqueueInput[] = [];
+      for (const input of candidates) {
+        if (input.type === JOB_TYPE.EXTRACT_EPISODE && !input.force) {
+          const url = (input.payload as { episodeUrl?: string } | null)
+            ?.episodeUrl;
+          const sourceId = url ? sourceIdFromEpisodeUrl(url) : null;
+          if (sourceId) {
+            let disabled = disabledCache.get(sourceId);
+            if (disabled === undefined) {
+              disabled = await this.health.isDisabled(sourceId);
+              disabledCache.set(sourceId, disabled);
+            }
+            if (disabled) continue;
+          }
+        }
+        filtered.push(input);
+      }
+      candidates = filtered;
+    }
+
+    const extractAnimeIds = [
+      ...new Set(
+        candidates
+          .filter((i) => i.type === JOB_TYPE.EXTRACT_EPISODE && !i.force)
+          .map((i) => (i.payload as { animeId?: string } | null)?.animeId)
+          .filter(
+            (id): id is string => typeof id === 'string' && id.length > 0,
+          ),
+      ),
+    ];
+    if (extractAnimeIds.length > 0 && this.prisma.anime?.findMany) {
+      const animes = await this.prisma.anime.findMany({
+        where: { id: { in: extractAnimeIds } },
+        select: { id: true, status: true, episodeCount: true },
+      });
+      const animeMap = new Map(animes.map((a) => [a.id, a]));
+      candidates = candidates.filter((input) => {
+        if (input.type !== JOB_TYPE.EXTRACT_EPISODE || input.force) return true;
+        const p = input.payload as {
+          animeId?: string;
+          episodeNumber?: number;
+        } | null;
+        if (!p?.animeId || typeof p.episodeNumber !== 'number') return true;
+        const anime = animeMap.get(p.animeId);
+        if (
+          anime?.status === 'FINALIZADO' &&
+          (anime.episodeCount ?? 0) > 0 &&
+          p.episodeNumber > (anime.episodeCount ?? 0) + 2
+        ) {
+          return false;
+        }
+        return true;
+      });
+    }
+
+    if (candidates.length === 0) return [];
+
     return this.prisma.$transaction(async (tx) => {
-      let selected = [...unique.values()];
+      let selected = candidates;
       if (maxPendingRepairs !== undefined) {
         await tx.$queryRaw`SELECT pg_advisory_xact_lock(991233, 2)::text`;
         const pending = await tx.watchtowerJob.count({
@@ -173,15 +379,90 @@ export class JobsService {
         );
         selected = [...other, ...repairs.slice(0, slots)];
       }
+
+      // Teto de backlog para backfill (jobs com priority <= 50 ou force ignoram).
+      const hasBackfillExtract = selected.some(
+        (i) =>
+          i.type === JOB_TYPE.EXTRACT_EPISODE &&
+          !i.force &&
+          (i.priority ?? 100) > 50,
+      );
+      if (hasBackfillExtract) {
+        const maxExtract = envPositiveInt(
+          'WT_EXTRACT_MAX_PENDING',
+          DEFAULT_EXTRACT_MAX_PENDING,
+        );
+        const pending = await tx.watchtowerJob.count({
+          where: { type: JOB_TYPE.EXTRACT_EPISODE, status: 'PENDING' },
+        });
+        const slots = Math.max(0, maxExtract - pending);
+        const backfill = selected
+          .filter(
+            (i) =>
+              i.type === JOB_TYPE.EXTRACT_EPISODE &&
+              !i.force &&
+              (i.priority ?? 100) > 50,
+          )
+          .sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100));
+        const keep = selected.filter(
+          (i) =>
+            !(
+              i.type === JOB_TYPE.EXTRACT_EPISODE &&
+              !i.force &&
+              (i.priority ?? 100) > 50
+            ),
+        );
+        selected = [...keep, ...backfill.slice(0, slots)];
+      }
+
+      const hasBackfillScan = selected.some(
+        (i) =>
+          i.type === JOB_TYPE.SCAN_CATALOG &&
+          !i.force &&
+          (i.priority ?? 100) > 50,
+      );
+      if (hasBackfillScan) {
+        const maxScan = envPositiveInt(
+          'WT_SCAN_MAX_PENDING',
+          DEFAULT_SCAN_MAX_PENDING,
+        );
+        const pending = await tx.watchtowerJob.count({
+          where: { type: JOB_TYPE.SCAN_CATALOG, status: 'PENDING' },
+        });
+        const slots = Math.max(0, maxScan - pending);
+        const backfill = selected
+          .filter(
+            (i) =>
+              i.type === JOB_TYPE.SCAN_CATALOG &&
+              !i.force &&
+              (i.priority ?? 100) > 50,
+          )
+          .sort((a, b) => (a.priority ?? 100) - (b.priority ?? 100));
+        const keep = selected.filter(
+          (i) =>
+            !(
+              i.type === JOB_TYPE.SCAN_CATALOG &&
+              !i.force &&
+              (i.priority ?? 100) > 50
+            ),
+        );
+        selected = [...keep, ...backfill.slice(0, slots)];
+      }
+
       if (selected.length === 0) return [];
 
       const rows = selected.map((input) => {
         const slug = (input.payload as { slug?: string } | null)?.slug ?? null;
+        const priority = priorityForSlug(slug, input.priority ?? 100);
+        const maxAttempts =
+          input.maxAttempts ?? defaultMaxAttempts(input.type, priority);
         return Prisma.sql`(
           ${input.type}, ${input.dedupeKey},
           CAST(${JSON.stringify(input.payload ?? {})} AS jsonb),
-          ${priorityForSlug(slug, input.priority ?? 100)},
-          ${input.maxAttempts ?? 5}, NOW()
+          ${priority},
+          ${maxAttempts},
+          ${Boolean(input.force)}::boolean,
+          NOW()
         )`;
       });
       const inserted = await tx.$queryRaw<Array<{ dedupeKey: string }>>`
@@ -191,7 +472,7 @@ export class JobsService {
         SELECT gen_random_uuid()::text, v.type, v.dedupe_key, v.payload,
                v.priority::int, v.max_attempts::int, v.next_run_at, NOW(), NOW()
         FROM (VALUES ${Prisma.join(rows)})
-          AS v(type, dedupe_key, payload, priority, max_attempts, next_run_at)
+          AS v(type, dedupe_key, payload, priority, max_attempts, force_flag, next_run_at)
         ON CONFLICT ("type", "dedupeKey") DO UPDATE SET
           "payload" = CASE
             WHEN "WatchtowerJob"."status" = 'RUNNING'
@@ -202,31 +483,154 @@ export class JobsService {
               'rustEligible', false,
               'rustFallbackAt', "WatchtowerJob"."payload"->'rustFallbackAt'
             )
+            WHEN "WatchtowerJob"."status" = 'DEAD'
+              AND NOT (
+                (SELECT bool_or(v2.force_flag::boolean) FROM (VALUES ${Prisma.join(rows)})
+                  AS v2(type, dedupe_key, payload, priority, max_attempts, force_flag, next_run_at)
+                  WHERE v2.type = "WatchtowerJob"."type" AND v2.dedupe_key = "WatchtowerJob"."dedupeKey")
+                OR "WatchtowerJob"."updatedAt" < NOW() - INTERVAL '30 days'
+              )
+            THEN "WatchtowerJob"."payload"
+            WHEN "WatchtowerJob"."status" = 'DONE'
+              AND "WatchtowerJob"."type" = 'SCAN_CATALOG'
+              AND NOT (
+                (SELECT bool_or(v2.force_flag::boolean) FROM (VALUES ${Prisma.join(rows)})
+                  AS v2(type, dedupe_key, payload, priority, max_attempts, force_flag, next_run_at)
+                  WHERE v2.type = "WatchtowerJob"."type" AND v2.dedupe_key = "WatchtowerJob"."dedupeKey")
+                OR (
+                  COALESCE(EXCLUDED."payload"->>'status', "WatchtowerJob"."payload"->>'status') = 'LANCAMENTO'
+                  AND "WatchtowerJob"."updatedAt" < NOW() - INTERVAL '6 hours'
+                )
+                OR (
+                  COALESCE(EXCLUDED."payload"->>'status', "WatchtowerJob"."payload"->>'status') IS DISTINCT FROM 'LANCAMENTO'
+                  AND "WatchtowerJob"."updatedAt" < NOW() - INTERVAL '7 days'
+                )
+              )
+            THEN "WatchtowerJob"."payload"
             ELSE EXCLUDED."payload"
           END,
           "priority" = LEAST("WatchtowerJob"."priority", EXCLUDED."priority"),
           "status" = CASE
-            WHEN "WatchtowerJob"."status" IN ('DONE', 'DEAD') THEN 'PENDING'
+            WHEN "WatchtowerJob"."status" = 'DEAD'
+              AND (
+                (SELECT bool_or(v2.force_flag::boolean) FROM (VALUES ${Prisma.join(rows)})
+                  AS v2(type, dedupe_key, payload, priority, max_attempts, force_flag, next_run_at)
+                  WHERE v2.type = "WatchtowerJob"."type" AND v2.dedupe_key = "WatchtowerJob"."dedupeKey")
+                OR "WatchtowerJob"."updatedAt" < NOW() - INTERVAL '30 days'
+              )
+            THEN 'PENDING'
+            WHEN "WatchtowerJob"."status" = 'DONE'
+              AND (
+                "WatchtowerJob"."type" <> 'SCAN_CATALOG'
+                OR (SELECT bool_or(v2.force_flag::boolean) FROM (VALUES ${Prisma.join(rows)})
+                  AS v2(type, dedupe_key, payload, priority, max_attempts, force_flag, next_run_at)
+                  WHERE v2.type = "WatchtowerJob"."type" AND v2.dedupe_key = "WatchtowerJob"."dedupeKey")
+                OR (
+                  COALESCE(EXCLUDED."payload"->>'status', "WatchtowerJob"."payload"->>'status') = 'LANCAMENTO'
+                  AND "WatchtowerJob"."updatedAt" < NOW() - INTERVAL '6 hours'
+                )
+                OR (
+                  COALESCE(EXCLUDED."payload"->>'status', "WatchtowerJob"."payload"->>'status') IS DISTINCT FROM 'LANCAMENTO'
+                  AND "WatchtowerJob"."updatedAt" < NOW() - INTERVAL '7 days'
+                )
+              )
+            THEN 'PENDING'
             ELSE "WatchtowerJob"."status"
           END,
           "attempts" = CASE
-            WHEN "WatchtowerJob"."status" IN ('DONE', 'DEAD') THEN 0
+            WHEN "WatchtowerJob"."status" = 'DEAD'
+              AND (
+                (SELECT bool_or(v2.force_flag::boolean) FROM (VALUES ${Prisma.join(rows)})
+                  AS v2(type, dedupe_key, payload, priority, max_attempts, force_flag, next_run_at)
+                  WHERE v2.type = "WatchtowerJob"."type" AND v2.dedupe_key = "WatchtowerJob"."dedupeKey")
+                OR "WatchtowerJob"."updatedAt" < NOW() - INTERVAL '30 days'
+              )
+            THEN 0
+            WHEN "WatchtowerJob"."status" = 'DONE'
+              AND (
+                "WatchtowerJob"."type" <> 'SCAN_CATALOG'
+                OR (SELECT bool_or(v2.force_flag::boolean) FROM (VALUES ${Prisma.join(rows)})
+                  AS v2(type, dedupe_key, payload, priority, max_attempts, force_flag, next_run_at)
+                  WHERE v2.type = "WatchtowerJob"."type" AND v2.dedupe_key = "WatchtowerJob"."dedupeKey")
+                OR (
+                  COALESCE(EXCLUDED."payload"->>'status', "WatchtowerJob"."payload"->>'status') = 'LANCAMENTO'
+                  AND "WatchtowerJob"."updatedAt" < NOW() - INTERVAL '6 hours'
+                )
+                OR (
+                  COALESCE(EXCLUDED."payload"->>'status', "WatchtowerJob"."payload"->>'status') IS DISTINCT FROM 'LANCAMENTO'
+                  AND "WatchtowerJob"."updatedAt" < NOW() - INTERVAL '7 days'
+                )
+              )
+            THEN 0
             ELSE "WatchtowerJob"."attempts"
           END,
           "nextRunAt" = CASE
-            WHEN "WatchtowerJob"."status" IN ('DONE', 'DEAD') THEN NOW()
+            WHEN "WatchtowerJob"."status" = 'DEAD'
+              AND (
+                (SELECT bool_or(v2.force_flag::boolean) FROM (VALUES ${Prisma.join(rows)})
+                  AS v2(type, dedupe_key, payload, priority, max_attempts, force_flag, next_run_at)
+                  WHERE v2.type = "WatchtowerJob"."type" AND v2.dedupe_key = "WatchtowerJob"."dedupeKey")
+                OR "WatchtowerJob"."updatedAt" < NOW() - INTERVAL '30 days'
+              )
+            THEN NOW()
+            WHEN "WatchtowerJob"."status" = 'DONE'
+              AND (
+                "WatchtowerJob"."type" <> 'SCAN_CATALOG'
+                OR (SELECT bool_or(v2.force_flag::boolean) FROM (VALUES ${Prisma.join(rows)})
+                  AS v2(type, dedupe_key, payload, priority, max_attempts, force_flag, next_run_at)
+                  WHERE v2.type = "WatchtowerJob"."type" AND v2.dedupe_key = "WatchtowerJob"."dedupeKey")
+                OR (
+                  COALESCE(EXCLUDED."payload"->>'status', "WatchtowerJob"."payload"->>'status') = 'LANCAMENTO'
+                  AND "WatchtowerJob"."updatedAt" < NOW() - INTERVAL '6 hours'
+                )
+                OR (
+                  COALESCE(EXCLUDED."payload"->>'status', "WatchtowerJob"."payload"->>'status') IS DISTINCT FROM 'LANCAMENTO'
+                  AND "WatchtowerJob"."updatedAt" < NOW() - INTERVAL '7 days'
+                )
+              )
+            THEN NOW()
             ELSE "WatchtowerJob"."nextRunAt"
           END,
           "lastError" = CASE
-            WHEN "WatchtowerJob"."status" IN ('DONE', 'DEAD') THEN NULL
+            WHEN "WatchtowerJob"."status" = 'DONE'
+              OR (
+                "WatchtowerJob"."status" = 'DEAD'
+                AND (
+                  (SELECT bool_or(v2.force_flag::boolean) FROM (VALUES ${Prisma.join(rows)})
+                    AS v2(type, dedupe_key, payload, priority, max_attempts, force_flag, next_run_at)
+                    WHERE v2.type = "WatchtowerJob"."type" AND v2.dedupe_key = "WatchtowerJob"."dedupeKey")
+                  OR "WatchtowerJob"."updatedAt" < NOW() - INTERVAL '30 days'
+                )
+              )
+            THEN NULL
             ELSE "WatchtowerJob"."lastError"
           END,
           "lockedBy" = CASE
-            WHEN "WatchtowerJob"."status" IN ('DONE', 'DEAD') THEN NULL
+            WHEN "WatchtowerJob"."status" = 'DONE'
+              OR (
+                "WatchtowerJob"."status" = 'DEAD'
+                AND (
+                  (SELECT bool_or(v2.force_flag::boolean) FROM (VALUES ${Prisma.join(rows)})
+                    AS v2(type, dedupe_key, payload, priority, max_attempts, force_flag, next_run_at)
+                    WHERE v2.type = "WatchtowerJob"."type" AND v2.dedupe_key = "WatchtowerJob"."dedupeKey")
+                  OR "WatchtowerJob"."updatedAt" < NOW() - INTERVAL '30 days'
+                )
+              )
+            THEN NULL
             ELSE "WatchtowerJob"."lockedBy"
           END,
           "lockedAt" = CASE
-            WHEN "WatchtowerJob"."status" IN ('DONE', 'DEAD') THEN NULL
+            WHEN "WatchtowerJob"."status" = 'DONE'
+              OR (
+                "WatchtowerJob"."status" = 'DEAD'
+                AND (
+                  (SELECT bool_or(v2.force_flag::boolean) FROM (VALUES ${Prisma.join(rows)})
+                    AS v2(type, dedupe_key, payload, priority, max_attempts, force_flag, next_run_at)
+                    WHERE v2.type = "WatchtowerJob"."type" AND v2.dedupe_key = "WatchtowerJob"."dedupeKey")
+                  OR "WatchtowerJob"."updatedAt" < NOW() - INTERVAL '30 days'
+                )
+              )
+            THEN NULL
             ELSE "WatchtowerJob"."lockedAt"
           END,
           "updatedAt" = NOW()
@@ -237,10 +641,12 @@ export class JobsService {
   }
 
   /**
-   * Claim N slots de scrape, até N scans de catálogo e um controle se devidos.
+   * Claim N slots de scrape, no máximo 1 scan de catálogo e um controle se devidos.
    *
-   * Reserva slots para controles e scans de catálogo fora da concorrência de
-   * scraping. O restante reduz a prioridade em 1 ponto por dia vencido.
+   * Reserva 1 slot para jobs urgentes/lançamentos (priority <= 50), limita
+   * SCAN_CATALOG a no máximo 1 slot por batch e ordena diretamente por
+   * ("priority", "nextRunAt", "createdAt") para aproveitar o índice parcial
+   * idx_wt_job_pending_claim.
    */
   async claimBatch(
     limit: number,
@@ -255,7 +661,7 @@ export class JobsService {
       const runningCatalogScans = await tx.watchtowerJob.count({
         where: { type: JOB_TYPE.SCAN_CATALOG, status: 'RUNNING' },
       });
-      const catalogSlots = Math.max(0, batchSize - runningCatalogScans);
+      const catalogSlots = runningCatalogScans >= 1 ? 0 : 1;
 
       return tx.$queryRaw<WatchtowerJobRow[]>`
       WITH control_candidates AS (
@@ -266,17 +672,23 @@ export class JobsService {
         FOR UPDATE SKIP LOCKED
         LIMIT 1
       ),
+      urgent_candidates AS (
+        SELECT "id" FROM "WatchtowerJob"
+        WHERE "status" = 'PENDING' AND "nextRunAt" <= NOW()
+          AND "priority" <= 50
+          AND "type" NOT IN (
+            ${Prisma.join([...CONTROL_JOB_TYPES])}, ${JOB_TYPE.SCAN_CATALOG}
+          )
+        ORDER BY "priority" ASC, "nextRunAt" ASC, "createdAt" ASC
+        FOR UPDATE SKIP LOCKED
+        LIMIT 1
+      ),
       catalog_candidates AS (
         SELECT "id" FROM "WatchtowerJob"
         WHERE "status" = 'PENDING' AND "nextRunAt" <= NOW()
           AND "type" = ${JOB_TYPE.SCAN_CATALOG}
-        ORDER BY GREATEST(
-          1,
-          "priority" - LEAST(
-            "priority" - 1,
-            FLOOR(EXTRACT(EPOCH FROM (NOW() - "nextRunAt")) / 86400)::int
-          )
-        ) ASC, "nextRunAt" ASC, "createdAt" ASC
+          AND "id" NOT IN (SELECT "id" FROM urgent_candidates)
+        ORDER BY "priority" ASC, "nextRunAt" ASC, "createdAt" ASC
         FOR UPDATE SKIP LOCKED
         LIMIT ${catalogSlots}
       ),
@@ -284,6 +696,7 @@ export class JobsService {
         SELECT "id" FROM "WatchtowerJob"
         WHERE "status" = 'PENDING' AND "nextRunAt" <= NOW()
           AND "type" = 'REPAIR_EPISODE'
+          AND "id" NOT IN (SELECT "id" FROM urgent_candidates)
           AND (
             NOT ${rustRepairEnabled}
             OR "payload"->>'rustEligible' IS DISTINCT FROM 'true'
@@ -293,15 +706,17 @@ export class JobsService {
                 AND classid = 991233::oid AND objid = 1::oid AND objsubid = 2
             )
           )
-        ORDER BY "createdAt" ASC
+        ORDER BY "priority" ASC, "nextRunAt" ASC, "createdAt" ASC
         FOR UPDATE SKIP LOCKED
         LIMIT ${repairSlots}
       ),
       reserved_candidates AS (
         SELECT "id" FROM control_candidates
-        UNION ALL
+        UNION
+        SELECT "id" FROM urgent_candidates
+        UNION
         SELECT "id" FROM catalog_candidates
-        UNION ALL
+        UNION
         SELECT "id" FROM repair_candidates
       ),
       regular_candidates AS (
@@ -321,15 +736,14 @@ export class JobsService {
             )
           )
           AND "id" NOT IN (SELECT "id" FROM reserved_candidates)
-        ORDER BY GREATEST(
-          1,
-          "priority" - LEAST(
-            "priority" - 1,
-            FLOOR(EXTRACT(EPOCH FROM (NOW() - "nextRunAt")) / 86400)::int
-          )
-        ) ASC, "nextRunAt" ASC, "createdAt" ASC
+        ORDER BY "priority" ASC, "nextRunAt" ASC, "createdAt" ASC
         FOR UPDATE SKIP LOCKED
-        LIMIT ${batchSize} - (SELECT COUNT(*) FROM repair_candidates)
+        LIMIT GREATEST(
+          0,
+          ${batchSize}
+            - (SELECT COUNT(*) FROM repair_candidates)
+            - (SELECT COUNT(*) FROM urgent_candidates)
+        )
       ),
       candidates AS (
         SELECT "id" FROM reserved_candidates
@@ -344,6 +758,28 @@ export class JobsService {
       RETURNING job.*
     `;
     });
+  }
+
+  /** TTL cleanup: remove jobs DONE > 3 dias e DEAD > 14 dias. */
+  async cleanupOldJobs(): Promise<{
+    deletedDone: number;
+    deletedDead: number;
+  }> {
+    const now = Date.now();
+    const doneCutoff = new Date(now - DONE_TTL_MS);
+    const deadCutoff = new Date(now - DEAD_TTL_MS);
+    const [doneRes, deadRes] = await Promise.all([
+      this.prisma.watchtowerJob.deleteMany({
+        where: { status: 'DONE', updatedAt: { lt: doneCutoff } },
+      }),
+      this.prisma.watchtowerJob.deleteMany({
+        where: { status: 'DEAD', updatedAt: { lt: deadCutoff } },
+      }),
+    ]);
+    this.logger.log(
+      `cleanupOldJobs: ${doneRes.count} DONE (>3d) e ${deadRes.count} DEAD (>14d) removidos`,
+    );
+    return { deletedDone: doneRes.count, deletedDead: deadRes.count };
   }
 
   /** Marca job como DONE, limpa lock. Guarda lockedBy p/ checar ownership. */

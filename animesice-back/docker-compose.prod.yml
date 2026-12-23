@@ -17,8 +17,24 @@ services:
     image: postgres:17-alpine
     container_name: animesice-back-db-1
     restart: unless-stopped
-    mem_limit: 512m
-    mem_reservation: 256m
+    mem_limit: 1536m
+    mem_reservation: 512m
+    command:
+      - postgres
+      - -c
+      - shared_buffers=384MB
+      - -c
+      - effective_cache_size=1024MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=100
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-animesice_db}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}

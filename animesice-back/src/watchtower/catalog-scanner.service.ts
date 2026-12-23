@@ -595,6 +595,7 @@ export class CatalogScanner implements OnModuleInit {
         id: true,
         slug: true,
         title: true,
+        status: true,
         episodeCount: true,
         _count: {
           select: { episodes: true },
@@ -612,7 +613,13 @@ export class CatalogScanner implements OnModuleInit {
     });
 
     let scanned = 0;
-    let enqueued = 0;
+    const scanInputs: Array<{
+      type: string;
+      dedupeKey: string;
+      payload: { animeId: string; slug: string; status: string };
+      priority: number;
+      force: boolean;
+    }> = [];
 
     for (const anime of animes) {
       const dbEpisodeCount = anime._count.episodes;
@@ -645,14 +652,23 @@ export class CatalogScanner implements OnModuleInit {
       }
 
       scanned++;
-      await this.jobs.enqueue({
+      scanInputs.push({
         type: JOB_TYPE.SCAN_CATALOG,
         dedupeKey: `scan-catalog:${anime.id}`,
-        payload: { animeId: anime.id, slug: anime.slug },
+        payload: {
+          animeId: anime.id,
+          slug: anime.slug,
+          status: anime.status,
+        },
         priority: PRIORITY.SCAN_CATALOG,
+        force,
       });
-      enqueued++;
     }
+
+    if (scanInputs.length > 0) {
+      await this.jobs.enqueueMany(scanInputs);
+    }
+    const enqueued = scanInputs.length;
 
     console.error(
       `[CATALOG] scanAll(force=${force}): ${scanned} animes com gap, ${enqueued} jobs enfileirados`,
@@ -993,6 +1009,18 @@ export class CatalogScanner implements OnModuleInit {
             select: { number: true },
           });
           const haveSet = new Set(existingEps.map((e) => e.number));
+          const extractInputs: Array<{
+            type: string;
+            dedupeKey: string;
+            payload: {
+              animeId: string;
+              slug: string;
+              episodeNumber: number;
+              season: number;
+              episodeUrl: string;
+            };
+            priority: number;
+          }> = [];
           for (const entry of seasonEntries) {
             if (
               haveSet.has(entry.episode) &&
@@ -1003,7 +1031,7 @@ export class CatalogScanner implements OnModuleInit {
               continue;
             missing++;
             if (targetId === animeId) recoveryQueued = true;
-            await this.jobs.enqueue({
+            extractInputs.push({
               type: JOB_TYPE.EXTRACT_EPISODE,
               dedupeKey: extractJobKey(targetId, 1, entry.episode),
               payload: {
@@ -1015,6 +1043,9 @@ export class CatalogScanner implements OnModuleInit {
               },
               priority: PRIORITY.EXTRACT,
             });
+          }
+          if (extractInputs.length > 0) {
+            await this.jobs.enqueueMany(extractInputs);
           }
           continue;
         } else {
@@ -1065,6 +1096,18 @@ export class CatalogScanner implements OnModuleInit {
         select: { number: true },
       });
       const haveSet = new Set(existing.map((e) => e.number));
+      const extractInputs: Array<{
+        type: string;
+        dedupeKey: string;
+        payload: {
+          animeId: string;
+          slug: string;
+          episodeNumber: number;
+          season: number;
+          episodeUrl: string;
+        };
+        priority: number;
+      }> = [];
 
       for (const entry of seasonEntries) {
         if (
@@ -1076,7 +1119,7 @@ export class CatalogScanner implements OnModuleInit {
           continue;
         missing++;
         if (targetId === animeId) recoveryQueued = true;
-        await this.jobs.enqueue({
+        extractInputs.push({
           type: JOB_TYPE.EXTRACT_EPISODE,
           dedupeKey: extractJobKey(targetId, 1, entry.episode),
           payload: {
@@ -1088,6 +1131,9 @@ export class CatalogScanner implements OnModuleInit {
           },
           priority: PRIORITY.EXTRACT,
         });
+      }
+      if (extractInputs.length > 0) {
+        await this.jobs.enqueueMany(extractInputs);
       }
     }
 

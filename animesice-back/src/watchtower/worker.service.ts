@@ -60,14 +60,14 @@ export class WorkerService {
     private readonly schedule: ScheduleSync,
   ) {}
 
-  async process(job: WatchtowerJobRow): Promise<void> {
+  async process(job: WatchtowerJobRow, signal?: AbortSignal): Promise<void> {
     try {
       switch (job.type) {
         case JOB_TYPE.EXTRACT_EPISODE:
-          await this.handleExtract(job.payload as ExtractPayload);
+          await this.handleExtract(job.payload as ExtractPayload, signal);
           break;
         case JOB_TYPE.REPAIR_EPISODE:
-          await this.handleRepair(job.payload as RepairPayload);
+          await this.handleRepair(job.payload as RepairPayload, signal);
           break;
         case JOB_TYPE.CHECK_RELEASES:
           await this.release.checkAll();
@@ -98,6 +98,11 @@ export class WorkerService {
           break;
         default:
           throw new Error(`Tipo de job desconhecido: ${job.type}`);
+      }
+      if (signal?.aborted) {
+        throw signal.reason instanceof Error
+          ? signal.reason
+          : new Error(`job ${job.type} abortado por timeout`);
       }
       await this.jobs.complete(job.id, job.lockedBy ?? '');
     } catch (err) {
@@ -159,7 +164,10 @@ export class WorkerService {
     }
   }
 
-  private async handleExtract(p: ExtractPayload): Promise<void> {
+  private async handleExtract(
+    p: ExtractPayload,
+    signal?: AbortSignal,
+  ): Promise<void> {
     const canonicalSlug = p.slug
       .replace(/-(\d+)(st|nd|rd|th)-season(?=-dublado$|$)/, '-$1')
       .replace(/-season-(\d+)(?=-dublado$|$)/, '-$1');
@@ -177,10 +185,14 @@ export class WorkerService {
       season: p.season ?? 1,
       episodeUrl: p.episodeUrl,
       mode: 'extract',
+      ...(signal ? { signal } : {}),
     });
   }
 
-  private async handleRepair(p: RepairPayload): Promise<void> {
+  private async handleRepair(
+    p: RepairPayload,
+    signal?: AbortSignal,
+  ): Promise<void> {
     await this.episodes.resolveAndPublish({
       animeId: p.animeId,
       episodeNumber: p.episodeNumber,
@@ -188,6 +200,7 @@ export class WorkerService {
       rustFallbackUrl: p.rustFallbackUrl,
       rustFallbackSourceId: p.rustFallbackSourceId,
       mode: 'repair',
+      ...(signal ? { signal } : {}),
     });
   }
 

@@ -17,7 +17,7 @@
  * afoga a fila com milhares de EXTRACT_EPISODE (backfill), faminto o
  * CHECK_RELEASES (episódios novos).
  */
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '@/prisma/prisma.service';
 import { JobsService, WatchtowerJobRow } from './jobs.service';
@@ -43,6 +43,7 @@ const JOB_TIMEOUT_MS = Number(process.env.WT_JOB_TIMEOUT_MS ?? 180_000);
 const CONTROL_TIMEOUT_MS = Number(
   process.env.WT_CONTROL_TIMEOUT_MS ?? 15 * 60_000,
 );
+const DISPATCH_POLL_MS = Number(process.env.WT_DISPATCH_POLL_MS ?? 4_000);
 const configuredConcurrency = Number(process.env.MAX_CONCURRENT_SCRAPES ?? 2);
 const TICK_CONCURRENCY =
   Number.isInteger(configuredConcurrency) && configuredConcurrency > 0
@@ -50,8 +51,11 @@ const TICK_CONCURRENCY =
     : 2;
 
 @Injectable()
-export class WatchtowerScheduler implements OnModuleInit {
+export class WatchtowerScheduler implements OnModuleInit, OnModuleDestroy {
   private running = false;
+  private stopped = false;
+  private dispatchTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly activeSlots = new Set<Promise<void>>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -65,9 +69,13 @@ export class WatchtowerScheduler implements OnModuleInit {
   ) {}
 
   onModuleInit(): void {
+    this.stopped = false;
     if (this.enabled()) {
-      console.error('[WATCHTOWER] iniciado — tick batch=' + TICK_BATCH);
+      console.error(
+        `[WATCHTOWER] iniciado — tick batch=${TICK_BATCH} concurrency=${TICK_CONCURRENCY} poll=${DISPATCH_POLL_MS}ms`,
+      );
       void this.enqueueStartupJobs();
+      this.scheduleNextDispatch(DISPATCH_POLL_MS);
     } else {
       console.error(
         '[WATCHTOWER] tarefas de anime desabilitadas (WATCHTOWER_ENABLED!=true)',
@@ -80,6 +88,25 @@ export class WatchtowerScheduler implements OnModuleInit {
           : ''),
     );
     void this.syncManga('boot');
+  }
+
+  onModuleDestroy(): void {
+    this.stopped = true;
+    if (this.dispatchTimer) {
+      clearTimeout(this.dispatchTimer);
+      this.dispatchTimer = null;
+    }
+  }
+
+  private scheduleNextDispatch(delayMs: number): void {
+    if (this.stopped || process.env.NODE_ENV === 'test') return;
+    if (this.dispatchTimer) clearTimeout(this.dispatchTimer);
+    this.dispatchTimer = setTimeout(() => {
+      void this.tick().finally(() => {
+        this.scheduleNextDispatch(DISPATCH_POLL_MS);
+      });
+    }, delayMs);
+    this.dispatchTimer.unref?.();
   }
 
   private mangaEnabled(): boolean {
@@ -147,53 +174,52 @@ export class WatchtowerScheduler implements OnModuleInit {
   }
 
   /**
-   * Jobs de controle não podem segurar o tick. `running` é a trava que impede
-   * dois batches simultâneos (senão estoura MAX_CONCURRENT_SCRAPES), mas ela só
-   * é liberada quando TODO o batch resolve — e um CHECK_RELEASES tem timeout de
-   * 15min, então um control job lento travava a fila inteira por 15min a cada
-   * rodada. Medido: vazão caindo de 1957 jobs/dia p/ 6 enquanto um
-   * CHECK_RELEASES ficava RUNNING. Eles são raros e idempotentes (dedupeKey +
-   * status RUNNING), então despachar sem await é seguro — o worker já protege
-   * o completion por lockedBy.
+   * Dispatcher contínuo com pool de slots independentes (sem Promise.all).
+   *
+   * Assim que um job rápido termina, seu slot é liberado imediatamente para
+   * o próximo poll (3–5s) sem esperar um job lento de 180s. Controles e scans
+   * rodam fora do pool de slots de scraping.
    */
-  @Cron(CronExpression.EVERY_MINUTE)
   async tick(): Promise<void> {
     if (!this.enabled() || this.running) return;
+    const maxSlots = Math.min(TICK_BATCH, TICK_CONCURRENCY);
+    const freeSlots = Math.max(0, maxSlots - this.activeSlots.size);
+    if (freeSlots === 0) return;
     this.running = true;
     try {
       const batch = await this.jobs.claimBatch(
-        Math.min(TICK_BATCH, TICK_CONCURRENCY),
+        freeSlots,
         process.env.WT_RUST_REPAIR_ENABLED === 'true',
       );
-      const discoveries = batch.filter(
-        (job) =>
-          CONTROL_JOB_TYPES.has(job.type) || job.type === JOB_TYPE.SCAN_CATALOG,
-      );
-      const scrapes = batch.filter(
-        (job) =>
-          !CONTROL_JOB_TYPES.has(job.type) &&
-          job.type !== JOB_TYPE.SCAN_CATALOG,
-      );
-      for (const job of discoveries) void this.processWithTimeout(job);
-      await Promise.all(scrapes.map((job) => this.processWithTimeout(job)));
+      for (const job of batch) {
+        const isDiscovery =
+          CONTROL_JOB_TYPES.has(job.type) || job.type === JOB_TYPE.SCAN_CATALOG;
+        if (isDiscovery) {
+          void this.processWithTimeout(job);
+        } else {
+          const slotPromise = this.processWithTimeout(job).finally(() => {
+            this.activeSlots.delete(slotPromise);
+          });
+          this.activeSlots.add(slotPromise);
+        }
+      }
     } finally {
       this.running = false;
     }
   }
 
   /**
-   * Processa um job com timeout rígido. Se estourar, loga e segue p/ o
-   * próximo — a promise original continua em background e, ao terminar,
-   * completa/falha o job via guards de lockedBy (sem clobber). Garante que
-   * um único job travado nunca congele o pipeline inteiro.
+   * Processa um job com timeout rígido e AbortSignal real. Ao estourar, aborta
+   * fetch e fecha BrowserContext travado no BrowserPool, evitando vazamento.
    */
   private async processWithTimeout(job: WatchtowerJobRow): Promise<void> {
     const timeoutMs = CONTROL_JOB_TYPES.has(job.type)
       ? CONTROL_TIMEOUT_MS
       : JOB_TIMEOUT_MS;
+    const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const proc = this.worker.process(job).catch((e) => {
+      const proc = this.worker.process(job, controller.signal).catch((e) => {
         console.error(
           '[WATCHTOWER] job falhou fora do tick:',
           job.type,
@@ -203,13 +229,13 @@ export class WatchtowerScheduler implements OnModuleInit {
       await Promise.race([
         proc,
         new Promise((_, reject) => {
-          timer = setTimeout(
-            () =>
-              reject(
-                new Error(`job ${job.type} excedeu ${timeoutMs}ms (pulado)`),
-              ),
-            timeoutMs,
-          );
+          timer = setTimeout(() => {
+            const err = new Error(
+              `job ${job.type} excedeu ${timeoutMs}ms (abortado)`,
+            );
+            controller.abort(err);
+            reject(err);
+          }, timeoutMs);
         }),
       ]);
     } catch (err) {
@@ -222,6 +248,18 @@ export class WatchtowerScheduler implements OnModuleInit {
     } finally {
       if (timer) clearTimeout(timer);
     }
+  }
+
+  /** Limpeza diária (TTL): remove DONE > 3 dias e DEAD > 14 dias. */
+  @Cron('0 4 * * *')
+  async cleanupJobs(): Promise<void> {
+    if (!this.enabled()) return;
+    await this.jobs.cleanupOldJobs().catch((e) => {
+      console.error(
+        '[WATCHTOWER] cleanup de jobs antigos falhou:',
+        e instanceof Error ? e.message : String(e),
+      );
+    });
   }
 
   @Cron('0 */15 * * * *')

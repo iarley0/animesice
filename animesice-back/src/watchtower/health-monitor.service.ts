@@ -17,8 +17,14 @@ import { OPTIONAL_SOURCE_IDS, SOURCE_IDS } from './watchtower.types';
 
 const DISABLE_THRESHOLD = 5;
 
-/** Tempo desligado antes de voltar sozinha. */
+/** Tempo desligado antes de voltar sozinha (AVAILABILITY). */
 const DISABLE_COOLDOWN_MS = 30 * 60_000;
+
+/** Circuit breaker para falhas de EXTRACTION. */
+const EXTRACTION_DISABLE_THRESHOLD = 20;
+const EXTRACTION_FAILURE_RATE_THRESHOLD = 0.85;
+const EXTRACTION_MIN_SAMPLE = 20;
+const EXTRACTION_DISABLE_COOLDOWN_MS = 60 * 60_000;
 
 /** Probe da home no máximo 1x por fonte a cada 60s (falha em rajada). */
 const PROBE_TTL_MS = 60_000;
@@ -74,6 +80,7 @@ export class HealthMonitor {
   probeUp: LivenessProbe = defaultLivenessProbe;
 
   private readonly probeCache = new Map<string, { at: number; up: boolean }>();
+  private readonly consecutiveExtractionFailures = new Map<string, number>();
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -92,6 +99,7 @@ export class HealthMonitor {
   }
 
   async recordSuccess(sourceId: string, latencyMs: number): Promise<void> {
+    this.consecutiveExtractionFailures.set(sourceId, 0);
     await this.prisma.watchtowerSourceHealth
       .upsert({
         where: { sourceId },
@@ -164,7 +172,7 @@ export class HealthMonitor {
       VALIDATION: { validationFailures: { increment: 1 } },
       CAPACITY: { capacityFailures: { increment: 1 } },
     }[kind];
-    await this.prisma.watchtowerSourceHealth.update({
+    const updated = await this.prisma.watchtowerSourceHealth.update({
       where: { sourceId },
       data: {
         failureCount: { increment: 1 },
@@ -175,22 +183,56 @@ export class HealthMonitor {
         lastFailureKind: kind,
       },
     });
+
+    if (kind === 'EXTRACTION') {
+      const consecutive =
+        (this.consecutiveExtractionFailures.get(sourceId) ?? 0) + 1;
+      this.consecutiveExtractionFailures.set(sourceId, consecutive);
+      const successes = updated?.successCount ?? 0;
+      const failures = updated?.failureCount ?? 0;
+      const total = successes + failures;
+      const failureRate = total > 0 ? failures / total : 0;
+      const tripByConsecutive = consecutive >= EXTRACTION_DISABLE_THRESHOLD;
+      const tripByRate =
+        total >= EXTRACTION_MIN_SAMPLE &&
+        failureRate > EXTRACTION_FAILURE_RATE_THRESHOLD;
+      if (tripByConsecutive || tripByRate) {
+        await this.prisma.watchtowerSourceHealth.update({
+          where: { sourceId },
+          data: {
+            disabled: true,
+            lastFailureKind: 'EXTRACTION',
+            lastFailureAt: new Date(),
+          },
+        });
+      }
+    }
   }
 
   /**
    * Circuit breaker: fonte auto-desativada volta sozinha quando o cooldown
-   * expira. `disabledByAdmin` nunca é tocado, e sem `lastFailureAt` não há
-   * cooldown conhecido — nesse caso deixa desligado (reviveOne diário cobre).
+   * expira (30min para AVAILABILITY, 1h para EXTRACTION). `disabledByAdmin`
+   * nunca é tocado, e sem `lastFailureAt` não há cooldown conhecido — nesse
+   * caso deixa desligado (reviveOne diário cobre).
    *
    * @returns true se reabilitou agora.
    */
   private async restoreIfCooldownExpired(
     sourceId: string,
-    row: { disabledByAdmin: boolean | null; lastFailureAt: Date | null },
+    row: {
+      disabledByAdmin: boolean | null;
+      lastFailureAt: Date | null;
+      lastFailureKind?: string | null;
+    },
   ): Promise<boolean> {
     if (row.disabledByAdmin) return false;
     const last = row.lastFailureAt ? row.lastFailureAt.getTime() : 0;
-    if (!last || Date.now() - last < DISABLE_COOLDOWN_MS) return false;
+    const cooldownMs =
+      row.lastFailureKind === 'EXTRACTION'
+        ? EXTRACTION_DISABLE_COOLDOWN_MS
+        : DISABLE_COOLDOWN_MS;
+    if (!last || Date.now() - last < cooldownMs) return false;
+    this.consecutiveExtractionFailures.delete(sourceId);
     await this.prisma.watchtowerSourceHealth
       .update({
         where: { sourceId },
@@ -208,6 +250,7 @@ export class HealthMonitor {
         disabled: true,
         disabledByAdmin: true,
         lastFailureAt: true,
+        lastFailureKind: true,
       },
     });
     if (row?.disabled !== true) return false;

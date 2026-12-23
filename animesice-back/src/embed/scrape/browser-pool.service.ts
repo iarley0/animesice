@@ -96,11 +96,19 @@ export class BrowserPool implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async acquireContext(label: string): Promise<{
+  async acquireContext(
+    label: string,
+    signal?: AbortSignal,
+  ): Promise<{
     browser: Browser;
     context: BrowserContext;
     release: () => Promise<void>;
   }> {
+    if (signal?.aborted) {
+      throw signal.reason instanceof Error
+        ? signal.reason
+        : new Error(`acquireContext(${label}) aborted`);
+    }
     const browser = await this.ensureBrowser();
 
     const context = await browser.newContext({
@@ -119,14 +127,28 @@ export class BrowserPool implements OnModuleInit, OnModuleDestroy {
     this.contextsCreated += 1;
 
     let released = false;
+    const onAbort = () => {
+      void release();
+    };
     const release = async () => {
       if (released) return;
       released = true;
+      signal?.removeEventListener('abort', onAbort);
       entry.inUse = false;
       entry.lastUsedAt = Date.now();
       await context.close().catch(() => undefined);
       this.contexts.delete(key);
     };
+
+    if (signal) {
+      if (signal.aborted) {
+        await release();
+        throw signal.reason instanceof Error
+          ? signal.reason
+          : new Error(`acquireContext(${label}) aborted`);
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
 
     return { browser, context, release };
   }

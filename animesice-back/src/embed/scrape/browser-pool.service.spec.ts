@@ -251,6 +251,26 @@ describe('BrowserPool', () => {
     await pool.onModuleDestroy();
   });
 
+  it('fecha contexto automaticamente quando AbortSignal dispara', async () => {
+    const browser = makeBrowser();
+    mockedLaunch.mockResolvedValue(browser);
+    const { pool } = build();
+    const controller = new AbortController();
+
+    const acquired = await pool.acquireContext('abort-test', controller.signal);
+    expect(pool.getStats().activeContexts).toBe(1);
+
+    controller.abort(new Error('timeout'));
+    await new Promise((r) => setImmediate(r));
+    expect(acquired.context.close).toHaveBeenCalledTimes(1);
+    expect(pool.getStats().activeContexts).toBe(0);
+
+    await expect(
+      pool.acquireContext('already-aborted', controller.signal),
+    ).rejects.toThrow('timeout');
+    await pool.onModuleDestroy();
+  });
+
   it('respeita cooldown entre reciclagens', async () => {
     const first = makeBrowser();
     const second = makeBrowser();

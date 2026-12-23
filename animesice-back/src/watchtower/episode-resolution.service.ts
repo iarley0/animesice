@@ -16,7 +16,11 @@ import { ScrapeService } from '@/embed/scrape/scrape.service';
 import { NotificationService } from '@/notification/notification.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { HealthMonitor } from './health-monitor.service';
-import { SOURCE_IDS, sourceEpisodeUrlVariants } from './watchtower.types';
+import {
+  SOURCE_IDS,
+  sourceEpisodeUrlVariants,
+  sourceIdFromEpisodeUrl,
+} from './watchtower.types';
 
 const UA =
   'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
@@ -64,6 +68,7 @@ export interface ResolveAndPublishInput {
   rustFallbackUrl?: string;
   rustFallbackSourceId?: string;
   mode?: 'extract' | 'repair';
+  signal?: AbortSignal;
 }
 
 @Injectable()
@@ -174,6 +179,7 @@ export class EpisodeResolution {
               input.rustFallbackUrl,
               input.rustFallbackSourceId,
               anime.audio,
+              ...(input.signal ? [input.signal] : []),
             )
           : await this.extract(
               anime.slug,
@@ -181,6 +187,7 @@ export class EpisodeResolution {
               season,
               episode.embedUrl ?? undefined,
               anime.audio,
+              ...(input.signal ? [input.signal] : []),
             );
       if (candidates.length === 0) {
         await this.unpublishIfFullyBroken(anime.id);
@@ -248,6 +255,7 @@ export class EpisodeResolution {
       season,
       input.episodeUrl,
       anime.audio,
+      input.signal,
     );
     if (candidates.length === 0) {
       await this.markEpisodeBrokenIfAny(anime.id, season, input.episodeNumber);
@@ -314,6 +322,7 @@ export class EpisodeResolution {
     episodeNumber: number,
     season: number = 1,
     episodeUrl?: string,
+    signal?: AbortSignal,
   ): Promise<SourceCandidate[]> {
     const order = await this.health.rankedSources();
     const out: SourceCandidate[] = [];
@@ -338,7 +347,7 @@ export class EpisodeResolution {
         !explicitConflict &&
         !(await this.health.isDisabled(explicit.sourceId))
       ) {
-        const status = await this.probeExists(explicit.url);
+        const status = await this.probeExists(explicit.url, signal);
         if (status !== 'missing') out.push(explicit);
       }
     }
@@ -383,7 +392,7 @@ export class EpisodeResolution {
           );
           continue;
         }
-        const status = await this.probeExists(url);
+        const status = await this.probeExists(url, signal);
         if (status === 'ok') ok.push({ sourceId, url });
         else if (status === 'blocked') blocked.push({ sourceId, url });
         else if (status === 'inconclusive')
@@ -432,12 +441,14 @@ export class EpisodeResolution {
     season: number = 1,
     episodeUrl?: string,
     audio?: AudioType,
+    signal?: AbortSignal,
   ): Promise<ExtractResult> {
     const candidates = await this.candidates(
       animeSlug,
       episodeNumber,
       season,
       episodeUrl,
+      signal,
     );
     if (candidates.length === 0) {
       return { candidates: [], triedSources: [] };
@@ -447,6 +458,7 @@ export class EpisodeResolution {
     const tried: string[] = [];
 
     for (const c of candidates) {
+      if (signal?.aborted) break;
       tried.push(c.sourceId);
       try {
         const result = await this.scrape.scrapeEpisodeVideo(
@@ -455,6 +467,7 @@ export class EpisodeResolution {
           false,
           false,
           audio,
+          signal,
         );
         const videoUrl = result.videos[0];
         if (!videoUrl) continue;
@@ -483,6 +496,7 @@ export class EpisodeResolution {
     pageUrl: string,
     expectedSourceId: string,
     audio?: AudioType,
+    signal?: AbortSignal,
   ): Promise<ExtractResult> {
     const candidate = this.exactCandidate(pageUrl, expectedSourceId);
     if (!candidate || candidate.sourceId !== sourceId) {
@@ -494,6 +508,7 @@ export class EpisodeResolution {
       false,
       false,
       audio,
+      signal,
     );
     return {
       candidates: result.videos.map((videoUrl) => ({
@@ -723,32 +738,25 @@ export class EpisodeResolution {
   }
 
   private explicitCandidate(episodeUrl: string): SourceCandidate | null {
-    const lower = episodeUrl.toLowerCase();
-    if (/meusanimes\.blog|meusdoramas\.club/i.test(lower)) {
-      return { sourceId: 'meusanimes', url: episodeUrl };
-    }
-    if (/animefire\.io/i.test(lower)) {
-      return { sourceId: 'animefire', url: episodeUrl };
-    }
-    if (/animesonlinecc\.to|animesonline\.cloud/i.test(lower)) {
-      return { sourceId: 'animesonline', url: episodeUrl };
-    }
-    if (/animesdigital\.org/i.test(lower)) {
-      return { sourceId: 'animesdigital', url: episodeUrl };
-    }
-    if (/topanimes\.net/i.test(lower)) {
-      return { sourceId: 'topanimes', url: episodeUrl };
-    }
-    if (/animesorion\.cc|animexhd\.xyz/i.test(lower)) {
-      return { sourceId: 'animesorion', url: episodeUrl };
-    }
-    return null;
+    const sourceId = sourceIdFromEpisodeUrl(episodeUrl);
+    return sourceId ? { sourceId, url: episodeUrl } : null;
   }
 
-  private async probeExists(url: string): Promise<ProbeStatus> {
+  private async probeExists(
+    url: string,
+    signal?: AbortSignal,
+  ): Promise<ProbeStatus> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const onExternalAbort = () => controller.abort(signal?.reason);
+    if (signal) {
+      if (signal.aborted) {
+        clearTimeout(timer);
+        return 'inconclusive';
+      }
+      signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
     try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 5000);
       const res = await fetch(url, {
         method: 'GET',
         headers: {
@@ -759,7 +767,6 @@ export class EpisodeResolution {
         redirect: 'follow',
         signal: controller.signal,
       });
-      clearTimeout(timer);
       await res.body?.cancel();
 
       if (res.status >= 200 && res.status < 400) return 'ok';
@@ -767,6 +774,9 @@ export class EpisodeResolution {
       return 'blocked';
     } catch {
       return 'inconclusive';
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onExternalAbort);
     }
   }
 }

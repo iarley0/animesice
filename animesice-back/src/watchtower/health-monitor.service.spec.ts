@@ -148,18 +148,43 @@ describe('HealthMonitor', () => {
     expect(row.disabled).toBe(true);
   });
 
-  it('403 em episódio com site no ar NÃO desabilita a fonte', async () => {
+  it('403 isolados (<20) com site no ar NÃO desabilitam, mas >=20 falhas de EXTRACTION abrem o circuito', async () => {
     health.probeUp = jest.fn(async () => true);
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 10; i++) {
+      await health.recordFailure('meusanimes', {
+        kind: 'AVAILABILITY',
+        error: 'https://meusanimes.blog/e/x/ retornou 403',
+      });
+    }
+    expect(mock.store.get('meusanimes').disabled).toBeFalsy();
+    expect(mock.store.get('meusanimes').consecutiveFailures).toBe(0);
+
+    for (let i = 0; i < 10; i++) {
       await health.recordFailure('meusanimes', {
         kind: 'AVAILABILITY',
         error: 'https://meusanimes.blog/e/x/ retornou 403',
       });
     }
     const row = mock.store.get('meusanimes');
-    expect(row.disabled).toBeFalsy();
-    expect(row.consecutiveFailures).toBe(0);
+    expect(row.disabled).toBe(true);
+    expect(row.lastFailureKind).toBe('EXTRACTION');
     expect(row.failureCount).toBe(20);
+  });
+
+  it('fonte desabilitada por EXTRACTION usa cooldown de 1h', async () => {
+    mock.store.set('meusanimes', {
+      sourceId: 'meusanimes',
+      disabled: true,
+      disabledByAdmin: false,
+      lastFailureKind: 'EXTRACTION',
+      lastFailureAt: new Date(Date.now() - 45 * 60_000),
+    });
+    expect(await health.isDisabled('meusanimes')).toBe(true);
+
+    mock.store.get('meusanimes').lastFailureAt = new Date(
+      Date.now() - 61 * 60_000,
+    );
+    expect(await health.isDisabled('meusanimes')).toBe(false);
   });
 
   it('probe da home roda no máximo 1 vez por TTL em rajada de falhas', async () => {

@@ -12,6 +12,10 @@ function makeMocks() {
       claimBatch: jest.fn(async () => []),
       reapStale: jest.fn(async () => 0),
       enqueue: jest.fn(async () => undefined),
+      cleanupOldJobs: jest.fn(async () => ({
+        deletedDone: 0,
+        deletedDead: 0,
+      })),
     },
     worker: {
       process: jest.fn(async () => undefined),
@@ -192,10 +196,42 @@ describe('WatchtowerScheduler', () => {
     expect(m.worker.process).toHaveBeenCalledTimes(4);
     expect(m.worker.process).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'CHECK_RELEASES' }),
+      expect.any(AbortSignal),
     );
     expect(m.worker.process).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'SCAN_CATALOG' }),
+      expect.any(AbortSignal),
     );
+  });
+
+  it('cleanupJobs delega para jobs.cleanupOldJobs quando habilitado', async () => {
+    process.env.WATCHTOWER_ENABLED = 'true';
+    await scheduler.cleanupJobs();
+    expect(m.jobs.cleanupOldJobs).toHaveBeenCalledTimes(1);
+  });
+
+  it('tick libera slot individualmente sem esperar job lento', async () => {
+    process.env.WATCHTOWER_ENABLED = 'true';
+    let releaseSlow: () => void = () => {};
+    m.worker.process.mockImplementation((async (job: any) => {
+      if (job.id === 'slow') {
+        await new Promise<void>((r) => {
+          releaseSlow = r;
+        });
+      }
+    }) as any);
+    m.jobs.claimBatch.mockResolvedValueOnce([
+      { id: 'slow', type: 'EXTRACT_EPISODE', payload: {}, status: 'RUNNING' },
+      { id: 'fast', type: 'EXTRACT_EPISODE', payload: {}, status: 'RUNNING' },
+    ] as any);
+
+    await scheduler.tick();
+    await new Promise((r) => setImmediate(r));
+    expect((scheduler as any).activeSlots.size).toBe(1);
+
+    releaseSlow();
+    await new Promise((r) => setImmediate(r));
+    expect((scheduler as any).activeSlots.size).toBe(0);
   });
 
   it('tick não espera jobs de descoberta lentos', async () => {

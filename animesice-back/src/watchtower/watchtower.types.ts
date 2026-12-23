@@ -55,34 +55,36 @@ export type JobStatus = (typeof JOB_STATUS)[keyof typeof JOB_STATUS];
 
 /** Prioridades (menor = mais urgente).
  *
- * Releases e sincronizações ficam à frente do backfill. Reparos antigos rodam
- * depois de extrações e scans, sem impedir a fila de recuperar a cobertura.
+ * Faixas isoladas:
+ *  - <= 20: ações manuais urgentes
+ *  - 40..50: lançamentos (CHECK_RELEASES, EXTRACT_NEW)
+ *  - 60..75: descoberta e controle de catálogo
+ *  - >= 85: backfill, validações, reparos e enriquecimento (nunca furam fila)
  */
 export const PRIORITY = {
-  /** Novo episódio de anime em lançamento — o mais urgente */
+  /** Ação manual urgente do admin — fura tudo. */
+  MANUAL_URGENT: 10,
+  /** Novo episódio de anime em lançamento — o mais urgente automático. */
   CHECK_RELEASES: 40,
-  /** Reparos antigos ficam atrás de releases, extrações e descoberta de catálogo. */
-  REPAIR: 130,
-  GAP_CHECK: 60,
   /** Extração de episódio NOVO vinda do ReleaseMonitor. */
+  EXTRACT_NEW: 45,
+  GAP_CHECK: 60,
   DISCOVER_SEASON: 65,
   SYNC_AIRING: 70,
-  EXTRACT_NEW: 80,
+  /** SCAN_CATALOG de anime em lançamento ou com catálogo mapeado.
+   *  Fura a fila de backfill: é o único caminho pra DESCOBRIR episódio novo.
+   *  Custo: 1 GET por anime. */
+  SCAN_CATALOG: 75,
   VALIDATE: 90,
   EXTRACT: 100,
   /** Backfill de redundância fica atrás das extrações normais. */
   SOURCE_BACKFILL: 105,
-  /** Sync de horários de exibição (SYNC_SCHEDULES) — backfill leve, atrás de
-   * descobertas e releases (episódios novos têm prioridade de fila). */
+  /** Sync de horários de exibição (SYNC_SCHEDULES) — backfill leve. */
   SYNC_SCHEDULES: 120,
+  /** Reparos antigos ficam atrás de releases, extrações e descoberta de catálogo. */
+  REPAIR: 130,
   /** Backfill de anilistId/metadados — ainda menos urgente (só enriquece catálogo). */
   BACKFILL_ANILIST: 180,
-  /** SCAN_CATALOG de anime em lançamento ou com catálogo mapeado.
-   *  Fura a fila de backfill: é o único caminho pra DESCOBRIR episódio novo
-   *  (catálogo mapeado não tem template de URL por slug), e atrás de
-   *  EXTRACT/REPAIR o anime em lançamento fica semanas sem episódio.
-   *  Custo: 1 GET por anime. */
-  SCAN_CATALOG: 75,
 } as const;
 
 /* ---------------------------------------------------------------------------
@@ -102,9 +104,9 @@ export const PRIORITY_SLUGS: string[] = [
   'inazuma-eleven',
 ];
 
-/** Prioridade urgente p/ jobs desses slugs (acima de todo backfill, mas
- * abaixo do CHECK_RELEASES de controle p/ não famintar releases novos). */
-export const PRIORITY_BOOST = 45;
+/** Prioridade p/ backfill de slugs prioritários (acima do backfill normal
+ * >= 100, mas ainda >= 85 p/ nunca ultrapassar lançamentos ou ações manuais). */
+export const PRIORITY_BOOST = 85;
 
 /** true se o slug pertence a um anime da lista prioritária (ou sibling/dublado). */
 export function isBoostedSlug(slug: string | null | undefined): boolean {
@@ -150,6 +152,19 @@ export function extractJobKey(
   episodeNumber: number,
 ): string {
   return `extract:${animeId}:${season}:${episodeNumber}`;
+}
+
+/** Mapeia URL de episódio para o sourceId canônico (ou null se desconhecido). */
+export function sourceIdFromEpisodeUrl(episodeUrl: string): string | null {
+  const lower = episodeUrl.toLowerCase();
+  if (/meusanimes\.blog|meusdoramas\.club/i.test(lower)) return 'meusanimes';
+  if (/animefire\.io/i.test(lower)) return 'animefire';
+  if (/animesonlinecc\.to|animesonline\.cloud/i.test(lower))
+    return 'animesonline';
+  if (/animesdigital\.org/i.test(lower)) return 'animesdigital';
+  if (/topanimes\.net/i.test(lower)) return 'topanimes';
+  if (/animesorion\.cc|animexhd\.xyz/i.test(lower)) return 'animesorion';
+  return null;
 }
 
 /** Template de URL de episódio por fonte. */

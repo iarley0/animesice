@@ -286,7 +286,7 @@ describe('JobsService', () => {
     expect(mock.$queryRaw).not.toHaveBeenCalled();
   });
 
-  it('claimBatch reserva controles e scans e envelhece o restante', async () => {
+  it('claimBatch reserva controles, urgentes e no máximo 1 scan sem aging', async () => {
     await svc.enqueue({
       type: 'SCAN_CATALOG',
       dedupeKey: 'scan:aged',
@@ -294,29 +294,26 @@ describe('JobsService', () => {
       priority: 75,
     });
 
-    // O critério de ordenação É o comportamento: sem aging, um backlog de
-    // REPAIR_EPISODE que se reenfileira mantém SCAN_CATALOG (único caminho pra
-    // descobrir episódio novo) semanas parado — foi o que segurou o eps 4/5 do
-    // JoJo por 2 semanas. Aging reduz a prioridade efetiva em 1 ponto por dia vencido.
     await svc.claimBatch(6);
     const call = mock.$queryRaw.mock.calls.find(([strings]) =>
       strings.join(' ').includes('candidates AS'),
     );
     const sql = call![0].join(' ');
     expect(sql).toContain('control_candidates AS');
+    expect(sql).toContain('urgent_candidates AS');
     expect(sql).toContain('catalog_candidates AS');
+    expect(sql).toContain('"priority" <= 50');
     expect(sql).toContain('"type" NOT IN (');
-    expect(sql).toMatch(/GREATEST\(/);
-    expect(sql).toMatch(/NOW\(\) - "nextRunAt"/);
-    expect(sql).toMatch(
-      /EXTRACT\(EPOCH FROM \(NOW\(\) - "nextRunAt"\)\) \/ 86400/,
+    expect(sql).not.toMatch(/EXTRACT\(EPOCH FROM \(NOW\(\) - "nextRunAt"\)\)/);
+    expect(sql).toContain(
+      'ORDER BY "priority" ASC, "nextRunAt" ASC, "createdAt" ASC',
     );
   });
 
-  it('claimBatch limita scans ao espaço restante da concorrência global', async () => {
-    mock.watchtowerJob.count.mockResolvedValueOnce(2);
+  it('claimBatch limita scans a no máximo 1 por batch e 0 quando já há 1 rodando', async () => {
+    mock.watchtowerJob.count.mockResolvedValueOnce(1);
 
-    await svc.claimBatch(2);
+    await svc.claimBatch(4);
 
     expect(mock.watchtowerJob.count).toHaveBeenCalledWith({
       where: { type: 'SCAN_CATALOG', status: 'RUNNING' },
@@ -325,6 +322,164 @@ describe('JobsService', () => {
       strings.join(' ').includes('catalog_candidates AS'),
     );
     expect(call?.slice(1)).toContain(0);
+  });
+
+  it('enqueue não ressuscita job DEAD recente sem force', async () => {
+    const id = 'dead-1';
+    mock.store.set(id, {
+      id,
+      type: 'EXTRACT_EPISODE',
+      dedupeKey: 'extract:dead:recent',
+      payload: {},
+      status: 'DEAD',
+      priority: 100,
+      attempts: 3,
+      maxAttempts: 3,
+      updatedAt: new Date(Date.now() - 2 * 24 * 60 * 60_000),
+    });
+
+    await svc.enqueue({
+      type: 'EXTRACT_EPISODE',
+      dedupeKey: 'extract:dead:recent',
+      payload: {},
+    });
+    expect(mock.store.get(id).status).toBe('DEAD');
+
+    await svc.enqueue({
+      type: 'EXTRACT_EPISODE',
+      dedupeKey: 'extract:dead:recent',
+      payload: {},
+      force: true,
+    });
+    expect(mock.store.get(id).status).toBe('PENDING');
+  });
+
+  it('enqueue respeita cooldown de SCAN_CATALOG DONE (6h LANCAMENTO, 7d FINALIZADO)', async () => {
+    mock.store.set('s-air', {
+      id: 's-air',
+      type: 'SCAN_CATALOG',
+      dedupeKey: 'scan-catalog:air',
+      payload: { status: 'LANCAMENTO' },
+      status: 'DONE',
+      priority: 75,
+      updatedAt: new Date(Date.now() - 2 * 60 * 60_000),
+    });
+    await svc.enqueue({
+      type: 'SCAN_CATALOG',
+      dedupeKey: 'scan-catalog:air',
+      payload: { status: 'LANCAMENTO' },
+      priority: 75,
+    });
+    expect(mock.store.get('s-air').status).toBe('DONE');
+
+    mock.store.get('s-air').updatedAt = new Date(Date.now() - 7 * 60 * 60_000);
+    await svc.enqueue({
+      type: 'SCAN_CATALOG',
+      dedupeKey: 'scan-catalog:air',
+      payload: { status: 'LANCAMENTO' },
+      priority: 75,
+    });
+    expect(mock.store.get('s-air').status).toBe('PENDING');
+  });
+
+  it('enqueue define maxAttempts=3 para backfill EXTRACT_EPISODE e 5 para EXTRACT_NEW', async () => {
+    await svc.enqueue({
+      type: 'EXTRACT_EPISODE',
+      dedupeKey: 'extract:backfill:1',
+      payload: {},
+      priority: 100,
+    });
+    await svc.enqueue({
+      type: 'EXTRACT_EPISODE',
+      dedupeKey: 'extract:new:1',
+      payload: {},
+      priority: 45,
+    });
+    const rows = [...mock.store.values()];
+    expect(
+      rows.find((r) => r.dedupeKey === 'extract:backfill:1').maxAttempts,
+    ).toBe(3);
+    expect(rows.find((r) => r.dedupeKey === 'extract:new:1').maxAttempts).toBe(
+      5,
+    );
+  });
+
+  it('enqueue aplica teto de backlog para backfill e libera urgentes (<=50)', async () => {
+    const prev = process.env.WT_EXTRACT_MAX_PENDING;
+    process.env.WT_EXTRACT_MAX_PENDING = '10';
+    try {
+      mock.watchtowerJob.count.mockResolvedValue(10);
+      await svc.enqueue({
+        type: 'EXTRACT_EPISODE',
+        dedupeKey: 'extract:capped',
+        payload: {},
+        priority: 100,
+      });
+      expect(mock.store.size).toBe(0);
+
+      await svc.enqueue({
+        type: 'EXTRACT_EPISODE',
+        dedupeKey: 'extract:urgent',
+        payload: {},
+        priority: 45,
+      });
+      expect(mock.store.size).toBe(1);
+    } finally {
+      if (prev === undefined) delete process.env.WT_EXTRACT_MAX_PENDING;
+      else process.env.WT_EXTRACT_MAX_PENDING = prev;
+    }
+  });
+
+  it('enqueue rejeita EXTRACT_EPISODE de fonte desabilitada ou ep > episodeCount+2 em FINALIZADO', async () => {
+    const health = { isDisabled: jest.fn(async () => true) };
+    const prismaWithAnime = {
+      ...mock,
+      anime: {
+        findUnique: jest.fn(async () => ({
+          status: 'FINALIZADO',
+          episodeCount: 12,
+        })),
+      },
+    };
+    const guarded = new JobsService(prismaWithAnime as any, health as any);
+
+    await guarded.enqueue({
+      type: 'EXTRACT_EPISODE',
+      dedupeKey: 'extract:disabled-src',
+      payload: {
+        animeId: 'a1',
+        episodeNumber: 1,
+        episodeUrl: 'https://meusanimes.blog/e/x-episodio-1/',
+      },
+    });
+    expect(mock.store.size).toBe(0);
+
+    health.isDisabled.mockResolvedValue(false);
+    await guarded.enqueue({
+      type: 'EXTRACT_EPISODE',
+      dedupeKey: 'extract:too-high',
+      payload: { animeId: 'a1', episodeNumber: 15 },
+    });
+    expect(mock.store.size).toBe(0);
+  });
+
+  it('cleanupOldJobs remove DONE > 3d e DEAD > 14d', async () => {
+    const deleteMany = jest.fn(async () => ({ count: 4 }));
+    (mock.watchtowerJob as any).deleteMany = deleteMany;
+
+    const res = await svc.cleanupOldJobs();
+    expect(res).toEqual({ deletedDone: 4, deletedDead: 4 });
+    expect(deleteMany).toHaveBeenCalledTimes(2);
+    expect(deleteMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ status: 'DONE' }),
+      }),
+    );
+    expect(deleteMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ status: 'DEAD' }),
+      }),
+    );
   });
 
   it('complete marca DONE e limpa lock', async () => {

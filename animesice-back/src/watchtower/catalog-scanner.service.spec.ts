@@ -126,12 +126,12 @@ describe('CatalogScanner', () => {
       const result = await scanner.scanAll();
       expect(result.scanned).toBe(1);
       expect(result.enqueued).toBe(1);
-      expect(m.jobs.enqueue).toHaveBeenCalledWith(
+      expect(m.jobs.enqueueMany).toHaveBeenCalledWith([
         expect.objectContaining({
           type: JOB_TYPE.SCAN_CATALOG,
-          payload: { animeId: 'a1', slug: 'anime-1' },
+          payload: expect.objectContaining({ animeId: 'a1', slug: 'anime-1' }),
         }),
-      );
+      ]);
     });
 
     it('pula animes com episódios completos sem force', async () => {
@@ -217,18 +217,20 @@ describe('CatalogScanner', () => {
       try {
         const result = await scanner.scanAll(false);
         expect(result).toEqual({ scanned: 2, enqueued: 2 });
-        expect(m.jobs.enqueue).toHaveBeenNthCalledWith(
-          1,
+        expect(m.jobs.enqueueMany).toHaveBeenCalledWith([
           expect.objectContaining({
-            payload: { animeId: 'complete', slug: 'complete' },
+            payload: expect.objectContaining({
+              animeId: 'complete',
+              slug: 'complete',
+            }),
           }),
-        );
-        expect(m.jobs.enqueue).toHaveBeenNthCalledWith(
-          2,
           expect.objectContaining({
-            payload: { animeId: 'unknown', slug: 'unknown' },
+            payload: expect.objectContaining({
+              animeId: 'unknown',
+              slug: 'unknown',
+            }),
           }),
-        );
+        ]);
       } finally {
         if (previous === undefined) delete process.env.ANIMESDIGITAL_ENABLED;
         else process.env.ANIMESDIGITAL_ENABLED = previous;
@@ -388,7 +390,7 @@ describe('CatalogScanner', () => {
       const result = await scanner.processScanCatalog('a1', 'test');
       expect(result.found).toBe(2);
       expect(result.missing).toBe(1);
-      expect(m.jobs.enqueue).toHaveBeenCalledTimes(1);
+      expect(m.jobs.enqueueMany).toHaveBeenCalledTimes(1);
     });
 
     it('meusanimes: externalKey é o slug da página de catálogo que respondeu', async () => {
@@ -445,13 +447,15 @@ describe('CatalogScanner', () => {
           }),
         }),
       );
-      expect(m.jobs.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({
-          payload: expect.objectContaining({
-            episodeNumber: 1,
-            episodeUrl: 'https://animesdigital.org/video/a/139003',
+      expect(m.jobs.enqueueMany).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          expect.objectContaining({
+            payload: expect.objectContaining({
+              episodeNumber: 1,
+              episodeUrl: 'https://animesdigital.org/video/a/139003',
+            }),
           }),
-        }),
+        ]),
       );
     });
 
@@ -889,13 +893,13 @@ describe('CatalogScanner', () => {
           }),
         }),
       );
-      expect(m.jobs.enqueue).toHaveBeenCalledWith(
+      expect(m.jobs.enqueueMany).toHaveBeenCalledWith([
         expect.objectContaining({
           payload: expect.objectContaining({
             episodeUrl: 'https://animesdigital.org/video/a/139003',
           }),
         }),
-      );
+      ]);
     });
   });
   describe('topanimes', () => {
@@ -999,14 +1003,14 @@ describe('CatalogScanner', () => {
           }),
         }),
       );
-      expect(m.jobs.enqueue).toHaveBeenCalledWith(
+      expect(m.jobs.enqueueMany).toHaveBeenCalledWith([
         expect.objectContaining({
           payload: expect.objectContaining({
             episodeUrl:
               'https://topanimes.net/episodio/avatar-seven-havens-episodio-1/',
           }),
         }),
-      );
+      ]);
     });
 
     it('reescaneia animes com mapeamento no topanimes mesmo completos', async () => {
@@ -1188,19 +1192,21 @@ describe('CatalogScanner', () => {
         ],
       });
       expect(create).not.toHaveBeenCalled();
-      expect(m.jobs.enqueue).toHaveBeenCalledTimes(1);
-      expect(m.jobs.enqueue).toHaveBeenCalledWith({
-        type: JOB_TYPE.EXTRACT_EPISODE,
-        dedupeKey: extractJobKey('chosen', 1, 2),
-        priority: PRIORITY.EXTRACT,
-        payload: {
-          animeId: 'chosen',
-          slug: 'chosen-slug',
-          episodeNumber: 2,
-          season: 1,
-          episodeUrl: 'https://meusanimes.blog/e/2/',
+      expect(m.jobs.enqueueMany).toHaveBeenCalledTimes(1);
+      expect(m.jobs.enqueueMany).toHaveBeenCalledWith([
+        {
+          type: JOB_TYPE.EXTRACT_EPISODE,
+          dedupeKey: extractJobKey('chosen', 1, 2),
+          priority: PRIORITY.EXTRACT,
+          payload: {
+            animeId: 'chosen',
+            slug: 'chosen-slug',
+            episodeNumber: 2,
+            season: 1,
+            episodeUrl: 'https://meusanimes.blog/e/2/',
+          },
         },
-      });
+      ]);
     });
 
     it('não cria duplicata e enfileira reconciliationReview quando há anilistIds conflitantes', async () => {
@@ -1405,7 +1411,7 @@ describe('CatalogScanner', () => {
       expect(reviewFindFirst).not.toHaveBeenCalled();
       expect(reviewCreate).not.toHaveBeenCalled();
       expect(reviewUpdate).not.toHaveBeenCalled();
-      expect(m.jobs.enqueue).toHaveBeenCalledWith(
+      expect(m.jobs.enqueueMany).toHaveBeenCalledWith([
         expect.objectContaining({
           payload: expect.objectContaining({
             animeId: 'cand-anilist',
@@ -1413,7 +1419,7 @@ describe('CatalogScanner', () => {
             episodeNumber: 1,
           }),
         }),
-      );
+      ]);
     });
 
     it('não reutiliza sibling de áudio diferente no fallback de slug (dublado vs legendado)', async () => {

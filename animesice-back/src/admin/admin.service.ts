@@ -28,6 +28,7 @@ import {
 import { audioTypeFromTitle } from '@/common/anime-audio';
 import { normalizeAnimeTitle } from '@/common/anime-title';
 import { CreateExternalAnimeDto } from '@/admin/dto/create-external-anime.dto';
+import { extractJobKey, JOB_TYPE } from '@/watchtower/watchtower.types';
 import {
   CreateProfileBackgroundDto,
   UpdateProfileBackgroundDto,
@@ -514,7 +515,8 @@ export class AdminService {
     const CLEARABLE_EP = [
       'title',
       'videoUrl',
-      'thumbnail',
+      'embedUrl',
+      'thumbnailUrl',
       'duration',
     ] as const;
     const data: Prisma.EpisodeUpdateInput = Object.fromEntries(
@@ -525,10 +527,44 @@ export class AdminService {
           : v,
       ]),
     );
-    return this.prisma.episode.update({
+    const hasMediaUrl =
+      (typeof dto.videoUrl === 'string' && dto.videoUrl.trim().length > 0) ||
+      (typeof dto.embedUrl === 'string' && dto.embedUrl.trim().length > 0);
+    if (hasMediaUrl) {
+      data.videoBroken = false;
+      data.videoCheckedAt = new Date();
+    }
+    const updated = await this.prisma.episode.update({
       where: { id: episode.id },
       data,
     });
+    if (hasMediaUrl) {
+      await this.prisma.anime.updateMany?.({
+        where: { id: anime.id, catalogUnpublished: true },
+        data: {
+          published: true,
+          catalogUnpublished: false,
+          catalogAbsentChecks: 0,
+          catalogAbsenceCheckedAt: null,
+        },
+      });
+      const repairKey = `repair:${anime.id}:${season}:${number}`;
+      const extractKey = extractJobKey(anime.id, season, number);
+      await this.prisma.watchtowerJob?.updateMany?.({
+        where: {
+          type: { in: [JOB_TYPE.REPAIR_EPISODE, JOB_TYPE.EXTRACT_EPISODE] },
+          dedupeKey: { in: [repairKey, extractKey] },
+          status: { in: ['PENDING', 'DEAD'] },
+        },
+        data: {
+          status: 'DONE',
+          lockedBy: null,
+          lockedAt: null,
+          lastError: null,
+        },
+      });
+    }
+    return updated;
   }
 
   async deleteEpisode(slug: string, number: number, season: number = 1) {
