@@ -553,6 +553,7 @@ describe('MangaSeedService & Watchtower manga sync (e2e)', () => {
       const loggerSpy = jest.spyOn(Logger.prototype, 'log');
       const errSpy1 = jest.spyOn(console, 'error').mockImplementation(() => {});
       const firstCall = syncSpy.mock.calls.length;
+      const firstSeedCall = seedRunSpy.mock.calls.length;
       const firstBoot = await createIsolatedWatchtower();
       let seededCounts: {
         mangaCount: number;
@@ -565,8 +566,7 @@ describe('MangaSeedService & Watchtower manga sync (e2e)', () => {
         );
         expect(firstBootCall).toBeGreaterThanOrEqual(firstCall);
         const bootStatus = await syncSpy.mock.results[firstBootCall]!.value;
-        const seedCall = seedRunSpy.mock.calls.length - 1;
-        const bootSummary = await seedRunSpy.mock.results[seedCall]!.value;
+        const bootSummary = await seedRunSpy.mock.results[firstSeedCall]!.value;
         expect(bootSummary.failures).toEqual([]);
         expect(bootStatus.lastResult).toEqual({
           imported: bootSummary.imported,
@@ -616,6 +616,7 @@ describe('MangaSeedService & Watchtower manga sync (e2e)', () => {
       process.env.WATCHTOWER_ENABLED = 'false';
       const errSpy2 = jest.spyOn(console, 'error').mockImplementation(() => {});
       const secondCall = syncSpy.mock.calls.length;
+      const secondSeedCall = seedRunSpy.mock.calls.length;
       const secondBoot = await createIsolatedWatchtower();
       try {
         const secondBootCall = syncSpy.mock.calls.findIndex(
@@ -624,7 +625,6 @@ describe('MangaSeedService & Watchtower manga sync (e2e)', () => {
         expect(secondBootCall).toBeGreaterThanOrEqual(secondCall);
         const secondBootStatus =
           await syncSpy.mock.results[secondBootCall]!.value;
-        const secondSeedCall = seedRunSpy.mock.calls.length - 1;
         const secondBootSummary =
           await seedRunSpy.mock.results[secondSeedCall]!.value;
         expect(secondBootSummary.failures).toEqual([]);
