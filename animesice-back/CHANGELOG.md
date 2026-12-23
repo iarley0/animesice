@@ -1,3 +1,10 @@
+## [1.82.1](https://github.com/iarley0/animesice/compare/back-v1.82.0...back-v1.82.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **docker:** copy catalog-search-napi package into production stage ([cb085d3](https://github.com/iarley0/animesice/commit/cb085d3d241b412e77f857fc1f09f2eb114e700e))
+
 # [1.82.0](https://github.com/iarley0/animesice/compare/back-v1.81.0...back-v1.82.0) (2026-12-23)
 
 
