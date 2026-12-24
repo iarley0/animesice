@@ -7,6 +7,7 @@ import { PrismaService } from '@/prisma/prisma.service';
 import { SeasonsService } from '@/seasons/seasons.service';
 import { RatingService } from '@/rating/rating.service';
 import { CommunityService } from '@/community/community.service';
+import { CommunityListsService } from '@/community-lists/community-lists.service';
 
 describe('Seasons & XP Anti-Cheat (e2e)', () => {
   let app: INestApplication;
@@ -14,6 +15,7 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
   let seasonsService: SeasonsService;
   let ratingService: RatingService;
   let communityService: CommunityService;
+  let communityListsService: CommunityListsService;
   const userId = 'e2e-seasons-user-1';
   const otherUserId = 'e2e-seasons-user-2';
   const animeId = 'e2e-seasons-anime-1';
@@ -34,6 +36,7 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
     seasonsService = app.get(SeasonsService);
     ratingService = app.get(RatingService);
     communityService = app.get(CommunityService);
+    communityListsService = app.get(CommunityListsService);
 
     for (const [id, email, userName] of [
       [userId, 'seasons-e2e@example.com', 'seasons_e2e_user'],
@@ -90,6 +93,12 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
   });
 
   afterAll(async () => {
+    await prisma.communityListLike.deleteMany({
+      where: { userId: { in: [userId, otherUserId] } },
+    });
+    await prisma.communityList.deleteMany({
+      where: { ownerId: { in: [userId, otherUserId] } },
+    });
     await prisma.animeRequestVote.deleteMany({
       where: { requestId },
     });
@@ -161,13 +170,75 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
     expect(selfEntries).toHaveLength(0);
   });
 
+  it('awards XP once for CommunityList creation and unique received likes', async () => {
+    const list1 = await communityListsService.create(userId, {
+      title: 'Lista E2E Temporada',
+      isPublic: true,
+    });
+    // Delete & recreate with same title -> must not farm XP
+    await communityListsService.remove(userId, list1.slug);
+    const list2 = await communityListsService.create(userId, {
+      title: 'Lista E2E Temporada',
+      isPublic: true,
+    });
+
+    const listEntries = await prisma.xpLedger.findMany({
+      where: {
+        userId,
+        action: 'CommunityList',
+        source: 'lista e2e temporada',
+      },
+    });
+    expect(listEntries).toHaveLength(1);
+
+    // Self-like must not award XP
+    await communityListsService.toggleLike(userId, list2.slug);
+    const selfLikeEntries = await prisma.xpLedger.findMany({
+      where: {
+        userId,
+        action: 'CommunityListLike',
+        source: `${list2.id}:${userId}`,
+      },
+    });
+    expect(selfLikeEntries).toHaveLength(0);
+
+    // Like from another user awards owner once; toggle off/on must not farm
+    await communityListsService.toggleLike(otherUserId, list2.slug);
+    await communityListsService.toggleLike(otherUserId, list2.slug);
+    await communityListsService.toggleLike(otherUserId, list2.slug);
+    const likeEntries = await prisma.xpLedger.findMany({
+      where: {
+        userId,
+        action: 'CommunityListLike',
+        source: `${list2.id}:${otherUserId}`,
+      },
+    });
+    expect(likeEntries).toHaveLength(1);
+    expect(likeEntries[0]?.points).toBe(3);
+  });
+
+  it('awards XP once when an anime request is approved/completed', async () => {
+    await communityService.adminUpdateRequestStatus(requestId, 'COMPLETED');
+    await communityService.adminUpdateRequestStatus(requestId, 'RESOLVED');
+
+    const approvedEntries = await prisma.xpLedger.findMany({
+      where: {
+        userId: otherUserId,
+        action: 'AnimeRequestApproved',
+        source: requestId,
+      },
+    });
+    expect(approvedEntries).toHaveLength(1);
+    expect(approvedEntries[0]?.points).toBe(15);
+  });
+
   it('closes season idempotently and exposes legacy history', async () => {
     const close1 = await seasonsService.closeActiveSeason({
       seasonCode,
       nextSeasonCode: '2099-T2',
     });
     expect(close1.alreadyClosed).toBe(false);
-    expect(close1.badgesAwarded).toBe(1);
+    expect(close1.badgesAwarded).toBe(2);
 
     const close2 = await seasonsService.closeActiveSeason({
       seasonCode,

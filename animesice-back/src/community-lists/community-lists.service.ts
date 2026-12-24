@@ -5,9 +5,11 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
+import { SeasonsService } from '@/seasons/seasons.service';
 import {
   DEFAULT_PAGE,
   DEFAULT_PAGE_SIZE,
@@ -68,6 +70,7 @@ export class CommunityListsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
+    @Optional() private readonly seasons?: SeasonsService,
   ) {}
 
   private slugify(input: string): string {
@@ -130,7 +133,7 @@ export class CommunityListsService {
       .map((t) => t.trim().toLowerCase())
       .filter(Boolean)
       .slice(0, 10);
-    return this.prisma.communityList.create({
+    const created = await this.prisma.communityList.create({
       data: {
         slug,
         ownerId,
@@ -142,6 +145,16 @@ export class CommunityListsService {
       },
       select: LIST_PUBLIC_SELECT,
     });
+    if (created.isPublic) {
+      await this.seasons
+        ?.awardXp({
+          userId: ownerId,
+          action: 'CommunityList',
+          source: created.title.trim().toLowerCase(),
+        })
+        .catch(() => undefined);
+    }
+    return created;
   }
 
   async update(userId: string, slug: string, dto: UpdateCommunityListDto) {
@@ -164,11 +177,21 @@ export class CommunityListsService {
         .map((t) => t.trim().toLowerCase())
         .filter(Boolean)
         .slice(0, 10);
-    return this.prisma.communityList.update({
+    const updated = await this.prisma.communityList.update({
       where: { id: list.id },
       data,
       select: LIST_PUBLIC_SELECT,
     });
+    if (!list.isPublic && updated.isPublic) {
+      await this.seasons
+        ?.awardXp({
+          userId: list.ownerId,
+          action: 'CommunityList',
+          source: updated.title.trim().toLowerCase(),
+        })
+        .catch(() => undefined);
+    }
+    return updated;
   }
 
   async remove(userId: string, slug: string) {
@@ -576,7 +599,7 @@ export class CommunityListsService {
     if (!list.isPublic && !this.canEdit(list, userId))
       throw new NotFoundException('Lista não encontrada.');
     const key = { listId_userId: { listId: list.id, userId } };
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.communityListLike.findUnique({
         where: key,
         select: { listId: true },
@@ -597,6 +620,16 @@ export class CommunityListsService {
       });
       return { liked: !existing, likesCount };
     });
+    if (result.liked && list.isPublic && list.ownerId !== userId) {
+      await this.seasons
+        ?.awardXp({
+          userId: list.ownerId,
+          action: 'CommunityListLike',
+          source: `${list.id}:${userId}`,
+        })
+        .catch(() => undefined);
+    }
+    return result;
   }
 
   async likeList(userId: string, slug: string) {
@@ -604,7 +637,7 @@ export class CommunityListsService {
     if (!list.isPublic && !this.canEdit(list, userId))
       throw new NotFoundException('Lista não encontrada.');
     const key = { listId_userId: { listId: list.id, userId } };
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       await tx.communityListLike.upsert({
         where: key,
         create: { listId: list.id, userId },
@@ -615,6 +648,16 @@ export class CommunityListsService {
       });
       return { liked: true, likesCount };
     });
+    if (list.isPublic && list.ownerId !== userId) {
+      await this.seasons
+        ?.awardXp({
+          userId: list.ownerId,
+          action: 'CommunityListLike',
+          source: `${list.id}:${userId}`,
+        })
+        .catch(() => undefined);
+    }
+    return result;
   }
 
   async unlikeList(userId: string, slug: string) {

@@ -287,6 +287,13 @@ export class CommunityService {
           linkUrl: '/configuracoes#submission-' + updated.id,
         })
         .catch(() => undefined);
+      await this.seasons
+        ?.awardXp({
+          userId: updated.userId,
+          action: 'AnimeRequestApproved',
+          source: requestId,
+        })
+        .catch(() => undefined);
     }
     return updated;
   }

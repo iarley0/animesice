@@ -3,7 +3,13 @@ import { VipAvatarFrame, VipNameStyle } from '@/vip/vip.entitlement';
 export type XpCategory = 'CATALOG' | 'SOCIAL' | 'CURATION' | 'COMMUNITY';
 
 export type XpAction =
-  'Rating' | 'UserAnimeList' | 'Comment' | 'CommunityList' | 'AnimeRequestVote';
+  | 'Rating'
+  | 'UserAnimeList'
+  | 'Comment'
+  | 'CommunityList'
+  | 'CommunityListLike'
+  | 'AnimeRequestVote'
+  | 'AnimeRequestApproved';
 
 export type SeasonTier = 'Cristal' | 'Safira' | 'Aurora' | 'Lendário';
 
@@ -61,6 +67,15 @@ export const XP_ACTION_RULES: Readonly<Record<XpAction, XpActionRule>> = {
     dailyActionCap: 2,
     dedupeKey: 'userId:CommunityList:normalizedTitle',
   },
+  CommunityListLike: {
+    action: 'CommunityListLike',
+    category: 'CURATION',
+    label: 'Receber curtida em lista',
+    description: 'Receber curtida única de outro usuário em uma lista pública.',
+    points: 3,
+    dailyActionCap: 10,
+    dedupeKey: 'ownerId:CommunityListLike:listId:likerId',
+  },
   AnimeRequestVote: {
     action: 'AnimeRequestVote',
     category: 'COMMUNITY',
@@ -69,6 +84,15 @@ export const XP_ACTION_RULES: Readonly<Record<XpAction, XpActionRule>> = {
     points: 2,
     dailyActionCap: 5,
     dedupeKey: 'userId:AnimeRequestVote:requestId',
+  },
+  AnimeRequestApproved: {
+    action: 'AnimeRequestApproved',
+    category: 'COMMUNITY',
+    label: 'Ter pedido de anime atendido',
+    description: 'Quando um pedido de anime enviado é concluído ou resolvido.',
+    points: 15,
+    dailyActionCap: 2,
+    dedupeKey: 'userId:AnimeRequestApproved:requestId',
   },
 };
 
