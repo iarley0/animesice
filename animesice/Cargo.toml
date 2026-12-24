@@ -27,6 +27,3 @@ tracing-subscriber = { version = "0.3", features = ["json"] }
 unicode-normalization = "0.1"
 url = "2"
 v8 = "158.0.0"
-
-[profile.release]
-strip = true

@@ -1,0 +1,26 @@
+{
+  "name": "animesice-monolith",
+  "version": "1.41.0",
+  "private": true,
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "animesice",
+    "animesice-back"
+  ],
+  "scripts": {
+    "dev:web": "cd animesice && bun run dev",
+    "dev:server": "cd animesice-back && bun run start:dev",
+    "build": "cd animesice-back && bun run build && cd ../animesice && bun run build",
+    "build:web": "cd animesice && bun run build",
+    "build:server": "cd animesice-back && bun run build",
+    "lint": "cd animesice && bun run lint && cd ../animesice-back && bun run lint",
+    "format:check": "cd animesice-back && bunx prettier --check \"src/**/*.ts\" \"test/**/*.ts\"",
+    "typecheck": "cd animesice && bun run typecheck && cd ../animesice-back && bun run tsc --noEmit -p tsconfig.json",
+    "test:unit": "cd animesice-back && bun run test:unit",
+    "test:e2e": "cd animesice-back && bun run test:e2e",
+    "cargo:fmt": "cargo fmt --check",
+    "cargo:clippy": "cargo clippy -- -D warnings",
+    "cargo:test": "cargo test",
+    "cargo:check": "cargo check --locked --bins"
+  }
+}

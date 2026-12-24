@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const source = readFileSync(join(root, "src", "lib", "event-theme.ts"), "utf8");
+const source = readFileSync(join(root, "..", "src", "shared", "event-theme.ts"), "utf8");
 
 const endMatch = /BLOOD_WAR_END\s*=\s*new Date\((.+?)\)/.exec(source);
 if (!endMatch) {

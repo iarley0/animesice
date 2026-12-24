@@ -69,6 +69,6 @@ INCLUDE_LOCAL_API=1 \
 MOCK_BACKEND_PORT="$MOCK_BACKEND_PORT" \
 PUBLIC_SITE_URL="http://localhost:${E2E_APP_PORT}" \
 PUBLIC_API_URL="http://localhost:${MOCK_BACKEND_PORT}" \
-./target/release/animesice >"/tmp/rustjx-server-${E2E_APP_PORT}.log" 2>&1 &
+../target/release/animesice &
 rustjx_server_pid=$!
 wait "$rustjx_server_pid"

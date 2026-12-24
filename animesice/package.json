@@ -20,7 +20,7 @@
     "check:anime-aliases": "node --experimental-strip-types scripts/check-anime-aliases.mjs",
     "render:gacha": "node scripts/remotion/render-gacha.mjs",
     "predev": "bun run check:gacha-foils && bun run check:roll-anim-config && bun run check:roll-anim-source && bun run check:event-theme && bun run check:ampulheta",
-    "start": "./target/release/animesice",
+    "start": "../target/release/animesice",
     "test:e2e": "playwright test",
     "test:donations": "node scripts/test-donations-logic.mjs",
     "test:vip": "node scripts/test-vip-logic.mjs",

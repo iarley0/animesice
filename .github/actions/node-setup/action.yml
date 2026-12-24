@@ -1,5 +1,5 @@
-name: 'Setup Node.js & dependencies'
-description: 'Set up Node.js, install npm deps, and generate Prisma client.'
+name: 'Setup Node.js, Bun & workspace dependencies'
+description: 'Set up Node.js and Bun, install root Bun workspace deps, and generate Prisma client.'
 
 inputs:
   working-directory:
@@ -18,16 +18,25 @@ runs:
       uses: actions/setup-node@v4
       with:
         node-version-file: ${{ inputs.working-directory }}/.nvmrc
-        cache: 'npm'
-        cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
 
-    - name: Install dependencies (npm ci)
+    - name: Set up Bun
+      uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.4.5
+
+    - name: Cache Bun install cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.bun/install/cache
+        key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+        restore-keys: ${{ runner.os }}-bun-
+
+    - name: Install workspace dependencies (bun install --frozen-lockfile)
       shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      run: npm ci
+      run: bun install --frozen-lockfile
 
     - name: Generate Prisma client
       if: inputs.prisma-generate == 'true'
       shell: bash
       working-directory: ${{ inputs.working-directory }}
-      run: npx prisma generate
+      run: bun x prisma generate

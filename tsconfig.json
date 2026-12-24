@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "dom", "dom.iterable"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "resolveJsonModule": true,
+    "baseUrl": ".",
+    "paths": {
+      "@/shared/*": ["./src/shared/*"],
+      "@/server/*": ["./animesice-back/src/*"],
+      "@/web/*": ["./animesice/src/*"]
+    }
+  },
+  "include": ["src/shared/**/*.ts"],
+  "exclude": ["node_modules", "dist", "target"]
+}
