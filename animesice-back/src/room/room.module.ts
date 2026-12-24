@@ -5,6 +5,7 @@ import { RoomController } from '@/room/room.controller';
 import { RoomScheduler } from '@/room/room.scheduler';
 import { JwtModule } from '@nestjs/jwt';
 import { ModerationModule } from '@/moderation/moderation.module';
+import { SeasonsModule } from '@/seasons/seasons.module';
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { ModerationModule } from '@/moderation/moderation.module';
       secret: process.env.JWT_ACCESS_SECRET,
     }),
     ModerationModule,
+    SeasonsModule,
   ],
   controllers: [RoomController],
   providers: [RoomGateway, RoomService, RoomScheduler],

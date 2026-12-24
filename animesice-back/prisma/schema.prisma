@@ -141,6 +141,9 @@ model User {
   roomVisits                RoomVisit[]
   roomBans                  RoomBan[]
   communityXp               CommunityXpEvent[]
+  seasonProgress            UserSeasonProgress[]
+  xpLedger                  XpLedger[]
+  legacyBadges              UserLegacyBadge[]
   communityLists            CommunityList[]
   communityContributions    CommunityListItem[]
   communityCollaborations   CommunityListCollaborator[]
@@ -872,6 +875,7 @@ model Room {
   isPublic        Boolean         @default(false)
   status          RoomStatus      @default(LIVE)
   scheduledAt     DateTime?
+  startedAt       DateTime?       @db.Timestamptz(6)
   endedAt         DateTime?
   controlLocked   Boolean         @default(false)
   inviteVersion   Int             @default(1)
@@ -2389,6 +2393,86 @@ model CommunityXpEvent {
   @@id([userId, action, source])
   @@index([createdAt])
   @@index([userId, action, createdAt])
+}
+
+enum SeasonStatus {
+  ACTIVE
+  CLOSED
+}
+
+model Season {
+  id         String               @id @default(cuid())
+  code       String               @unique
+  name       String
+  theme      String?
+  status     SeasonStatus         @default(ACTIVE)
+  startsAt   DateTime             @db.Timestamptz(6)
+  endsAt     DateTime             @db.Timestamptz(6)
+  closedAt   DateTime?            @db.Timestamptz(6)
+  closedById String?
+  createdAt  DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime             @updatedAt @db.Timestamptz(6)
+  progress   UserSeasonProgress[]
+  ledger     XpLedger[]
+  badges     UserLegacyBadge[]
+
+  @@index([status, startsAt])
+}
+
+model UserSeasonProgress {
+  seasonId     String
+  season       Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  xp           Int      @default(0)
+  level        Int      @default(1)
+  tier         String   @default("Cristal")
+  rankPosition Int?
+  actionsCount Int      @default(0)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(6)
+
+  @@id([seasonId, userId])
+  @@index([seasonId, xp, userId])
+  @@index([userId, updatedAt])
+}
+
+model XpLedger {
+  id        String   @id @default(cuid())
+  seasonId  String
+  season    Season   @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  action    String
+  category  String
+  source    String
+  points    Int
+  metadata  Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([userId, action, source])
+  @@index([seasonId, userId, createdAt])
+  @@index([userId, category, createdAt])
+  @@index([userId, action, createdAt])
+}
+
+model UserLegacyBadge {
+  id            String   @id @default(cuid())
+  seasonId      String
+  season        Season   @relation(fields: [seasonId], references: [id], onDelete: Restrict)
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badgeCode     String
+  badgeName     String
+  tier          String
+  rankPosition  Int?
+  xpEarned      Int
+  cosmeticStyle String?
+  cosmeticFrame String?
+  awardedAt     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@unique([seasonId, userId, badgeCode])
+  @@index([userId, awardedAt])
+  @@index([seasonId, tier])
 }
 
 model EpisodeView {

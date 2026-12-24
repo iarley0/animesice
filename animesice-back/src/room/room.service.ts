@@ -28,6 +28,9 @@ import {
   VipEntitlementInput,
   serializePublicVipFields,
 } from '@/vip/vip.entitlement';
+import { SeasonsService } from '@/seasons/seasons.service';
+
+const WATCH2GETHER_MIN_SESSION_MS = 10 * 60 * 1000;
 
 const DEFAULT_MAX_PARTICIPANTS = 20;
 const ROOM_TTL_HOURS = 24;
@@ -49,6 +52,7 @@ const ROOM_DETAIL_SELECT = {
   creatorId: true,
   hostId: true,
   scheduledAt: true,
+  startedAt: true,
   endedAt: true,
   status: true,
   isPublic: true,
@@ -119,6 +123,7 @@ export class RoomService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly configService?: ConfigService,
+    @Optional() private readonly seasons?: SeasonsService,
   ) {}
 
   readonly online = new Map<string, number>();
@@ -434,6 +439,7 @@ export class RoomService {
           isPublic,
           status,
           scheduledAt,
+          startedAt: status === RoomStatus.LIVE ? new Date() : null,
           controlLocked: dto.controlLocked ?? true,
           inviteVersion: 1,
           inviteExpiresAt,
@@ -660,6 +666,7 @@ export class RoomService {
     const previousStatus = this.deriveStatus(room);
     const data: {
       scheduledAt?: Date | null;
+      startedAt?: Date | null;
       status?: RoomStatus;
       isPublic?: boolean;
       expiresAt?: Date;
@@ -671,8 +678,10 @@ export class RoomService {
     }
 
     if (dto.startNow) {
+      const now = new Date();
       data.status = RoomStatus.LIVE;
-      data.scheduledAt = new Date();
+      data.scheduledAt = now;
+      data.startedAt = now;
     } else if (dto.scheduledAt) {
       const target = new Date(dto.scheduledAt);
       if (Number.isNaN(target.getTime()) || target <= new Date()) {
@@ -711,7 +720,11 @@ export class RoomService {
       where: { id: room.id },
       data: {
         status: RoomStatus.LIVE,
-        scheduledAt: room.scheduledAt ?? now,
+        scheduledAt:
+          room.scheduledAt && room.scheduledAt > now
+            ? now
+            : (room.scheduledAt ?? now),
+        startedAt: now,
         lastActivityAt: now,
       },
       select: {
@@ -749,6 +762,29 @@ export class RoomService {
         endedAt: true,
       },
     });
+
+    const elapsedMs = room.startedAt
+      ? now.getTime() - room.startedAt.getTime()
+      : 0;
+    if (
+      previousStatus === RoomStatus.LIVE &&
+      elapsedMs >= WATCH2GETHER_MIN_SESSION_MS
+    ) {
+      const participants = await this.prisma.roomVisit.findMany({
+        where: { roomId: room.id },
+        distinct: ['userId'],
+        select: { userId: true },
+      });
+      for (const participant of participants) {
+        await this.seasons
+          ?.awardXp({
+            userId: participant.userId,
+            action: 'Watch2GetherSession',
+            source: room.id,
+          })
+          .catch(() => undefined);
+      }
+    }
 
     return {
       ...updated,
@@ -1153,7 +1189,11 @@ export class RoomService {
 
     await this.prisma.room.updateMany({
       where: { id: { in: due.map((r) => r.id) } },
-      data: { status: RoomStatus.LIVE, lastActivityAt: now },
+      data: {
+        status: RoomStatus.LIVE,
+        startedAt: now,
+        lastActivityAt: now,
+      },
     });
 
     return due.map((r) => ({
@@ -1245,7 +1285,7 @@ export class RoomService {
     this.assertHost(room, userId);
 
     return this.prisma.room.delete({
-      where: { id: roomId },
+      where: { id: room.id },
     });
   }
 

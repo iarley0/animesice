@@ -905,6 +905,11 @@ describe('MangaSeedService & Watchtower manga sync (e2e)', () => {
     });
 
     beforeEach(async () => {
+      for (let i = 0; i < 30; i += 1) {
+        const res = await adminAgent.get('/admin/mangas/sync/settings');
+        if (res.status !== 200 || !res.body?.running) break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
       await prisma().siteSetting.deleteMany({
         where: { key: { in: settingKeys } },
       });

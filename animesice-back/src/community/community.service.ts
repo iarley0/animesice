@@ -4,9 +4,11 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
 import { FeedbackStatus } from '@prisma/client';
+import { SeasonsService } from '@/seasons/seasons.service';
 import {
   CreateAnimeRequestDto,
   CreateSiteFeedbackDto,
@@ -57,6 +59,7 @@ export class CommunityService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationService,
+    @Optional() private readonly seasons?: SeasonsService,
   ) {}
 
   ranking(season?: string, page?: number, userId?: string, limit?: number) {
@@ -177,10 +180,10 @@ export class CommunityService {
   }
 
   async voteRequest(requestId: string, userId: string) {
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const request = await tx.animeRequest.findUnique({
         where: { id: requestId },
-        select: { id: true },
+        select: { id: true, userId: true },
       });
       if (!request) throw new NotFoundException('Solicitação não encontrada.');
 
@@ -209,8 +212,24 @@ export class CommunityService {
       return {
         voted: !existingVote,
         voteCount: requestWithCount.voteCount,
+        isOwnRequest: request.userId === userId,
       };
     });
+
+    if (result.voted && !result.isOwnRequest) {
+      await this.seasons
+        ?.awardXp({
+          userId,
+          action: 'AnimeRequestVote',
+          source: requestId,
+        })
+        .catch(() => undefined);
+    }
+
+    return {
+      voted: result.voted,
+      voteCount: result.voteCount,
+    };
   }
 
   async mine(userId: string) {
@@ -266,6 +285,13 @@ export class CommunityService {
           title: 'Seu pedido foi atendido',
           body: updated.title,
           linkUrl: '/configuracoes#submission-' + updated.id,
+        })
+        .catch(() => undefined);
+      await this.seasons
+        ?.awardXp({
+          userId: updated.userId,
+          action: 'AnimeRequestApproved',
+          source: requestId,
         })
         .catch(() => undefined);
     }
