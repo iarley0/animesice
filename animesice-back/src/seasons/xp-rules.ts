@@ -4,12 +4,11 @@ export type XpCategory = 'CATALOG' | 'SOCIAL' | 'CURATION' | 'COMMUNITY';
 
 export type XpAction =
   | 'Rating'
-  | 'UserAnimeList'
-  | 'Comment'
   | 'CommunityList'
   | 'CommunityListLike'
   | 'AnimeRequestVote'
-  | 'AnimeRequestApproved';
+  | 'AnimeRequestApproved'
+  | 'Watch2GetherSession';
 
 export type SeasonTier = 'Cristal' | 'Safira' | 'Aurora' | 'Lendário';
 
@@ -39,24 +38,6 @@ export const XP_ACTION_RULES: Readonly<Record<XpAction, XpActionRule>> = {
     points: 5,
     dailyActionCap: 10,
     dedupeKey: 'userId:Rating:animeId',
-  },
-  UserAnimeList: {
-    action: 'UserAnimeList',
-    category: 'CATALOG',
-    label: 'Concluir um anime',
-    description: 'Marcar um anime como concluído na sua lista.',
-    points: 20,
-    dailyActionCap: 3,
-    dedupeKey: 'userId:UserAnimeList:animeId',
-  },
-  Comment: {
-    action: 'Comment',
-    category: 'SOCIAL',
-    label: 'Comentar com qualidade',
-    description: 'Comentário visível com pelo menos 40 caracteres.',
-    points: 4,
-    dailyActionCap: 5,
-    dedupeKey: 'userId:Comment:normalizedContentHash',
   },
   CommunityList: {
     action: 'CommunityList',
@@ -93,6 +74,16 @@ export const XP_ACTION_RULES: Readonly<Record<XpAction, XpActionRule>> = {
     points: 15,
     dailyActionCap: 2,
     dedupeKey: 'userId:AnimeRequestApproved:requestId',
+  },
+  Watch2GetherSession: {
+    action: 'Watch2GetherSession',
+    category: 'SOCIAL',
+    label: 'Sessão Watch2Gether concluída',
+    description:
+      'Participar de uma sala Watch2Gether encerrada pelo anfitrião após pelo menos 10 minutos.',
+    points: 10,
+    dailyActionCap: 3,
+    dedupeKey: 'userId:Watch2GetherSession:roomId',
   },
 };
 

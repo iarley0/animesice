@@ -40,7 +40,7 @@ CREATE TABLE "XpLedger" (
     "action" TEXT NOT NULL,
     "category" TEXT NOT NULL,
     "source" TEXT NOT NULL,
-    "points" INTEGER NOT NULL,
+    "points" INTEGER NOT NULL CHECK ("points" > 0),
     "metadata" JSONB,
     "createdAt" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -88,12 +88,22 @@ ALTER TABLE "UserSeasonProgress" ADD CONSTRAINT "UserSeasonProgress_seasonId_fke
 ALTER TABLE "UserSeasonProgress" ADD CONSTRAINT "UserSeasonProgress_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "XpLedger" ADD CONSTRAINT "XpLedger_seasonId_fkey" FOREIGN KEY ("seasonId") REFERENCES "Season"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "XpLedger" ADD CONSTRAINT "XpLedger_seasonId_fkey" FOREIGN KEY ("seasonId") REFERENCES "Season"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "XpLedger" ADD CONSTRAINT "XpLedger_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "UserLegacyBadge" ADD CONSTRAINT "UserLegacyBadge_seasonId_fkey" FOREIGN KEY ("seasonId") REFERENCES "Season"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "UserLegacyBadge" ADD CONSTRAINT "UserLegacyBadge_seasonId_fkey" FOREIGN KEY ("seasonId") REFERENCES "Season"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "UserLegacyBadge" ADD CONSTRAINT "UserLegacyBadge_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Enforce XpLedger immutability at DB level
+CREATE OR REPLACE FUNCTION prevent_xp_ledger_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'XpLedger is immutable: % is not allowed', TG_OP;
+END $$;
+
+CREATE TRIGGER xp_ledger_immutable
+BEFORE UPDATE OR DELETE ON "XpLedger"
+FOR EACH ROW EXECUTE FUNCTION prevent_xp_ledger_mutation();
 
 -- Seed initial active season for current UTC quarter if none exists
 INSERT INTO "Season" ("id", "code", "name", "theme", "status", "startsAt", "endsAt", "updatedAt")

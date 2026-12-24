@@ -202,6 +202,9 @@ export class SeasonsService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
+        // Serialize concurrent XP awards for the same user before cap checks
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${input.userId}), hashtext('xp_ledger'))`;
+
         const season = await tx.season.findFirst({
           where: { status: SeasonStatus.ACTIVE },
           orderBy: { startsAt: 'desc' },
@@ -280,18 +283,18 @@ export class SeasonsService {
           },
         });
 
-        const currentProgress = await tx.userSeasonProgress.findUnique({
+        const seasonTotals = await tx.xpLedger.aggregate({
           where: {
-            seasonId_userId: {
-              seasonId: season.id,
-              userId: input.userId,
-            },
+            seasonId: season.id,
+            userId: input.userId,
           },
+          _sum: { points: true },
+          _count: { _all: true },
         });
-        const nextXp = (currentProgress?.xp ?? 0) + rule.points;
+        const nextXp = seasonTotals._sum.points ?? rule.points;
         const nextLevel = getSeasonLevel(nextXp);
         const nextTier = getSeasonTier(nextXp);
-        const nextActionsCount = (currentProgress?.actionsCount ?? 0) + 1;
+        const nextActionsCount = seasonTotals._count._all;
 
         await tx.userSeasonProgress.upsert({
           where: {
@@ -370,13 +373,32 @@ export class SeasonsService {
         };
       }
 
-      const closedSeason = await tx.season.update({
-        where: { id: target.id },
+      const claim = await tx.season.updateMany({
+        where: { id: target.id, status: SeasonStatus.ACTIVE },
         data: {
           status: SeasonStatus.CLOSED,
           closedAt: now,
           closedById: input.closedById ?? null,
         },
+      });
+      if (claim.count === 0) {
+        const alreadyClosedSeason = await tx.season.findUnique({
+          where: { id: target.id },
+        });
+        const nextSeason = await tx.season.findFirst({
+          where: { status: SeasonStatus.ACTIVE },
+          orderBy: { startsAt: 'desc' },
+        });
+        return {
+          alreadyClosed: true,
+          season: alreadyClosedSeason ?? target,
+          snapshotsUpdated: 0,
+          badgesAwarded: 0,
+          nextSeason,
+        };
+      }
+      const closedSeason = await tx.season.findUniqueOrThrow({
+        where: { id: target.id },
       });
 
       const standings = await tx.userSeasonProgress.findMany({

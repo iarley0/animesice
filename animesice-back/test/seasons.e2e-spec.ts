@@ -8,6 +8,7 @@ import { SeasonsService } from '@/seasons/seasons.service';
 import { RatingService } from '@/rating/rating.service';
 import { CommunityService } from '@/community/community.service';
 import { CommunityListsService } from '@/community-lists/community-lists.service';
+import { RoomService } from '@/room/room.service';
 
 describe('Seasons & XP Anti-Cheat (e2e)', () => {
   let app: INestApplication;
@@ -16,6 +17,7 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
   let ratingService: RatingService;
   let communityService: CommunityService;
   let communityListsService: CommunityListsService;
+  let roomService: RoomService;
   const userId = 'e2e-seasons-user-1';
   const otherUserId = 'e2e-seasons-user-2';
   const animeId = 'e2e-seasons-anime-1';
@@ -37,6 +39,7 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
     ratingService = app.get(RatingService);
     communityService = app.get(CommunityService);
     communityListsService = app.get(CommunityListsService);
+    roomService = app.get(RoomService);
 
     for (const [id, email, userName] of [
       [userId, 'seasons-e2e@example.com', 'seasons_e2e_user'],
@@ -108,9 +111,15 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
     await prisma.userLegacyBadge.deleteMany({
       where: { userId: { in: [userId, otherUserId] } },
     });
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE "XpLedger" DISABLE TRIGGER xp_ledger_immutable',
+    );
     await prisma.xpLedger.deleteMany({
       where: { userId: { in: [userId, otherUserId] } },
     });
+    await prisma.$executeRawUnsafe(
+      'ALTER TABLE "XpLedger" ENABLE TRIGGER xp_ledger_immutable',
+    );
     await prisma.userSeasonProgress.deleteMany({
       where: { userId: { in: [userId, otherUserId] } },
     });
@@ -230,6 +239,122 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
     });
     expect(approvedEntries).toHaveLength(1);
     expect(approvedEntries[0]?.points).toBe(15);
+  });
+
+  it('awards Watch2Gether XP only on host close after >=10 minutes, once per room/user', async () => {
+    const shortRoom = await prisma.room.create({
+      data: {
+        slug: 'e2e-w2g-short',
+        animeSlug,
+        episodeNumber: 1,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        creatorId: userId,
+        hostId: userId,
+        createdAt: new Date(Date.now() - 5 * 60 * 1000),
+      },
+    });
+    await prisma.roomVisit.create({
+      data: { roomId: shortRoom.id, userId },
+    });
+    // Non-host close must fail without awarding XP
+    await expect(
+      roomService.deleteRoom(otherUserId, shortRoom.id),
+    ).rejects.toThrow();
+    // Host close <10m must not award XP
+    await roomService.deleteRoom(userId, shortRoom.id);
+    const shortEntries = await prisma.xpLedger.findMany({
+      where: { action: 'Watch2GetherSession', source: shortRoom.id },
+    });
+    expect(shortEntries).toHaveLength(0);
+
+    const longRoom = await prisma.room.create({
+      data: {
+        slug: 'e2e-w2g-long',
+        animeSlug,
+        episodeNumber: 1,
+        expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+        creatorId: userId,
+        hostId: userId,
+        createdAt: new Date(Date.now() - 12 * 60 * 1000),
+      },
+    });
+    await prisma.roomVisit.createMany({
+      data: [
+        { roomId: longRoom.id, userId },
+        { roomId: longRoom.id, userId: otherUserId },
+      ],
+    });
+    await roomService.deleteRoom(userId, longRoom.id);
+    const longEntries = await prisma.xpLedger.findMany({
+      where: { action: 'Watch2GetherSession', source: longRoom.id },
+    });
+    expect(longEntries).toHaveLength(2);
+
+    // Replay must not duplicate XP
+    const replay = await seasonsService.awardXp({
+      userId,
+      action: 'Watch2GetherSession',
+      source: longRoom.id,
+    });
+    expect(replay.awarded).toBe(false);
+    expect(replay.reason).toBe('DUPLICATE_SOURCE');
+  });
+
+  it('enforces XpLedger immutability trigger at DB level', async () => {
+    const entry = await prisma.xpLedger.findFirstOrThrow({
+      where: { userId, action: 'Rating', source: animeId },
+    });
+    await expect(
+      prisma.xpLedger.update({
+        where: { id: entry.id },
+        data: { points: 999 },
+      }),
+    ).rejects.toThrow(/immutable/i);
+    await expect(
+      prisma.xpLedger.delete({ where: { id: entry.id } }),
+    ).rejects.toThrow(/immutable/i);
+  });
+
+  it('enforces auth and privacy on legacy and admin endpoints', async () => {
+    const server = app.getHttpServer() as Parameters<typeof request>[0];
+    await request(server).get('/api/seasons/me/legacy').expect(401);
+    await request(server).post('/api/admin/seasons/close').expect(401);
+
+    await prisma.privacySettings.upsert({
+      where: { userId },
+      create: { userId, profilePublic: false },
+      update: { profilePublic: false },
+    });
+    await request(server).get(`/api/users/${userId}/legacy`).expect(404);
+    await prisma.privacySettings.update({
+      where: { userId },
+      data: { profilePublic: true },
+    });
+  });
+
+  it('awards XP once when a private CommunityList becomes public', async () => {
+    const priv = await communityListsService.create(userId, {
+      title: 'Lista Privada E2E',
+      isPublic: false,
+    });
+    const before = await prisma.xpLedger.findMany({
+      where: {
+        userId,
+        action: 'CommunityList',
+        source: 'lista privada e2e',
+      },
+    });
+    expect(before).toHaveLength(0);
+
+    await communityListsService.update(userId, priv.slug, { isPublic: true });
+    const after = await prisma.xpLedger.findMany({
+      where: {
+        userId,
+        action: 'CommunityList',
+        source: 'lista privada e2e',
+      },
+    });
+    expect(after).toHaveLength(1);
   });
 
   it('closes season idempotently and exposes legacy history', async () => {

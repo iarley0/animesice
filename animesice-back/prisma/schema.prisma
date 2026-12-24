@@ -2438,7 +2438,7 @@ model UserSeasonProgress {
 model XpLedger {
   id        String   @id @default(cuid())
   seasonId  String
-  season    Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  season    Season   @relation(fields: [seasonId], references: [id], onDelete: Restrict)
   userId    String
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   action    String
@@ -2457,7 +2457,7 @@ model XpLedger {
 model UserLegacyBadge {
   id            String   @id @default(cuid())
   seasonId      String
-  season        Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  season        Season   @relation(fields: [seasonId], references: [id], onDelete: Restrict)
   userId        String
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   badgeCode     String

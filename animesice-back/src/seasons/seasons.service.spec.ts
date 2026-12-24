@@ -4,10 +4,13 @@ import { SeasonsService } from '@/seasons/seasons.service';
 
 function makeMockPrisma() {
   const tx = {
+    $executeRaw: jest.fn().mockResolvedValue(1),
     season: {
       findFirst: jest.fn(),
       findUnique: jest.fn(),
+      findUniqueOrThrow: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
       create: jest.fn(),
     },
     xpLedger: {
@@ -47,7 +50,7 @@ describe('SeasonsService', () => {
     const { prisma } = makeMockPrisma();
     const service = new SeasonsService(prisma as unknown as PrismaService);
     const rules = service.getPublicRules();
-    expect(rules.actions.length).toBeGreaterThanOrEqual(5);
+    expect(rules.actions.length).toBe(6);
     expect(rules.categoryDailyCaps.CATALOG).toBe(100);
     expect(rules.antiCheat.ledgerImmutable).toBe(true);
   });
@@ -84,6 +87,7 @@ describe('SeasonsService', () => {
     });
     expect(result.awarded).toBe(false);
     expect(result.reason).toBe('DUPLICATE_SOURCE');
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
     expect(tx.xpLedger.create).not.toHaveBeenCalled();
   });
 
@@ -117,12 +121,12 @@ describe('SeasonsService', () => {
     });
     tx.xpLedger.findUnique.mockResolvedValue(null);
     tx.xpLedger.count.mockResolvedValue(0);
-    tx.xpLedger.aggregate.mockResolvedValue({ _sum: { points: 90 } }); // 90 + 20 > 100
+    tx.xpLedger.aggregate.mockResolvedValue({ _sum: { points: 96 } }); // 96 + 5 > 100
 
     const service = new SeasonsService(prisma as unknown as PrismaService);
     const result = await service.awardXp({
       userId: 'u1',
-      action: 'UserAnimeList',
+      action: 'Rating',
       source: 'anime-2',
     });
     expect(result.awarded).toBe(false);
@@ -130,7 +134,7 @@ describe('SeasonsService', () => {
     expect(tx.xpLedger.create).not.toHaveBeenCalled();
   });
 
-  it('awards XP, appends ledger, and updates season progress tier', async () => {
+  it('awards XP, appends ledger, and updates season progress tier from ledger aggregate', async () => {
     const { prisma, tx } = makeMockPrisma();
     tx.season.findFirst.mockResolvedValue({
       id: 's-active',
@@ -139,22 +143,20 @@ describe('SeasonsService', () => {
     });
     tx.xpLedger.findUnique.mockResolvedValue(null);
     tx.xpLedger.count.mockResolvedValue(1);
-    tx.xpLedger.aggregate.mockResolvedValue({ _sum: { points: 20 } });
+    tx.xpLedger.aggregate
+      .mockResolvedValueOnce({ _sum: { points: 10 } })
+      .mockResolvedValueOnce({ _sum: { points: 205 }, _count: { _all: 11 } });
     tx.xpLedger.create.mockResolvedValue({ id: 'ledger-2' });
-    tx.userSeasonProgress.findUnique.mockResolvedValue({
-      xp: 185,
-      actionsCount: 10,
-    });
     tx.userSeasonProgress.upsert.mockResolvedValue({});
 
     const service = new SeasonsService(prisma as unknown as PrismaService);
     const result = await service.awardXp({
       userId: 'u1',
-      action: 'UserAnimeList',
-      source: 'anime-5',
+      action: 'CommunityList',
+      source: 'minha lista',
     });
     expect(result.awarded).toBe(true);
-    expect(result.points).toBe(20);
+    expect(result.points).toBe(10);
     expect(result.progress).toEqual({
       xp: 205,
       level: 3,
@@ -164,7 +166,7 @@ describe('SeasonsService', () => {
     expect(tx.xpLedger.create).toHaveBeenCalledTimes(1);
   });
 
-  it('closes active season idempotently and awards legacy badges', async () => {
+  it('closes active season idempotently using conditional updateMany', async () => {
     const { prisma, tx } = makeMockPrisma();
     const activeSeason = {
       id: 's1',
@@ -181,7 +183,8 @@ describe('SeasonsService', () => {
     };
 
     tx.season.findFirst.mockResolvedValueOnce(activeSeason);
-    tx.season.update.mockResolvedValueOnce(closedSeason);
+    tx.season.updateMany.mockResolvedValueOnce({ count: 1 });
+    tx.season.findUniqueOrThrow.mockResolvedValueOnce(closedSeason);
     tx.userSeasonProgress.findMany.mockResolvedValueOnce([
       { userId: 'u1', xp: 520 },
       { userId: 'u2', xp: 120 },
@@ -198,7 +201,9 @@ describe('SeasonsService', () => {
     expect(first.badgesAwarded).toBe(2);
     expect(first.nextSeason?.code).toBe('2027-T1');
 
-    // Second call on already-closed season
+    // Concurrent/second call losing updateMany claim returns alreadyClosed
+    tx.season.findUnique.mockResolvedValueOnce(activeSeason);
+    tx.season.updateMany.mockResolvedValueOnce({ count: 0 });
     tx.season.findUnique.mockResolvedValueOnce(closedSeason);
     tx.season.findFirst.mockResolvedValueOnce(nextSeason);
     const second = await service.closeActiveSeason({ seasonCode: '2026-T4' });

@@ -28,6 +28,9 @@ import {
   VipEntitlementInput,
   serializePublicVipFields,
 } from '@/vip/vip.entitlement';
+import { SeasonsService } from '@/seasons/seasons.service';
+
+const WATCH2GETHER_MIN_SESSION_MS = 10 * 60 * 1000;
 
 const DEFAULT_MAX_PARTICIPANTS = 20;
 const ROOM_TTL_HOURS = 24;
@@ -119,6 +122,7 @@ export class RoomService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly configService?: ConfigService,
+    @Optional() private readonly seasons?: SeasonsService,
   ) {}
 
   readonly online = new Map<string, number>();
@@ -1235,7 +1239,7 @@ export class RoomService {
   async deleteRoom(userId: string, roomId: string) {
     const room = await this.prisma.room.findUnique({
       where: { id: roomId },
-      select: { id: true, creatorId: true, hostId: true },
+      select: { id: true, creatorId: true, hostId: true, createdAt: true },
     });
 
     if (!room) {
@@ -1244,9 +1248,33 @@ export class RoomService {
 
     this.assertHost(room, userId);
 
-    return this.prisma.room.delete({
-      where: { id: roomId },
+    const sessionDurationMs = room.createdAt
+      ? Date.now() - room.createdAt.getTime()
+      : 0;
+    const participants =
+      sessionDurationMs >= WATCH2GETHER_MIN_SESSION_MS
+        ? await this.prisma.roomVisit.findMany({
+            where: { roomId: room.id },
+            distinct: ['userId'],
+            select: { userId: true },
+          })
+        : [];
+
+    const deleted = await this.prisma.room.delete({
+      where: { id: room.id },
     });
+
+    for (const participant of participants) {
+      await this.seasons
+        ?.awardXp({
+          userId: participant.userId,
+          action: 'Watch2GetherSession',
+          source: room.id,
+        })
+        .catch(() => undefined);
+    }
+
+    return deleted;
   }
 
   async cleanupExpiredRooms() {
