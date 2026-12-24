@@ -133,10 +133,15 @@ assert.ok(getTierBadgeClass("Cristal").includes("ice"));
 assert.ok(getTierBadgeClass("Unknown").includes("ice"));
 
 assert.equal(formatCosmeticFrameLabel(null), "padrão");
-assert.equal(formatCosmeticFrameLabel("frame-safira"), "Safira");
-assert.equal(formatCosmeticFrameLabel("season-frame-lendario"), "Lendária");
+assert.equal(formatCosmeticFrameLabel("crystal"), "Cristal");
+assert.equal(formatCosmeticFrameLabel("neon-ice"), "Gelo neon");
+assert.equal(formatCosmeticFrameLabel("gold-ring"), "Anel dourado");
+assert.equal(formatCosmeticFrameLabel("eclipse"), "Eclipse");
+assert.equal(formatCosmeticFrameLabel("silver-mist"), "Silver mist");
 assert.equal(formatCosmeticStyleLabel(null), "padrão");
-assert.equal(formatCosmeticStyleLabel("style-aurora"), "Aurora");
+assert.equal(formatCosmeticStyleLabel("ice-glow"), "Brilho de gelo");
+assert.equal(formatCosmeticStyleLabel("aurora"), "Aurora");
+assert.equal(formatCosmeticStyleLabel("prism"), "Prisma");
 assert.equal(
   formatDedupeFieldsPt(["userId", "action", "source"]),
   "usuário, ação e origem",

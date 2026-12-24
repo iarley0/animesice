@@ -166,33 +166,16 @@ export const XP_CATEGORY_LABELS: Readonly<Record<XpCategory, string>> = {
 };
 
 const COSMETIC_FRAME_LABELS: Readonly<Record<string, string>> = {
-  cristal: "Cristal",
-  safira: "Safira",
-  aurora: "Aurora",
-  lendario: "Lendária",
-  "frame-cristal": "Cristal",
-  "frame-safira": "Safira",
-  "frame-aurora": "Aurora",
-  "frame-lendario": "Lendária",
-  "season-frame-cristal": "Cristal",
-  "season-frame-safira": "Safira",
-  "season-frame-aurora": "Aurora",
-  "season-frame-lendario": "Lendária",
+  crystal: "Cristal",
+  "neon-ice": "Gelo neon",
+  "gold-ring": "Anel dourado",
+  eclipse: "Eclipse",
 };
 
 const COSMETIC_STYLE_LABELS: Readonly<Record<string, string>> = {
-  cristal: "Cristal",
-  safira: "Safira",
+  "ice-glow": "Brilho de gelo",
   aurora: "Aurora",
-  lendario: "Lendário",
-  "style-cristal": "Cristal",
-  "style-safira": "Safira",
-  "style-aurora": "Aurora",
-  "style-lendario": "Lendário",
-  "season-style-cristal": "Cristal",
-  "season-style-safira": "Safira",
-  "season-style-aurora": "Aurora",
-  "season-style-lendario": "Lendário",
+  prism: "Prisma",
 };
 
 const DEDUPE_FIELD_LABELS: Readonly<Record<string, string>> = {
