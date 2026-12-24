@@ -1,6 +1,13 @@
-import { SeasonStatus } from '@prisma/client';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { Prisma, SeasonStatus } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { SeasonsService } from '@/seasons/seasons.service';
+import {
+  getNextQuarterCode,
+  getQuarterBounds,
+  getSeasonTier,
+  getTierCosmetics,
+} from '@/seasons/xp-rules';
 
 function makeMockPrisma() {
   const tx = {
@@ -210,5 +217,129 @@ describe('SeasonsService', () => {
     expect(second.alreadyClosed).toBe(true);
     expect(second.snapshotsUpdated).toBe(0);
     expect(second.badgesAwarded).toBe(0);
+  });
+
+  it('covers getActiveSeasonHighlight variants', async () => {
+    const { prisma } = makeMockPrisma();
+    const service = new SeasonsService(prisma as unknown as PrismaService);
+
+    prisma.season.findFirst.mockResolvedValueOnce(null);
+    expect(await service.getActiveSeasonHighlight()).toEqual({
+      season: null,
+      progress: null,
+    });
+
+    const active = {
+      id: 's1',
+      code: '2026-T4',
+      name: 'T4',
+      theme: 'Aurora',
+      status: SeasonStatus.ACTIVE,
+      startsAt: new Date(),
+      endsAt: new Date(),
+    };
+    prisma.season.findFirst.mockResolvedValueOnce(active);
+    const guest = await service.getActiveSeasonHighlight();
+    expect(guest.progress).toBeNull();
+    expect(guest.season?.code).toBe('2026-T4');
+
+    prisma.season.findFirst.mockResolvedValueOnce(active);
+    prisma.userSeasonProgress.findUnique.mockResolvedValueOnce(null);
+    const emptyUser = await service.getActiveSeasonHighlight('u1');
+    expect(emptyUser.progress?.xp).toBe(0);
+    expect(emptyUser.progress?.tier).toBe('Cristal');
+
+    prisma.season.findFirst.mockResolvedValueOnce(active);
+    prisma.userSeasonProgress.findUnique.mockResolvedValueOnce({
+      xp: 250,
+      level: 3,
+      tier: 'Safira',
+      rankPosition: 2,
+      actionsCount: 15,
+      updatedAt: new Date(),
+    });
+    const withProgress = await service.getActiveSeasonHighlight('u1');
+    expect(withProgress.progress?.xp).toBe(250);
+  });
+
+  it('covers getUserLegacyHistory privacy and owner access', async () => {
+    const { prisma } = makeMockPrisma();
+    const service = new SeasonsService(prisma as unknown as PrismaService);
+
+    prisma.privacySettings.findUnique.mockResolvedValueOnce({
+      profilePublic: false,
+    });
+    await expect(service.getUserLegacyHistory('u1', 'other')).rejects.toThrow(
+      NotFoundException,
+    );
+
+    prisma.userLegacyBadge.findMany.mockResolvedValueOnce([]);
+    prisma.userSeasonProgress.findMany.mockResolvedValueOnce([]);
+    const ownerRes = await service.getUserLegacyHistory('u1', 'u1');
+    expect(ownerRes).toEqual({ userId: 'u1', badges: [], seasons: [] });
+
+    prisma.privacySettings.findUnique.mockResolvedValueOnce({
+      profilePublic: true,
+    });
+    prisma.userLegacyBadge.findMany.mockResolvedValueOnce([]);
+    prisma.userSeasonProgress.findMany.mockResolvedValueOnce([]);
+    const pubRes = await service.getUserLegacyHistory('u1', 'other');
+    expect(pubRes.userId).toBe('u1');
+  });
+
+  it('covers awardXp edge cases: invalid source, no season, P2002 race', async () => {
+    const { prisma, tx } = makeMockPrisma();
+    const service = new SeasonsService(prisma as unknown as PrismaService);
+
+    expect(
+      await service.awardXp({ userId: 'u1', action: 'Rating', source: '   ' }),
+    ).toEqual({ awarded: false, reason: 'INVALID_SOURCE', points: 0 });
+
+    tx.season.findFirst.mockResolvedValueOnce(null);
+    expect(
+      await service.awardXp({ userId: 'u1', action: 'Rating', source: 'a1' }),
+    ).toEqual({ awarded: false, reason: 'NO_ACTIVE_SEASON', points: 0 });
+
+    prisma.$transaction.mockImplementationOnce(() => {
+      throw new Prisma.PrismaClientKnownRequestError('dup', {
+        code: 'P2002',
+        clientVersion: '7.10.1',
+      });
+    });
+    expect(
+      await service.awardXp({ userId: 'u1', action: 'Rating', source: 'a2' }),
+    ).toEqual({ awarded: false, reason: 'DUPLICATE_SOURCE', points: 0 });
+  });
+
+  it('covers closeActiveSeason missing target and already closed status', async () => {
+    const { prisma, tx } = makeMockPrisma();
+    const service = new SeasonsService(prisma as unknown as PrismaService);
+
+    tx.season.findFirst.mockResolvedValueOnce(null);
+    await expect(service.closeActiveSeason()).rejects.toThrow(
+      BadRequestException,
+    );
+
+    tx.season.findUnique.mockResolvedValueOnce({
+      id: 's1',
+      code: 'custom-code',
+      status: SeasonStatus.CLOSED,
+    });
+    tx.season.findFirst.mockResolvedValueOnce(null);
+    const closed = await service.closeActiveSeason({
+      seasonCode: 'custom-code',
+    });
+    expect(closed.alreadyClosed).toBe(true);
+  });
+
+  it('covers xp-rules helpers', () => {
+    expect(getSeasonTier(0)).toBe('Cristal');
+    expect(getSeasonTier(200)).toBe('Safira');
+    expect(getSeasonTier(500)).toBe('Aurora');
+    expect(getSeasonTier(1100)).toBe('Lendário');
+    expect(getTierCosmetics('Lendário').cosmeticStyle).toBe('prism');
+    expect(getNextQuarterCode('2026-T4')).toBe('2027-T1');
+    expect(getNextQuarterCode('invalid')).toMatch(/^20\d\d-T[1-4]$/);
+    expect(() => getQuarterBounds('invalid')).toThrow();
   });
 });

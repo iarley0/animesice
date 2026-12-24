@@ -52,6 +52,7 @@ const ROOM_DETAIL_SELECT = {
   creatorId: true,
   hostId: true,
   scheduledAt: true,
+  startedAt: true,
   endedAt: true,
   status: true,
   isPublic: true,
@@ -716,6 +717,7 @@ export class RoomService {
       data: {
         status: RoomStatus.LIVE,
         scheduledAt: room.scheduledAt ?? now,
+        startedAt: now,
         lastActivityAt: now,
       },
       select: {
@@ -754,8 +756,8 @@ export class RoomService {
       },
     });
 
-    const elapsedMs = room.createdAt
-      ? now.getTime() - room.createdAt.getTime()
+    const elapsedMs = room.startedAt
+      ? now.getTime() - room.startedAt.getTime()
       : 0;
     if (
       previousStatus === RoomStatus.LIVE &&

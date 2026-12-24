@@ -875,6 +875,7 @@ model Room {
   isPublic        Boolean         @default(false)
   status          RoomStatus      @default(LIVE)
   scheduledAt     DateTime?
+  startedAt       DateTime?       @db.Timestamptz(6)
   endedAt         DateTime?
   controlLocked   Boolean         @default(false)
   inviteVersion   Int             @default(1)

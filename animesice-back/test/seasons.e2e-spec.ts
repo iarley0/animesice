@@ -240,6 +240,7 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
         creatorId: userId,
         hostId: userId,
         createdAt: new Date(Date.now() - 5 * 60 * 1000),
+        startedAt: new Date(Date.now() - 5 * 60 * 1000),
       },
     });
     await prisma.roomVisit.create({
@@ -290,6 +291,7 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
         creatorId: userId,
         hostId: userId,
         createdAt: new Date(Date.now() - 12 * 60 * 1000),
+        startedAt: new Date(Date.now() - 12 * 60 * 1000),
       },
     });
     await prisma.roomVisit.createMany({
@@ -311,6 +313,31 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
     });
     expect(afterReplay).toHaveLength(2);
     await prisma.room.delete({ where: { id: longRoom.id } });
+
+    // Scheduled room created >15m ago, started now, ended immediately -> NO award
+    const scheduledOld = await prisma.room.create({
+      data: {
+        slug: 'e2e-w2g-sched-old',
+        animeSlug,
+        episodeNumber: 1,
+        status: 'SCHEDULED',
+        scheduledAt: new Date(Date.now() + 60 * 60 * 1000),
+        expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
+        creatorId: userId,
+        hostId: userId,
+        createdAt: new Date(Date.now() - 20 * 60 * 1000),
+      },
+    });
+    await prisma.roomVisit.create({
+      data: { roomId: scheduledOld.id, userId },
+    });
+    await roomService.startRoom(userId, scheduledOld.slug);
+    await roomService.endRoom(userId, scheduledOld.slug);
+    const schedOldEntries = await prisma.xpLedger.findMany({
+      where: { action: 'Watch2GetherSession', source: scheduledOld.id },
+    });
+    expect(schedOldEntries).toHaveLength(0);
+    await prisma.room.delete({ where: { id: scheduledOld.id } });
   });
 
   it('enforces XpLedger immutability trigger at DB level', async () => {
