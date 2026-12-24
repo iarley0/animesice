@@ -82,7 +82,7 @@ export function convertWeeklySlot(
   if (!time || !/^\d{2}:\d{2}$/.test(time) || sourceTz === targetTz) {
     return { dayOfWeek, time };
   }
-  const [hourStr, minuteStr] = time.split(':');
+  const [hourStr = '', minuteStr = ''] = time.split(':');
   const hour = Number.parseInt(hourStr, 10);
   const minute = Number.parseInt(minuteStr, 10);
   if (
@@ -163,7 +163,14 @@ export class CalendarService {
       }),
       this.prisma.communityListItem.findMany({
         where: {
-          list: { saves: { some: { userId } } },
+          list: {
+            saves: { some: { userId } },
+            OR: [
+              { isPublic: true },
+              { ownerId: userId },
+              { collaborators: { some: { userId } } },
+            ],
+          },
         },
         select: { animeId: true },
       }),
@@ -229,7 +236,9 @@ export class CalendarService {
         sourceTz,
         effectiveTz,
       );
-      days[converted.dayOfWeek].push({
+      const bucket = days[converted.dayOfWeek];
+      if (!bucket) continue;
+      bucket.push({
         animeId: sched.anime.id,
         slug: sched.anime.slug,
         title: sched.anime.title,
@@ -244,7 +253,9 @@ export class CalendarService {
     }
 
     for (let d = 0; d <= 6; d++) {
-      days[d].sort((a, b) => {
+      const bucket = days[d];
+      if (!bucket) continue;
+      bucket.sort((a, b) => {
         if (!a.time && !b.time) return a.title.localeCompare(b.title);
         if (!a.time) return 1;
         if (!b.time) return -1;

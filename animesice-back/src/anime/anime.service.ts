@@ -931,7 +931,14 @@ export class AnimeService {
           {
             communityItems: {
               some: {
-                list: { saves: { some: { userId } } },
+                list: {
+                  saves: { some: { userId } },
+                  OR: [
+                    { isPublic: true },
+                    { ownerId: userId },
+                    { collaborators: { some: { userId } } },
+                  ],
+                },
               },
             },
           },
@@ -950,7 +957,10 @@ export class AnimeService {
                       OR: [
                         { ownerId: userId },
                         { collaborators: { some: { userId } } },
-                        { saves: { some: { userId } } },
+                        {
+                          saves: { some: { userId } },
+                          isPublic: true,
+                        },
                       ],
                     },
                   },

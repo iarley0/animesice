@@ -36,7 +36,7 @@ function decodeXmlEntities(input: string): string {
 function extractXmlTag(block: string, tag: string): string | null {
   const re = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'i');
   const match = re.exec(block);
-  if (!match) return null;
+  if (!match || match[1] === undefined) return null;
   const decoded = decodeXmlEntities(match[1]);
   return decoded.length > 0 ? decoded : null;
 }
@@ -66,7 +66,7 @@ export function parseMalXml(xml: string): ParseImportResult {
   const blockRe = /<anime>([\s\S]*?)<\/anime>/gi;
   let match: RegExpExecArray | null;
   while ((match = blockRe.exec(xml)) !== null) {
-    const block = match[1];
+    const block = match[1] ?? '';
     const malIdRaw = extractXmlTag(block, 'series_animedb_id');
     const title = extractXmlTag(block, 'series_title');
     const episodesRaw = extractXmlTag(block, 'series_episodes');
@@ -238,6 +238,17 @@ export function parseMalPublicJson(payload: unknown): ParseImportResult {
       continue;
     }
 
+    const rawFormat = node.media_type ?? node.anime_media_type_string;
+    const rawListStatus = isRecord(raw.list_status)
+      ? raw.list_status.status
+      : raw.list_status;
+    const rawStatus =
+      typeof rawListStatus === 'string'
+        ? rawListStatus
+        : typeof raw.status === 'number' || typeof raw.status === 'string'
+          ? String(raw.status)
+          : null;
+
     entries.push({
       source: 'mal',
       externalId: String(malId),
@@ -247,16 +258,11 @@ export function parseMalPublicJson(payload: unknown): ParseImportResult {
       aliases: [],
       year: null,
       format:
-        typeof node.media_type === 'string'
-          ? node.media_type.toUpperCase()
+        typeof rawFormat === 'string' && rawFormat.trim().length > 0
+          ? rawFormat.trim().toUpperCase()
           : null,
       episodeCount: toPositiveInt(node.num_episodes ?? node.anime_num_episodes),
-      rawStatus:
-        typeof raw.list_status === 'string'
-          ? raw.list_status
-          : typeof raw.status === 'number' || typeof raw.status === 'string'
-            ? String(raw.status)
-            : null,
+      rawStatus,
     });
   }
 

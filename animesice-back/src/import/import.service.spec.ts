@@ -2,7 +2,11 @@ import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
 import { AnimeReconcilerClient } from '@/watchtower/anime-reconciler.client';
 import { ImportService } from './import.service';
-import { parseAnilistJson, parseMalXml } from './import.parsers';
+import {
+  parseAnilistJson,
+  parseMalPublicJson,
+  parseMalXml,
+} from './import.parsers';
 
 describe('import parsers', () => {
   it('parses MAL XML and skips invalid entries', () => {
@@ -59,8 +63,48 @@ describe('import parsers', () => {
       },
     });
     expect(result.entries).toHaveLength(1);
-    expect(result.entries[0].anilistId).toBe(21);
+    expect(result.entries[0]?.anilistId).toBe(21);
     expect(result.invalid).toHaveLength(1);
+  });
+
+  it('parses MAL load.json with anime_media_type_string and API v2 with list_status.status', () => {
+    const loadJson = parseMalPublicJson([
+      {
+        anime_id: 5114,
+        anime_title: 'Fullmetal Alchemist: Brotherhood',
+        anime_media_type_string: 'TV',
+        anime_num_episodes: 64,
+        status: 2,
+      },
+    ]);
+    expect(loadJson.entries).toHaveLength(1);
+    expect(loadJson.entries[0]).toMatchObject({
+      malId: 5114,
+      format: 'TV',
+      episodeCount: 64,
+      rawStatus: '2',
+    });
+
+    const v2Json = parseMalPublicJson({
+      data: [
+        {
+          node: {
+            id: 1,
+            title: 'Cowboy Bebop',
+            media_type: 'tv',
+            num_episodes: 26,
+          },
+          list_status: { status: 'completed' },
+        },
+      ],
+    });
+    expect(v2Json.entries).toHaveLength(1);
+    expect(v2Json.entries[0]).toMatchObject({
+      malId: 1,
+      format: 'TV',
+      episodeCount: 26,
+      rawStatus: 'completed',
+    });
   });
 });
 
@@ -246,6 +290,69 @@ describe('ImportService', () => {
 
     expect(reconciler.reconcileBatch).toHaveBeenCalledTimes(1);
     expect(result.imported).toBe(1);
-    expect(result.items.imported[0].animeId).toBe('a-reconciled');
+    expect(result.items.imported[0]?.animeId).toBe('a-reconciled');
+  });
+
+  it('falls back to normalized title match when reconciler does not AUTO_MATCH', async () => {
+    process.env.WT_RECONCILER_ENABLED = 'true';
+    const prisma = makePrisma();
+    const candidate = {
+      id: 'a-title-fallback',
+      slug: 'frieren',
+      title: 'Sousou no Frieren',
+      malId: null,
+      anilistId: null,
+      year: 2023,
+      format: 'TV',
+      episodeCount: 28,
+      studios: ['Madhouse'],
+      alternativeTitles: [],
+      japaneseTitle: null,
+      externalIds: [],
+    };
+    prisma.anime.findMany
+      .mockResolvedValueOnce([]) // exact external id lookup
+      .mockResolvedValueOnce([candidate]) // bounded reconciler candidates
+      .mockResolvedValueOnce([candidate]); // normalized title fallback
+
+    const reconciler = {
+      reconcileBatch: jest.fn().mockResolvedValue({
+        protocolVersion: 1,
+        thresholds: { autoMatch: 0.85, review: 0.65, minGap: 0.1 },
+        results: [
+          {
+            animeId: '0',
+            decision: 'NEEDS_REVIEW',
+            blockingKeys: [],
+            matched: null,
+            candidates: [],
+          },
+        ],
+      }),
+    } as unknown as AnimeReconcilerClient;
+
+    const svc = new ImportService(
+      prisma as unknown as PrismaService,
+      reconciler,
+    );
+    const result = await svc.importFromRequest('u1', {
+      source: 'anilist',
+      destination: 'favorites',
+      payload: {
+        entries: [
+          {
+            media: {
+              id: 154587,
+              title: { romaji: 'Sousou no Frieren' },
+              seasonYear: 2023,
+            },
+          },
+        ],
+      },
+    });
+
+    expect(reconciler.reconcileBatch).toHaveBeenCalledTimes(1);
+    expect(result.imported).toBe(1);
+    expect(result.items.imported[0]?.animeId).toBe('a-title-fallback');
   });
 });

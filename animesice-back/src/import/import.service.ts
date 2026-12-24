@@ -34,6 +34,10 @@ export interface ImportNotFoundItem {
   externalId: string | null;
 }
 
+export const MAL_LOAD_PAGE_SIZE = 300;
+export const MAX_MAL_PAGES = 10;
+export const MAX_RECONCILER_CANDIDATES_PER_ITEM = 50;
+
 export interface ImportResult {
   source: 'mal' | 'anilist';
   destination: 'favorites' | 'community-list';
@@ -43,6 +47,7 @@ export interface ImportResult {
   alreadyExisting: number;
   notFound: number;
   invalid: number;
+  truncated?: boolean;
   items: {
     imported: ImportSummaryItem[];
     alreadyExisting: ImportSummaryItem[];
@@ -94,7 +99,11 @@ export class ImportService {
       );
     }
 
-    let parsed: { entries: ParsedImportEntry[]; invalid: InvalidImportEntry[] };
+    let parsed: {
+      entries: ParsedImportEntry[];
+      invalid: InvalidImportEntry[];
+      truncated?: boolean;
+    };
 
     if (dto.source === 'mal') {
       if (dto.xml) {
@@ -125,6 +134,7 @@ export class ImportService {
       dto.listSlug,
       parsed.entries,
       parsed.invalid,
+      parsed.truncated,
     );
   }
 
@@ -142,7 +152,11 @@ export class ImportService {
     }
 
     const content = fileBuffer.toString('utf8');
-    let parsed: { entries: ParsedImportEntry[]; invalid: InvalidImportEntry[] };
+    let parsed: {
+      entries: ParsedImportEntry[];
+      invalid: InvalidImportEntry[];
+      truncated?: boolean;
+    };
     if (source === 'mal') {
       parsed = parseMalXml(content);
     } else {
@@ -200,24 +214,73 @@ export class ImportService {
     return parseAnilistJson(json);
   }
 
-  private async fetchMalPublicList(
-    username: string,
-  ): Promise<{ entries: ParsedImportEntry[]; invalid: InvalidImportEntry[] }> {
+  private async fetchMalPublicList(username: string): Promise<{
+    entries: ParsedImportEntry[];
+    invalid: InvalidImportEntry[];
+    truncated: boolean;
+  }> {
     const clientId = process.env.MAL_CLIENT_ID?.trim();
-    const url = clientId
-      ? `https://api.myanimelist.net/v2/users/${encodeURIComponent(username)}/animelist?fields=list_status,num_episodes,media_type&limit=1000`
-      : `https://myanimelist.net/animelist/${encodeURIComponent(username)}/load.json?status=7&offset=0`;
+    const allEntries: ParsedImportEntry[] = [];
+    const allInvalid: InvalidImportEntry[] = [];
+    let truncated = false;
 
-    const res = await fetch(url, {
-      headers: clientId ? { 'X-MAL-CLIENT-ID': clientId } : undefined,
-    });
-    if (!res.ok) {
-      throw new BadRequestException(
-        `Falha ao consultar lista pública MAL (${res.status}).`,
-      );
+    if (clientId) {
+      let nextUrl: string | null =
+        `https://api.myanimelist.net/v2/users/${encodeURIComponent(username)}/animelist?fields=list_status,num_episodes,media_type&limit=1000`;
+      for (let page = 0; page < MAX_MAL_PAGES && nextUrl; page++) {
+        const res = await fetch(nextUrl, {
+          headers: { 'X-MAL-CLIENT-ID': clientId },
+        });
+        if (!res.ok) {
+          throw new BadRequestException(
+            `Falha ao consultar lista pública MAL (${res.status}).`,
+          );
+        }
+        const json: unknown = await res.json();
+        const parsed = parseMalPublicJson(json);
+        allEntries.push(...parsed.entries);
+        allInvalid.push(...parsed.invalid);
+
+        const pagingNext =
+          typeof json === 'object' &&
+          json !== null &&
+          'paging' in json &&
+          typeof (json as { paging?: { next?: unknown } }).paging?.next ===
+            'string'
+            ? (json as { paging: { next: string } }).paging.next
+            : null;
+        nextUrl = pagingNext;
+        if (nextUrl && page === MAX_MAL_PAGES - 1) {
+          truncated = true;
+        }
+      }
+      return { entries: allEntries, invalid: allInvalid, truncated };
     }
-    const json: unknown = await res.json();
-    return parseMalPublicJson(json);
+
+    for (let page = 0; page < MAX_MAL_PAGES; page++) {
+      const offset = page * MAL_LOAD_PAGE_SIZE;
+      const url = `https://myanimelist.net/animelist/${encodeURIComponent(username)}/load.json?status=7&offset=${offset}`;
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new BadRequestException(
+          `Falha ao consultar lista pública MAL (${res.status}).`,
+        );
+      }
+      const json: unknown = await res.json();
+      const rawCount = Array.isArray(json) ? json.length : 0;
+      const parsed = parseMalPublicJson(json);
+      allEntries.push(...parsed.entries);
+      allInvalid.push(...parsed.invalid);
+
+      if (rawCount < MAL_LOAD_PAGE_SIZE) {
+        break;
+      }
+      if (page === MAX_MAL_PAGES - 1) {
+        truncated = true;
+      }
+    }
+
+    return { entries: allEntries, invalid: allInvalid, truncated };
   }
 
   private async executeImport(
@@ -227,6 +290,7 @@ export class ImportService {
     listSlug: string | undefined,
     entries: ParsedImportEntry[],
     invalid: InvalidImportEntry[],
+    truncated?: boolean,
   ): Promise<ImportResult> {
     let targetListId: string | null = null;
     if (destination === 'community-list') {
@@ -254,6 +318,7 @@ export class ImportService {
 
     for (let i = 0; i < entries.length; i++) {
       const entry = entries[i];
+      if (!entry) continue;
       const match = matchedByIndex.get(i);
       if (!match) {
         notFoundItems.push({
@@ -345,6 +410,7 @@ export class ImportService {
       alreadyExisting: alreadyExistingItems.length,
       notFound: notFoundItems.length,
       invalid: invalid.length,
+      ...(truncated ? { truncated: true } : {}),
       items: {
         imported: importedItems,
         alreadyExisting: alreadyExistingItems,
@@ -441,6 +507,7 @@ export class ImportService {
     const unresolved: Array<{ index: number; entry: ParsedImportEntry }> = [];
     for (let i = 0; i < entries.length; i++) {
       const entry = entries[i];
+      if (!entry) continue;
       const hit =
         (entry.anilistId ? byAnilistId.get(entry.anilistId) : undefined) ??
         (entry.malId ? byMalId.get(entry.malId) : undefined);
@@ -454,37 +521,68 @@ export class ImportService {
     if (unresolved.length === 0) return matched;
 
     if (this.isReconcilerEnabled()) {
-      const catalogCandidates = (await this.prisma.anime.findMany({
-        where: { published: true },
-        select: exactSelect,
-        take: 2000,
-      })) as CatalogCandidate[];
+      const catalogCandidates: CatalogCandidate[] =
+        await this.prisma.anime.findMany({
+          where: { published: true },
+          select: exactSelect,
+          take: 2000,
+        });
 
       const candidateById = new Map<string, CatalogCandidate>();
-      for (const c of catalogCandidates) candidateById.set(c.id, c);
+      const candidateTokens = new Map<string, Set<string>>();
+      for (const c of catalogCandidates) {
+        candidateById.set(c.id, c);
+        const tokens = new Set(
+          [c.title, c.japaneseTitle ?? '', ...c.alternativeTitles]
+            .flatMap((t) => normalizeAliasTitle(t).split(/\s+/))
+            .filter((tok) => tok.length >= 2),
+        );
+        candidateTokens.set(c.id, tokens);
+      }
 
       const items: ReconcilerItemInput[] = unresolved.map(
-        ({ index, entry }) => ({
-          animeId: String(index),
-          title: entry.title,
-          aliases: entry.aliases,
-          year: entry.year,
-          format: entry.format,
-          episodeCount: entry.episodeCount,
-          candidates: catalogCandidates.map((c) => ({
-            provider: entry.source === 'mal' ? 'MAL' : 'ANILIST',
-            externalId: c.id,
-            title: c.title,
-            aliases: [
-              ...(c.japaneseTitle ? [c.japaneseTitle] : []),
-              ...c.alternativeTitles,
-            ],
-            year: c.year,
-            studios: c.studios,
-            format: c.format,
-            episodeCount: c.episodeCount,
-          })),
-        }),
+        ({ index, entry }) => {
+          const entryTokens = [entry.title, ...entry.aliases]
+            .flatMap((t) => normalizeAliasTitle(t).split(/\s+/))
+            .filter((tok) => tok.length >= 2);
+          const ranked = catalogCandidates
+            .map((c) => {
+              const tokens = candidateTokens.get(c.id);
+              let score = 0;
+              if (tokens) {
+                for (const tok of entryTokens) {
+                  if (tokens.has(tok)) score++;
+                }
+              }
+              return { c, score };
+            })
+            .filter((r) => r.score > 0 || catalogCandidates.length <= 10)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, MAX_RECONCILER_CANDIDATES_PER_ITEM)
+            .map(({ c }) => ({
+              provider: entry.source === 'mal' ? 'MAL' : 'ANILIST',
+              externalId: c.id,
+              title: c.title,
+              aliases: [
+                ...(c.japaneseTitle ? [c.japaneseTitle] : []),
+                ...c.alternativeTitles,
+              ],
+              year: c.year,
+              studios: c.studios,
+              format: c.format,
+              episodeCount: c.episodeCount,
+            }));
+
+          return {
+            animeId: String(index),
+            title: entry.title,
+            aliases: entry.aliases,
+            year: entry.year,
+            format: entry.format,
+            episodeCount: entry.episodeCount,
+            candidates: ranked,
+          };
+        },
       );
 
       try {
@@ -500,14 +598,18 @@ export class ImportService {
             matched.set(idx, hit);
           }
         }
-        return matched;
       } catch {
         // Fallback para correspondência normalizada por título se o binário falhar.
       }
     }
 
-    const titles = unresolved.map(({ entry }) => entry.title);
-    const titleRows = (await this.prisma.anime.findMany({
+    const stillUnresolved = unresolved.filter(
+      ({ index }) => !matched.has(index),
+    );
+    if (stillUnresolved.length === 0) return matched;
+
+    const titles = stillUnresolved.map(({ entry }) => entry.title);
+    const titleRows: CatalogCandidate[] = await this.prisma.anime.findMany({
       where: {
         published: true,
         OR: titles.map((t) => ({
@@ -515,13 +617,13 @@ export class ImportService {
         })),
       },
       select: exactSelect,
-    })) as CatalogCandidate[];
+    });
 
     const byNormTitle = new Map<string, CatalogCandidate>();
     for (const row of titleRows) {
       byNormTitle.set(normalizeAliasTitle(row.title), row);
     }
-    for (const { index, entry } of unresolved) {
+    for (const { index, entry } of stillUnresolved) {
       const hit = byNormTitle.get(normalizeAliasTitle(entry.title));
       if (hit) matched.set(index, hit);
     }

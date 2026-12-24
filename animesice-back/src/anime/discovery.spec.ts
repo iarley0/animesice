@@ -79,6 +79,58 @@ it('composes mood, tag, episode range, listMode, and excludeIds', async () => {
     ]),
   );
 });
+
+it('enforces list visibility rules for random saved and all modes', async () => {
+  const { api, db } = setup();
+  await api.findRandom({ listMode: 'saved' }, {
+    user: { id: 'u1' },
+  } as AuthenticatedRequest);
+  expect(db.anime.count.mock.calls[0][0].where.AND).toEqual(
+    expect.arrayContaining([
+      {
+        communityItems: {
+          some: {
+            list: {
+              saves: { some: { userId: 'u1' } },
+              OR: [
+                { isPublic: true },
+                { ownerId: 'u1' },
+                { collaborators: { some: { userId: 'u1' } } },
+              ],
+            },
+          },
+        },
+      },
+    ]),
+  );
+
+  await api.findRandom({ listMode: 'all' }, {
+    user: { id: 'u1' },
+  } as AuthenticatedRequest);
+  expect(db.anime.count.mock.calls[1][0].where.AND).toEqual(
+    expect.arrayContaining([
+      {
+        OR: [
+          { favorites: { some: { userId: 'u1' } } },
+          { animeList: { some: { userId: 'u1' } } },
+          {
+            communityItems: {
+              some: {
+                list: {
+                  OR: [
+                    { ownerId: 'u1' },
+                    { collaborators: { some: { userId: 'u1' } } },
+                    { saves: { some: { userId: 'u1' } }, isPublic: true },
+                  ],
+                },
+              },
+            },
+          },
+        ],
+      },
+    ]),
+  );
+});
 it.each([
   ['24h', 1],
   ['7d', 7],

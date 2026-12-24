@@ -75,16 +75,30 @@ describe('CalendarService', () => {
     expect(res.timezone).toBe('UTC');
     expect(res.total).toBe(2);
     expect(res.days[1]).toHaveLength(1);
-    expect(res.days[1][0]).toMatchObject({
+    expect(res.days[1]?.[0]).toMatchObject({
       animeId: 'a2',
       time: '18:00',
       sources: ['saved-list'],
     });
     expect(res.days[2]).toHaveLength(1);
-    expect(res.days[2][0]).toMatchObject({
+    expect(res.days[2]?.[0]).toMatchObject({
       animeId: 'a1',
       time: '01:00',
       sources: ['favorites', 'owned-list'],
+    });
+    // Ensure saved lists enforce visibility rules (public, owner, or collaborator)
+    expect(prisma.communityListItem.findMany).toHaveBeenNthCalledWith(2, {
+      where: {
+        list: {
+          saves: { some: { userId: 'u1' } },
+          OR: [
+            { isPublic: true },
+            { ownerId: 'u1' },
+            { collaborators: { some: { userId: 'u1' } } },
+          ],
+        },
+      },
+      select: { animeId: true },
     });
   });
 
