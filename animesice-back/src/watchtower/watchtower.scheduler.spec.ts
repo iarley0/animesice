@@ -10,6 +10,7 @@ function makeMocks() {
     },
     jobs: {
       claimBatch: jest.fn(async () => []),
+      isPaused: jest.fn(async () => false),
       reapStale: jest.fn(async () => 0),
       enqueue: jest.fn(async () => undefined),
       cleanupOldJobs: jest.fn(async () => ({
@@ -208,6 +209,17 @@ describe('WatchtowerScheduler', () => {
     process.env.WATCHTOWER_ENABLED = 'true';
     await scheduler.cleanupJobs();
     expect(m.jobs.cleanupOldJobs).toHaveBeenCalledTimes(1);
+  });
+
+  it('tick só faz claim de MANUAL_URGENT (priority <= 20) quando fila está pausada', async () => {
+    process.env.WATCHTOWER_ENABLED = 'true';
+    m.jobs.isPaused.mockResolvedValueOnce(true);
+    await scheduler.tick();
+    expect(m.jobs.claimBatch).toHaveBeenCalledWith(
+      expect.any(Number),
+      expect.anything(),
+      { maxPriority: 20 },
+    );
   });
 
   it('tick libera slot individualmente sem esperar job lento', async () => {

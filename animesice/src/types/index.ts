@@ -27,6 +27,15 @@ export interface Genre {
   _count?: { animes: number };
 }
 
+export interface EpisodeSourceInfo {
+  id: string;
+  sourceId: string;
+  pageUrl: string;
+  audio: "LEGENDADO" | "DUBLADO";
+  verifiedAt: string | null;
+  lastError: string | null;
+}
+
 export interface Episode {
   id: string;
   number: number;
@@ -37,6 +46,9 @@ export interface Episode {
   embedUrl: string | null;
   duration: string | null;
   views: number;
+  videoBroken?: boolean;
+  videoCheckedAt?: string | null;
+  sources?: EpisodeSourceInfo[];
   dateModified: string | null;
   createdAt: string;
   updatedAt: string;

@@ -3,6 +3,7 @@ import type { Page } from 'playwright';
 import { fetchSafeRaw } from '@/common/ssrf';
 import { probeMediaUrlDead } from '@/common/media-probe';
 import { runRustScraper } from './rust-scraper';
+import { resolveDooplayPlayers } from './dooplay';
 import type {
   EpisodeUrlQuery,
   HttpExtractContext,
@@ -26,6 +27,7 @@ const IFRAME_SRC_RE = /<iframe[^>]+src=["']([^"']+)["']/gi;
 
 /** Teto de probes de liveness por página (evita ~5s × N candidatas mortas). */
 const MAX_PROBES = 4;
+const DEAD_MEDIA_HOST_RE = /(?:^|\.)cld\.pt$/i;
 const SOURCE_HOSTS = ['animesonlinecc.to', 'animesonline.cloud'] as const;
 const MAX_SEARCH_CANDIDATES = 4;
 
@@ -246,13 +248,18 @@ export class AnimesonlineScrapeSource implements ScrapeSource {
       );
     }
 
-    const candidates = [...new Set(this.collectMedia(html))];
+    const dooplay = await resolveDooplayPlayers(ctx.episodeUrl, html, ctx.ua);
+    const candidates = [
+      ...new Set([...dooplay.videos, ...this.collectMedia(html)]),
+    ].filter((url) => !this.isDeadHost(url));
     const videos: string[] = [];
     for (const url of candidates.slice(0, MAX_PROBES)) {
       if (!(await probeMediaUrlDead(url, true))) videos.push(url);
     }
 
-    const playerTokens = [...new Set(this.collectBloggerTokens(html))];
+    const playerTokens = [
+      ...new Set([...dooplay.playerTokens, ...this.collectBloggerTokens(html)]),
+    ];
 
     return {
       videos,
@@ -260,6 +267,14 @@ export class AnimesonlineScrapeSource implements ScrapeSource {
       cloudflare: false,
       playerTokens,
     };
+  }
+
+  private isDeadHost(url: string): boolean {
+    try {
+      return DEAD_MEDIA_HOST_RE.test(new URL(url).hostname);
+    } catch {
+      return false;
+    }
   }
 
   /** Candidatas diretas na ordem do HTML: <source>/<video> primeiro, inline depois. */
@@ -305,7 +320,7 @@ export class AnimesonlineScrapeSource implements ScrapeSource {
             referer: `${new URL(url).origin}/`,
           },
         },
-        15_000,
+        25_000,
       ));
     } catch (err) {
       const cause = err instanceof Error ? err.cause : undefined;

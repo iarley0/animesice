@@ -307,6 +307,28 @@ describe('TopanimesScrapeSource', () => {
     expect(result.playerTokens).toHaveLength(1);
   });
 
+  it('extractHttp resolve player via Dooplay AJAX quando HTML não traz iframe direto', async () => {
+    queueFetch(
+      {
+        body: '<li class="dooplay_player_option" data-post="55" data-nume="1" data-type="tv"></li>',
+      },
+      {
+        body: JSON.stringify({
+          embed_url: 'https://www.blogger.com/video.g?token=topDooplay',
+        }),
+      },
+    );
+
+    const result = await source.extractHttp({
+      episodeUrl: EPISODE_URL,
+      ua: UA,
+    });
+
+    expect(result.playerTokens).toEqual([
+      'https://www.blogger.com/video.g?token=topDooplay',
+    ]);
+  });
+
   it('extractHttp lança quando a página não tem player nenhum', async () => {
     queueFetch({ body: '<html><p>sem video</p></html>' });
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "@/runtime/navigation";
 import Link from "@/runtime/link";
 import { useAuth } from "@/lib/auth-context";
@@ -33,31 +33,87 @@ export default function AdminEditEpisodePage({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [reextracting, setReextracting] = useState(false);
+  const [reextractMsg, setReextractMsg] = useState<string | null>(null);
+  const pollAbortRef = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    if (!slug || !valid || !isPrivileged(user)) return;
-    let active = true;
-    setEpisode(null);
-    setError(null);
-    setSaved(false);
-    setLoading(true);
-    api
-      .adminGetEpisode(slug, number, season)
-      .then((ep) => {
-        if (!active) return;
+  const loadEpisode = useCallback(
+    async (activeCheck?: () => boolean) => {
+      setError(null);
+      setLoading(true);
+      try {
+        const ep = await api.adminGetEpisode(slug, number, season);
+        if (activeCheck && !activeCheck()) return;
         setEpisode(ep);
         setVideoUrl(ep.videoUrl ?? "");
         setThumbnailUrl(ep.thumbnailUrl ?? "");
         setTitle(ep.title ?? "");
         setDuration(ep.duration ?? "");
         setEmbedUrl(ep.embedUrl ?? "");
-      })
-      .catch((e) => {
-        if (active) setError(e instanceof ApiError ? e.message : "Erro ao carregar episódio.");
-      })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [slug, number, season, user, valid]);
+      } catch (e) {
+        if (!activeCheck || activeCheck()) {
+          setError(e instanceof ApiError ? e.message : "Erro ao carregar episódio.");
+        }
+      } finally {
+        if (!activeCheck || activeCheck()) setLoading(false);
+      }
+    },
+    [slug, number, season],
+  );
+
+  useEffect(() => {
+    if (!slug || !valid || !isPrivileged(user)) return;
+    let active = true;
+    setEpisode(null);
+    setSaved(false);
+    void loadEpisode(() => active);
+    return () => {
+      active = false;
+      pollAbortRef.current?.abort();
+    };
+  }, [slug, number, season, user, valid, loadEpisode]);
+
+  async function handleReextract() {
+    pollAbortRef.current?.abort();
+    const controller = new AbortController();
+    pollAbortRef.current = controller;
+    setReextracting(true);
+    setReextractMsg("Enfileirando re-extração urgente...");
+    setError(null);
+    try {
+      const queued = await api.watchtowerReextractEpisode(slug, number, season);
+      if (!queued.jobId) {
+        setReextractMsg(`Job enfileirado (${queued.status}).`);
+        return;
+      }
+      setReextractMsg(`Re-extração na fila (${queued.status})... aguardando conclusão.`);
+      const maxPolls = 45;
+      for (let i = 0; i < maxPolls; i += 1) {
+        await new Promise((r) => setTimeout(r, 2000));
+        if (controller.signal.aborted) return;
+        const job = await api.watchtowerJobStatus(queued.jobId, controller.signal);
+        if (job.status === "DONE") {
+          setReextractMsg("Re-extração concluída com sucesso.");
+          await loadEpisode(() => !controller.signal.aborted);
+          return;
+        }
+        if (job.status === "FAILED" || job.status === "DEAD") {
+          setError(job.lastError ?? `Re-extração falhou (${job.status}).`);
+          setReextractMsg(null);
+          return;
+        }
+        setReextractMsg(`Re-extração em andamento (${job.status})...`);
+      }
+      setReextractMsg("Re-extração ainda em execução em segundo plano.");
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        setError(err instanceof ApiError ? err.message : "Erro ao re-extrair episódio.");
+        setReextractMsg(null);
+      }
+    } finally {
+      if (!controller.signal.aborted) setReextracting(false);
+    }
+  }
 
   if (!valid) return <p role="alert">Temporada ou episódio inválido.</p>;
 
@@ -100,6 +156,61 @@ export default function AdminEditEpisodePage({
               ver no site
             </Link>
           </p>
+        )}
+
+        {episode && (
+          <div className="mt-4 space-y-3 border border-hairline p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`badge ${episode.videoBroken ? "badge-signal" : "badge-ice"}`}>
+                  <span className={`badge-dot ${episode.videoBroken ? "bg-signal" : "bg-ice"}`} />
+                  {episode.videoBroken ? "Vídeo quebrado" : "Vídeo OK"}
+                </span>
+                <span className="text-caption text-mist">
+                  Última verificação:{" "}
+                  {episode.videoCheckedAt
+                    ? new Date(episode.videoCheckedAt).toLocaleString("pt-BR")
+                    : "nunca"}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleReextract}
+                disabled={reextracting}
+                className="btn-ice btn-sm"
+              >
+                {reextracting ? "Re-extraindo..." : "Re-extrair este episódio agora"}
+              </button>
+            </div>
+
+            {reextractMsg && (
+              <p role="status" aria-live="polite" className="text-caption text-ice">
+                {reextractMsg}
+              </p>
+            )}
+
+            <div>
+              <p className="font-mono text-caption uppercase tracking-wider text-mist">
+                Fontes salvas ({episode.sources?.length ?? 0})
+              </p>
+              {episode.sources && episode.sources.length > 0 ? (
+                <ul className="mt-1.5 space-y-1">
+                  {episode.sources.map((src) => (
+                    <li key={src.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline/60 py-1 text-caption">
+                      <code className="text-snow">{src.sourceId}</code>
+                      <span className="text-mist">
+                        {src.verifiedAt
+                          ? `verificada em ${new Date(src.verifiedAt).toLocaleString("pt-BR")}`
+                          : "não verificada"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1 text-caption text-mist">Nenhuma EpisodeSource salva.</p>
+              )}
+            </div>
+          </div>
         )}
 
         {loading ? (

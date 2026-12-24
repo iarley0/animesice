@@ -870,24 +870,9 @@ export const api = {
     return result;
   },
 
-  adminListAnimes: (
-    page = 1,
-    limit = 50,
-    search?: string,
-    counts = true,
-    issue?: AdminAnimeIssueFilter,
-  ) =>
-    request<
-      Paginated<
-        Anime & {
-          _count: { episodes: number };
-          brokenEpisodes?: number;
-          catalogUnpublished?: boolean;
-          anilistId?: number | null;
-        }
-      >
-    >(
-      `/admin/animes?page=${page}&limit=${limit}${search ? `&search=${encodeURIComponent(search)}` : ""}${counts ? "" : "&counts=false"}${issue ? `&issue=${encodeURIComponent(issue)}` : ""}`,
+  adminListAnimes: (page = 1, limit = 50, search?: string, counts = true) =>
+    request<Paginated<Anime & { _count: { episodes: number } }>>(
+      `/admin/animes?page=${page}&limit=${limit}${search ? `&search=${encodeURIComponent(search)}` : ""}${counts ? "" : "&counts=false"}`,
     ),
 
   adminCreateAnime: (dto: {
@@ -914,7 +899,10 @@ export const api = {
     }),
 
   adminGetAnime: (slug: string) =>
-    request<AdminAnimeDetail>(`/admin/anime/${slug}`),
+    request<Omit<Anime, "episodes"> & {
+      _count: { episodes: number };
+      episodes: Pick<Episode, "season" | "number">[];
+    }>(`/admin/anime/${slug}`),
 
   adminCreateExternalAnime: (
     url: string,
@@ -1615,65 +1603,30 @@ export const api = {
       { method: "POST" },
     ),
 
-  watchtowerListJobs: (
-    params?: {
-      status?: string;
-      type?: string;
-      search?: string;
-      page?: number;
-      limit?: number;
-    },
-    signal?: AbortSignal,
-  ) => {
-    const qs = new URLSearchParams();
-    if (params?.status) qs.set("status", params.status);
-    if (params?.type) qs.set("type", params.type);
-    if (params?.search) qs.set("search", params.search);
-    if (params?.page) qs.set("page", String(params.page));
-    if (params?.limit) qs.set("limit", String(params.limit));
-    const suffix = qs.toString() ? `?${qs.toString()}` : "";
-    return request<WatchtowerJobsListResponse>(
-      `/admin/watchtower/jobs${suffix}`,
-      signal ? { signal } : undefined,
-    );
-  },
-
   watchtowerRetryJob: (id: string) =>
     request<{ ok: boolean }>(`/admin/watchtower/jobs/${id}/retry`, {
       method: "POST",
     }),
 
-  watchtowerPrioritizeJob: (id: string) =>
-    request<{ ok: boolean }>(`/admin/watchtower/jobs/${id}/prioritize`, {
+  watchtowerPause: (paused: boolean) =>
+    request<{ paused: boolean }>(`/admin/watchtower/pause`, {
       method: "POST",
+      body: JSON.stringify({ paused }),
     }),
 
-  watchtowerDeleteJob: (id: string) =>
-    request<{ ok: boolean }>(`/admin/watchtower/jobs/${id}`, {
-      method: "DELETE",
-    }),
+  watchtowerJobStatus: (id: string, signal?: AbortSignal) =>
+    request<{
+      id: string;
+      type: string;
+      status: "PENDING" | "RUNNING" | "DONE" | "FAILED" | "DEAD";
+      lastError: string | null;
+      updatedAt: string;
+    }>(`/admin/watchtower/jobs/${encodeURIComponent(id)}`, signal ? { signal } : undefined),
 
-  watchtowerBulkJobs: (body: {
-    action: "purge-dead" | "cancel-pending-by-type" | "retry-dead-by-slug";
-    type?: string;
-    slug?: string;
-  }) =>
-    request<{ action: string; count: number; type?: string; slug?: string }>(
-      `/admin/watchtower/jobs/bulk`,
-      { method: "POST", body: JSON.stringify(body) },
-    ),
-
-  watchtowerFixAnime: (
-    slug: string,
-    body?: {
-      mode?: "scan" | "repair" | "both";
-      episodeNumber?: number;
-      season?: number;
-    },
-  ) =>
-    request<{ anime: string; scanQueued: boolean; repairEnqueued: number }>(
-      `/admin/watchtower/animes/${encodeURIComponent(slug)}/fix`,
-      { method: "POST", body: JSON.stringify(body ?? { mode: "both" }) },
+  watchtowerReextractEpisode: (slug: string, number: number, season = 1) =>
+    request<{ jobId: string | null; dedupeKey: string; status: string }>(
+      `/admin/watchtower/episodes/${encodeURIComponent(slug)}/${number}/reextract${season > 1 ? `?season=${season}` : ""}`,
+      { method: "POST" },
     ),
 
   watchtowerToggleSource: (id: string, disabled: boolean) =>
@@ -1687,25 +1640,24 @@ export const api = {
       method: "POST",
     }),
 
-  watchtowerRepair: (slug?: string) =>
-    request<{ queued: true; slug: string | null }>(`/admin/watchtower/repair`, {
+  watchtowerRepair: () =>
+    request<{ enqueued: number }>(`/admin/watchtower/repair`, {
       method: "POST",
-      body: JSON.stringify(slug ? { slug } : {}),
     }),
 
   watchtowerScanAll: (force = false) =>
-    request<{ queued: true; force: boolean }>(
+    request<{ scanned: number; enqueued: number }>(
       `/admin/watchtower/scan-all`,
       { method: "POST", body: JSON.stringify({ force }) },
     ),
 
   watchtowerBackfillAnilist: () =>
-    request<{ queued: true }>(`/admin/watchtower/backfill-anilist`, {
+    request<{ matched: number }>(`/admin/watchtower/backfill-anilist`, {
       method: "POST",
     }),
 
   watchtowerSyncSchedules: (afterId?: string) =>
-    request<{ queued: true }>(
+    request<{ synced: { synced: number; continued: boolean; nextAfterId: string | null } }>(
       `/admin/watchtower/sync-schedules`,
       { method: "POST", body: JSON.stringify({ afterId }) },
     ),
@@ -2923,95 +2875,11 @@ export interface WatchtowerSourceHealth {
   capacityFailures?: number;
 }
 
-export type AdminAnimeIssueFilter =
-  | "broken_episodes"
-  | "no_episodes"
-  | "catalog_unpublished"
-  | "no_anilist";
-
-export interface AdminAnimeSourceMapping {
-  id: string;
-  sourceId: string;
-  externalUrl: string;
-  audio: string;
-  confidence: number;
-  verifiedAt?: string | null;
-  lastError?: string | null;
-  updatedAt: string;
-}
-
-export interface AdminAnimeRecentJob {
-  id: string;
-  type: string;
-  dedupeKey: string;
-  status: string;
-  priority: number;
-  attempts: number;
-  maxAttempts: number;
-  lastError?: string | null;
-  updatedAt: string;
-}
-
-export interface AdminAnimeEpisodeRow {
-  season: number;
-  number: number;
-  title?: string | null;
-  videoBroken: boolean;
-  hasVideo: boolean;
-}
-
-export type AdminAnimeDetail = Omit<Anime, "episodes"> & {
-  catalogUnpublished?: boolean;
-  _count: { episodes: number };
-  episodes: AdminAnimeEpisodeRow[];
-  sourceMappings?: AdminAnimeSourceMapping[];
-  recentJobs?: AdminAnimeRecentJob[];
-};
-
-export interface WatchtowerRunningJob {
-  id: string;
-  type: string;
-  dedupeKey: string;
-  priority: number;
-  attempts: number;
-  maxAttempts: number;
-  lockedBy?: string | null;
-  lockedAt?: string | null;
-  payload?: Record<string, unknown> | null;
-}
-
-export interface WatchtowerJobItem {
-  id: string;
-  type: string;
-  dedupeKey: string;
-  status: string;
-  priority: number;
-  attempts: number;
-  maxAttempts: number;
-  nextRunAt: string;
-  lastError?: string | null;
-  payload?: Record<string, unknown> | null;
-  updatedAt: string;
-}
-
-export interface WatchtowerJobsListResponse {
-  data: WatchtowerJobItem[];
-  meta: {
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
-  };
-}
-
 export interface WatchtowerStatus {
   jobs: WatchtowerJobStats;
-  byTypeStatus?: Record<string, Record<string, number>>;
-  doneLast15Min?: number;
-  donePerMinLast15Min?: number;
-  runningJobs?: WatchtowerRunningJob[];
   retryableJobs?: { id: string; type: string; status: "DEAD" | "FAILED" }[];
   sources: WatchtowerSourceHealth[];
+  paused?: boolean;
 }
 
 export interface WatchtowerReconciliationCandidate {

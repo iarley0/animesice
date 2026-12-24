@@ -311,6 +311,52 @@ describe('AnimesorionScrapeSource', () => {
     expect(result.playerTokens).toEqual([
       'https://www.blogger.com/video.g?token=xyz',
     ]);
+    const [, firstCallInit] = mockedFetchSafeRaw.mock.calls[0]!;
+    expect((firstCallInit.headers as Record<string, string>).referer).toBe(
+      'https://animexhd.xyz/',
+    );
+  });
+
+  it('matchesAudio considera option.lang quando label está vazio e aceita opção única', async () => {
+    queueFetch(
+      { body: KIT_HTML },
+      {
+        body: JSON.stringify({
+          status: true,
+          data: {
+            options: [
+              { embed: 'https://player.test/dub-lang', lang: 'pt-br' },
+              { embed: 'https://player.test/sub-lang', lang: 'en-us' },
+            ],
+          },
+        }),
+      },
+    );
+
+    const result = await source.extractHttp({
+      episodeUrl: EPISODE_URL,
+      ua: 'ua',
+      audio: 'DUBLADO',
+    });
+    expect(result.playerTokens).toEqual(['https://player.test/dub-lang']);
+
+    queueFetch(
+      { body: KIT_HTML },
+      {
+        body: JSON.stringify({
+          status: true,
+          data: {
+            options: [{ embed: 'https://player.test/only-one' }],
+          },
+        }),
+      },
+    );
+    const single = await source.extractHttp({
+      episodeUrl: EPISODE_URL,
+      ua: 'ua',
+      audio: 'LEGENDADO',
+    });
+    expect(single.playerTokens).toEqual(['https://player.test/only-one']);
   });
 
   it('extractHttp descarta embed sem esquema http', async () => {

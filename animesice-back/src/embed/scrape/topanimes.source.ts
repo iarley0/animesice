@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Page } from 'playwright';
 import { fetchSafeRaw } from '@/common/ssrf';
 import { probeMediaUrlDead } from '@/common/media-probe';
+import { resolveDooplayPlayers } from './dooplay';
 import type {
   EpisodeUrlQuery,
   HttpExtractContext,
@@ -278,6 +279,28 @@ export class TopanimesScrapeSource implements ScrapeSource {
     const tokens = [...playerTokens, ...mirrors];
 
     if (tokens.length === 0) {
+      // Fallback Dooplay AJAX (`wp-json/dooplayer/v2/<post>/<type>/<nume>`).
+      const dooplay = await resolveDooplayPlayers(ctx.episodeUrl, html, ctx.ua);
+      const dooplayEmbeds = dooplay.embedUrls.flatMap((u) =>
+        [...u.matchAll(EMBED_RE)].map(
+          (m) => `https://${m[1]!.toLowerCase()}.online/embed/${m[2]}/`,
+        ),
+      );
+      const dooplayVideos = [...dooplay.videos];
+      for (const embedUrl of new Set(dooplayEmbeds)) {
+        const resolved = await this.embedSources(embedUrl, ctx.ua).catch(
+          () => [] as string[],
+        );
+        dooplayVideos.push(...resolved);
+      }
+      if (dooplayVideos.length > 0 || dooplay.playerTokens.length > 0) {
+        return {
+          videos: [...new Set(dooplayVideos)],
+          iframes: [],
+          cloudflare: false,
+          playerTokens: dooplay.playerTokens,
+        };
+      }
       // Sem embed e sem token: a falha do sk-api é a informação mais útil.
       if (playerError instanceof Error) throw playerError;
       throw new Error(
@@ -388,7 +411,7 @@ export class TopanimesScrapeSource implements ScrapeSource {
             referer: 'https://topanimes.net/',
           },
         },
-        15_000,
+        25_000,
       ));
     } catch (err) {
       const cause = err instanceof Error ? err.cause : undefined;

@@ -140,11 +140,8 @@ describe('AnimesonlineScrapeSource', () => {
     expect(source.supports('https://animefire.io/animes/x/1')).toBe(false);
   });
 
-  it('devolve só os .mp4 vivos e o token Blogger (ignora iframe de terceiros)', async () => {
+  it('devolve só os .mp4 vivos (descarta cld.pt antes do probe) e o token Blogger', async () => {
     const dispatcher = mockFetch(HTML);
-    mockedProbe.mockImplementation(async (url: string) =>
-      url.includes('cld.pt'),
-    );
 
     await expect(
       source.extractHttp({ episodeUrl: EPISODE_URL, ua: 'UA' }),
@@ -155,7 +152,51 @@ describe('AnimesonlineScrapeSource', () => {
       playerTokens: ['https://www.blogger.com/video.g?token=abc123'],
     });
     expect(dispatcher.close).toHaveBeenCalled();
-    expect(mockedProbe).toHaveBeenCalledWith(expect.any(String), true);
+    expect(mockedProbe).not.toHaveBeenCalledWith(
+      expect.stringContaining('cld.pt'),
+      true,
+    );
+    expect(mockedProbe).toHaveBeenCalledWith(
+      'https://animeflix.blog/Animes/Letra-A/Ao%20no%20Hako/23.mp4',
+      true,
+    );
+  });
+
+  it('resolve player via Dooplay AJAX quando HTML traz dooplay_player_option', async () => {
+    const dooplayHtml = `
+      <ul>
+        <li class="dooplay_player_option" data-post="99" data-nume="1" data-type="tv"></li>
+      </ul>
+    `;
+    mockedFetchSafeRaw
+      .mockResolvedValueOnce({
+        response: {
+          ok: true,
+          status: 200,
+          text: async () => dooplayHtml,
+        } as Response,
+        dispatcher: { close: jest.fn().mockResolvedValue(undefined) } as never,
+      })
+      .mockResolvedValueOnce({
+        response: {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              embed_url: 'https://www.blogger.com/video.g?token=dooplayTok',
+            }),
+        } as Response,
+        dispatcher: { close: jest.fn().mockResolvedValue(undefined) } as never,
+      });
+
+    await expect(
+      source.extractHttp({ episodeUrl: EPISODE_URL, ua: 'UA' }),
+    ).resolves.toEqual({
+      videos: [],
+      iframes: [],
+      cloudflare: false,
+      playerTokens: ['https://www.blogger.com/video.g?token=dooplayTok'],
+    });
   });
 
   it('sem candidata viva devolve só o player token (fluxo Playwright)', async () => {

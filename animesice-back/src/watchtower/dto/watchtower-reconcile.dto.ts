@@ -92,6 +92,16 @@ export class ToggleSourceDto {
   disabled!: boolean;
 }
 
+export class PauseQueueDto {
+  @ApiProperty({
+    description:
+      'Pausa (true) ou retoma (false) o processamento de backfill da fila Watchtower.',
+  })
+  @Transform(rawInput)
+  @IsBoolean({ message: 'paused deve ser booleano (true ou false).' })
+  paused!: boolean;
+}
+
 export class RepairSweepDto {
   @ApiPropertyOptional({
     maxLength: 200,

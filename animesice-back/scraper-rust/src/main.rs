@@ -133,21 +133,29 @@ fn extract_animesonline(client: &Client, episode: Url, ua: &str) -> Result<Outpu
 fn parse_animesdigital(html: &str) -> Output {
     let iframe = Regex::new(r#"<iframe[^>]+src=["']([^"']+)["']"#).unwrap();
     let media = Regex::new(r"(?i)\.(?:m3u8|mp4)(?:$|[?#])").unwrap();
+    let anivideo = Regex::new(r"(?i)^https?://(?:[^/?#]+\.)?anivideo\.net/cdn/").unwrap();
+    let bg_mp4 =
+        Regex::new(r"(?i)^https?://(?:[^/?#]+\.)?animesdigital\.org/.+/bg\.mp4(?:$|[?#])").unwrap();
     let mut out = Output::default();
     let mut seen = HashSet::new();
+    let mut tokens = HashSet::new();
     for m in iframe.captures_iter(html) {
-        let Ok(src) = Url::parse(&decode_html(&m[1])) else {
+        let raw = decode_html(&m[1]);
+        let Ok(src) = Url::parse(&raw) else {
             continue;
         };
-        let Some(hls) = src
+        if let Some(hls) = src
             .query_pairs()
             .find(|(key, _)| key == "d")
             .map(|(_, value)| value.into_owned())
-        else {
+        {
+            if media.is_match(&hls) && seen.insert(hls.clone()) {
+                out.videos.push(hls);
+            }
             continue;
-        };
-        if media.is_match(&hls) && seen.insert(hls.clone()) {
-            out.videos.push(hls);
+        }
+        if (anivideo.is_match(&raw) || bg_mp4.is_match(&raw)) && tokens.insert(raw.clone()) {
+            out.player_tokens.push(raw);
         }
     }
     out
@@ -314,6 +322,21 @@ mod tests {
         assert_eq!(
             parse_animesdigital(html).videos,
             vec!["https://cdn.test/hls/master.m3u8"]
+        );
+    }
+
+    #[test]
+    fn animesdigital_encaminha_anivideo_e_bg_mp4_para_player_tokens() {
+        let html = r#"<iframe class="metaframe rptss no-lazy" src="https://api.anivideo.net/cdn/v1.tok123?i=abc"></iframe>
+            <iframe src="https://animesdigital.org/YWJj/10/bg.mp4?p=2&amp;q=720"></iframe>"#;
+        let out = parse_animesdigital(html);
+        assert!(out.videos.is_empty());
+        assert_eq!(
+            out.player_tokens,
+            vec![
+                "https://api.anivideo.net/cdn/v1.tok123?i=abc",
+                "https://animesdigital.org/YWJj/10/bg.mp4?p=2&q=720"
+            ]
         );
     }
 

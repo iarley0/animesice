@@ -187,10 +187,11 @@ export class WatchtowerScheduler implements OnModuleInit, OnModuleDestroy {
     if (freeSlots === 0) return;
     this.running = true;
     try {
-      const batch = await this.jobs.claimBatch(
-        freeSlots,
-        process.env.WT_RUST_REPAIR_ENABLED === 'true',
-      );
+      const paused = await this.jobs.isPaused();
+      const rustRepair = process.env.WT_RUST_REPAIR_ENABLED === 'true';
+      const batch = paused
+        ? await this.jobs.claimBatch(freeSlots, rustRepair, { maxPriority: 20 })
+        : await this.jobs.claimBatch(freeSlots, rustRepair);
       for (const job of batch) {
         const isDiscovery =
           CONTROL_JOB_TYPES.has(job.type) || job.type === JOB_TYPE.SCAN_CATALOG;

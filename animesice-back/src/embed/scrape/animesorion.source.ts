@@ -201,14 +201,20 @@ export class AnimesorionScrapeSource implements ScrapeSource {
       serie.season,
       serie.episode,
     );
-    const playerTokens = [
-      ...new Set(
-        options
-          .filter((option) => this.matchesAudio(option, ctx.audio))
-          .map((o) => o.embed)
-          .filter((e): e is string => !!e && /^https?:\/\//i.test(e)),
-      ),
-    ];
+    const httpOptions = options.filter(
+      (o): o is PlayerOption & { embed: string } =>
+        !!o.embed && /^https?:\/\//i.test(o.embed),
+    );
+    const matched = httpOptions.filter((option) =>
+      this.matchesAudio(option, ctx.audio),
+    );
+    const selected =
+      matched.length > 0
+        ? matched
+        : httpOptions.length === 1
+          ? httpOptions
+          : [];
+    const playerTokens = [...new Set(selected.map((o) => o.embed))];
 
     if (playerTokens.length === 0) {
       throw new Error(`playerflix sem player disponível p/ serie ${serie.id}`);
@@ -219,15 +225,20 @@ export class AnimesorionScrapeSource implements ScrapeSource {
 
   private matchesAudio(option: PlayerOption, audio?: AudioType): boolean {
     if (!audio) return true;
-    const label = `${option.label ?? ''}`
-      .normalize('NFKD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase();
-    if (!label) return false;
+    const normalize = (value?: string) =>
+      `${value ?? ''}`
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+    const label = normalize(option.label);
+    const lang = normalize(option.lang);
+    const combined = `${label} ${lang}`.trim();
+    if (!combined) return false;
     return audio === 'DUBLADO'
-      ? /\b(dublado|dub|portugu[eê]s|pt[-_ ]?br)\b/.test(label)
-      : /\b(legendado|sub(?:title|titles)?|original|japanese|ja[-_ ]?jp)\b/.test(
-          label,
+      ? /\b(dublado|dub|portugues|pt[-_ ]?br|pt)\b/.test(combined)
+      : /\b(legendado|sub(?:title|titles)?|original|japanese|ja[-_ ]?jp|ja|jp|en[-_ ]?us|en)\b/.test(
+          combined,
         );
   }
 
@@ -237,7 +248,7 @@ export class AnimesorionScrapeSource implements ScrapeSource {
   ): Promise<{ id: string; season: number; episode: number } | null> {
     let html: string;
     try {
-      html = await this.get(episodeUrl, 'https://topanimes.net/');
+      html = await this.get(episodeUrl, `${this.hostOf(episodeUrl)}/`);
     } catch (err) {
       throw new Error(
         `animesorion: ${err instanceof Error ? err.message : String(err)}`,

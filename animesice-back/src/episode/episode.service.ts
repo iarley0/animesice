@@ -58,7 +58,22 @@ export class EpisodeService {
           number,
         },
       },
-      include: { anime: true },
+      include: includeUnpublished
+        ? {
+            anime: true,
+            sources: {
+              orderBy: { sourceId: 'asc' },
+              select: {
+                id: true,
+                sourceId: true,
+                pageUrl: true,
+                audio: true,
+                verifiedAt: true,
+                lastError: true,
+              },
+            },
+          }
+        : { anime: true },
     });
 
     if (!episode) {

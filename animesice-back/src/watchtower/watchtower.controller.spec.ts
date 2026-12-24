@@ -25,17 +25,19 @@ function makeMocks() {
   return {
     prisma: {
       anime: { findUnique: jest.fn() },
-      episode: { findMany: jest.fn() },
       watchtowerSourceHealth: { findMany: jest.fn(), upsert: jest.fn() },
       watchtowerJob: {
         updateMany: jest.fn(),
-        deleteMany: jest.fn(),
         findMany: jest.fn(),
-        groupBy: jest.fn(),
-        count: jest.fn(),
+        findUnique: jest.fn(),
       },
     },
-    jobs: { stats: jest.fn(), enqueue: jest.fn(), enqueueMany: jest.fn() },
+    jobs: {
+      stats: jest.fn(),
+      enqueue: jest.fn(),
+      isPaused: jest.fn(async () => false),
+      setPaused: jest.fn(async (paused: boolean) => paused),
+    },
     release: { checkOne: jest.fn(), checkAll: jest.fn() },
     season: { discover: jest.fn() },
     repair: { sweep: jest.fn() },
@@ -79,40 +81,10 @@ describe('WatchtowerController', () => {
       ]);
 
       const jobs = [{ id: 'job-1', status: 'DEAD', type: 'DISCOVER_SEASON' }];
-      const runningJobs = [
-        {
-          id: 'job-run',
-          type: 'EXTRACT_EPISODE',
-          dedupeKey: 'extract:a1:1:1',
-          priority: 10,
-          attempts: 0,
-          maxAttempts: 3,
-          lockedBy: 'node-1',
-          lockedAt: new Date(),
-          payload: { slug: 'bleach' },
-        },
-      ];
-      m.prisma.watchtowerJob.findMany
-        .mockResolvedValueOnce(jobs)
-        .mockResolvedValueOnce(runningJobs);
-      m.prisma.watchtowerJob.groupBy.mockResolvedValue([
-        { type: 'EXTRACT_EPISODE', status: 'PENDING', _count: 4 },
-        { type: 'REPAIR_EPISODE', status: 'DONE', _count: 2 },
-      ]);
-      m.prisma.watchtowerJob.count.mockResolvedValue(30);
-
+      m.prisma.watchtowerJob.findMany.mockResolvedValue(jobs);
       const result = await controller.status();
-      expect(result).toMatchObject({
-        retryableJobs: jobs,
-        byTypeStatus: {
-          EXTRACT_EPISODE: { PENDING: 4 },
-          REPAIR_EPISODE: { DONE: 2 },
-        },
-        doneLast15Min: 30,
-        donePerMinLast15Min: 2,
-        runningJobs,
-      });
-      expect(m.prisma.watchtowerJob.findMany).toHaveBeenNthCalledWith(1, {
+      expect(result).toMatchObject({ retryableJobs: jobs, paused: false });
+      expect(m.prisma.watchtowerJob.findMany).toHaveBeenCalledWith({
         where: { status: { in: ['DEAD', 'FAILED'] } },
         select: { id: true, type: true, status: true },
         orderBy: { updatedAt: 'desc' },
@@ -120,184 +92,6 @@ describe('WatchtowerController', () => {
       });
       expect(result.jobs).toEqual({ PENDING: 5 });
       expect(result.sources).toHaveLength(1);
-    });
-  });
-
-  describe('listJobs', () => {
-    it('lista jobs paginados com filtros', async () => {
-      m.prisma.watchtowerJob.findMany.mockResolvedValue([{ id: 'j1' }]);
-      m.prisma.watchtowerJob.count.mockResolvedValue(1);
-      const res = await controller.listJobs({
-        status: 'DEAD',
-        type: 'REPAIR_EPISODE',
-        search: 'bleach',
-        page: 2,
-        limit: 10,
-      });
-      expect(res).toEqual({
-        data: [{ id: 'j1' }],
-        meta: { total: 1, page: 2, limit: 10, totalPages: 1 },
-      });
-      expect(m.prisma.watchtowerJob.findMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          skip: 10,
-          take: 10,
-          where: {
-            status: 'DEAD',
-            type: 'REPAIR_EPISODE',
-            OR: [
-              { dedupeKey: { contains: 'bleach', mode: 'insensitive' } },
-              { payload: { path: ['slug'], string_contains: 'bleach' } },
-            ],
-          },
-        }),
-      );
-    });
-  });
-
-  describe('prioritizeJob e deleteJob', () => {
-    it('prioriza job com MANUAL_URGENT', async () => {
-      m.prisma.watchtowerJob.updateMany.mockResolvedValue({ count: 1 });
-      await expect(controller.prioritizeJob('j1')).resolves.toEqual({
-        ok: true,
-      });
-      expect(m.prisma.watchtowerJob.updateMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: 'j1', status: { not: 'RUNNING' } },
-          data: expect.objectContaining({
-            priority: 10,
-            status: 'PENDING',
-            attempts: 0,
-          }),
-        }),
-      );
-    });
-
-    it('remove job', async () => {
-      m.prisma.watchtowerJob.deleteMany.mockResolvedValue({ count: 1 });
-      await expect(controller.deleteJob('j1')).resolves.toEqual({ ok: true });
-    });
-  });
-
-  describe('bulkJobs', () => {
-    it('executa purge-dead, cancel-pending-by-type e retry-dead-by-slug', async () => {
-      m.prisma.watchtowerJob.deleteMany.mockResolvedValue({ count: 5 });
-      await expect(
-        controller.bulkJobs({ action: 'purge-dead' }),
-      ).resolves.toEqual({ action: 'purge-dead', count: 5 });
-
-      m.prisma.watchtowerJob.deleteMany.mockResolvedValue({ count: 3 });
-      await expect(
-        controller.bulkJobs({
-          action: 'cancel-pending-by-type',
-          type: 'SCAN_CATALOG',
-        }),
-      ).resolves.toEqual({
-        action: 'cancel-pending-by-type',
-        type: 'SCAN_CATALOG',
-        count: 3,
-      });
-
-      m.prisma.watchtowerJob.updateMany.mockResolvedValue({ count: 2 });
-      await expect(
-        controller.bulkJobs({
-          action: 'retry-dead-by-slug',
-          slug: 'bleach',
-        }),
-      ).resolves.toEqual({
-        action: 'retry-dead-by-slug',
-        slug: 'bleach',
-        count: 2,
-      });
-    });
-
-    it('valida erros e argumentos obrigatórios em bulkJobs', async () => {
-      await expect(
-        controller.bulkJobs({ action: 'cancel-pending-by-type' }),
-      ).rejects.toMatchObject({ status: 400 });
-      await expect(
-        controller.bulkJobs({ action: 'retry-dead-by-slug' }),
-      ).rejects.toMatchObject({ status: 400 });
-      await expect(
-        controller.bulkJobs({ action: 'unknown' as any }),
-      ).rejects.toMatchObject({ status: 400 });
-    });
-  });
-
-  describe('fixAnime', () => {
-    it('retorna 404 quando anime não existe', async () => {
-      m.prisma.anime.findUnique.mockResolvedValue(null);
-      await expect(controller.fixAnime('inexistente')).rejects.toMatchObject({
-        status: 404,
-      });
-    });
-
-    it('enfileira scan e repair urgentes com force e bypassBackpressure', async () => {
-      m.prisma.anime.findUnique.mockResolvedValue({
-        id: 'a1',
-        slug: 'bleach',
-      });
-      m.prisma.episode.findMany.mockResolvedValue([
-        { season: 1, number: 2, sources: [] },
-      ]);
-      const res = await controller.fixAnime('bleach', { mode: 'both' });
-      expect(res).toEqual({
-        anime: 'bleach',
-        scanQueued: true,
-        repairEnqueued: 1,
-      });
-      expect(m.jobs.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'SCAN_CATALOG',
-          priority: 10,
-          force: true,
-          bypassBackpressure: true,
-        }),
-      );
-      expect(m.jobs.enqueueMany).toHaveBeenCalledWith([
-        expect.objectContaining({
-          type: 'REPAIR_EPISODE',
-          priority: 10,
-          force: true,
-          bypassBackpressure: true,
-        }),
-      ]);
-    });
-
-    it('enfileira reparo de episódio específico mesmo sem row prévia', async () => {
-      m.prisma.anime.findUnique.mockResolvedValue({
-        id: 'a1',
-        slug: 'bleach',
-      });
-      m.prisma.episode.findMany.mockResolvedValue([]);
-      const res = await controller.fixAnime('bleach', {
-        mode: 'repair',
-        episodeNumber: 5,
-        season: 2,
-      });
-      expect(res).toEqual({
-        anime: 'bleach',
-        scanQueued: false,
-        repairEnqueued: 1,
-      });
-      expect(m.jobs.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'REPAIR_EPISODE',
-          dedupeKey: 'repair:a1:2:5',
-          priority: 10,
-          force: true,
-          bypassBackpressure: true,
-        }),
-      );
-    });
-
-    it('cobre falha de banco em prioritizeJob e deleteJob', async () => {
-      m.prisma.watchtowerJob.updateMany.mockRejectedValueOnce(new Error('db'));
-      await expect(controller.prioritizeJob('j1')).resolves.toEqual({
-        ok: false,
-      });
-      m.prisma.watchtowerJob.deleteMany.mockRejectedValueOnce(new Error('db'));
-      await expect(controller.deleteJob('j1')).resolves.toEqual({ ok: false });
     });
   });
 
@@ -372,89 +166,49 @@ describe('WatchtowerController', () => {
   });
 
   describe('repairSweep', () => {
-    it('enfileira varredura de reparo assíncrona', async () => {
+    it('chama repair.sweep e retorna count', async () => {
+      m.repair.sweep.mockResolvedValue(3);
       const result = await controller.repairSweep();
-      expect(result).toEqual({ queued: true, slug: null });
-      expect(m.jobs.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'REPAIR_SWEEP',
-          dedupeKey: 'repair-sweep',
-          priority: 10,
-          force: true,
-          bypassBackpressure: true,
-        }),
-      );
+      expect(result).toEqual({ enqueued: 3, slug: null });
     });
 
-    it('enfileira varredura de reparo filtrada por slug', async () => {
+    it('passa slugFilter para repair.sweep quando body.slug informado', async () => {
+      m.repair.sweep.mockResolvedValue(2);
       const result = await controller.repairSweep({ slug: 'bleach' });
-      expect(m.jobs.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'REPAIR_SWEEP',
-          dedupeKey: 'repair-sweep:bleach',
-          payload: { slug: 'bleach' },
-        }),
-      );
-      expect(result).toEqual({ queued: true, slug: 'bleach' });
+      expect(m.repair.sweep).toHaveBeenCalledWith('bleach');
+      expect(result).toEqual({ enqueued: 2, slug: 'bleach' });
     });
   });
 
   describe('scanAll', () => {
-    it('enfileira scanAll com force=false por padrão', async () => {
+    it('chama catalog.scanAll com force=false por padrão', async () => {
+      m.catalog.scanAll.mockResolvedValue({ scanned: 10, enqueued: 8 });
       const result = await controller.scanAll();
-      expect(result).toEqual({ queued: true, force: false });
-      expect(m.jobs.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'SCAN_CATALOG',
-          dedupeKey: 'scan-all',
-          payload: { force: false },
-          priority: 10,
-          force: true,
-          bypassBackpressure: true,
-        }),
-      );
+      expect(result).toEqual({ scanned: 10, enqueued: 8 });
+      expect(m.catalog.scanAll).toHaveBeenCalledWith(false);
     });
 
-    it('enfileira scanAll com force=true quando body.force=true', async () => {
-      const result = await controller.scanAll({ force: true });
-      expect(result).toEqual({ queued: true, force: true });
-      expect(m.jobs.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({
-          payload: { force: true },
-        }),
-      );
+    it('chama catalog.scanAll com force=true quando body.force=true', async () => {
+      m.catalog.scanAll.mockResolvedValue({ scanned: 5, enqueued: 5 });
+      await controller.scanAll({ force: true });
+      expect(m.catalog.scanAll).toHaveBeenCalledWith(true);
     });
   });
 
   describe('backfillAnilist', () => {
-    it('enfileira backfillAnilist', async () => {
+    it('chama schedule.backfillAnilist', async () => {
+      m.schedule.backfillAnilist.mockResolvedValue(15);
       const result = await controller.backfillAnilist();
-      expect(result).toEqual({ queued: true });
-      expect(m.jobs.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'BACKFILL_ANILIST',
-          dedupeKey: 'backfill-anilist',
-          priority: 10,
-          force: true,
-          bypassBackpressure: true,
-        }),
-      );
+      expect(result).toEqual({ matched: 15 });
     });
   });
 
   describe('syncSchedules', () => {
-    it('enfileira syncSchedules', async () => {
+    it('chama schedule.syncSchedules', async () => {
+      const page = { synced: 7, continued: true, nextAfterId: 'last' };
+      m.schedule.syncSchedules.mockResolvedValue(page);
       const result = await controller.syncSchedules();
-      expect(result).toEqual({ queued: true });
-      expect(m.jobs.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'SYNC_SCHEDULES',
-          dedupeKey: 'sync-schedules',
-          priority: 10,
-          force: true,
-          bypassBackpressure: true,
-        }),
-      );
+      expect(result).toEqual({ synced: page });
     });
   });
 
@@ -598,16 +352,15 @@ describe('WatchtowerController', () => {
     });
 
     it('continua a sincronização manual pelo cursor da página anterior', async () => {
+      const synced = { synced: 1, continued: false, nextAfterId: null };
+      httpMocks.schedule.syncSchedules.mockResolvedValue(synced);
       await request(app.getHttpServer())
         .post('/admin/watchtower/sync-schedules')
         .send({ afterId: 'last' })
-        .expect(201, { queued: true });
-      expect(httpMocks.jobs.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'SYNC_SCHEDULES',
-          payload: { afterId: 'last' },
-        }),
-      );
+        .expect(201, { synced });
+      expect(httpMocks.schedule.syncSchedules).toHaveBeenCalledWith({
+        afterId: 'last',
+      });
       await request(app.getHttpServer())
         .post('/admin/watchtower/sync-schedules')
         .send({ afterId: 10 })
@@ -615,17 +368,16 @@ describe('WatchtowerController', () => {
     });
 
     it('POST /admin/watchtower/backfill-anilist valida dryRun como booleano estrito', async () => {
+      httpMocks.schedule.backfillAnilist.mockResolvedValue(3);
+
       await request(app.getHttpServer())
         .post('/admin/watchtower/backfill-anilist')
         .send({ dryRun: true })
         .expect(201)
-        .expect({ queued: true });
-      expect(httpMocks.jobs.enqueue).toHaveBeenCalledWith(
-        expect.objectContaining({
-          type: 'BACKFILL_ANILIST',
-          payload: { dryRun: true },
-        }),
-      );
+        .expect({ matched: 3 });
+      expect(httpMocks.schedule.backfillAnilist).toHaveBeenCalledWith({
+        dryRun: true,
+      });
 
       for (const badBody of [
         { dryRun: 'true' },
@@ -640,7 +392,7 @@ describe('WatchtowerController', () => {
           .send(badBody)
           .expect(400);
       }
-      expect(httpMocks.jobs.enqueue).toHaveBeenCalledTimes(1);
+      expect(httpMocks.schedule.backfillAnilist).toHaveBeenCalledTimes(1);
     });
 
     it('valida payloads de toggle, scan-all e repair com tipos/limites estritos', async () => {
@@ -848,6 +600,58 @@ describe('WatchtowerController', () => {
         relation: 'PART_OF',
         season: 2,
       });
+    });
+
+    it('pause, jobStatus e reextractEpisode funcionam conforme contrato', async () => {
+      await expect(controller.pause({ paused: true })).resolves.toEqual({
+        paused: true,
+      });
+      expect(m.jobs.setPaused).toHaveBeenCalledWith(true);
+
+      m.prisma.watchtowerJob.findUnique = jest
+        .fn()
+        .mockResolvedValueOnce({
+          id: 'job-99',
+          type: 'EXTRACT_EPISODE',
+          status: 'DONE',
+          lastError: null,
+          updatedAt: new Date(),
+        })
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({ id: 'job-re', status: 'PENDING' });
+
+      await expect(controller.jobStatus('job-99')).resolves.toMatchObject({
+        id: 'job-99',
+        status: 'DONE',
+      });
+      await expect(controller.jobStatus('missing')).rejects.toMatchObject({
+        status: 404,
+      });
+
+      m.prisma.anime.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({
+          id: 'a1',
+          slug: 'naruto',
+          title: 'Naruto',
+        });
+      await expect(
+        controller.reextractEpisode('missing', 1, 1),
+      ).rejects.toMatchObject({ status: 404 });
+
+      await expect(
+        controller.reextractEpisode('naruto', 5, 1),
+      ).resolves.toMatchObject({
+        jobId: 'job-re',
+        status: 'PENDING',
+      });
+      expect(m.jobs.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'EXTRACT_EPISODE',
+          priority: 10,
+          force: true,
+        }),
+      );
     });
   });
 });

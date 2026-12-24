@@ -18,6 +18,17 @@ export function ScrapeImportPanel({ onUseVideo, onUseIframe }: ScrapeImportPanel
   const [scrapeError, setScrapeError] = useState<string | null>(null);
   const [scrapeVideos, setScrapeVideos] = useState<string[]>([]);
   const [scrapeIframes, setScrapeIframes] = useState<string[]>([]);
+  const [appliedMsg, setAppliedMsg] = useState<string | null>(null);
+
+  function applyVideo(url: string) {
+    onUseVideo(url);
+    setAppliedMsg("URL de vídeo aplicada ao campo acima.");
+  }
+
+  function applyIframe(url: string) {
+    onUseIframe(url);
+    setAppliedMsg("URL de iframe aplicada ao campo acima.");
+  }
 
   async function scrapeSource(e: React.FormEvent) {
     e.preventDefault();
@@ -26,6 +37,7 @@ export function ScrapeImportPanel({ onUseVideo, onUseIframe }: ScrapeImportPanel
     setScrapeError(null);
     setScrapeVideos([]);
     setScrapeIframes([]);
+    setAppliedMsg(null);
     try {
       const res = await api.embedScrape(sourceUrl, source === "auto" ? undefined : source);
       setScrapeVideos(res.videos ?? []);
@@ -42,7 +54,7 @@ export function ScrapeImportPanel({ onUseVideo, onUseIframe }: ScrapeImportPanel
 
   function gerarEmbedProxy() {
     if (!sourceUrl) return;
-    onUseIframe(api.embedProxyUrl(sourceUrl));
+    applyIframe(api.embedProxyUrl(sourceUrl));
   }
 
   return (
@@ -105,6 +117,16 @@ export function ScrapeImportPanel({ onUseVideo, onUseIframe }: ScrapeImportPanel
         </p>
       )}
 
+      {appliedMsg && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="mt-3 border border-ice/40 bg-ice/10 p-2 text-caption text-ice"
+        >
+          {appliedMsg}
+        </p>
+      )}
+
       {scrapeVideos.length > 0 && (
         <div className="mt-3">
           <span className="font-mono text-caption uppercase tracking-wider text-mist">
@@ -113,21 +135,18 @@ export function ScrapeImportPanel({ onUseVideo, onUseIframe }: ScrapeImportPanel
           <ul className="mt-1.5 space-y-1">
             {scrapeVideos.map((v) => (
               <li key={v} className="break-all">
-                <a
-                  href="#"
-                  className="text-ice transition-colors hover:text-snow hover:underline"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onUseVideo(v);
-                  }}
+                <button
+                  type="button"
+                  className="cursor-pointer rounded px-1.5 py-0.5 text-ice transition-colors hover:bg-ice/10 hover:text-snow hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                  onClick={() => applyVideo(v)}
                 >
                   usar esta URL
-                </a>{" "}
+                </button>{" "}
                 <code className="text-caption text-mist">{v}</code>
               </li>
             ))}
           </ul>
-          <button type="button" className="btn-ghost mt-2" onClick={() => onUseVideo(scrapeVideos[0])}>
+          <button type="button" className="btn-ghost mt-2" onClick={() => applyVideo(scrapeVideos[0])}>
             Usar primeira URL
           </button>
         </div>
@@ -141,16 +160,13 @@ export function ScrapeImportPanel({ onUseVideo, onUseIframe }: ScrapeImportPanel
           <ul className="mt-1.5 space-y-1">
             {scrapeIframes.map((v) => (
               <li key={v} className="break-all">
-                <a
-                  href="#"
-                  className="text-ice transition-colors hover:text-snow hover:underline"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onUseIframe(v);
-                  }}
+                <button
+                  type="button"
+                  className="cursor-pointer rounded px-1.5 py-0.5 text-ice transition-colors hover:bg-ice/10 hover:text-snow hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                  onClick={() => applyIframe(v)}
                 >
                   usar este iframe
-                </a>{" "}
+                </button>{" "}
                 <code className="text-caption text-mist">{v}</code>
               </li>
             ))}

@@ -26,6 +26,10 @@ const SCAN_COOLDOWN_AIRING_MS = 6 * 60 * 60_000;
 const SCAN_COOLDOWN_FINISHED_MS = 7 * 24 * 60 * 60_000;
 const DONE_TTL_MS = 3 * 24 * 60 * 60_000;
 const DEAD_TTL_MS = 14 * 24 * 60 * 60_000;
+const ANIME_BREAKER_FAILURE_THRESHOLD = 3;
+const ANIME_BREAKER_WINDOW_MS = 7 * 24 * 60 * 60_000;
+const ANIME_BREAKER_ERROR_FRAGMENT = 'Nenhuma fonte resolveu';
+export const WATCHTOWER_PAUSED_SETTING_KEY = 'watchtowerPaused';
 
 function envPositiveInt(name: string, fallback: number): number {
   const raw = Number(process.env[name]);
@@ -62,6 +66,51 @@ export class JobsService {
     @Optional() private readonly health?: HealthMonitor,
   ) {}
 
+  async isPaused(): Promise<boolean> {
+    if (!this.prisma.siteSetting?.findUnique) return false;
+    const row = await this.prisma.siteSetting.findUnique({
+      where: { key: WATCHTOWER_PAUSED_SETTING_KEY },
+      select: { value: true },
+    });
+    return row?.value === 'true';
+  }
+
+  async setPaused(paused: boolean): Promise<boolean> {
+    await this.prisma.siteSetting.upsert({
+      where: { key: WATCHTOWER_PAUSED_SETTING_KEY },
+      update: { value: String(paused) },
+      create: { key: WATCHTOWER_PAUSED_SETTING_KEY, value: String(paused) },
+    });
+    return paused;
+  }
+
+  /**
+   * Circuit breaker por anime no backfill: se o anime acumulou >= 3 falhas
+   * consecutivas de EXTRACT_EPISODE com "Nenhuma fonte resolveu" nos últimos
+   * 7 dias, pausa novos enqueues automáticos (force: true continua passando).
+   */
+  private async isAnimeCircuitOpen(animeId: string): Promise<boolean> {
+    if (!this.prisma.watchtowerJob?.findMany) return false;
+    const since = new Date(Date.now() - ANIME_BREAKER_WINDOW_MS);
+    const recent = await this.prisma.watchtowerJob.findMany({
+      where: {
+        type: JOB_TYPE.EXTRACT_EPISODE,
+        status: { in: ['DONE', 'FAILED', 'DEAD'] },
+        updatedAt: { gte: since },
+        payload: { path: ['animeId'], equals: animeId },
+      },
+      select: { status: true, lastError: true },
+      orderBy: { updatedAt: 'desc' },
+      take: ANIME_BREAKER_FAILURE_THRESHOLD,
+    });
+    if (recent.length < ANIME_BREAKER_FAILURE_THRESHOLD) return false;
+    return recent.every(
+      (job) =>
+        job.status !== 'DONE' &&
+        (job.lastError ?? '').includes(ANIME_BREAKER_ERROR_FRAGMENT),
+    );
+  }
+
   private async isExtractRejected(input: EnqueueInput): Promise<boolean> {
     if (input.type !== JOB_TYPE.EXTRACT_EPISODE || input.force) return false;
     const p = input.payload as {
@@ -77,6 +126,16 @@ export class JobsService {
         );
         return true;
       }
+    }
+    if (
+      p?.animeId &&
+      (input.priority === undefined || input.priority >= 50) &&
+      (await this.isAnimeCircuitOpen(p.animeId))
+    ) {
+      this.logger.debug(
+        `enqueue skip: circuit breaker aberto para anime ${p.animeId} (${input.dedupeKey})`,
+      );
+      return true;
     }
     if (
       p?.animeId &&
@@ -359,6 +418,31 @@ export class JobsService {
           ),
       ),
     ];
+    if (extractAnimeIds.length > 0) {
+      const breakerCache = new Map<string, boolean>();
+      const filteredByBreaker: EnqueueInput[] = [];
+      for (const input of candidates) {
+        if (
+          input.type === JOB_TYPE.EXTRACT_EPISODE &&
+          !input.force &&
+          (input.priority === undefined || input.priority >= 50)
+        ) {
+          const animeId = (input.payload as { animeId?: string } | null)
+            ?.animeId;
+          if (animeId) {
+            let open = breakerCache.get(animeId);
+            if (open === undefined) {
+              open = await this.isAnimeCircuitOpen(animeId);
+              breakerCache.set(animeId, open);
+            }
+            if (open) continue;
+          }
+        }
+        filteredByBreaker.push(input);
+      }
+      candidates = filteredByBreaker;
+    }
+
     if (extractAnimeIds.length > 0 && this.prisma.anime?.findMany) {
       const animes = await this.prisma.anime.findMany({
         where: { id: { in: extractAnimeIds } },
@@ -693,10 +777,30 @@ export class JobsService {
   async claimBatch(
     limit: number,
     rustRepairEnabled = false,
+    options?: { maxPriority?: number },
   ): Promise<WatchtowerJobRow[]> {
     const lockId = crypto.randomUUID();
     const batchSize = Math.max(0, limit);
     if (batchSize === 0) return [];
+    if (options?.maxPriority !== undefined) {
+      const maxPriority = options.maxPriority;
+      return this.prisma.$queryRaw<WatchtowerJobRow[]>`
+        WITH candidates AS (
+          SELECT "id" FROM "WatchtowerJob"
+          WHERE "status" = 'PENDING' AND "nextRunAt" <= NOW()
+            AND "priority" <= ${maxPriority}
+          ORDER BY "priority" ASC, "nextRunAt" ASC, "createdAt" ASC
+          FOR UPDATE SKIP LOCKED
+          LIMIT ${batchSize}
+        )
+        UPDATE "WatchtowerJob" AS job
+        SET "status" = 'RUNNING', "lockedBy" = ${lockId},
+            "lockedAt" = NOW(), "updatedAt" = NOW()
+        FROM candidates
+        WHERE job."id" = candidates."id"
+        RETURNING job.*
+      `;
+    }
     const repairSlots = batchSize > 1 ? 1 : 0;
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(991233, 3)::text`;

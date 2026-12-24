@@ -828,4 +828,74 @@ describe('JobsService', () => {
     });
     expect(row.payload).toEqual({ priority: true });
   });
+
+  it('isPaused e setPaused persistem watchtowerPaused em SiteSetting', async () => {
+    const siteSetting = {
+      findUnique: jest.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({
+        value: 'true',
+      }),
+      upsert: jest.fn().mockResolvedValue({ key: 'watchtowerPaused' }),
+    };
+    const local = new JobsService({
+      ...mock,
+      siteSetting,
+    } as never);
+
+    await expect(local.isPaused()).resolves.toBe(false);
+    await expect(local.isPaused()).resolves.toBe(true);
+    await expect(local.setPaused(true)).resolves.toBe(true);
+    expect(siteSetting.upsert).toHaveBeenCalledWith({
+      where: { key: 'watchtowerPaused' },
+      update: { value: 'true' },
+      create: { key: 'watchtowerPaused', value: 'true' },
+    });
+  });
+
+  it('claimBatch com maxPriority filtra jobs por prioridade', async () => {
+    const queryRaw = jest.fn().mockResolvedValue([
+      {
+        id: 'urgent-1',
+        priority: 10,
+        status: 'RUNNING',
+      },
+    ]);
+    const local = new JobsService({
+      ...mock,
+      $queryRaw: queryRaw,
+    } as never);
+
+    const rows = await local.claimBatch(2, false, { maxPriority: 20 });
+    expect(rows).toHaveLength(1);
+    expect(queryRaw).toHaveBeenCalledTimes(1);
+  });
+
+  it('circuit breaker pausa backfill após 3 falhas consecutivas de "Nenhuma fonte resolveu" mas permite force:true', async () => {
+    const failures = [
+      { status: 'DEAD', lastError: 'Nenhuma fonte resolveu a/s1/1' },
+      { status: 'DEAD', lastError: 'Nenhuma fonte resolveu a/s1/2' },
+      { status: 'FAILED', lastError: 'Nenhuma fonte resolveu a/s1/3' },
+    ];
+    const findMany = jest.fn().mockResolvedValue(failures);
+    const local = new JobsService({
+      ...mock,
+      watchtowerJob: { ...mock.watchtowerJob, findMany },
+    } as never);
+
+    await local.enqueue({
+      type: 'EXTRACT_EPISODE',
+      dedupeKey: 'extract:breaker:4',
+      payload: { animeId: 'breaker-anime', episodeNumber: 4 },
+      priority: 100,
+    });
+    expect(mock.watchtowerJob.create).not.toHaveBeenCalled();
+
+    await local.enqueue({
+      type: 'EXTRACT_EPISODE',
+      dedupeKey: 'extract:breaker:4',
+      payload: { animeId: 'breaker-anime', episodeNumber: 4 },
+      priority: 10,
+      force: true,
+    });
+    expect(mock.watchtowerJob.create).toHaveBeenCalledTimes(1);
+  });
 });
