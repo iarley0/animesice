@@ -17,6 +17,7 @@ import type { GachaFeatured, PublicUserProfile, ReportReason } from "@/types";
 import { SupporterVipBadge } from "@/features/donations/DonationLists";
 import { vipFrameClass, vipNameClass } from "@/features/vip/cosmetics";
 import { VipBadge } from "@/features/vip/VipBadge";
+import { ProfileSeasonBadges } from "@/features/seasons/ProfileSeasonBadges";
 
 const REPORT_REASONS: Array<{ value: ReportReason; label: string }> = [
   { value: "SPAM", label: "SPAM" },
@@ -266,6 +267,7 @@ export function ProfileHero({
                 )}
               </div>
             )}
+            <ProfileSeasonBadges userId={profile.id} isOwnProfile={isOwnProfile} />
             <p className="mt-1 font-mono text-body-sm text-ice">
               @{profile.userName ?? profile.id}
             </p>

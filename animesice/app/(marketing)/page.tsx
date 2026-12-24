@@ -6,6 +6,7 @@ import type { PageProps } from "@/runtime/page";
 import { Portal } from "./Portal";
 import { SectionLink } from "./SectionLink";
 import { Showcase } from "./Showcase";
+import { SeasonHighlightBanner } from "@/features/seasons/SeasonHighlightBanner";
 import s from "./page.module.css";
 
 const title = "AnimesIce — Descubra e assista a animes online";
@@ -93,6 +94,7 @@ export default function DiscoverPage({ data }: PageProps<{ trending: Anime[] | n
             </button>
           </form>
           {picks.length > 1 && <Showcase picks={picks} />}
+          <SeasonHighlightBanner />
         </section>
         <section className={s.directory} aria-labelledby="explorar">
           <div className={s.index}>

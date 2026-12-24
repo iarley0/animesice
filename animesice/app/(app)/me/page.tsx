@@ -5,6 +5,7 @@ import Link from "@/runtime/link";
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
 import { Avatar } from "@/components/common/Avatar";
+import { ProfileSeasonBadges } from "@/features/seasons/ProfileSeasonBadges";
 import { UserProfilePreview } from "@/features/social/identity";
 import Image from "@/runtime/image";
 import { api } from "@/lib/api";
@@ -57,6 +58,8 @@ export default function MyProfilePage() {
             </div>
 
             {user.bio && <p className="mt-5 whitespace-pre-line text-body text-mist">{user.bio}</p>}
+
+            <ProfileSeasonBadges userId={user.id} isOwnProfile />
 
             <div className="mt-6 flex flex-wrap gap-3">
               <Link href="/configuracoes" className="btn-ice">Editar perfil</Link>
