@@ -1,3 +1,14 @@
+# [1.38.0](https://github.com/iarley0/animesice/compare/front-v1.37.0...front-v1.38.0) (2026-12-24)
+
+### Bug Fixes
+
+* **watch2gether:** ignore stale joinedRoom resumeAtSec when initial resume episode mismatches ([9282442](https://github.com/iarley0/animesice/commit/9282442abb5ba1418f519bb9216ddc1351e393c6))
+* **watch2gether:** keep host socket alive on invite revoke and preserve room on queue transitions ([855d83e](https://github.com/iarley0/animesice/commit/855d83ebcd307bd80ce4408dda5d5d0b97c7b8db))
+
+### Features
+
+* **watch2gether:** add scheduling, invite controls, host management, queue panel, and resume history ([b85946f](https://github.com/iarley0/animesice/commit/b85946fd8479587759c037eddce103574b2296ef))
+
 # [1.37.0](https://github.com/iarley0/animesice/compare/front-v1.36.0...front-v1.37.0) (2026-12-24)
 
 ### Features
