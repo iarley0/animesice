@@ -96,10 +96,7 @@ export class NotificationService {
       }
 
       for (const [groupKey, count] of unreadByType.entries()) {
-        if (
-          !groupMap.has(groupKey) &&
-          (!typeFilter || typeFilter === groupKey)
-        ) {
+        if (!groupMap.has(groupKey)) {
           groupMap.set(groupKey, {
             type: groupKey,
             groupKey,
@@ -288,27 +285,44 @@ export class NotificationService {
 
     if (candidateUsers.length === 0) return { count: 0 };
 
-    // Deduplicação por (userId + episodeId) para evitar notificações duplicadas em re-sync.
-    if (episodeId) {
-      const existing = await this.prisma.notification.findMany({
-        where: {
-          type: NotificationType.NEW_EPISODE,
-          targetId: episodeId,
-          userId: { in: candidateUsers.map((w) => w.userId) },
-        },
-        select: { userId: true },
-      });
-      const alreadyNotified = new Set(existing.map((row) => row.userId));
-      candidateUsers = candidateUsers.filter(
-        (w) => !alreadyNotified.has(w.userId),
-      );
-      if (candidateUsers.length === 0) return { count: 0 };
-    }
-
     const targetUrl = sanitizeInternalTargetUrl(
       `/animes/${animeSlug}/${episodeNumber}`,
       '/lancamentos',
     );
+
+    // Deduplicação transacional por (userId + episodeId) com advisory lock
+    // para serializar syncs concorrentes do mesmo episódio sem alterar dados existentes.
+    if (episodeId) {
+      return this.prisma.$transaction(async (tx) => {
+        if (typeof tx.$executeRaw === 'function') {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notify_new_episode:${episodeId}`}))`;
+        }
+        const existing = await tx.notification.findMany({
+          where: {
+            type: NotificationType.NEW_EPISODE,
+            targetId: episodeId,
+            userId: { in: candidateUsers.map((w) => w.userId) },
+          },
+          select: { userId: true },
+        });
+        const alreadyNotified = new Set(existing.map((row) => row.userId));
+        const pendingUsers = candidateUsers.filter(
+          (w) => !alreadyNotified.has(w.userId),
+        );
+        if (pendingUsers.length === 0) return { count: 0 };
+
+        return tx.notification.createMany({
+          data: pendingUsers.map(({ userId }) => ({
+            userId,
+            type: NotificationType.NEW_EPISODE,
+            title: `Novo episódio: ${animeTitle} #${episodeNumber}`,
+            body: `O episódio ${episodeNumber} de ${animeTitle} está disponível!`,
+            linkUrl: targetUrl,
+            targetId: episodeId,
+          })),
+        });
+      });
+    }
 
     return this.prisma.notification.createMany({
       data: candidateUsers.map(({ userId }) => ({
@@ -317,7 +331,6 @@ export class NotificationService {
         title: `Novo episódio: ${animeTitle} #${episodeNumber}`,
         body: `O episódio ${episodeNumber} de ${animeTitle} está disponível!`,
         linkUrl: targetUrl,
-        ...(episodeId ? { targetId: episodeId } : {}),
       })),
     });
   }

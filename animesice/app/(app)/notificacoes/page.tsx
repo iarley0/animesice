@@ -43,6 +43,7 @@ export default function NotificationsPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
 
+  const unreadFilterRef = useRef<HTMLButtonElement | null>(null);
   const confirmTriggerRef = useRef<HTMLButtonElement | null>(null);
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
 
@@ -177,7 +178,9 @@ export default function NotificationsPage() {
       setUnreadCount(0);
       setConfirmOpen(false);
       setStatusMessage("Todas as notificações foram marcadas como lidas.");
-      confirmTriggerRef.current?.focus();
+      requestAnimationFrame(() => {
+        unreadFilterRef.current?.focus();
+      });
     } catch {
       setError("Erro ao marcar notificações como lidas.");
     } finally {
@@ -218,6 +221,7 @@ export default function NotificationsPage() {
         </h1>
         <div className="flex flex-wrap items-center gap-2">
           <button
+            ref={unreadFilterRef}
             type="button"
             aria-pressed={unreadOnly}
             aria-label="Filtrar apenas notificações não lidas"

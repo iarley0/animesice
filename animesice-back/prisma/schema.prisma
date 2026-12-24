@@ -817,6 +817,7 @@ model Notification {
   @@index([userId, createdAt])
   @@index([userId, read, createdAt(sort: Desc)])
   @@index([userId, type, actorId, targetId, createdAt])
+  @@index([type, targetId, userId])
   @@index([adminNotificationId])
 }
 

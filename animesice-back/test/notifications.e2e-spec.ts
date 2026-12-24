@@ -40,23 +40,24 @@ describe('Smart Notifications (e2e)', () => {
         data: { userId: user.id, animeId: anime.id },
       });
 
-      // Dispara duas vezes o mesmo episódio — segunda vez não pode duplicar
-      const first = await service.notifyNewEpisode(
-        anime.id,
-        anime.title,
-        1,
-        anime.slug,
-        episode.id,
-      );
-      const second = await service.notifyNewEpisode(
-        anime.id,
-        anime.title,
-        1,
-        anime.slug,
-        episode.id,
-      );
-      expect(first.count).toBe(1);
-      expect(second.count).toBe(0);
+      // Dispara duas vezes concorrentemente para o mesmo episódio — não pode duplicar
+      const [first, second] = await Promise.all([
+        service.notifyNewEpisode(
+          anime.id,
+          anime.title,
+          1,
+          anime.slug,
+          episode.id,
+        ),
+        service.notifyNewEpisode(
+          anime.id,
+          anime.title,
+          1,
+          anime.slug,
+          episode.id,
+        ),
+      ]);
+      expect(first.count + second.count).toBe(1);
 
       // Adiciona notificação com URL externa insegura para validar sanitização
       await prisma.notification.create({
@@ -89,6 +90,19 @@ describe('Smart Notifications (e2e)', () => {
       });
       expect(filtered.data).toHaveLength(1);
       expect(filtered.unreadCount).toBe(2);
+      expect(filtered.groups).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: NotificationType.NEW_EPISODE,
+            unreadCount: 1,
+          }),
+          expect.objectContaining({
+            type: NotificationType.SYSTEM,
+            unreadCount: 1,
+            items: [],
+          }),
+        ]),
+      );
     } finally {
       await prisma.notification.deleteMany({ where: { userId: user.id } });
       await prisma.favorite.deleteMany({ where: { userId: user.id } });
