@@ -5,12 +5,20 @@ import { SeasonStatus } from '@prisma/client';
 import { AppModule } from '@/app.module';
 import { PrismaService } from '@/prisma/prisma.service';
 import { SeasonsService } from '@/seasons/seasons.service';
+import { RatingService } from '@/rating/rating.service';
+import { CommunityService } from '@/community/community.service';
 
 describe('Seasons & XP Anti-Cheat (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let seasonsService: SeasonsService;
+  let ratingService: RatingService;
+  let communityService: CommunityService;
   const userId = 'e2e-seasons-user-1';
+  const otherUserId = 'e2e-seasons-user-2';
+  const animeId = 'e2e-seasons-anime-1';
+  const animeSlug = 'e2e-seasons-anime-slug';
+  const requestId = 'e2e-seasons-request-1';
   const seasonCode = '2099-T1';
 
   beforeAll(async () => {
@@ -24,17 +32,45 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
 
     prisma = app.get(PrismaService);
     seasonsService = app.get(SeasonsService);
+    ratingService = app.get(RatingService);
+    communityService = app.get(CommunityService);
 
-    await prisma.user.upsert({
-      where: { id: userId },
+    for (const [id, email, userName] of [
+      [userId, 'seasons-e2e@example.com', 'seasons_e2e_user'],
+      [otherUserId, 'seasons-e2e-2@example.com', 'seasons_e2e_user_2'],
+    ] as const) {
+      await prisma.user.upsert({
+        where: { id },
+        create: {
+          id,
+          email,
+          userName,
+          name: userName,
+          password: 'hashed-password-placeholder',
+          role: 'USER',
+          isVerified: true,
+        },
+        update: {},
+      });
+    }
+
+    await prisma.anime.upsert({
+      where: { id: animeId },
       create: {
-        id: userId,
-        email: 'seasons-e2e@example.com',
-        userName: 'seasons_e2e_user',
-        name: 'Seasons E2E',
-        password: 'hashed-password-placeholder',
-        role: 'USER',
-        isVerified: true,
+        id: animeId,
+        slug: animeSlug,
+        title: 'Seasons E2E Anime',
+        synopsis: 'Test anime for XP anti-cheat E2E',
+      },
+      update: {},
+    });
+
+    await prisma.animeRequest.upsert({
+      where: { id: requestId },
+      create: {
+        id: requestId,
+        userId: otherUserId,
+        title: 'Seasons E2E Request',
       },
       update: {},
     });
@@ -54,13 +90,27 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
   });
 
   afterAll(async () => {
-    await prisma.userLegacyBadge.deleteMany({ where: { userId } });
-    await prisma.xpLedger.deleteMany({ where: { userId } });
-    await prisma.userSeasonProgress.deleteMany({ where: { userId } });
+    await prisma.animeRequestVote.deleteMany({
+      where: { requestId },
+    });
+    await prisma.animeRequest.deleteMany({ where: { id: requestId } });
+    await prisma.rating.deleteMany({ where: { animeId } });
+    await prisma.anime.deleteMany({ where: { id: animeId } });
+    await prisma.userLegacyBadge.deleteMany({
+      where: { userId: { in: [userId, otherUserId] } },
+    });
+    await prisma.xpLedger.deleteMany({
+      where: { userId: { in: [userId, otherUserId] } },
+    });
+    await prisma.userSeasonProgress.deleteMany({
+      where: { userId: { in: [userId, otherUserId] } },
+    });
     await prisma.season.deleteMany({
       where: { code: { in: [seasonCode, '2099-T2'] } },
     });
-    await prisma.user.deleteMany({ where: { id: userId } });
+    await prisma.user.deleteMany({
+      where: { id: { in: [userId, otherUserId] } },
+    });
     await app.close();
   });
 
@@ -74,21 +124,41 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
     expect(res.body.antiCheat.ledgerImmutable).toBe(true);
   });
 
-  it('prevents replay/duplicate XP and enforces daily caps', async () => {
-    const first = await seasonsService.awardXp({
-      userId,
-      action: 'Rating',
-      source: 'anime-e2e-1',
-    });
-    expect(first.awarded).toBe(true);
+  it('prevents replay/duplicate XP via RatingService delete/recreate', async () => {
+    await ratingService.rate(userId, animeSlug, { score: 8 });
+    await ratingService.remove(userId, animeSlug);
+    await ratingService.rate(userId, animeSlug, { score: 9 });
 
-    const replay = await seasonsService.awardXp({
-      userId,
-      action: 'Rating',
-      source: 'anime-e2e-1',
+    const ledgerEntries = await prisma.xpLedger.findMany({
+      where: { userId, action: 'Rating', source: animeId },
     });
-    expect(replay.awarded).toBe(false);
-    expect(replay.reason).toBe('DUPLICATE_SOURCE');
+    expect(ledgerEntries).toHaveLength(1);
+    expect(ledgerEntries[0]?.points).toBe(5);
+  });
+
+  it('prevents duplicate/toggle vote XP farming and self-vote XP', async () => {
+    // Vote on other user's request -> awards once
+    await communityService.voteRequest(requestId, userId);
+    // Toggle off and back on -> must not award again
+    await communityService.voteRequest(requestId, userId);
+    await communityService.voteRequest(requestId, userId);
+
+    const voteEntries = await prisma.xpLedger.findMany({
+      where: { userId, action: 'AnimeRequestVote', source: requestId },
+    });
+    expect(voteEntries).toHaveLength(1);
+    expect(voteEntries[0]?.points).toBe(2);
+
+    // Self-vote must not award XP
+    await communityService.voteRequest(requestId, otherUserId);
+    const selfEntries = await prisma.xpLedger.findMany({
+      where: {
+        userId: otherUserId,
+        action: 'AnimeRequestVote',
+        source: requestId,
+      },
+    });
+    expect(selfEntries).toHaveLength(0);
   });
 
   it('closes season idempotently and exposes legacy history', async () => {

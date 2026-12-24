@@ -1,14 +1,18 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { RateAnimeDto } from '@/rating/dto/rate-anime.dto';
+import { SeasonsService } from '@/seasons/seasons.service';
 
 @Injectable()
 export class RatingService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly seasons?: SeasonsService,
+  ) {}
 
   async rate(userId: string, animeSlug: string, dto: RateAnimeDto) {
-    return this.prisma.$transaction(async (tx) => {
+    const rating = await this.prisma.$transaction(async (tx) => {
       const anime = await tx.anime.findUnique({
         where: { slug: animeSlug },
         select: { id: true },
@@ -22,7 +26,7 @@ export class RatingService {
       // pode perder um voto commitado entre o upsert e o UPDATE (F1).
       await tx.$executeRaw`SELECT 1 FROM "Anime" WHERE "id" = ${anime.id} FOR UPDATE`;
 
-      const rating = await tx.rating.upsert({
+      const saved = await tx.rating.upsert({
         where: {
           userId_animeId: { userId, animeId: anime.id },
         },
@@ -32,8 +36,18 @@ export class RatingService {
 
       await this.recomputeAnimeRating(tx, anime.id);
 
-      return rating;
+      return saved;
     });
+
+    await this.seasons
+      ?.awardXp({
+        userId,
+        action: 'Rating',
+        source: rating.animeId,
+      })
+      .catch(() => undefined);
+
+    return rating;
   }
 
   async remove(userId: string, animeSlug: string) {
