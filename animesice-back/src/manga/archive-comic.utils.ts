@@ -1,11 +1,10 @@
 import type { ArchiveComic } from '@prisma/client';
 
-export const ARCHIVE_IDENTIFIER_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/;
+export const ARCHIVE_IDENTIFIER_REGEX =
+  /^(?!.*\.\.)[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/;
 
 export function isValidArchiveIdentifier(identifier: string): boolean {
-  return (
-    ARCHIVE_IDENTIFIER_REGEX.test(identifier) && !identifier.includes('..')
-  );
+  return ARCHIVE_IDENTIFIER_REGEX.test(identifier);
 }
 
 export function deriveArchiveComicUrls(identifier: string): {

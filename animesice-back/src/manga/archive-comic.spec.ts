@@ -42,7 +42,9 @@ const baseRow = {
 describe('ArchiveComic utils', () => {
   it('accepts valid identifiers and rejects traversal/invalid characters', () => {
     expect(
-      isValidArchiveIdentifier('ordem-paranormal-o-segredo-na-floresta-parte-1'),
+      isValidArchiveIdentifier(
+        'ordem-paranormal-o-segredo-na-floresta-parte-1',
+      ),
     ).toBe(true);
     expect(isValidArchiveIdentifier('HQ_2026.vol-1')).toBe(true);
     expect(isValidArchiveIdentifier('')).toBe(false);
@@ -109,7 +111,10 @@ describe('ArchiveComic DTO validation', () => {
 
 describe('ArchiveComicAdminController security metadata', () => {
   it('protects admin routes with JwtAuthGuard, RolesGuard and ADMIN/SUPERADMIN', () => {
-    const guards = Reflect.getMetadata('__guards__', ArchiveComicAdminController);
+    const guards = Reflect.getMetadata(
+      '__guards__',
+      ArchiveComicAdminController,
+    );
     const roles = Reflect.getMetadata(ROLES_KEY, ArchiveComicAdminController);
     expect(guards).toEqual([JwtAuthGuard, RolesGuard]);
     expect(roles).toEqual(['ADMIN', 'SUPERADMIN']);
@@ -117,20 +122,29 @@ describe('ArchiveComicAdminController security metadata', () => {
 
   it('declares audit metadata on mutating endpoints', () => {
     expect(
-      Reflect.getMetadata(AUDIT_KEY, ArchiveComicAdminController.prototype.create),
-    ).toEqual({ action: 'CREATE', resource: 'ArchiveComic' });
+      Reflect.getMetadata(
+        AUDIT_KEY,
+        ArchiveComicAdminController.prototype.create,
+      ),
+    ).toEqual({ action: 'CREATE', resourceType: 'ArchiveComic' });
     expect(
-      Reflect.getMetadata(AUDIT_KEY, ArchiveComicAdminController.prototype.patch),
-    ).toEqual({ action: 'UPDATE', resource: 'ArchiveComic' });
+      Reflect.getMetadata(
+        AUDIT_KEY,
+        ArchiveComicAdminController.prototype.patch,
+      ),
+    ).toEqual({ action: 'UPDATE', resourceType: 'ArchiveComic' });
     expect(
       Reflect.getMetadata(
         AUDIT_KEY,
         ArchiveComicAdminController.prototype.availability,
       ),
-    ).toEqual({ action: 'UPDATE_AVAILABILITY', resource: 'ArchiveComic' });
+    ).toEqual({ action: 'UPDATE_AVAILABILITY', resourceType: 'ArchiveComic' });
     expect(
-      Reflect.getMetadata(AUDIT_KEY, ArchiveComicAdminController.prototype.remove),
-    ).toEqual({ action: 'DELETE', resource: 'ArchiveComic' });
+      Reflect.getMetadata(
+        AUDIT_KEY,
+        ArchiveComicAdminController.prototype.remove,
+      ),
+    ).toEqual({ action: 'DELETE', resourceType: 'ArchiveComic' });
   });
 });
 
@@ -141,7 +155,7 @@ describe('ArchiveComicService', () => {
       findFirst: jest.fn(),
       findUnique: jest.fn(),
       create: jest.fn(),
-      updateMany: jest.fn(),
+      update: jest.fn(),
       deleteMany: jest.fn(),
     },
   });
@@ -156,7 +170,7 @@ describe('ArchiveComicService', () => {
         where: expect.objectContaining({ enabled: true }),
       }),
     );
-    expect(items[0].embedUrl).toBe(
+    expect(items[0]?.embedUrl).toBe(
       `https://archive.org/embed/${baseRow.identifier}#page/n1/mode/2up`,
     );
   });
@@ -186,16 +200,28 @@ describe('ArchiveComicService', () => {
 
   it('throws BadRequestException on empty update and NotFoundException when missing', async () => {
     const prisma = makePrisma();
-    prisma.archiveComic.updateMany.mockResolvedValue({ count: 0 });
+    prisma.archiveComic.update.mockRejectedValue({ code: 'P2025' });
     const svc = new ArchiveComicService(prisma as never);
     await expect(svc.update(baseRow.identifier, {})).rejects.toThrow(
       BadRequestException,
     );
-    await expect(
-      svc.update('missing-item', { title: 'New' }),
-    ).rejects.toThrow(NotFoundException);
-    await expect(
-      svc.setAvailability('missing-item', false),
-    ).rejects.toThrow(NotFoundException);
+    await expect(svc.update('missing-item', { title: 'New' })).rejects.toThrow(
+      NotFoundException,
+    );
+    await expect(svc.setAvailability('missing-item', false)).rejects.toThrow(
+      NotFoundException,
+    );
+  });
+
+  it('removes existing record and throws NotFoundException when missing', async () => {
+    const prisma = makePrisma();
+    prisma.archiveComic.deleteMany.mockResolvedValueOnce({ count: 1 });
+    prisma.archiveComic.deleteMany.mockResolvedValueOnce({ count: 0 });
+    const svc = new ArchiveComicService(prisma as never);
+    await expect(svc.remove(baseRow.identifier)).resolves.toEqual({
+      identifier: baseRow.identifier,
+      deleted: true,
+    });
+    await expect(svc.remove('missing-item')).rejects.toThrow(NotFoundException);
   });
 });

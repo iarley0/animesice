@@ -66,14 +66,29 @@ export function ArchiveComicAdminSection() {
     setMessage("");
     try {
       const sortValue = Number(form.sort);
-      const sort = Number.isInteger(sortValue) && sortValue >= 0 ? sortValue : 0;
+      if (
+        form.sort.trim() === "" ||
+        !Number.isInteger(sortValue) ||
+        sortValue < 0 ||
+        sortValue > 10000
+      ) {
+        setError("Ordem deve ser um número inteiro entre 0 e 10000.");
+        setBusy(false);
+        return;
+      }
+      const trimmedSubtitle = form.subtitle.trim();
+      const trimmedSourceLabel = form.sourceLabel.trim();
       const payload = {
         ...(current ? {} : { identifier: form.identifier.trim() }),
         title: form.title.trim(),
-        subtitle: form.subtitle.trim() || undefined,
+        ...(current
+          ? { subtitle: trimmedSubtitle, sourceLabel: trimmedSourceLabel }
+          : {
+              ...(trimmedSubtitle ? { subtitle: trimmedSubtitle } : {}),
+              ...(trimmedSourceLabel ? { sourceLabel: trimmedSourceLabel } : {}),
+            }),
         synopsis: form.synopsis.trim(),
-        sourceLabel: form.sourceLabel.trim() || undefined,
-        sort,
+        sort: sortValue,
       };
       const saved = await request<ArchiveComic>(
         `/admin/mangas/archive${
@@ -124,6 +139,12 @@ export function ArchiveComicAdminSection() {
   }
 
   async function handleDelete(item: ArchiveComic) {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Remover "${item.title}" do catálogo externo?`)
+    ) {
+      return;
+    }
     setBusy(true);
     setError("");
     setMessage("");

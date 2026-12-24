@@ -112,20 +112,23 @@ export class ArchiveComicService {
     if (!Object.keys(data).length) {
       throw new BadRequestException('Atualização vazia');
     }
-    const { count } = await this.prisma.archiveComic.updateMany({
-      where: { identifier },
-      data,
-    });
-    if (!count) {
-      throw new NotFoundException('HQ externa não encontrada');
+    try {
+      const row = await this.prisma.archiveComic.update({
+        where: { identifier },
+        data,
+      });
+      return serializeArchiveComic(row);
+    } catch (error: unknown) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        (error as { code?: string }).code === 'P2025'
+      ) {
+        throw new NotFoundException('HQ externa não encontrada');
+      }
+      throw error;
     }
-    const row = await this.prisma.archiveComic.findUnique({
-      where: { identifier },
-    });
-    if (!row) {
-      throw new NotFoundException('HQ externa não encontrada');
-    }
-    return serializeArchiveComic(row);
   }
 
   async setAvailability(
@@ -135,20 +138,23 @@ export class ArchiveComicService {
     if (!isValidArchiveIdentifier(identifier)) {
       throw new BadRequestException('Identifier do Internet Archive inválido');
     }
-    const { count } = await this.prisma.archiveComic.updateMany({
-      where: { identifier },
-      data: { enabled },
-    });
-    if (!count) {
-      throw new NotFoundException('HQ externa não encontrada');
+    try {
+      const row = await this.prisma.archiveComic.update({
+        where: { identifier },
+        data: { enabled },
+      });
+      return serializeArchiveComic(row);
+    } catch (error: unknown) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        (error as { code?: string }).code === 'P2025'
+      ) {
+        throw new NotFoundException('HQ externa não encontrada');
+      }
+      throw error;
     }
-    const row = await this.prisma.archiveComic.findUnique({
-      where: { identifier },
-    });
-    if (!row) {
-      throw new NotFoundException('HQ externa não encontrada');
-    }
-    return serializeArchiveComic(row);
   }
 
   async remove(
