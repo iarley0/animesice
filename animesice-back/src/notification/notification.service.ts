@@ -275,7 +275,7 @@ export class NotificationService {
       this.prisma.favorite.findMany({ where: { animeId }, select }),
     ]);
 
-    let candidateUsers = [
+    const candidateUsers = [
       ...new Map(
         [...watchers, ...favorites]
           .filter((w) => w.user.notificationPreferences[0]?.enabled !== false)

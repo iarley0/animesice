@@ -46,7 +46,7 @@ function makePrisma() {
 describe('NotificationService', () => {
   function build() {
     const prisma = makePrisma();
-    const svc = new NotificationService(prisma as any);
+    const svc = new NotificationService(prisma);
     return { svc, prisma };
   }
 
