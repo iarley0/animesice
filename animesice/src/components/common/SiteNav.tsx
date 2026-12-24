@@ -132,6 +132,8 @@ export function SiteNav() {
         },
         { href: "/comunidade/feed", title: "Feed", icon: "feed" },
         { href: "/comunidade/listas", title: "Listas", icon: "feed" },
+        { href: "/comunidade/clubes", title: "Clubes de Anime", icon: "feed" },
+        { href: "/evento", title: "Evento sazonal", icon: "feed" },
         { href: "/comunidade/ranking", title: "Ranking", icon: "feed" },
         { href: "/vip", title: "VIP", icon: "vip" },
         { href: "/doacoes", title: "Doações", icon: "doacoes" },

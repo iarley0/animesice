@@ -44,6 +44,8 @@ import { DonationsModule } from '@/donations/donations.module';
 import { DiscordModule } from '@/discord/discord.module';
 import { VipModule } from '@/vip/vip.module';
 import { SeasonsModule } from '@/seasons/seasons.module';
+import { SeasonalEventsModule } from '@/seasonal-events/seasonal-events.module';
+import { AnimeClubsModule } from '@/anime-clubs/anime-clubs.module';
 import { MaintenanceInterceptor } from '@/common/interceptors/maintenance.interceptor';
 
 @Module({
@@ -98,6 +100,8 @@ import { MaintenanceInterceptor } from '@/common/interceptors/maintenance.interc
     DiscordModule,
     VipModule,
     SeasonsModule,
+    SeasonalEventsModule,
+    AnimeClubsModule,
   ],
   controllers: [AppController, MetricsController],
   providers: [
