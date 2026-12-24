@@ -56,6 +56,15 @@ export interface ImportResult {
   };
 }
 
+function normalizeImportTitle(input: string): string {
+  return normalizeAliasTitle(input)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
 interface CatalogCandidate {
   id: string;
   slug: string;
@@ -631,7 +640,7 @@ export class ImportService {
     const titleRows: CatalogCandidate[] = await this.prisma.anime.findMany({
       where: { published: true },
       select: exactSelect,
-      take: 2000,
+      orderBy: { id: 'asc' },
     });
 
     const byNormTitle = new Map<string, CatalogCandidate>();
@@ -642,7 +651,7 @@ export class ImportService {
         ...row.alternativeTitles,
       ];
       for (const variant of variants) {
-        const norm = normalizeAliasTitle(variant);
+        const norm = normalizeImportTitle(variant);
         if (norm && !byNormTitle.has(norm)) {
           byNormTitle.set(norm, row);
         }
@@ -651,7 +660,7 @@ export class ImportService {
     for (const { index, entry } of stillUnresolved) {
       const candidates = [entry.title, ...entry.aliases];
       for (const candidate of candidates) {
-        const hit = byNormTitle.get(normalizeAliasTitle(candidate));
+        const hit = byNormTitle.get(normalizeImportTitle(candidate));
         if (hit) {
           matched.set(index, hit);
           break;

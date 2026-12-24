@@ -608,7 +608,7 @@ describe('ImportService', () => {
           format: 'TV',
           episodeCount: 24,
           studios: [],
-          alternativeTitles: ['Steins Gate'],
+          alternativeTitles: [],
           japaneseTitle: null,
           externalIds: [],
         },
@@ -629,6 +629,14 @@ describe('ImportService', () => {
     expect(res.alreadyExisting).toBe(1);
     expect(res.invalid).toBe(1);
     expect(res.total).toBe(3);
+    // Deterministic unbounded title lookup (no arbitrary take: 2000)
+    expect(prisma.anime.findMany).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: { published: true },
+        orderBy: { id: 'asc' },
+      }),
+    );
   });
 
   it('does not follow untrusted MAL paging.next host', async () => {
