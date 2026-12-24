@@ -48,3 +48,28 @@ jobs:
           PUBLIC_SITE_URL: https://animesice.app
           INCLUDE_LOCAL_API: "0"
       - run: bun run check:chunk-recovery
+
+  e2e-sprint-5b:
+    name: E2E (Sprint 5B)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: animesice
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('animesice/bun.lock') }}
+          restore-keys: ${{ runner.os }}-bun-
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run test:e2e -- e2e/s5-import-calendar-random.spec.ts
+        env:
+          CI: "true"

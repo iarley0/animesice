@@ -4,8 +4,28 @@ import {
   MaxLength,
   Matches,
   ValidateIf,
+  Validate,
+  ValidatorConstraint,
+  ValidatorConstraintInterface,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
+
+@ValidatorConstraint({ name: 'isIanaTimezone', async: false })
+export class IsIanaTimezoneConstraint implements ValidatorConstraintInterface {
+  validate(value: unknown): boolean {
+    if (typeof value !== 'string' || value.trim().length === 0) return false;
+    try {
+      Intl.DateTimeFormat(undefined, { timeZone: value });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  defaultMessage(): string {
+    return 'Fuso horário inválido. Informe um identificador IANA válido (ex.: America/Sao_Paulo).';
+  }
+}
 
 export class UpdateMeDto {
   @IsOptional()
@@ -17,6 +37,12 @@ export class UpdateMeDto {
   @IsString()
   @MaxLength(500)
   bio?: string;
+
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsString()
+  @MaxLength(64)
+  @Validate(IsIanaTimezoneConstraint)
+  timezone?: string;
 
   @IsOptional()
   @IsString()

@@ -190,6 +190,7 @@ model User {
   showcaseSections          String[]                    @default(["FEATURED", "FAVORITES", "COLLECTION", "MEDALS"])
   bio                       String?
   myAnimeList               String?
+  timezone                  String?                     @default("America/Sao_Paulo")
   suspendedUntil            DateTime?
   suspendedReason           String?
   createdAt                 DateTime                    @default(now())

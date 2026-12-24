@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Injectable,
   NotFoundException,
   ConflictException,
@@ -23,6 +24,7 @@ export class MeService {
         isVerified: true,
         avatar: true,
         bio: true,
+        timezone: true,
         supporterVipUntil: true,
         vipTier: true,
         vipExpiresAt: true,
@@ -54,6 +56,17 @@ export class MeService {
 
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.bio !== undefined) data.bio = dto.bio;
+    if (dto.timezone !== undefined) {
+      if (
+        typeof dto.timezone !== 'string' ||
+        dto.timezone.trim().length === 0
+      ) {
+        throw new BadRequestException(
+          'Fuso horário inválido. Informe um identificador IANA válido (ex.: America/Sao_Paulo).',
+        );
+      }
+      data.timezone = dto.timezone.trim();
+    }
     if (dto.discordUsername !== undefined) {
       const current = await this.prisma.user.findUnique({
         where: { id: userId },
@@ -104,6 +117,7 @@ export class MeService {
         isVerified: true,
         avatar: true,
         bio: true,
+        timezone: true,
         supporterVipUntil: true,
         vipTier: true,
         vipExpiresAt: true,

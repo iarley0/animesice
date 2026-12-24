@@ -4,6 +4,7 @@ import type { CalendarAnime } from "@/lib/calendar";
 import { safeImageSrc } from "@/lib/url";
 import { blur } from "@/lib/blur";
 import { YearFilter } from "@/components/calendario/YearFilter";
+import { PersonalCalendar } from "@/components/calendario/PersonalCalendar";
 import { firstParam, type PageProps } from "@/runtime/page";
 
 type CalendarData = {
@@ -37,6 +38,12 @@ export default function CalendarioPage({ searchParams, data }: PageProps<{ calen
           {byDay.reduce((acc, d) => acc + d.animes.length, 0)} títulos
         </span>
       </h1>
+
+      <PersonalCalendar />
+
+      <h2 className="shelf-label">
+        Temporada (MyAnimeList)
+      </h2>
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
         {(["WINTER", "SPRING", "SUMMER", "FALL"] as const).map((s) => (

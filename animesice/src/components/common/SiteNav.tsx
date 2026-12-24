@@ -115,6 +115,7 @@ export function SiteNav() {
         { href: "/lancamentos", title: "Lançamentos", icon: "lancamentos" },
         { href: "/calendario", title: "Agenda", icon: "calendario" },
         { href: "/aleatorio", title: "Surpreenda-me", icon: "aleatorio" },
+        { href: "/importar", title: "Importar lista", icon: "biblioteca" },
         ...(isPrivileged(user)
           ? [{ href: "/admin", title: "Admin", icon: "admin" }]
           : []),

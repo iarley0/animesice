@@ -1,4 +1,6 @@
 import { CommunityListsModule } from './community-lists/community-lists.module';
+import { ImportModule } from './import/import.module';
+import { CalendarModule } from './calendar/calendar.module';
 import { Module } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
@@ -80,6 +82,8 @@ import { MaintenanceInterceptor } from '@/common/interceptors/maintenance.interc
     RecommendationModule,
     CommunityModule,
     CommunityListsModule,
+    ImportModule,
+    CalendarModule,
     SocialModule,
     ScheduleModule.forRoot(),
     WatchtowerModule,
