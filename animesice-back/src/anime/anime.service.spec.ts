@@ -595,6 +595,138 @@ describe('AnimeService catalog search rollout', () => {
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
   });
 
+  it('shadow emite log estruturado de latência e divergência mantendo Postgres', async () => {
+    process.env.CATALOG_SEARCH_MODE = 'shadow';
+    const infoSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
+    statsSpy.mockReturnValue({ docCount: 2, isReady: true });
+    searchSpy.mockReturnValue(
+      JSON.stringify([
+        { document: { id: 'native-a' } },
+        { document: { id: 'pg-b' } },
+      ]),
+    );
+    const { svc, prisma } = build();
+    prisma.$queryRaw.mockResolvedValue([{ id: 'pg-a' }, { id: 'pg-b' }]);
+    prisma.anime.findMany.mockImplementation(async (args: any) => {
+      if (args.select?.aliases && args.select?.genres) return [];
+      return args.select?.id
+        ? [{ id: 'pg-a' }, { id: 'pg-b' }]
+        : [
+            { id: 'pg-a', genres: [] },
+            { id: 'pg-b', genres: [] },
+          ];
+    });
+
+    const result = await svc.findAll({ search: 'kaguya' });
+
+    expect(result.data.map((anime: { id: string }) => anime.id)).toEqual([
+      'pg-a',
+      'pg-b',
+    ]);
+    const shadowLog = infoSpy.mock.calls
+      .map((call) => JSON.parse(String(call[0])) as Record<string, unknown>)
+      .find((entry) => entry.event === 'catalog_search.shadow');
+    expect(shadowLog).toMatchObject({
+      event: 'catalog_search.shadow',
+      mode: 'shadow',
+      queryLength: 6,
+      nativeDocCount: 2,
+      pgCount: 2,
+      nativeCount: 2,
+      overlapCount: 1,
+      top1Matches: false,
+      exactOrderMatch: false,
+      diverged: true,
+    });
+    expect(typeof shadowLog?.pgLatencyMs).toBe('number');
+    expect(typeof shadowLog?.nativeLatencyMs).toBe('number');
+  });
+
+  it('primary emite log estruturado de latência e fallback quando falha', async () => {
+    process.env.CATALOG_SEARCH_MODE = 'primary';
+    const infoSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    statsSpy.mockReturnValue({ docCount: 1, isReady: true });
+    searchSpy.mockReturnValue(
+      JSON.stringify([{ document: { id: 'native-b' } }]),
+    );
+    const { svc, prisma } = build();
+    prisma.anime.findMany.mockImplementation(async (args: any) =>
+      args.where.id?.in ? [{ id: 'native-b', genres: [] }] : [],
+    );
+
+    await svc.findAll({ search: 'kaguya' });
+
+    const primaryLog = infoSpy.mock.calls
+      .map((call) => JSON.parse(String(call[0])) as Record<string, unknown>)
+      .find((entry) => entry.event === 'catalog_search.primary');
+    expect(primaryLog).toMatchObject({
+      event: 'catalog_search.primary',
+      mode: 'primary',
+      nativeDocCount: 1,
+      nativeCount: 1,
+    });
+    expect(typeof primaryLog?.nativeLatencyMs).toBe('number');
+
+    statsSpy.mockReturnValue({ docCount: 0, isReady: false });
+    prisma.$queryRaw.mockResolvedValue([{ id: 'pg-id' }]);
+    prisma.anime.findMany.mockImplementation(async (args: any) =>
+      args.select?.id ? [{ id: 'pg-id' }] : [{ id: 'pg-id', genres: [] }],
+    );
+
+    const fallback = await svc.findAll({ search: 'kaguya' });
+    expect(fallback.data.map((anime: { id: string }) => anime.id)).toEqual([
+      'pg-id',
+    ]);
+    const fallbackLog = errorSpy.mock.calls
+      .map((call) => JSON.parse(String(call[0])) as Record<string, unknown>)
+      .find((entry) => entry.event === 'catalog_search.fallback');
+    expect(fallbackLog).toMatchObject({
+      event: 'catalog_search.fallback',
+      mode: 'primary',
+      fallback: 'postgres',
+      reason: 'catalog search index is not ready',
+    });
+    expect(typeof fallbackLog?.pgLatencyMs).toBe('number');
+  });
+
+  it('refresh é no-op quando CATALOG_SEARCH_MODE não está definido e valor inválido cai para off', async () => {
+    delete process.env.CATALOG_SEARCH_MODE;
+    const { svc, prisma } = build();
+
+    await svc.refreshCatalogSearchIndex();
+    expect(rebuildSpy).not.toHaveBeenCalled();
+
+    process.env.CATALOG_SEARCH_MODE = 'invalid-mode';
+    prisma.$queryRaw.mockResolvedValue([{ id: 'pg-id' }]);
+    await svc.findAll({ search: 'kaguya' });
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(searchSpy).not.toHaveBeenCalled();
+  });
+
+  it('refresh preserva índice saudável quando rebuild falha e getSearchEngine não fixa promise rejeitada', async () => {
+    process.env.CATALOG_SEARCH_MODE = 'primary';
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { svc, prisma } = build();
+
+    prisma.anime.findMany.mockRejectedValueOnce(new Error('db down'));
+    await expect(svc.findAll({ search: 'kaguya' })).resolves.toBeDefined();
+
+    // Próxima chamada consegue tentar rebuild novamente.
+    prisma.anime.findMany.mockResolvedValueOnce([]);
+    await svc.refreshCatalogSearchIndex();
+    expect(rebuildSpy).toHaveBeenCalledTimes(1);
+
+    // Falha num refresh subsequente não descarta o índice anterior.
+    prisma.anime.findMany.mockRejectedValueOnce(new Error('transient error'));
+    await svc.refreshCatalogSearchIndex();
+    searchSpy.mockReturnValue('[]');
+    prisma.$queryRaw.mockClear();
+    await svc.findAll({ search: 'kaguya' });
+    expect(searchSpy).toHaveBeenCalledTimes(1);
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
   it('monta snapshot só com Anime, aliases e gêneros, sem AnimeSource', async () => {
     process.env.CATALOG_SEARCH_MODE = 'primary';
     statsSpy.mockReturnValue({ docCount: 1, isReady: true });

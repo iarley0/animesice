@@ -62,6 +62,89 @@ describe('Anime search fuzzy (e2e)', () => {
     const slugs = res.body.data.map((a: { slug: string }) => a.slug);
     expect(slugs).not.toContain(slug);
   });
+
+  it('modo shadow e primary emitem logs estruturados com fallback seguro para Postgres', async () => {
+    const prevMode = process.env.CATALOG_SEARCH_MODE;
+    const infoSpy = jest.spyOn(console, 'info').mockImplementation(() => {});
+    try {
+      process.env.CATALOG_SEARCH_MODE = 'shadow';
+      const shadowExact = await request(getHttpServer())
+        .get('/anime')
+        .query({ search: 'kaguya-sama', limit: 21 })
+        .expect(200);
+      expect(
+        shadowExact.body.data.map((a: { slug: string }) => a.slug),
+      ).toContain(slug);
+
+      const shadowLog = infoSpy.mock.calls
+        .map((call) => {
+          try {
+            return JSON.parse(String(call[0])) as Record<string, unknown>;
+          } catch {
+            return null;
+          }
+        })
+        .find((entry) => entry?.event === 'catalog_search.shadow');
+      expect(shadowLog).toMatchObject({
+        event: 'catalog_search.shadow',
+        mode: 'shadow',
+      });
+      expect(typeof shadowLog?.pgLatencyMs).toBe('number');
+      expect(typeof shadowLog?.nativeLatencyMs).toBe('number');
+
+      // Mesmo quando o índice nativo diverge no typo, shadow preserva o Postgres.
+      const shadowTypo = await request(getHttpServer())
+        .get('/anime')
+        .query({ search: 'kagua', limit: 22 })
+        .expect(200);
+      expect(
+        shadowTypo.body.data.map((a: { slug: string }) => a.slug),
+      ).toContain(slug);
+      const typoShadowLog = infoSpy.mock.calls
+        .map((call) => {
+          try {
+            return JSON.parse(String(call[0])) as Record<string, unknown>;
+          } catch {
+            return null;
+          }
+        })
+        .filter((entry) => entry?.event === 'catalog_search.shadow')
+        .at(-1);
+      expect(typoShadowLog).toMatchObject({
+        event: 'catalog_search.shadow',
+        mode: 'shadow',
+        diverged: true,
+      });
+
+      process.env.CATALOG_SEARCH_MODE = 'primary';
+      const primaryExact = await request(getHttpServer())
+        .get('/anime')
+        .query({ search: 'kaguya-sama', limit: 23 })
+        .expect(200);
+      expect(
+        primaryExact.body.data.map((a: { slug: string }) => a.slug),
+      ).toContain(slug);
+
+      const primaryLog = infoSpy.mock.calls
+        .map((call) => {
+          try {
+            return JSON.parse(String(call[0])) as Record<string, unknown>;
+          } catch {
+            return null;
+          }
+        })
+        .find((entry) => entry?.event === 'catalog_search.primary');
+      expect(primaryLog).toMatchObject({
+        event: 'catalog_search.primary',
+        mode: 'primary',
+      });
+      expect(typeof primaryLog?.nativeLatencyMs).toBe('number');
+    } finally {
+      infoSpy.mockRestore();
+      if (prevMode === undefined) delete process.env.CATALOG_SEARCH_MODE;
+      else process.env.CATALOG_SEARCH_MODE = prevMode;
+    }
+  });
 });
 
 describe('Public catalog filtering (e2e)', () => {

@@ -69,3 +69,4 @@ generated
 
 # Rust build artifacts
 scraper-rust/target
+vendor/catalog-search-rs/target

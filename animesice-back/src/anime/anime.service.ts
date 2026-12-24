@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks';
 import type { RandomDto, TrendsDto } from './discovery.dto';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import {
@@ -55,6 +56,47 @@ type MyAnimeListCalendarEntry = {
   url: string;
   time: string | null;
 };
+
+type CatalogSearchMode = 'off' | 'shadow' | 'primary';
+
+function resolveCatalogSearchMode(): CatalogSearchMode {
+  const raw = process.env.CATALOG_SEARCH_MODE?.trim().toLowerCase();
+  if (raw === 'shadow' || raw === 'primary') return raw;
+  return 'off';
+}
+
+function elapsedMs(start: number): number {
+  return Math.round((performance.now() - start) * 100) / 100;
+}
+
+function compareSearchRankings(pgIds: string[], nativeIds: string[]) {
+  const pgSet = new Set(pgIds);
+  let overlapCount = 0;
+  for (const id of nativeIds) {
+    if (pgSet.has(id)) overlapCount++;
+  }
+  const top1Matches = (pgIds[0] ?? null) === (nativeIds[0] ?? null);
+  const exactOrderMatch =
+    pgIds.length === nativeIds.length &&
+    pgIds.every((id, index) => id === nativeIds[index]);
+  return {
+    pgCount: pgIds.length,
+    nativeCount: nativeIds.length,
+    overlapCount,
+    top1Matches,
+    exactOrderMatch,
+    diverged: !exactOrderMatch,
+  };
+}
+
+function logSearchEvent(
+  level: 'info' | 'error',
+  payload: Record<string, unknown>,
+) {
+  const line = JSON.stringify(payload);
+  if (level === 'error') console.error(line);
+  else console.info(line);
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -227,72 +269,121 @@ export class AnimeService {
       .replace(/[^\p{L}\p{N}\s]/gu, ' ')
       .trim();
     let fuzzyIds: string[] | null = null;
-    const searchMode = process.env.CATALOG_SEARCH_MODE ?? 'off';
+    const searchMode = resolveCatalogSearchMode();
     if (query && query.length >= FUZZY_MIN_QUERY_LENGTH) {
-      try {
-        if (searchMode === 'shadow') {
+      if (searchMode === 'shadow') {
+        const pgStart = performance.now();
+        try {
           fuzzyIds = await this.fuzzyRankedIds(
             query,
             !shouldExcludeAdult(filters),
           );
+        } catch (err) {
+          logSearchEvent('error', {
+            event: 'catalog_search.fallback',
+            mode: 'shadow',
+            queryLength: query.length,
+            fallback: 'contains',
+            pgLatencyMs: elapsedMs(pgStart),
+            reason: err instanceof Error ? err.message : String(err),
+          });
+        }
+        const pgLatencyMs = elapsedMs(pgStart);
+        if (fuzzyIds !== null) {
           try {
             const engine = await this.getSearchEngine();
-            if (engine.stats().isReady) {
-              const nativeIds = JSON.parse(
-                engine.search(
-                  JSON.stringify({
-                    text: query,
-                    fuzzy: true,
-                    limit: FUZZY_MAX_CANDIDATES,
-                    filter: {},
-                  }),
-                ),
-              ) as Array<{ document: { id: string } }>;
-              if (
-                JSON.stringify(nativeIds.map((hit) => hit.document.id)) !==
-                JSON.stringify(fuzzyIds)
-              ) {
-                console.info(
-                  '[SEARCH] shadow ranking differs from Postgres fuzzy ranking',
-                );
-              }
+            const stats = engine.stats();
+            if (!stats.isReady) {
+              logSearchEvent('error', {
+                event: 'catalog_search.shadow_unavailable',
+                mode: 'shadow',
+                queryLength: query.length,
+                pgLatencyMs,
+                nativeDocCount: stats.docCount,
+                reason: 'index_not_ready',
+              });
+            } else {
+              const native = this.runNativeSearch(engine, query);
+              const comparison = compareSearchRankings(fuzzyIds, native.ids);
+              logSearchEvent('info', {
+                event: 'catalog_search.shadow',
+                mode: 'shadow',
+                queryLength: query.length,
+                pgLatencyMs,
+                nativeLatencyMs: native.latencyMs,
+                nativeDocCount: stats.docCount,
+                ...comparison,
+              });
             }
           } catch (err) {
-            console.error(
-              '[SEARCH] shadow indisponível:',
-              err instanceof Error ? err.message : String(err),
-            );
+            logSearchEvent('error', {
+              event: 'catalog_search.shadow_error',
+              mode: 'shadow',
+              queryLength: query.length,
+              pgLatencyMs,
+              reason: err instanceof Error ? err.message : String(err),
+            });
           }
-        } else if (searchMode === 'primary') {
+        }
+      } else if (searchMode === 'primary') {
+        try {
           const engine = await this.getSearchEngine();
-          if (!engine.stats().isReady)
+          const stats = engine.stats();
+          if (!stats.isReady) {
             throw new Error('catalog search index is not ready');
-          const nativeIds = JSON.parse(
-            engine.search(
-              JSON.stringify({
-                text: query,
-                fuzzy: true,
-                limit: FUZZY_MAX_CANDIDATES,
-                filter: {},
-              }),
-            ),
-          ) as Array<{ document: { id: string } }>;
-          fuzzyIds = nativeIds.map((hit) => hit.document.id);
-        } else if (searchMode === 'off') {
+          }
+          const native = this.runNativeSearch(engine, query);
+          fuzzyIds = native.ids;
+          logSearchEvent('info', {
+            event: 'catalog_search.primary',
+            mode: 'primary',
+            queryLength: query.length,
+            nativeLatencyMs: native.latencyMs,
+            nativeDocCount: stats.docCount,
+            nativeCount: native.ids.length,
+          });
+        } catch (err) {
+          const pgStart = performance.now();
+          const reason = err instanceof Error ? err.message : String(err);
+          try {
+            fuzzyIds = await this.fuzzyRankedIds(
+              query,
+              !shouldExcludeAdult(filters),
+            );
+            logSearchEvent('error', {
+              event: 'catalog_search.fallback',
+              mode: 'primary',
+              queryLength: query.length,
+              fallback: 'postgres',
+              pgLatencyMs: elapsedMs(pgStart),
+              reason,
+            });
+          } catch (pgErr) {
+            logSearchEvent('error', {
+              event: 'catalog_search.fallback',
+              mode: 'primary',
+              queryLength: query.length,
+              fallback: 'contains',
+              pgLatencyMs: elapsedMs(pgStart),
+              reason,
+              pgReason: pgErr instanceof Error ? pgErr.message : String(pgErr),
+            });
+            fuzzyIds = null;
+          }
+        }
+      } else {
+        try {
           fuzzyIds = await this.fuzzyRankedIds(
             query,
             !shouldExcludeAdult(filters),
           );
+        } catch (err) {
+          console.error(
+            '[SEARCH] fuzzy indisponível, usando contains:',
+            err instanceof Error ? err.message : String(err),
+          );
+          fuzzyIds = null;
         }
-      } catch (err) {
-        console.error(
-          '[SEARCH] fuzzy indisponível, usando contains:',
-          err instanceof Error ? err.message : String(err),
-        );
-        fuzzyIds =
-          searchMode === 'primary'
-            ? await this.fuzzyRankedIds(query, !shouldExcludeAdult(filters))
-            : null;
       }
     }
 
@@ -361,73 +452,111 @@ export class AnimeService {
     };
   }
 
+  private runNativeSearch(
+    engine: CatalogSearchEngine,
+    query: string,
+  ): { ids: string[]; latencyMs: number } {
+    const start = performance.now();
+    const hits = JSON.parse(
+      engine.search(
+        JSON.stringify({
+          text: query,
+          fuzzy: true,
+          limit: FUZZY_MAX_CANDIDATES,
+          filter: {},
+        }),
+      ),
+    ) as Array<{ document: { id: string } }>;
+    return {
+      ids: hits.map((hit) => hit.document.id),
+      latencyMs: elapsedMs(start),
+    };
+  }
+
   @Cron(CronExpression.EVERY_5_MINUTES)
   async refreshCatalogSearchIndex() {
-    if (process.env.CATALOG_SEARCH_MODE === 'off') return;
-    this.searchEngine = null;
-    this.searchEngineBuild = null;
+    const mode = resolveCatalogSearchMode();
+    if (mode === 'off') return;
     try {
-      await this.getSearchEngine();
+      const nextEngine = await this.buildSearchEngine();
+      this.searchEngine = nextEngine;
+      this.searchEngineBuild = Promise.resolve(nextEngine);
     } catch (err) {
-      console.error(
-        '[SEARCH] catálogo nativo indisponível:',
-        err instanceof Error ? err.message : String(err),
-      );
+      logSearchEvent('error', {
+        event: 'catalog_search.refresh_error',
+        mode,
+        reason: err instanceof Error ? err.message : String(err),
+      });
     }
   }
 
   private async getSearchEngine(): Promise<CatalogSearchEngine> {
     if (this.searchEngine) return this.searchEngine;
-    this.searchEngineBuild ??= (async () => {
-      const records = await this.prisma.anime.findMany({
-        where: { published: true },
-        select: {
-          id: true,
-          title: true,
-          japaneseTitle: true,
-          alternativeTitles: true,
-          year: true,
-          rating: true,
-          aliases: { select: { title: true, locale: true, isPrimary: true } },
-          genres: { select: { slug: true } },
-        },
+    this.searchEngineBuild ??= this.buildSearchEngine()
+      .then((engine) => {
+        this.searchEngine = engine;
+        return engine;
+      })
+      .catch((err) => {
+        this.searchEngineBuild = null;
+        throw err;
       });
-      const docs = records.map((anime) => ({
-        id: anime.id,
-        aliases: [
-          { value: anime.title, locale: 'pt-BR', kind: 'MAIN' },
-          ...(anime.japaneseTitle
-            ? [{ value: anime.japaneseTitle, locale: 'ja', kind: 'ALIAS' }]
-            : []),
-          ...anime.alternativeTitles.map((value) => ({
-            value,
-            locale: 'en',
-            kind: 'ALIAS',
-          })),
-          ...anime.aliases
-            .filter((alias) =>
-              ['en', 'pt-BR', 'ja-Latn', 'ja'].includes(alias.locale),
-            )
-            .map((alias) => ({
-              value: alias.title,
-              locale: alias.locale,
-              kind: alias.isPrimary ? 'MAIN' : 'ALIAS',
-            })),
-        ],
-        tags: anime.genres.map((genre) => genre.slug),
-        year: anime.year,
-        trend: {
-          weighted_activity: 0,
-          age_hours: 0,
-          base_popularity: anime.rating ?? 0,
-        },
-      }));
-      const engine = new CatalogSearchEngine();
-      engine.rebuild(JSON.stringify(docs));
-      this.searchEngine = engine;
-      return engine;
-    })();
     return this.searchEngineBuild;
+  }
+
+  private async buildSearchEngine(): Promise<CatalogSearchEngine> {
+    const start = performance.now();
+    const records = await this.prisma.anime.findMany({
+      where: { published: true },
+      select: {
+        id: true,
+        title: true,
+        japaneseTitle: true,
+        alternativeTitles: true,
+        year: true,
+        rating: true,
+        aliases: { select: { title: true, locale: true, isPrimary: true } },
+        genres: { select: { slug: true } },
+      },
+    });
+    const docs = records.map((anime) => ({
+      id: anime.id,
+      aliases: [
+        { value: anime.title, locale: 'pt-BR', kind: 'MAIN' },
+        ...(anime.japaneseTitle
+          ? [{ value: anime.japaneseTitle, locale: 'ja', kind: 'ALIAS' }]
+          : []),
+        ...anime.alternativeTitles.map((value) => ({
+          value,
+          locale: 'en',
+          kind: 'ALIAS',
+        })),
+        ...anime.aliases
+          .filter((alias) =>
+            ['en', 'pt-BR', 'ja-Latn', 'ja'].includes(alias.locale),
+          )
+          .map((alias) => ({
+            value: alias.title,
+            locale: alias.locale,
+            kind: alias.isPrimary ? 'MAIN' : 'ALIAS',
+          })),
+      ],
+      tags: anime.genres.map((genre) => genre.slug),
+      year: anime.year,
+      trend: {
+        weighted_activity: 0,
+        age_hours: 0,
+        base_popularity: anime.rating ?? 0,
+      },
+    }));
+    const engine = new CatalogSearchEngine();
+    engine.rebuild(JSON.stringify(docs));
+    logSearchEvent('info', {
+      event: 'catalog_search.rebuild',
+      docCount: docs.length,
+      buildLatencyMs: elapsedMs(start),
+    });
+    return engine;
   }
 
   /**
