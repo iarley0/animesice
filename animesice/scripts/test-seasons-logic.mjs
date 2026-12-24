@@ -17,6 +17,10 @@ const rulesSource = readFileSync(
   resolve(root, "src/features/seasons/HowToEarnXpView.tsx"),
   "utf8",
 );
+const mePageSource = readFileSync(
+  resolve(root, "app/(app)/me/page.tsx"),
+  "utf8",
+);
 
 // 1. LegacyBadge & LegacySeasonSnapshot match Prisma contract (PR #20)
 for (const field of [
@@ -70,21 +74,44 @@ assert.ok(
 
 // 3. Home banner uses a high-contrast dark surface container over light s.discover
 assert.ok(
-  bannerSource.includes("bg-ink") && bannerSource.includes("max-w-4xl"),
-  "SeasonHighlightBanner must render in a contained dark surface on s.discover",
+  bannerSource.includes("bg-ink") &&
+    bannerSource.includes("max-w-4xl") &&
+    bannerSource.includes("px-4 sm:px-6"),
+  "SeasonHighlightBanner must render in a contained dark surface with outer mobile gutters on s.discover",
 );
 
-// 4. HowToEarnXpView covers loading, error, and active season states
+// 4. HowToEarnXpView covers loading, error, active season states, and localized labels
 assert.ok(
   rulesSource.includes('role="alert"') &&
     rulesSource.includes('role="status"') &&
     rulesSource.includes("active?.season"),
   "HowToEarnXpView must handle error, loading, and active season states",
 );
+assert.ok(
+  rulesSource.includes("formatCosmeticFrameLabel") &&
+    rulesSource.includes("formatCosmeticStyleLabel") &&
+    rulesSource.includes("formatDedupeFieldsPt") &&
+    !rulesSource.includes("dedupeBy.join"),
+  "HowToEarnXpView must localize cosmetic identifiers and dedupe fields in Portuguese",
+);
 
-// 5. Pure helper logic edge cases
-const { getSeasonLevelFromXp, getXpProgressPercent, getTierBadgeClass } =
-  await import("../src/lib/seasons-api.ts");
+// 5. /me mounts ProfileSeasonBadges for the authenticated user
+assert.ok(
+  mePageSource.includes("ProfileSeasonBadges") &&
+    mePageSource.includes("userId={user.id}") &&
+    mePageSource.includes("isOwnProfile"),
+  "/me page must mount ProfileSeasonBadges for the authenticated user",
+);
+
+// 6. Pure helper logic edge cases
+const {
+  getSeasonLevelFromXp,
+  getXpProgressPercent,
+  getTierBadgeClass,
+  formatCosmeticFrameLabel,
+  formatCosmeticStyleLabel,
+  formatDedupeFieldsPt,
+} = await import("../src/lib/seasons-api.ts");
 
 assert.equal(getSeasonLevelFromXp(0), 1);
 assert.equal(getSeasonLevelFromXp(-50), 1);
@@ -104,5 +131,15 @@ assert.ok(getTierBadgeClass("Aurora").includes("cyan"));
 assert.ok(getTierBadgeClass("Safira").includes("sky"));
 assert.ok(getTierBadgeClass("Cristal").includes("ice"));
 assert.ok(getTierBadgeClass("Unknown").includes("ice"));
+
+assert.equal(formatCosmeticFrameLabel(null), "padrão");
+assert.equal(formatCosmeticFrameLabel("frame-safira"), "Safira");
+assert.equal(formatCosmeticFrameLabel("season-frame-lendario"), "Lendária");
+assert.equal(formatCosmeticStyleLabel(null), "padrão");
+assert.equal(formatCosmeticStyleLabel("style-aurora"), "Aurora");
+assert.equal(
+  formatDedupeFieldsPt(["userId", "action", "source"]),
+  "usuário, ação e origem",
+);
 
 console.log("test-seasons-logic: PASS");

@@ -41,10 +41,11 @@ export function SeasonHighlightBanner() {
   });
 
   return (
-    <aside
-      aria-labelledby="temporada-destaque-titulo"
-      className="mx-auto mt-10 max-w-4xl rounded-lg border border-hairline bg-ink px-5 py-5 text-left text-snow shadow-lg sm:px-6"
-    >
+    <div className="mx-auto mt-10 max-w-4xl px-4 sm:px-6">
+      <aside
+        aria-labelledby="temporada-destaque-titulo"
+        className="rounded-lg border border-hairline bg-ink px-5 py-5 text-left text-snow shadow-lg sm:px-6"
+      >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-1">
           <p className="font-mono text-caption uppercase tracking-widest text-ice">
@@ -83,6 +84,7 @@ export function SeasonHighlightBanner() {
           Como ganhar XP
         </Link>
       </div>
-    </aside>
+      </aside>
+    </div>
   );
 }

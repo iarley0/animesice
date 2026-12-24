@@ -7,6 +7,9 @@ import {
   XP_CATEGORY_LABELS,
   fetchActiveSeason,
   fetchSeasonRules,
+  formatCosmeticFrameLabel,
+  formatCosmeticStyleLabel,
+  formatDedupeFieldsPt,
   getTierBadgeClass,
   type ActiveSeasonResponse,
   type SeasonRulesResponse,
@@ -243,8 +246,8 @@ export function HowToEarnXpView() {
                 A partir de {tier.minXp} XP
               </p>
               <p className="mt-1 text-caption text-mist">
-                Moldura: {tier.cosmeticFrame ?? "padrão"} · Nome:{" "}
-                {tier.cosmeticStyle ?? "padrão"}
+                Moldura: {formatCosmeticFrameLabel(tier.cosmeticFrame)} · Nome:{" "}
+                {formatCosmeticStyleLabel(tier.cosmeticStyle)}
               </p>
             </div>
           ))}
@@ -268,9 +271,9 @@ export function HowToEarnXpView() {
           <li>
             Cada evento de XP é registrado de forma{" "}
             {rules.antiCheat.ledgerImmutable ? "imutável" : "auditável"} e
-            deduplicado por{" "}
-            <span className="font-mono text-caption text-snow">
-              {rules.antiCheat.dedupeBy.join(" + ")}
+            considerado apenas uma vez por{" "}
+            <span className="text-snow">
+              {formatDedupeFieldsPt(rules.antiCheat.dedupeBy)}
             </span>
             . Excluir e recriar a mesma ação não gera XP novamente.
           </li>

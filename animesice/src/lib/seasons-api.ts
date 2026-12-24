@@ -164,3 +164,76 @@ export const XP_CATEGORY_LABELS: Readonly<Record<XpCategory, string>> = {
   CURATION: "Curadoria",
   COMMUNITY: "Comunidade",
 };
+
+const COSMETIC_FRAME_LABELS: Readonly<Record<string, string>> = {
+  cristal: "Cristal",
+  safira: "Safira",
+  aurora: "Aurora",
+  lendario: "Lendária",
+  "frame-cristal": "Cristal",
+  "frame-safira": "Safira",
+  "frame-aurora": "Aurora",
+  "frame-lendario": "Lendária",
+  "season-frame-cristal": "Cristal",
+  "season-frame-safira": "Safira",
+  "season-frame-aurora": "Aurora",
+  "season-frame-lendario": "Lendária",
+};
+
+const COSMETIC_STYLE_LABELS: Readonly<Record<string, string>> = {
+  cristal: "Cristal",
+  safira: "Safira",
+  aurora: "Aurora",
+  lendario: "Lendário",
+  "style-cristal": "Cristal",
+  "style-safira": "Safira",
+  "style-aurora": "Aurora",
+  "style-lendario": "Lendário",
+  "season-style-cristal": "Cristal",
+  "season-style-safira": "Safira",
+  "season-style-aurora": "Aurora",
+  "season-style-lendario": "Lendário",
+};
+
+const DEDUPE_FIELD_LABELS: Readonly<Record<string, string>> = {
+  userId: "usuário",
+  user_id: "usuário",
+  action: "ação",
+  source: "origem",
+  sourceId: "origem",
+  source_id: "origem",
+};
+
+function humanizeToken(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .replace(/^(season|tier|frame|style)[-_]+/i, "")
+    .replace(/[-_]+/g, " ")
+    .trim();
+  if (!cleaned) return "padrão";
+  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1).toLowerCase();
+}
+
+export function formatCosmeticFrameLabel(value: string | null): string {
+  if (!value || !value.trim()) return "padrão";
+  const key = value.trim().toLowerCase();
+  return COSMETIC_FRAME_LABELS[key] ?? humanizeToken(value);
+}
+
+export function formatCosmeticStyleLabel(value: string | null): string {
+  if (!value || !value.trim()) return "padrão";
+  const key = value.trim().toLowerCase();
+  return COSMETIC_STYLE_LABELS[key] ?? humanizeToken(value);
+}
+
+export function formatDedupeFieldsPt(fields: string[]): string {
+  if (!fields.length) return "usuário, ação e origem";
+  const labels = fields.map((field) => {
+    const trimmed = field.trim();
+    return DEDUPE_FIELD_LABELS[trimmed] ?? humanizeToken(trimmed).toLowerCase();
+  });
+  const unique = Array.from(new Set(labels));
+  if (unique.length === 1) return unique[0];
+  if (unique.length === 2) return `${unique[0]} e ${unique[1]}`;
+  return `${unique.slice(0, -1).join(", ")} e ${unique[unique.length - 1]}`;
+}
