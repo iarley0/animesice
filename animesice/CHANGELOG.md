@@ -1,3 +1,13 @@
+# [1.39.0](https://github.com/iarley0/animesice/compare/front-v1.38.0...front-v1.39.0) (2026-12-24)
+
+### Bug Fixes
+
+* **notifications:** keep global type chips, serialize episode dedupe, and restore focus ([3c5be3a](https://github.com/iarley0/animesice/commit/3c5be3ae14f816258922f62c90af508ccc4084c2))
+
+### Features
+
+* **notifications:** add type grouping, safe deep-links, confirmation dialog, and episode dedupe ([582910f](https://github.com/iarley0/animesice/commit/582910fd4f592601061fcca9cf752ef821344a56))
+
 # [1.38.0](https://github.com/iarley0/animesice/compare/front-v1.37.0...front-v1.38.0) (2026-12-24)
 
 ### Bug Fixes
