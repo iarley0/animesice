@@ -41,6 +41,7 @@ import { MangaModule } from '@/manga/manga.module';
 import { DonationsModule } from '@/donations/donations.module';
 import { DiscordModule } from '@/discord/discord.module';
 import { VipModule } from '@/vip/vip.module';
+import { SeasonsModule } from '@/seasons/seasons.module';
 import { MaintenanceInterceptor } from '@/common/interceptors/maintenance.interceptor';
 
 @Module({
@@ -92,6 +93,7 @@ import { MaintenanceInterceptor } from '@/common/interceptors/maintenance.interc
     DonationsModule,
     DiscordModule,
     VipModule,
+    SeasonsModule,
   ],
   controllers: [AppController, MetricsController],
   providers: [
