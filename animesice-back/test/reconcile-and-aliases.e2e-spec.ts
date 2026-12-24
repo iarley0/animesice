@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import request from 'supertest';
 import {
   AnimeAliasSource,
+  AnimeAliasLocale,
   ExternalIdentityRelation,
   ExternalMetadataProvider,
   ReconciliationReviewStatus,
@@ -687,8 +688,10 @@ describe('Reconcile-rs integration & locale aliases (e2e)', () => {
         aliases: {
           create: [
             {
-              locale: 'pt-BR',
+              locale: AnimeAliasLocale.ptBR,
               title: 'Caçador de Demônios',
+              normalizedTitle: 'caçador de demônios',
+              kind: 'MAIN',
               source: AnimeAliasSource.MANUAL,
               isPrimary: true,
             },
@@ -774,7 +777,7 @@ describe('Reconcile-rs integration & locale aliases (e2e)', () => {
     const slug = `${prefix}-aliases`;
     createdSlugs.push(slug);
 
-    await prisma.anime.create({
+    const anime = await prisma.anime.create({
       data: {
         slug,
         title: 'Kimetsu no Yaiba',
@@ -783,14 +786,18 @@ describe('Reconcile-rs integration & locale aliases (e2e)', () => {
         aliases: {
           create: [
             {
-              locale: 'pt-BR',
+              locale: AnimeAliasLocale.ptBR,
               title: 'Caçador de Demônios',
+              normalizedTitle: 'caçador de demônios',
+              kind: 'MAIN',
               source: AnimeAliasSource.MANUAL,
               isPrimary: true,
             },
             {
               locale: 'en',
               title: 'Demon Slayer',
+              normalizedTitle: 'demon slayer',
+              kind: 'MAIN',
               source: AnimeAliasSource.ANILIST,
               isPrimary: true,
             },
@@ -798,6 +805,19 @@ describe('Reconcile-rs integration & locale aliases (e2e)', () => {
         },
       },
     });
+
+    await expect(
+      prisma.animeAlias.create({
+        data: {
+          animeId: anime.id,
+          locale: AnimeAliasLocale.ptBR,
+          title: 'CAÇADOR de DEMÔNIOS',
+          normalizedTitle: 'caçador de demônios',
+          kind: 'ALIAS',
+          source: AnimeAliasSource.MANUAL,
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'P2002' });
 
     const detail = await request(getHttpServer())
       .get(`/anime/${slug}`)

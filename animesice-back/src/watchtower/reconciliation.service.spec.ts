@@ -280,6 +280,8 @@ describe('ReconciliationService', () => {
         create: expect.objectContaining({
           locale: 'en',
           title: 'Attack on Titan',
+          normalizedTitle: 'attack on titan',
+          kind: 'MAIN',
         }),
       }),
     );

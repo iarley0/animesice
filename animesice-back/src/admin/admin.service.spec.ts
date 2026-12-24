@@ -232,46 +232,85 @@ describe('AdminService', () => {
       prisma.anime.update.mockResolvedValue({
         ...anime,
         aliases: [
-          { locale: 'pt-BR', title: 'Ataque dos Titãs', isPrimary: true },
+          { locale: 'ptBR', title: 'Ataque dos Titãs', isPrimary: true },
           { locale: 'en', title: 'Attack on Titan', isPrimary: true },
+          { locale: 'jaLatn', title: 'Shingeki no Kyojin', isPrimary: true },
+          { locale: 'ja', title: '進撃の巨人', isPrimary: true },
         ],
       });
 
-      await service.updateAnime('naruto', {
+      const result = await service.updateAnime('naruto', {
         aliases: [
-          { locale: 'pt-BR', title: '  Ataque dos Titãs  ' },
-          { locale: 'pt-BR', title: 'ataque dos titãs' },
+          { locale: 'pt-BR', title: '   ' },
+          { locale: 'pt-BR', title: '  Ataque dos Titãs  ', isPrimary: true },
+          { locale: 'pt-BR', title: 'ataque dos titãs', isPrimary: true },
           { locale: 'en', title: 'Attack on Titan', isPrimary: true },
+          { locale: 'ja-Latn', title: 'Shingeki no Kyojin', isPrimary: true },
+          { locale: 'ja', title: '進撃の巨人' },
         ],
       });
 
       expect(prisma.anime.update.mock.calls[0][0].data.aliases).toEqual({
-        deleteMany: {},
+        deleteMany: { locale: { in: ['en', 'ptBR'] } },
         create: [
           {
-            locale: 'pt-BR',
+            locale: 'ptBR',
             title: 'Ataque dos Titãs',
+            normalizedTitle: 'ataque dos titãs',
             source: 'MANUAL',
+            kind: 'MAIN',
             isPrimary: true,
           },
           {
             locale: 'en',
             title: 'Attack on Titan',
+            normalizedTitle: 'attack on titan',
             source: 'MANUAL',
+            kind: 'MAIN',
+            isPrimary: true,
+          },
+          {
+            locale: 'jaLatn',
+            title: 'Shingeki no Kyojin',
+            normalizedTitle: 'shingeki no kyojin',
+            source: 'MANUAL',
+            kind: 'MAIN',
+            isPrimary: true,
+          },
+          {
+            locale: 'ja',
+            title: '進撃の巨人',
+            normalizedTitle: '進撃の巨人',
+            source: 'MANUAL',
+            kind: 'MAIN',
             isPrimary: true,
           },
         ],
       });
+      expect(result.aliases.map((a) => a.locale)).toEqual([
+        'pt-BR',
+        'en',
+        'ja-Latn',
+        'ja',
+      ]);
     });
   });
 
   describe('getAnimeForAdmin', () => {
     it('retorna o anime mesmo quando published=false (sem filtro published)', async () => {
-      prisma.anime.findUnique.mockResolvedValue({ ...anime, published: false });
+      prisma.anime.findUnique.mockResolvedValue({
+        ...anime,
+        published: false,
+        aliases: [
+          { locale: 'ptBR', title: 'Naruto PT', isPrimary: true },
+          { locale: 'jaLatn', title: 'Naruto Romaji', isPrimary: false },
+        ],
+      });
 
       const result = await service.getAnimeForAdmin('naruto');
 
       expect(result.published).toBe(false);
+      expect(result.aliases.map((a) => a.locale)).toEqual(['pt-BR', 'ja-Latn']);
       expect(prisma.anime.findUnique.mock.calls[0][0].include.episodes).toEqual(
         {
           select: {
@@ -627,6 +666,8 @@ describe('AdminService', () => {
           {
             locale: 'en',
             title: 'Frieren',
+            normalizedTitle: 'frieren',
+            kind: 'MAIN',
             source: 'ANILIST',
             isPrimary: true,
           },

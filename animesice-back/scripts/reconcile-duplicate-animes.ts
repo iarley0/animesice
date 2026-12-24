@@ -918,10 +918,10 @@ export async function reconcileDuplicateAnimes(
             for (const al of dupAliases) {
               const exists = await tx.animeAlias.findUnique({
                 where: {
-                  animeId_locale_title: {
+                  animeId_locale_normalizedTitle: {
                     animeId: group.canonicalId!,
                     locale: al.locale,
-                    title: al.title,
+                    normalizedTitle: al.normalizedTitle,
                   },
                 },
                 select: { id: true },

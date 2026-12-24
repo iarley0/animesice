@@ -20,11 +20,13 @@
 import { ConflictException, Injectable, Optional } from '@nestjs/common';
 import {
   AnimeAliasSource,
+  AnimeAliasLocale,
   ExternalIdentityRelation,
   ExternalMetadataProvider,
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
+import { normalizeAliasTitle } from '@/common/anime-title';
 import { AniListClient, AniListMediaSummary } from './anilist-client.service';
 import {
   AnimeReconcilerClient,
@@ -392,17 +394,19 @@ export class ScheduleSync {
         if (englishTitle && englishTitle !== anime.title) {
           await tx.animeAlias.upsert({
             where: {
-              animeId_locale_title: {
+              animeId_locale_normalizedTitle: {
                 animeId: anime.id,
-                locale: 'en',
-                title: englishTitle,
+                locale: AnimeAliasLocale.en,
+                normalizedTitle: normalizeAliasTitle(englishTitle),
               },
             },
-            update: { isPrimary: true },
+            update: { isPrimary: true, kind: 'MAIN' },
             create: {
               animeId: anime.id,
-              locale: 'en',
+              locale: AnimeAliasLocale.en,
               title: englishTitle,
+              normalizedTitle: normalizeAliasTitle(englishTitle),
+              kind: 'MAIN',
               source: AnimeAliasSource.ANILIST,
               isPrimary: true,
             },

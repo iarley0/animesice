@@ -2403,6 +2403,18 @@ enum AnimeAliasSource {
   MANUAL
 }
 
+enum AnimeAliasLocale {
+  en
+  ptBR   @map("pt-BR")
+  jaLatn @map("ja-Latn")
+  ja
+}
+
+enum AnimeAliasKind {
+  MAIN
+  ALIAS
+}
+
 /// Vínculos de identidade externa de metadados (AniList, MAL, TMDB) separados de
 /// AnimeSource (fontes de streaming/vídeo).
 model AnimeExternalId {
@@ -2452,17 +2464,19 @@ model ReconciliationReview {
 
 /// Aliases localizados por idioma (ex.: 'en' vindo do AniList/manual e 'pt-BR' manual).
 model AnimeAlias {
-  id        String           @id @default(uuid())
-  animeId   String
-  anime     Anime            @relation(fields: [animeId], references: [id], onDelete: Cascade)
-  locale    String
-  title     String
-  source    AnimeAliasSource @default(MANUAL)
-  isPrimary Boolean          @default(false)
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
+  id              String           @id @default(uuid())
+  animeId         String
+  anime           Anime            @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  locale          AnimeAliasLocale
+  title           String
+  normalizedTitle String
+  kind            AnimeAliasKind   @default(ALIAS)
+  source          AnimeAliasSource @default(MANUAL)
+  isPrimary       Boolean          @default(false)
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
 
-  @@unique([animeId, locale, title])
+  @@unique([animeId, locale, normalizedTitle])
   @@index([animeId, locale])
   @@index([locale, title])
 }
