@@ -18,6 +18,7 @@ export function ProfileFollowList({
   users,
   total,
   loading = false,
+  error,
   children,
 }: {
   title: string;
@@ -28,6 +29,8 @@ export function ProfileFollowList({
   total?: number;
   /** Loading da primeira carga da tab (não confundir com vazio real). */
   loading?: boolean;
+  /** Mensagem de erro de paginação (opcional). */
+  error?: string;
   /** Conteúdo extra abaixo da lista (ex.: botão "Carregar mais"). */
   children?: React.ReactNode;
 }) {
@@ -66,6 +69,11 @@ export function ProfileFollowList({
           <FollowRow key={u.id} user={u} />
         ))}
       </ul>
+      {error && (
+        <p role="alert" className="mt-3 text-body-sm text-signal">
+          {error}
+        </p>
+      )}
       {children}
     </section>
   );

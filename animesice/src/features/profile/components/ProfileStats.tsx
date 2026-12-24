@@ -36,7 +36,7 @@ export function ProfileStats({
           key={it.label}
           type="button"
           onClick={() => onNavigate(it.tab)}
-          className="group flex flex-col gap-0.5 bg-panel px-4 py-5 text-left transition-colors hover:bg-slate"
+          className="group flex cursor-pointer flex-col gap-0.5 bg-panel px-4 py-5 text-left transition-colors hover:bg-slate active:bg-slate/80 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ice motion-reduce:transition-none"
         >
           <span className="font-mono text-caption uppercase tracking-wider text-mist">
             {it.label}

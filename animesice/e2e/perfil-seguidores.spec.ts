@@ -270,4 +270,73 @@ await page.goto("/usuarios/ana");
       brunoRow.getByRole("button", { name: "Seguir", exact: true }),
     ).toBeVisible();
   });
+
+  test("discord respeita privacidade showDiscord e exibe ação de copiar quando ativo", async ({
+    page,
+  }) => {
+    await blockAds(page);
+    await mockGeneric(page);
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: async () => {} },
+        configurable: true,
+      });
+    });
+
+    await mockFollowLists(page, [], [], {
+      showDiscord: false,
+      discordUserId: "999",
+      discordUsername: "ana_hidden",
+    });
+
+    await page.goto("/usuarios/ana");
+    await expect(page.getByText("Ana Teste").first()).toBeVisible();
+    await expect(page.getByText("ana_hidden")).toHaveCount(0);
+
+    await mockFollowLists(page, [], [], {
+      showDiscord: true,
+      discordUserId: "123456789",
+      discordUsername: "ana_discord",
+    });
+
+    await page.goto("/usuarios/ana");
+    const discordLink = page.getByRole("link", { name: /ana_discord/ });
+    await expect(discordLink).toBeVisible();
+    await expect(discordLink).toHaveAttribute(
+      "href",
+      "https://discord.com/users/123456789",
+    );
+    await expect(discordLink).toHaveAttribute("target", "_blank");
+    await expect(discordLink).toHaveAttribute("rel", "noopener noreferrer");
+
+    const copyBtn = page.getByRole("button", {
+      name: "Copiar usuário do Discord: ana_discord",
+    });
+    await expect(copyBtn).toBeVisible();
+    await copyBtn.click();
+    await expect(copyBtn).toHaveText("Copiado!");
+    await expect(page.getByText("Usuário do Discord copiado.")).toBeVisible();
+
+    await mockFollowLists(page, [], [], {
+      showDiscord: true,
+      discordUserId: "987654321",
+      discordUsername: null,
+    });
+
+    await page.goto("/usuarios/ana");
+    const idOnlyLink = page.getByRole("link", { name: "Discord", exact: true });
+    await expect(idOnlyLink).toBeVisible();
+    await expect(idOnlyLink).toHaveAttribute(
+      "href",
+      "https://discord.com/users/987654321",
+    );
+    await expect(
+      page.getByRole("button", { name: /Copiar usuário do Discord/ }),
+    ).toHaveCount(0);
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1,
+    );
+    expect(hasOverflow).toBe(false);
+  });
 });

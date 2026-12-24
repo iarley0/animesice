@@ -1,7 +1,5 @@
 "use client";
 
-import { AdaptiveImage } from "@/components/common/AdaptiveImage";
-
 import { useEffect, useState } from "react";
 import { useSearchParams } from "@/runtime/navigation";
 import { PaginationControls } from "@/components/ui/PaginationControls";
@@ -12,6 +10,8 @@ import { PageTitle } from "@/components/ui/PageTitle";
 import { Avatar } from "@/components/common/Avatar";
 import { UserProfilePreview } from "@/features/social/components/UserProfilePreview";
 import { displayName } from "@/lib/displayName";
+import { ListMosaic } from "./ListMosaic";
+import { formatPtCount } from "./logic";
 
 const SORTS = [
   { value: "recent", label: "Recentes" },
@@ -24,6 +24,9 @@ export function CommunityListsView() {
   const searchParams = useSearchParams();
   const initialQ = searchParams.get("q") ?? "";
   const initialTag = searchParams.get("tag") ?? "";
+  const initialAuthor = (searchParams.get("author") ?? "")
+    .trim()
+    .replace(/^@+/, "");
   const initialSort = searchParams.get("sort") ?? "recent";
   const initialType = searchParams.get("type") ?? "";
   const initialPage = Math.max(1, Number(searchParams.get("page")) || 1);
@@ -40,11 +43,13 @@ export function CommunityListsView() {
   const [query, setQuery] = useState(initialQ);
   const [tag, setTag] = useState(initialTag);
   const [activeTag, setActiveTag] = useState(initialTag);
+  const [author, setAuthor] = useState(initialAuthor);
+  const [activeAuthor, setActiveAuthor] = useState(initialAuthor);
   const [type, setType] = useState(
     initialType === "ANIME" || initialType === "MOVIE" ? initialType : "",
   );
 
-  const hasFilters = Boolean(query || activeTag || type);
+  const hasFilters = Boolean(query || activeTag || activeAuthor || type);
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -54,6 +59,7 @@ export function CommunityListsView() {
     };
     setParam("q", query);
     setParam("tag", activeTag);
+    setParam("author", activeAuthor);
     setParam("type", type);
     setParam("sort", sort, "recent");
     setParam("page", String(page), "1");
@@ -62,13 +68,15 @@ export function CommunityListsView() {
     if (next !== current) {
       window.history.replaceState(null, "", next);
     }
-  }, [page, sort, query, activeTag, type]);
+  }, [page, sort, query, activeTag, activeAuthor, type]);
 
   function clearFilters() {
     setQ("");
     setQuery("");
     setTag("");
     setActiveTag("");
+    setAuthor("");
+    setActiveAuthor("");
     setType("");
     setPage(1);
   }
@@ -84,6 +92,7 @@ export function CommunityListsView() {
         sort,
         q: query || undefined,
         tag: activeTag || undefined,
+        author: activeAuthor || undefined,
         type: type || undefined,
       })
       .then((res) => {
@@ -101,7 +110,7 @@ export function CommunityListsView() {
     return () => {
       cancelled = true;
     };
-  }, [page, sort, query, activeTag, type]);
+  }, [page, sort, query, activeTag, activeAuthor, type]);
 
   return (
     <div className="mx-auto max-w-shelf px-4 py-6">
@@ -109,9 +118,9 @@ export function CommunityListsView() {
         <PageTitle text="Listas da comunidade" badge="curadoria" />
         <Link
           href="/comunidade/listas/nova"
-          className="btn-ice w-full sm:w-auto"
+          className="btn-ice w-full cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice motion-reduce:transform-none motion-reduce:transition-none sm:w-auto"
         >
-          Criar lista
+          Criar Lista
         </Link>
       </div>
       <p className="mb-4 max-w-2xl text-body-sm text-mist">
@@ -122,20 +131,23 @@ export function CommunityListsView() {
 
       <div className="mb-5 grid gap-3">
         <form
-          className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,1fr)_10rem_auto]"
+          className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_9.5rem_9.5rem_auto]"
           onSubmit={(e) => {
             e.preventDefault();
             setPage(1);
             setQuery(q.trim());
             setActiveTag(tag.trim());
+            const normalizedAuthor = author.trim().replace(/^@+/, "");
+            setAuthor(normalizedAuthor);
+            setActiveAuthor(normalizedAuthor);
           }}
         >
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar listas..."
-            aria-label="Buscar listas"
-            className="field col-span-2 min-w-0 sm:col-span-1"
+            placeholder="Buscar Listas..."
+            aria-label="Buscar Listas"
+            className="field min-w-0"
           />
           <input
             value={tag}
@@ -144,8 +156,15 @@ export function CommunityListsView() {
             aria-label="Tag"
             className="field min-w-0"
           />
+          <input
+            value={author}
+            onChange={(e) => setAuthor(e.target.value)}
+            placeholder="Autor (@usuário)"
+            aria-label="Autor"
+            className="field min-w-0"
+          />
           <button
-            className="btn-ghost"
+            className="btn-ghost cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed motion-reduce:transform-none motion-reduce:transition-none"
             disabled={loading}
             aria-busy={loading}
             type="submit"
@@ -171,7 +190,7 @@ export function CommunityListsView() {
                 setPage(1);
               }}
               aria-pressed={type === t.value}
-              className="btn-filter flex-1 px-2 sm:flex-none sm:px-3"
+              className="btn-filter flex-1 cursor-pointer px-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed motion-reduce:transform-none motion-reduce:transition-none sm:flex-none sm:px-3"
             >
               {t.label}
             </button>
@@ -191,7 +210,7 @@ export function CommunityListsView() {
                 setPage(1);
               }}
               aria-pressed={sort === s.value}
-              className="btn-filter flex-1 px-2 sm:flex-none sm:px-3"
+              className="btn-filter flex-1 cursor-pointer px-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed motion-reduce:transform-none motion-reduce:transition-none sm:flex-none sm:px-3"
             >
               {s.label}
             </button>
@@ -215,14 +234,29 @@ export function CommunityListsView() {
               ? "Tente ajustar a busca, a tag ou o tipo para encontrar outras curadorias."
               : "Seja o primeiro a criar uma curadoria e ajudar a comunidade a descobrir algo bom."}
           </p>
-          {hasFilters && (
+          {hasFilters ? (
             <button
               type="button"
               onClick={clearFilters}
-              className="btn-ghost mt-4"
+              className="btn-ghost mt-4 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed motion-reduce:transform-none motion-reduce:transition-none"
             >
               Limpar filtros
             </button>
+          ) : (
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <Link
+                href="/comunidade/listas/nova"
+                className="btn-ice cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice motion-reduce:transform-none motion-reduce:transition-none"
+              >
+                Criar primeira Lista
+              </Link>
+              <Link
+                href="/animes"
+                className="btn-ghost cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice motion-reduce:transform-none motion-reduce:transition-none"
+              >
+                Explorar catálogo
+              </Link>
+            </div>
           )}
         </div>
       ) : (
@@ -234,29 +268,9 @@ export function CommunityListsView() {
             >
               <Link
                 href={`/comunidade/listas/${list.slug}`}
-                className="block active:bg-ice/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice"
+                className="block rounded active:bg-ice/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice motion-reduce:transition-none"
               >
-                <div className="mb-3 grid grid-cols-4 gap-1 overflow-hidden">
-                  {(list.items ?? []).slice(0, 4).map((it, i) => (
-                    <div key={i} className="aspect-[3/4] bg-slate/40">
-                      {it.anime.coverImage ? (
-                        <AdaptiveImage
-                          width={144}
-                          height={216}
-                          src={it.anime.coverImage}
-                          alt=""
-                          className="h-full w-full object-cover"
-                          loading="lazy"
-                        />
-                      ) : null}
-                    </div>
-                  ))}
-                  {Array.from({
-                    length: Math.max(0, 4 - (list.items?.length ?? 0)),
-                  }).map((_, i) => (
-                    <div key={`e${i}`} className="aspect-[3/4] bg-slate/20" />
-                  ))}
-                </div>
+                <ListMosaic list={list} layout="row" />
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <h2 className="font-display text-xl text-snow group-hover:text-ice">
@@ -285,9 +299,10 @@ export function CommunityListsView() {
                   />
                   {displayName(list.owner)}
                 </UserProfilePreview>
-                <span>{list._count.items} títulos</span>
+                <span>{formatPtCount(list._count.items, "título", "títulos")}</span>
+                <span>{formatPtCount(list._count.likes, "curtida", "curtidas")}</span>
+                <span>{formatPtCount(list._count.saves, "salvo", "salvos")}</span>
                 <span>{list.views} views</span>
-                <span>{list._count.saves} salvos</span>
               </div>
             </article>
           ))}

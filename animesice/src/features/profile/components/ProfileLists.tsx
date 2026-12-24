@@ -6,6 +6,8 @@ import { useAuth } from "@/lib/auth-context";
 import Link from "@/runtime/link";
 import { api } from "@/lib/api";
 import type { CommunityListSummary } from "@/types";
+import { ListMosaic } from "@/features/community-lists/ListMosaic";
+import { formatPtCount } from "@/features/community-lists/logic";
 
 export function ProfileLists({ userName }: { userName: string }) {
   const { user } = useAuth();
@@ -71,8 +73,9 @@ export function ProfileLists({ userName }: { userName: string }) {
             <Link
               key={list.id}
               href={`/comunidade/listas/${list.slug}`}
-              className="min-w-0 rounded border border-hairline bg-panel p-4 transition-colors hover:border-ice/50 active:bg-ice/10 [overflow-wrap:anywhere]"
+              className="min-w-0 rounded border border-hairline bg-panel p-4 transition-colors hover:border-ice/50 active:bg-ice/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice motion-reduce:transition-none [overflow-wrap:anywhere]"
             >
+              <ListMosaic list={list} layout="row" />
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="font-display text-lg text-snow">{list.title}</p>
@@ -82,13 +85,14 @@ export function ProfileLists({ userName }: { userName: string }) {
                     </p>
                   ) : null}
                 </div>
-                <span className="font-mono text-[10px] uppercase tracking-wider text-mist">
+                <span className="border border-hairline px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-mist">
                   {list.isPublic ? "Pública" : "Privada"}
                 </span>
               </div>
               <div className="mt-3 flex flex-wrap gap-3 text-body-sm text-mist">
-                <span>{list._count.items} títulos</span>
-                <span>{list._count.saves} salvos</span>
+                <span>{formatPtCount(list._count.items, "título", "títulos")}</span>
+                <span>{formatPtCount(list._count.likes, "curtida", "curtidas")}</span>
+                <span>{formatPtCount(list._count.saves, "salvo", "salvos")}</span>
                 <span>{list.views} views</span>
               </div>
             </Link>

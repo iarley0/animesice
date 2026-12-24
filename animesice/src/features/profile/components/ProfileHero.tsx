@@ -188,10 +188,11 @@ export function ProfileHero({
       {/* Ações secundárias — menu discreto no canto do cover. */}
       <div ref={menuRef} className="absolute right-4 top-4 sm:right-6">
         <button
+          type="button"
           onClick={() => setMenuOpen((o) => !o)}
           aria-label="Mais ações"
           aria-expanded={menuOpen}
-          className="flex h-11 w-11 items-center justify-center border border-hairline bg-ink/70 text-mist backdrop-blur-sm transition-colors hover:border-ice/60 hover:text-ice"
+          className="flex h-11 w-11 cursor-pointer items-center justify-center border border-hairline bg-ink/70 text-mist backdrop-blur-sm transition-colors hover:border-ice/60 hover:text-ice active:bg-ice/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice motion-reduce:transition-none"
         >
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
             <circle cx="3" cy="8" r="1.4" fill="currentColor" />
@@ -203,20 +204,22 @@ export function ProfileHero({
         {menuOpen && (
           <div className="absolute right-0 z-50 mt-2 w-60 border border-hairline bg-panel shadow-lg shadow-ink/60">
             <button
+              type="button"
               onClick={handleShare}
-              className="flex w-full items-center gap-3 px-4 py-3 text-left font-mono text-body-sm text-mist transition-colors hover:bg-slate hover:text-snow"
+              className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left font-mono text-body-sm text-mist transition-colors hover:bg-slate hover:text-snow focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ice motion-reduce:transition-none"
             >
               <ShareIcon />
               {shared ? "Link copiado!" : "Compartilhar perfil"}
             </button>
             <div className="h-px bg-hairline" />
             <button
+              type="button"
               onClick={() => {
                 setMenuOpen(false);
                 setReportMsg(null);
                 setReportOpen(true);
               }}
-              className="flex w-full items-center gap-3 px-4 py-3 text-left font-mono text-body-sm text-mist transition-colors hover:bg-slate hover:text-signal"
+              className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left font-mono text-body-sm text-mist transition-colors hover:bg-slate hover:text-signal focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ice motion-reduce:transition-none"
             >
               <FlagIcon />
               Denunciar usuário
@@ -369,15 +372,18 @@ export function ProfileHero({
             </label>
             <div className="mt-4 flex justify-end gap-2">
               <button
+                type="button"
                 onClick={() => setReportOpen(false)}
-                className="btn-ghost"
+                className="btn-ghost cursor-pointer"
               >
                 Cancelar
               </button>
               <button
+                type="button"
                 onClick={handleReportSubmit}
                 disabled={reportSubmitting}
-                className="btn-ice"
+                aria-busy={reportSubmitting}
+                className="btn-ice cursor-pointer disabled:cursor-not-allowed"
               >
                 {reportSubmitting ? "Enviando..." : "Enviar denúncia"}
               </button>

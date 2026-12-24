@@ -35,6 +35,8 @@ import {
   type ProfileTab,
 } from "@/features/profile/public-page";
 import { buildTaste } from "@/features/profile";
+import { DiscordIcon } from "@/components/common/DiscordIcon";
+import { shouldShowDiscord } from "@/features/community-lists/logic";
 
 const LIMIT = 24;
 
@@ -94,6 +96,8 @@ export default function PublicProfilePage({
   const [tabFollowersTotal, setTabFollowersTotal] = useState(0);
   const [tabFollowersPage, setTabFollowersPage] = useState(1);
   const [tabFollowersHasMore, setTabFollowersHasMore] = useState(false);
+  const [followLoadingMore, setFollowLoadingMore] = useState(false);
+  const [followLoadError, setFollowLoadError] = useState("");
   const [collectionStatus, setCollectionStatus] = useState<WatchStatus | "ALL">(
     "ALL",
   );
@@ -121,6 +125,24 @@ export default function PublicProfilePage({
   const [featuredCard, setFeaturedCard] = useState<GachaFeatured | null>(null);
   const [profileShowcase, setProfileShowcase] =
     useState<GachaProfileShowcase | null>(null);
+  const [discordCopied, setDiscordCopied] = useState(false);
+  const [discordNotice, setDiscordNotice] = useState("");
+  const discordTimerRef = useRef<number | null>(null);
+  const discordTokenRef = useRef(0);
+
+  function clearDiscordTimer() {
+    if (discordTimerRef.current !== null) {
+      window.clearTimeout(discordTimerRef.current);
+      discordTimerRef.current = null;
+    }
+  }
+
+  useEffect(() => {
+    return () => {
+      discordTokenRef.current += 1;
+      clearDiscordTimer();
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -159,6 +181,12 @@ export default function PublicProfilePage({
       setTabFollowersTotal(0);
       setTabFollowersPage(1);
       setTabFollowersHasMore(false);
+      setFollowLoadingMore(false);
+      setFollowLoadError("");
+      discordTokenRef.current += 1;
+      clearDiscordTimer();
+      setDiscordCopied(false);
+      setDiscordNotice("");
       setCollectionStatus("ALL");
       setTabList([]);
       setTabListTotal(0);
@@ -215,6 +243,8 @@ export default function PublicProfilePage({
     load();
     return () => {
       cancelled = true;
+      discordTokenRef.current += 1;
+      clearDiscordTimer();
     };
   }, [params, router]);
 
@@ -269,9 +299,12 @@ export default function PublicProfilePage({
 
   useEffect(() => {
     if (activeTab === "overview") return;
+    const reduced = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
     document
       .getElementById("profile-content")
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      ?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
   }, [activeTab]);
 
   const watching = useMemo(
@@ -327,23 +360,37 @@ export default function PublicProfilePage({
   }
 
   async function loadMoreFollowing() {
+    if (followLoadingMore) return;
     const next = tabFollowingPage + 1;
+    setFollowLoadingMore(true);
+    setFollowLoadError("");
     try {
       const res = await api.getFollowingForUser(profile!.id, next, LIMIT);
       setTabFollowing((prev) => [...prev, ...(res.data ?? [])]);
       setTabFollowingPage(next);
       setTabFollowingHasMore(next < (res.meta?.totalPages ?? 1));
-    } catch {}
+    } catch {
+      setFollowLoadError("Não foi possível carregar mais usuários.");
+    } finally {
+      setFollowLoadingMore(false);
+    }
   }
 
   async function loadMoreFollowers() {
+    if (followLoadingMore) return;
     const next = tabFollowersPage + 1;
+    setFollowLoadingMore(true);
+    setFollowLoadError("");
     try {
       const res = await api.getFollowers(profile!.id, next, LIMIT);
       setTabFollowers((prev) => [...prev, ...(res.data ?? [])]);
       setTabFollowersPage(next);
       setTabFollowersHasMore(next < (res.meta?.totalPages ?? 1));
-    } catch {}
+    } catch {
+      setFollowLoadError("Não foi possível carregar mais seguidores.");
+    } finally {
+      setFollowLoadingMore(false);
+    }
   }
 
   async function loadMoreList() {
@@ -498,6 +545,40 @@ export default function PublicProfilePage({
     setActiveTab(tab);
   }
 
+  const discordUserId = profile.discordUserId?.trim() || "";
+  const discordUsername = profile.discordUsername?.trim() || "";
+
+  function handleCopyDiscord() {
+    if (!discordUsername) return;
+    if (!navigator.clipboard?.writeText) {
+      setDiscordCopied(false);
+      setDiscordNotice("Copie manualmente o usuário do Discord.");
+      return;
+    }
+    const token = discordTokenRef.current;
+    navigator.clipboard
+      .writeText(discordUsername)
+      .then(() => {
+        if (discordTokenRef.current !== token) return;
+        setDiscordCopied(true);
+        setDiscordNotice("Usuário do Discord copiado.");
+        clearDiscordTimer();
+        discordTimerRef.current = window.setTimeout(() => {
+          if (discordTokenRef.current !== token) return;
+          setDiscordCopied(false);
+          setDiscordNotice("");
+          discordTimerRef.current = null;
+        }, 2000);
+      })
+      .catch(() => {
+        if (discordTokenRef.current !== token) return;
+        setDiscordCopied(false);
+        setDiscordNotice("Não foi possível copiar o usuário do Discord.");
+      });
+  }
+
+  const displayDiscord = shouldShowDiscord(profile);
+
   return (
     <>
       <ProfileHero
@@ -511,7 +592,45 @@ export default function PublicProfilePage({
 
       <div id="profile-content" className="mx-auto max-w-shelf px-4 pb-16 pt-4">
         <ProfileStats counts={profile._count} onNavigate={handleNavigate} />
-        {profile.discordUserId && <a className="inline-flex min-h-11 items-center text-ice" href={`https://discord.com/users/${profile.discordUserId}`}>{profile.discordUsername || "Discord"} ↗</a>}
+        {displayDiscord && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-body-sm text-mist">
+            {discordUserId ? (
+              <a
+                className="inline-flex min-h-11 items-center gap-2 rounded border border-hairline bg-panel px-3 py-1.5 text-ice transition-colors hover:border-ice/60 hover:text-snow active:bg-ice/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice motion-reduce:transition-none"
+                href={`https://discord.com/users/${encodeURIComponent(discordUserId)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <DiscordIcon size={16} />
+                <span>{discordUsername || "Discord"}</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            ) : (
+              <span className="inline-flex min-h-11 items-center gap-2 rounded border border-hairline bg-panel px-3 py-1.5 text-ice">
+                <DiscordIcon size={16} />
+                <span>{discordUsername}</span>
+              </span>
+            )}
+            {discordUsername && (
+              <button
+                type="button"
+                onClick={handleCopyDiscord}
+                aria-pressed={discordCopied}
+                aria-label={`Copiar usuário do Discord: ${discordUsername}`}
+                className="btn-ghost min-h-11 cursor-pointer px-3 text-caption focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed motion-reduce:transform-none motion-reduce:transition-none"
+              >
+                {discordCopied ? "Copiado!" : "Copiar"}
+              </button>
+            )}
+            <span
+              role="status"
+              aria-live="polite"
+              className="text-caption text-ice empty:hidden"
+            >
+              {discordNotice}
+            </span>
+          </div>
+        )}
         <Season key={profile.id} userId={profile.id} />
 
         <div className="mt-6">
@@ -555,7 +674,11 @@ export default function PublicProfilePage({
               loading={tabLoading && tabActivity.length === 0}
             >
               {tabActivityHasMore && (
-                <button onClick={loadMoreActivity} className="btn-ghost mt-4">
+                <button
+                  type="button"
+                  onClick={loadMoreActivity}
+                  className="btn-ghost mt-4 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice motion-reduce:transform-none motion-reduce:transition-none"
+                >
                   Carregar mais
                 </button>
               )}
@@ -566,7 +689,11 @@ export default function PublicProfilePage({
             <>
               <ProfileRatings items={tabRatings} total={tabRatings.length} />
               {tabRatingsHasMore && (
-                <button onClick={loadMoreRatings} className="btn-ghost mt-4">
+                <button
+                  type="button"
+                  onClick={loadMoreRatings}
+                  className="btn-ghost mt-4 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice motion-reduce:transform-none motion-reduce:transition-none"
+                >
                   Carregar mais
                 </button>
               )}
@@ -580,7 +707,11 @@ export default function PublicProfilePage({
                 total={tabFavorites.length}
               />
               {tabFavoritesHasMore && (
-                <button onClick={loadMoreFavorites} className="btn-ghost mt-4">
+                <button
+                  type="button"
+                  onClick={loadMoreFavorites}
+                  className="btn-ghost mt-4 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice motion-reduce:transform-none motion-reduce:transition-none"
+                >
                   Carregar mais
                 </button>
               )}
@@ -597,7 +728,11 @@ export default function PublicProfilePage({
                 loading={tabLoading}
               />
               {tabListHasMore && !tabLoading && (
-                <button onClick={loadMoreList} className="btn-ghost mt-4">
+                <button
+                  type="button"
+                  onClick={loadMoreList}
+                  className="btn-ghost mt-4 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice motion-reduce:transform-none motion-reduce:transition-none"
+                >
                   Carregar mais
                 </button>
               )}
@@ -617,7 +752,11 @@ export default function PublicProfilePage({
                 loading={tabLoading && tabGacha.length === 0}
               />
               {tabGachaHasMore && !tabLoading && !tabGachaPrivate && (
-                <button onClick={loadMoreGacha} className="btn-ghost mt-4">
+                <button
+                  type="button"
+                  onClick={loadMoreGacha}
+                  className="btn-ghost mt-4 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice motion-reduce:transform-none motion-reduce:transition-none"
+                >
                   Carregar mais
                 </button>
               )}
@@ -640,10 +779,17 @@ export default function PublicProfilePage({
               users={tabFollowing}
               total={tabFollowingTotal}
               loading={tabLoading && tabFollowing.length === 0}
+              error={followLoadError}
             >
               {tabFollowingHasMore && (
-                <button onClick={loadMoreFollowing} className="btn-ghost mt-4">
-                  Carregar mais
+                <button
+                  type="button"
+                  onClick={loadMoreFollowing}
+                  disabled={followLoadingMore}
+                  aria-busy={followLoadingMore}
+                  className="btn-ghost mt-4 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed motion-reduce:transform-none motion-reduce:transition-none"
+                >
+                  {followLoadingMore ? "Carregando…" : "Carregar mais"}
                 </button>
               )}
             </ProfileFollowList>
@@ -656,10 +802,17 @@ export default function PublicProfilePage({
               users={tabFollowers}
               total={tabFollowersTotal}
               loading={tabLoading && tabFollowers.length === 0}
+              error={followLoadError}
             >
               {tabFollowersHasMore && (
-                <button onClick={loadMoreFollowers} className="btn-ghost mt-4">
-                  Carregar mais
+                <button
+                  type="button"
+                  onClick={loadMoreFollowers}
+                  disabled={followLoadingMore}
+                  aria-busy={followLoadingMore}
+                  className="btn-ghost mt-4 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed motion-reduce:transform-none motion-reduce:transition-none"
+                >
+                  {followLoadingMore ? "Carregando…" : "Carregar mais"}
                 </button>
               )}
             </ProfileFollowList>

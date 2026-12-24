@@ -46,11 +46,12 @@ export function FollowButton({
       type="button"
       onClick={handle}
       disabled={busy}
+      aria-busy={busy}
       aria-pressed={following}
       className={
         compact
-          ? "btn-ghost px-3 py-1.5 text-caption"
-          : "btn-ghost"
+          ? "btn-ghost cursor-pointer px-3 py-1.5 text-caption focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed motion-reduce:transform-none motion-reduce:transition-none"
+          : "btn-ghost cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed motion-reduce:transform-none motion-reduce:transition-none"
       }
     >
       {busy ? "…" : following ? "Seguindo ✓" : "Seguir"}
