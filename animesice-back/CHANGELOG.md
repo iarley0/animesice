@@ -1,3 +1,21 @@
+# [1.85.0](https://github.com/iarley0/animesice/compare/back-v1.84.0...back-v1.85.0) (2026-12-24)
+
+
+### Bug Fixes
+
+* **community-lists,profile:** resolve PR [#15](https://github.com/iarley0/animesice/issues/15) CI and review findings ([dca70be](https://github.com/iarley0/animesice/commit/dca70be6923beff2530755f7fc88c054c2c9840f))
+* **community-lists:** address round 1 QA and review findings ([0dda43e](https://github.com/iarley0/animesice/commit/0dda43eb6ad63e4e24967360b198bfad1e8a4416))
+* **community-lists:** resolve PR [#14](https://github.com/iarley0/animesice/issues/14) review findings and polish social UI ([b44f52b](https://github.com/iarley0/animesice/commit/b44f52bfa14eac5ab7f49e5512f6b83f465fb1b8))
+
+
+### Features
+
+* add new anime scraping sources and watchtower improvements ([a4239c3](https://github.com/iarley0/animesice/commit/a4239c331c41915c1884b8086248c71526e70662))
+* **anime:** add typed aliases ([2e2232d](https://github.com/iarley0/animesice/commit/2e2232dc41a50b6591e7e916cdc873c6b0044330))
+* **community-lists,profile:** descoberta, idempotencia, mosaico e privacidade do Discord ([ed75fea](https://github.com/iarley0/animesice/commit/ed75fea4eb26732dc299d3dcb059caa32a8d4d36))
+* **community-lists:** polish discovery, reorder controls, and profile Discord link ([aad9d5e](https://github.com/iarley0/animesice/commit/aad9d5ef6808afc223cc2bc33b4690d4a8404df4))
+* **search,docker:** build catalog-search-napi in Docker and add structured search telemetry ([daeaf5a](https://github.com/iarley0/animesice/commit/daeaf5aee3a8338673f3d89e0be4cc8bee83cfcc))
+
 # [1.84.0](https://github.com/iarley0/animesice/compare/back-v1.83.0...back-v1.84.0) (2026-12-23)
 
 
