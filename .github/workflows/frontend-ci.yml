@@ -24,6 +24,8 @@ jobs:
         working-directory: animesice
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -57,6 +59,8 @@ jobs:
         working-directory: animesice
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
       - uses: actions/setup-node@v4
         with:
           node-version: 22
