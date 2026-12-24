@@ -1,3 +1,20 @@
+# [1.86.0](https://github.com/iarley0/animesice/compare/back-v1.85.0...back-v1.86.0) (2026-12-24)
+
+
+### Bug Fixes
+
+* **room:** address PR 17 review findings and add regression tests ([e40ba05](https://github.com/iarley0/animesice/commit/e40ba05aba7ef506369e54a10f22023fcfb18fb8))
+* **room:** prevent concurrent queue add/advance races and add tests ([0e46e80](https://github.com/iarley0/animesice/commit/0e46e800a439127539aa643e44d52105916d0cae))
+* **room:** resolve TS2532 in spec and cover remaining service error paths ([2f4d17a](https://github.com/iarley0/animesice/commit/2f4d17ab201fb6f6d96101cdfff1652607129043))
+* **watch2gether:** ignore stale joinedRoom resumeAtSec when initial resume episode mismatches ([9282442](https://github.com/iarley0/animesice/commit/9282442abb5ba1418f519bb9216ddc1351e393c6))
+* **watch2gether:** keep host socket alive on invite revoke and preserve room on queue transitions ([855d83e](https://github.com/iarley0/animesice/commit/855d83ebcd307bd80ce4408dda5d5d0b97c7b8db))
+
+
+### Features
+
+* **room:** add scheduled rooms, signed invites, host controls, queue items, and history ([07a1af5](https://github.com/iarley0/animesice/commit/07a1af57a6303bca80dfa7140a45aabd48dfd2a7))
+* **watch2gether:** add scheduling, invite controls, host management, queue panel, and resume history ([b85946f](https://github.com/iarley0/animesice/commit/b85946fd8479587759c037eddce103574b2296ef))
+
 # [1.85.0](https://github.com/iarley0/animesice/compare/back-v1.84.0...back-v1.85.0) (2026-12-24)
 
 
