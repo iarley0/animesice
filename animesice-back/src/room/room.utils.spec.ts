@@ -1,4 +1,9 @@
-import { generateRoomSlug } from './room.utils';
+import {
+  buildInviteUrl,
+  generateRoomSlug,
+  signInviteToken,
+  verifyInviteToken,
+} from './room.utils';
 
 describe('room.utils', () => {
   describe('generateRoomSlug', () => {
@@ -11,7 +16,6 @@ describe('room.utils', () => {
       const slugs = new Set(
         Array.from({ length: 100 }, () => generateRoomSlug()),
       );
-      // Com 10 bytes aleatórios em base64url, colisões são extremamente improváveis
       expect(slugs.size).toBe(100);
     });
 
@@ -20,6 +24,45 @@ describe('room.utils', () => {
         const slug = generateRoomSlug();
         expect(slug).toMatch(/^[a-zA-Z0-9_-]+$/);
       }
+    });
+  });
+
+  describe('invite tokens', () => {
+    const secret = 'super-secret-room-invite-key-for-tests';
+
+    it('assina e valida um token vigente', () => {
+      const now = Date.now();
+      const token = signInviteToken(
+        { roomId: 'r1', slug: 'sala-1', ver: 2, exp: now + 60_000 },
+        secret,
+      );
+      expect(verifyInviteToken(token, secret, now)).toEqual({
+        roomId: 'r1',
+        slug: 'sala-1',
+        ver: 2,
+        exp: now + 60_000,
+      });
+    });
+
+    it('rejeita token expirado, adulterado ou com segredo diferente', () => {
+      const now = Date.now();
+      const expired = signInviteToken(
+        { roomId: 'r1', slug: 'sala-1', ver: 1, exp: now - 1 },
+        secret,
+      );
+      expect(verifyInviteToken(expired, secret, now)).toBeNull();
+
+      const valid = signInviteToken(
+        { roomId: 'r1', slug: 'sala-1', ver: 1, exp: now + 60_000 },
+        secret,
+      );
+      expect(verifyInviteToken(valid, 'wrong-secret', now)).toBeNull();
+      expect(verifyInviteToken(`${valid}x`, secret, now)).toBeNull();
+      expect(verifyInviteToken('malformed', secret, now)).toBeNull();
+    });
+
+    it('monta inviteUrl relativa segura com query param', () => {
+      expect(buildInviteUrl('abc', 'tok.sig')).toBe('/sala/abc?invite=tok.sig');
     });
   });
 });

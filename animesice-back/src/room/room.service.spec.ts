@@ -4,6 +4,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { RoomService } from './room.service';
+import { signInviteToken } from './room.utils';
 
 function makePrisma() {
   return {
@@ -50,6 +51,8 @@ describe('RoomService', () => {
       prisma.room.create.mockResolvedValue({
         id: 'r1',
         slug: 'generated',
+        creatorId: 'user-1',
+        hostId: 'user-1',
         animeSlug: 'solo',
         episodeNumber: 1,
         maxParticipants: 20,
@@ -60,6 +63,57 @@ describe('RoomService', () => {
       const result = await service.createRoom('user-1', dto);
       expect(result.id).toBe('r1');
       expect(prisma.room.create).toHaveBeenCalled();
+    });
+
+    it('rejeita agendamento no passado', async () => {
+      prisma.anime.findUnique.mockResolvedValue({
+        id: 'a1',
+        slug: 'solo',
+        title: 'Solo',
+      });
+      prisma.episode.findFirst.mockResolvedValue({ id: 'e1' });
+      await expect(
+        service.createRoom('user-1', {
+          ...dto,
+          scheduledAt: new Date(Date.now() - 60_000).toISOString(),
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('gera sala SCHEDULED com link de convite assinado quando privada', async () => {
+      prisma.anime.findUnique.mockResolvedValue({
+        id: 'a1',
+        slug: 'solo',
+        title: 'Solo',
+      });
+      prisma.episode.findFirst.mockResolvedValue({ id: 'e1' });
+      const future = new Date(Date.now() + 3_600_000);
+      prisma.room.create.mockResolvedValue({
+        id: 'r1',
+        slug: 'sched1',
+        creatorId: 'user-1',
+        hostId: 'user-1',
+        isPublic: false,
+        status: 'SCHEDULED',
+        scheduledAt: future,
+        inviteVersion: 1,
+        inviteExpiresAt: new Date(future.getTime() + 86_400_000),
+        animeSlug: 'solo',
+        episodeNumber: 1,
+        maxParticipants: 20,
+        expiresAt: new Date(future.getTime() + 86_400_000),
+        createdAt: new Date(),
+      });
+
+      process.env.ROOM_INVITE_SECRET = 'unit-test-invite-secret-32-chars!!';
+      const result = await service.createRoom('user-1', {
+        ...dto,
+        isPublic: false,
+        scheduledAt: future.toISOString(),
+      });
+      expect(result.status).toBe('SCHEDULED');
+      expect(result.inviteToken).toBeTruthy();
+      expect(result.inviteUrl).toContain('/sala/sched1?invite=');
     });
 
     it('usa maxParticipants informado no DTO', async () => {
@@ -260,6 +314,82 @@ describe('RoomService', () => {
       await expect(service.deleteRoom('user-1', 'r1')).rejects.toThrow(
         ForbiddenException,
       );
+    });
+  });
+
+  describe('invite validation & host checks', () => {
+    const secret = 'unit-test-invite-secret-32-chars!!';
+    beforeEach(() => {
+      process.env.ROOM_INVITE_SECRET = secret;
+    });
+
+    it('permite host e rejeita convidado sem convite, com convite expirado ou revogado', () => {
+      const room = {
+        id: 'r1',
+        slug: 'priv',
+        creatorId: 'host-1',
+        hostId: 'host-1',
+        isPublic: false,
+        inviteVersion: 2,
+        inviteExpiresAt: new Date(Date.now() + 60_000),
+        inviteRevokedAt: null,
+      };
+      expect(service.validateInviteAccess(room, 'host-1').allowed).toBe(true);
+      expect(service.validateInviteAccess(room, 'guest-1')).toEqual({
+        allowed: false,
+        reason: 'missing',
+      });
+      const oldVersionToken = signInviteToken(
+        {
+          roomId: 'r1',
+          slug: 'priv',
+          ver: 1,
+          exp: Date.now() + 60_000,
+        },
+        secret,
+      );
+      expect(
+        service.validateInviteAccess(room, 'guest-1', oldVersionToken),
+      ).toEqual({
+        allowed: false,
+        reason: 'invalid',
+      });
+      const expiredToken = signInviteToken(
+        {
+          roomId: 'r1',
+          slug: 'priv',
+          ver: 2,
+          exp: Date.now() - 10_000,
+        },
+        secret,
+      );
+      expect(
+        service.validateInviteAccess(room, 'guest-1', expiredToken),
+      ).toEqual({
+        allowed: false,
+        reason: 'expired',
+      });
+      const validToken = signInviteToken(
+        {
+          roomId: 'r1',
+          slug: 'priv',
+          ver: 2,
+          exp: Date.now() + 60_000,
+        },
+        secret,
+      );
+      expect(service.validateInviteAccess(room, 'guest-1', validToken)).toEqual(
+        { allowed: true },
+      );
+    });
+
+    it('assertHost rejeita não-host', () => {
+      expect(() =>
+        service.assertHost({ creatorId: 'c1', hostId: 'h2' }, 'c1'),
+      ).toThrow(ForbiddenException);
+      expect(() =>
+        service.assertHost({ creatorId: 'c1', hostId: 'h2' }, 'h2'),
+      ).not.toThrow();
     });
   });
 
