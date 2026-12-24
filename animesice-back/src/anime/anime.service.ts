@@ -850,6 +850,118 @@ export class AnimeService {
     if (q.type) countWhere.format = q.type;
     if (q.audio) countWhere.audio = q.audio;
     if (q.minRating) countWhere.rating = { gte: q.minRating };
+
+    const themeTerms = [q.mood, q.tag]
+      .map((term) => term?.trim())
+      .filter((term): term is string => Boolean(term));
+    if (themeTerms.length > 0) {
+      const existingAnd = Array.isArray(countWhere.AND)
+        ? countWhere.AND
+        : countWhere.AND
+          ? [countWhere.AND]
+          : [];
+      countWhere.AND = [
+        ...existingAnd,
+        ...themeTerms.map((term) => ({
+          themes: { has: term },
+        })),
+      ];
+    }
+
+    if (q.minEpisodes !== undefined || q.maxEpisodes !== undefined) {
+      countWhere.episodeCount = {
+        ...(q.minEpisodes !== undefined
+          ? { gte: Math.floor(q.minEpisodes) }
+          : {}),
+        ...(q.maxEpisodes !== undefined
+          ? { lte: Math.floor(q.maxEpisodes) }
+          : {}),
+      };
+    }
+
+    if (q.listSlug) {
+      const listFilter: Prisma.CommunityListWhereInput = {
+        slug: q.listSlug,
+        OR: userId
+          ? [
+              { isPublic: true },
+              { ownerId: userId },
+              { collaborators: { some: { userId } } },
+            ]
+          : [{ isPublic: true }],
+      };
+      const existingAnd = Array.isArray(countWhere.AND)
+        ? countWhere.AND
+        : countWhere.AND
+          ? [countWhere.AND]
+          : [];
+      countWhere.AND = [
+        ...existingAnd,
+        { communityItems: { some: { list: listFilter } } },
+      ];
+    } else if (userId && q.listMode) {
+      const existingAnd = Array.isArray(countWhere.AND)
+        ? countWhere.AND
+        : countWhere.AND
+          ? [countWhere.AND]
+          : [];
+      if (q.listMode === 'favorites') {
+        countWhere.AND = [...existingAnd, { favorites: { some: { userId } } }];
+      } else if (q.listMode === 'watchlist') {
+        countWhere.AND = [...existingAnd, { animeList: { some: { userId } } }];
+      } else if (q.listMode === 'owned') {
+        countWhere.AND = [
+          ...existingAnd,
+          {
+            communityItems: {
+              some: {
+                list: {
+                  OR: [
+                    { ownerId: userId },
+                    { collaborators: { some: { userId } } },
+                  ],
+                },
+              },
+            },
+          },
+        ];
+      } else if (q.listMode === 'saved') {
+        countWhere.AND = [
+          ...existingAnd,
+          {
+            communityItems: {
+              some: {
+                list: { saves: { some: { userId } } },
+              },
+            },
+          },
+        ];
+      } else if (q.listMode === 'all') {
+        countWhere.AND = [
+          ...existingAnd,
+          {
+            OR: [
+              { favorites: { some: { userId } } },
+              { animeList: { some: { userId } } },
+              {
+                communityItems: {
+                  some: {
+                    list: {
+                      OR: [
+                        { ownerId: userId },
+                        { collaborators: { some: { userId } } },
+                        { saves: { some: { userId } } },
+                      ],
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        ];
+      }
+    }
+
     if (q.excludeIds)
       countWhere.id = { notIn: q.excludeIds.split(',').slice(-50) };
     if (userId && q.excludeWatched === 'true') {

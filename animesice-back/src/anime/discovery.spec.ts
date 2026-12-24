@@ -49,6 +49,36 @@ it('keeps count and draw filters identical', async () => {
   });
   expect(db.anime.findMany.mock.calls[0][0].where).toEqual(where);
 });
+
+it('composes mood, tag, episode range, listMode, and excludeIds', async () => {
+  const { api, db } = setup();
+  await api.findRandom(
+    {
+      genre: 'action',
+      mood: 'dark',
+      tag: 'isekai',
+      minEpisodes: 12,
+      maxEpisodes: 24,
+      listMode: 'favorites',
+      excludeIds: 'seen-1,seen-2',
+    },
+    { user: { id: 'u1' } } as AuthenticatedRequest,
+  );
+  const where = db.anime.count.mock.calls[0][0].where;
+  expect(where).toMatchObject({
+    published: true,
+    genres: { some: { slug: 'action' } },
+    episodeCount: { gte: 12, lte: 24 },
+    id: { notIn: ['seen-1', 'seen-2'] },
+  });
+  expect(where.AND).toEqual(
+    expect.arrayContaining([
+      { themes: { has: 'dark' } },
+      { themes: { has: 'isekai' } },
+      { favorites: { some: { userId: 'u1' } } },
+    ]),
+  );
+});
 it.each([
   ['24h', 1],
   ['7d', 7],

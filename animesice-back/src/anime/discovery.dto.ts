@@ -18,6 +18,24 @@ class DiscoveryDto {
 }
 export class RandomDto extends DiscoveryDto {
   @IsOptional() @IsEnum(AnimeFormat) type?: AnimeFormat;
+  @IsOptional() @IsString() @MaxLength(80) mood?: string;
+  @IsOptional() @IsString() @MaxLength(80) tag?: string;
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(5000)
+  minEpisodes?: number;
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(5000)
+  maxEpisodes?: number;
+  @IsOptional()
+  @IsIn(['favorites', 'saved', 'owned', 'all', 'watchlist'])
+  listMode?: 'favorites' | 'saved' | 'owned' | 'all' | 'watchlist';
+  @IsOptional() @IsString() @MaxLength(100) listSlug?: string;
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
