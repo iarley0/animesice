@@ -616,6 +616,30 @@ export const api = {
       `/anime/calendar${season ? `?season=${season}` : ""}${year ? `${season ? "&" : "?"}year=${year}` : ""}`,
     ),
 
+  getMyCalendar: (timezone?: string) =>
+    request<import("@/lib/calendar").WeeklyCalendarResponse>(
+      `/calendar/me${timezone ? `?timezone=${encodeURIComponent(timezone)}` : ""}`,
+    ),
+
+  importList: (body: {
+    source: "mal" | "anilist";
+    destination: "favorites" | "community-list";
+    listSlug?: string;
+    username?: string;
+    xml?: string;
+    payload?: Record<string, unknown>;
+  }) =>
+    request<ImportResult>("/import", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  importUpload: (formData: FormData) =>
+    request<ImportResult>("/import/upload", {
+      method: "POST",
+      body: formData,
+    }),
+
   // --- Blog (leitura pública) ---
   listBlogPosts: (page = 1, limit = 24) =>
     request<Paginated<BlogPost>>(
@@ -3146,3 +3170,38 @@ export type AdminAnimeDetail = Omit<Anime, "episodes"> & {
   sourceMappings?: AdminAnimeSourceMapping[];
   recentJobs?: AdminAnimeRecentJob[];
 };
+
+export interface ImportSummaryItem {
+  animeId: string;
+  slug: string;
+  title: string;
+  externalId: string | null;
+}
+
+export interface ImportNotFoundItem {
+  title: string;
+  externalId: string | null;
+}
+
+export interface InvalidImportEntry {
+  title?: string;
+  reason: string;
+}
+
+export interface ImportResult {
+  source: "mal" | "anilist";
+  destination: "favorites" | "community-list";
+  listSlug?: string;
+  total: number;
+  imported: number;
+  alreadyExisting: number;
+  notFound: number;
+  invalid: number;
+  truncated?: boolean;
+  items: {
+    imported: ImportSummaryItem[];
+    alreadyExisting: ImportSummaryItem[];
+    notFound: ImportNotFoundItem[];
+    invalid: InvalidImportEntry[];
+  };
+}
