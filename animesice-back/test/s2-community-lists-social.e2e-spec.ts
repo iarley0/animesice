@@ -66,17 +66,26 @@ describe('S2 CommunityList & Social Profile (e2e)', () => {
     });
     ownerId = owner.id;
     visitorId = visitor.id;
-    const issueAccessToken = (user: {
+    const issueAccessToken = async (user: {
       id: string;
       email: string;
       role: string;
-    }) =>
-      jwtService.signAsync(
+    }) => {
+      const sid = randomUUID();
+      await prisma.refreshToken.create({
+        data: {
+          userId: user.id,
+          family: sid,
+          token: `e2e-refresh-${sid}`,
+          expiresAt: new Date(Date.now() + 86_400_000),
+        },
+      });
+      return jwtService.signAsync(
         {
           sub: user.id,
           email: user.email,
           role: user.role,
-          sid: randomUUID(),
+          sid,
           jti: randomUUID(),
         },
         {
@@ -84,6 +93,7 @@ describe('S2 CommunityList & Social Profile (e2e)', () => {
           expiresIn: '15m',
         },
       );
+    };
     ownerToken = await issueAccessToken(owner);
     visitorToken = await issueAccessToken(visitor);
 
