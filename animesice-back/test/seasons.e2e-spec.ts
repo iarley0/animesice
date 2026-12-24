@@ -338,6 +338,68 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
     });
     expect(schedOldEntries).toHaveLength(0);
     await prisma.room.delete({ where: { id: scheduledOld.id } });
+
+    // updateSchedule(startNow) sets startedAt and immediate endRoom -> NO award
+    const schedStartNow = await prisma.room.create({
+      data: {
+        slug: 'e2e-w2g-startnow',
+        animeSlug,
+        episodeNumber: 1,
+        status: 'SCHEDULED',
+        scheduledAt: new Date(Date.now() + 60 * 60 * 1000),
+        expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
+        creatorId: userId,
+        hostId: userId,
+        createdAt: new Date(Date.now() - 20 * 60 * 1000),
+      },
+    });
+    await prisma.roomVisit.create({
+      data: { roomId: schedStartNow.id, userId },
+    });
+    await roomService.updateSchedule(userId, schedStartNow.slug, {
+      startNow: true,
+    });
+    const afterStartNow = await prisma.room.findUniqueOrThrow({
+      where: { id: schedStartNow.id },
+      select: { startedAt: true },
+    });
+    expect(afterStartNow.startedAt).not.toBeNull();
+    await roomService.endRoom(userId, schedStartNow.slug);
+    const startNowEntries = await prisma.xpLedger.findMany({
+      where: { action: 'Watch2GetherSession', source: schedStartNow.id },
+    });
+    expect(startNowEntries).toHaveLength(0);
+    await prisma.room.delete({ where: { id: schedStartNow.id } });
+
+    // promoteDueScheduledRooms sets startedAt and immediate endRoom -> NO award
+    const schedDue = await prisma.room.create({
+      data: {
+        slug: 'e2e-w2g-promote',
+        animeSlug,
+        episodeNumber: 1,
+        status: 'SCHEDULED',
+        scheduledAt: new Date(Date.now() - 60 * 1000),
+        expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
+        creatorId: userId,
+        hostId: userId,
+        createdAt: new Date(Date.now() - 20 * 60 * 1000),
+      },
+    });
+    await prisma.roomVisit.create({
+      data: { roomId: schedDue.id, userId },
+    });
+    await roomService.promoteDueScheduledRooms();
+    const afterPromote = await prisma.room.findUniqueOrThrow({
+      where: { id: schedDue.id },
+      select: { startedAt: true },
+    });
+    expect(afterPromote.startedAt).not.toBeNull();
+    await roomService.endRoom(userId, schedDue.slug);
+    const promoteEntries = await prisma.xpLedger.findMany({
+      where: { action: 'Watch2GetherSession', source: schedDue.id },
+    });
+    expect(promoteEntries).toHaveLength(0);
+    await prisma.room.delete({ where: { id: schedDue.id } });
   });
 
   it('enforces XpLedger immutability trigger at DB level', async () => {

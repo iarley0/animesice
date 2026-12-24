@@ -439,6 +439,7 @@ export class RoomService {
           isPublic,
           status,
           scheduledAt,
+          startedAt: status === RoomStatus.LIVE ? new Date() : null,
           controlLocked: dto.controlLocked ?? true,
           inviteVersion: 1,
           inviteExpiresAt,
@@ -665,6 +666,7 @@ export class RoomService {
     const previousStatus = this.deriveStatus(room);
     const data: {
       scheduledAt?: Date | null;
+      startedAt?: Date | null;
       status?: RoomStatus;
       isPublic?: boolean;
       expiresAt?: Date;
@@ -676,8 +678,10 @@ export class RoomService {
     }
 
     if (dto.startNow) {
+      const now = new Date();
       data.status = RoomStatus.LIVE;
-      data.scheduledAt = new Date();
+      data.scheduledAt = now;
+      data.startedAt = now;
     } else if (dto.scheduledAt) {
       const target = new Date(dto.scheduledAt);
       if (Number.isNaN(target.getTime()) || target <= new Date()) {
@@ -716,7 +720,10 @@ export class RoomService {
       where: { id: room.id },
       data: {
         status: RoomStatus.LIVE,
-        scheduledAt: room.scheduledAt ?? now,
+        scheduledAt:
+          room.scheduledAt && room.scheduledAt > now
+            ? now
+            : (room.scheduledAt ?? now),
         startedAt: now,
         lastActivityAt: now,
       },
@@ -1182,7 +1189,11 @@ export class RoomService {
 
     await this.prisma.room.updateMany({
       where: { id: { in: due.map((r) => r.id) } },
-      data: { status: RoomStatus.LIVE, lastActivityAt: now },
+      data: {
+        status: RoomStatus.LIVE,
+        startedAt: now,
+        lastActivityAt: now,
+      },
     });
 
     return due.map((r) => ({
