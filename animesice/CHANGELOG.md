@@ -1,3 +1,9 @@
+# [1.37.0](https://github.com/iarley0/animesice/compare/front-v1.36.0...front-v1.37.0) (2026-12-24)
+
+### Features
+
+* **anime:** add typed aliases ([2e2232d](https://github.com/iarley0/animesice/commit/2e2232dc41a50b6591e7e916cdc873c6b0044330))
+
 # [1.36.0](https://github.com/iarley0/animesice/compare/front-v1.35.0...front-v1.36.0) (2026-12-24)
 
 ### Bug Fixes
