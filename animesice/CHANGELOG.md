@@ -1,3 +1,15 @@
+# [1.41.0](https://github.com/iarley0/animesice/compare/front-v1.40.0...front-v1.41.0) (2026-12-24)
+
+### Bug Fixes
+
+* **server,ui:** remove stale /aleatorio redirect test and polish a11y ([b528d92](https://github.com/iarley0/animesice/commit/b528d9289c926ace2dfdf65a51e6462b2073c5eb))
+* **ui,e2e:** stop /aleatorio SSR redirect and fix Sprint 5B Playwright fixtures ([6dd2e4d](https://github.com/iarley0/animesice/commit/6dd2e4d7f33163f752f7c715afdc5458854307c5))
+* **ui:** address PR [#23](https://github.com/iarley0/animesice/issues/23) review blockers and add Sprint 5B e2e spec ([87f3451](https://github.com/iarley0/animesice/commit/87f3451676a453ee97f645641b73826134b8ec5a))
+
+### Features
+
+* **ui:** add random filters, personal calendar, and MAL/AniList import (Sprint 5B) ([d80da2d](https://github.com/iarley0/animesice/commit/d80da2dd159288e1934df1088c57abfa9099df2b))
+
 # [1.40.0](https://github.com/iarley0/animesice/compare/front-v1.39.0...front-v1.40.0) (2026-12-24)
 
 ### Bug Fixes
