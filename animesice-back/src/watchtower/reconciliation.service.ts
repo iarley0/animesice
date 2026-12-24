@@ -6,12 +6,14 @@ import {
 } from '@nestjs/common';
 import {
   AnimeAliasSource,
+  AnimeAliasLocale,
   ExternalIdentityRelation,
   ExternalMetadataProvider,
   Prisma,
   ReconciliationReviewStatus,
 } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
+import { normalizeAliasTitle } from '@/common/anime-title';
 
 export interface LinkExternalIdentityInput {
   animeId: string;
@@ -579,19 +581,22 @@ export class ReconciliationService {
       if (englishTitle) {
         await tx.animeAlias.upsert({
           where: {
-            animeId_locale_title: {
+            animeId_locale_normalizedTitle: {
               animeId: review.animeId,
-              locale: 'en',
-              title: englishTitle,
+              locale: AnimeAliasLocale.en,
+              normalizedTitle: normalizeAliasTitle(englishTitle),
             },
           },
           update: {
             isPrimary: true,
+            kind: 'MAIN',
           },
           create: {
             animeId: review.animeId,
-            locale: 'en',
+            locale: AnimeAliasLocale.en,
             title: englishTitle,
+            normalizedTitle: normalizeAliasTitle(englishTitle),
+            kind: 'MAIN',
             source: aliasSourceForProvider(review.provider),
             isPrimary: true,
           },

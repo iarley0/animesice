@@ -7,10 +7,17 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { Prisma, AnimeFormat, AnimeSeason, AudioType } from '@prisma/client';
+import {
+  Prisma,
+  AnimeAliasLocale,
+  AnimeFormat,
+  AnimeSeason,
+  AudioType,
+} from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { CatalogSearchEngine } from '@animesice/catalog-search-napi';
 import { seasonSlugCandidates, selectSeasonRecord } from '@/common/anime-slug';
+import { toApiAliasLocale } from '@/common/anime-title';
 import {
   ADULT_AGE_RATING,
   NON_ADULT_ANIME_FILTERS,
@@ -515,7 +522,7 @@ export class AnimeService {
         alternativeTitles: true,
         year: true,
         rating: true,
-        aliases: { select: { title: true, locale: true, isPrimary: true } },
+        aliases: { select: { title: true, locale: true, kind: true } },
         genres: { select: { slug: true } },
       },
     });
@@ -531,15 +538,11 @@ export class AnimeService {
           locale: 'en',
           kind: 'ALIAS',
         })),
-        ...anime.aliases
-          .filter((alias) =>
-            ['en', 'pt-BR', 'ja-Latn', 'ja'].includes(alias.locale),
-          )
-          .map((alias) => ({
-            value: alias.title,
-            locale: alias.locale,
-            kind: alias.isPrimary ? 'MAIN' : 'ALIAS',
-          })),
+        ...anime.aliases.map((alias) => ({
+          value: alias.title,
+          locale: toApiAliasLocale(alias.locale),
+          kind: alias.kind,
+        })),
       ],
       tags: anime.genres.map((genre) => genre.slug),
       year: anime.year,
@@ -640,12 +643,16 @@ export class AnimeService {
       include: {
         genres: true,
         aliases: {
+          where: {
+            locale: { in: [AnimeAliasLocale.en, AnimeAliasLocale.ptBR] },
+          },
           select: {
             id: true,
             locale: true,
             title: true,
             source: true,
             isPrimary: true,
+            kind: true,
           },
           orderBy: [{ isPrimary: 'desc' }, { locale: 'asc' }, { title: 'asc' }],
         },
@@ -662,7 +669,13 @@ export class AnimeService {
       throw new NotFoundException('Anime não encontrado.');
     }
 
-    return anime;
+    return {
+      ...anime,
+      aliases: (anime.aliases ?? []).map((alias) => ({
+        ...alias,
+        locale: toApiAliasLocale(alias.locale),
+      })),
+    };
   }
 
   async findEpisodesBySlug(slug: string) {

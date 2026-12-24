@@ -17,7 +17,7 @@ import {
 import { ApiProperty } from '@nestjs/swagger';
 import { AnimeFormat, AnimeSeason, AudioType } from '@prisma/client';
 
-export const ANIME_ALIAS_LOCALES = ['en', 'pt-BR'] as const;
+export const ANIME_ALIAS_LOCALES = ['en', 'pt-BR', 'ja-Latn', 'ja'] as const;
 export type AnimeAliasLocale = (typeof ANIME_ALIAS_LOCALES)[number];
 
 export class AnimeAliasInputDto {

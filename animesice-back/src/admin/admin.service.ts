@@ -21,12 +21,17 @@ import { AniListService, AniListMedia } from '@/admin/anilist.service';
 import { ImportAnimeDto } from '@/admin/dto/import-anime.dto';
 import {
   AnimeAliasSource,
+  AnimeAliasLocale as PrismaAnimeAliasLocale,
   AnimeFormat,
   AnimeSeason,
   AudioType,
 } from '@prisma/client';
 import { audioTypeFromTitle } from '@/common/anime-audio';
-import { normalizeAnimeTitle } from '@/common/anime-title';
+import {
+  normalizeAliasTitle,
+  normalizeAnimeTitle,
+  toApiAliasLocale,
+} from '@/common/anime-title';
 import { CreateExternalAnimeDto } from '@/admin/dto/create-external-anime.dto';
 import { extractJobKey, JOB_TYPE } from '@/watchtower/watchtower.types';
 import {
@@ -160,40 +165,58 @@ export class AdminService {
     aliases?: AnimeAliasInputDto[],
     defaultSource: AnimeAliasSource = AnimeAliasSource.MANUAL,
   ): Array<{
-    locale: 'en' | 'pt-BR';
+    locale: PrismaAnimeAliasLocale;
     title: string;
+    normalizedTitle: string;
     source: AnimeAliasSource;
+    kind: 'MAIN' | 'ALIAS';
     isPrimary: boolean;
   }> {
     if (!aliases?.length) return [];
     const seen = new Set<string>();
     const normalized: Array<{
-      locale: 'en' | 'pt-BR';
+      locale: PrismaAnimeAliasLocale;
       title: string;
+      normalizedTitle: string;
       source: AnimeAliasSource;
+      kind: 'MAIN' | 'ALIAS';
       isPrimary: boolean;
     }> = [];
     for (const entry of aliases) {
       const title = entry.title?.trim();
       if (!title) continue;
-      if (entry.locale !== 'en' && entry.locale !== 'pt-BR') continue;
-      const dedupeKey = `${entry.locale}:${title.toLowerCase()}`;
+      const locale = {
+        en: PrismaAnimeAliasLocale.en,
+        'pt-BR': PrismaAnimeAliasLocale.ptBR,
+        'ja-Latn': PrismaAnimeAliasLocale.jaLatn,
+        ja: PrismaAnimeAliasLocale.ja,
+      }[entry.locale];
+      const normalizedTitle = normalizeAliasTitle(title);
+      const dedupeKey = `${locale}:${normalizedTitle}`;
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
       normalized.push({
-        locale: entry.locale,
+        locale,
         title,
+        normalizedTitle,
         source: defaultSource,
         isPrimary: Boolean(entry.isPrimary),
+        kind: entry.isPrimary ? 'MAIN' : 'ALIAS',
       });
     }
-    for (const locale of ['en', 'pt-BR'] as const) {
+    for (const locale of [
+      PrismaAnimeAliasLocale.en,
+      PrismaAnimeAliasLocale.ptBR,
+      PrismaAnimeAliasLocale.jaLatn,
+      PrismaAnimeAliasLocale.ja,
+    ]) {
       const matching = normalized.filter((item) => item.locale === locale);
       if (matching.length === 0) continue;
       const firstPrimaryIdx = matching.findIndex((item) => item.isPrimary);
       matching.forEach((item, idx) => {
         item.isPrimary =
           firstPrimaryIdx >= 0 ? idx === firstPrimaryIdx : idx === 0;
+        item.kind = item.isPrimary ? 'MAIN' : 'ALIAS';
       });
     }
     return normalized;
@@ -223,7 +246,7 @@ export class AdminService {
 
     const { genreSlugs, aliases, ...animeFields } = dto;
     const normalizedAliases = this.normalizeAliasInputs(aliases, aliasSource);
-    return this.prisma.anime.create({
+    const created = await this.prisma.anime.create({
       data: {
         ...animeFields,
         audio: audioTypeFromTitle(dto.title),
@@ -241,6 +264,15 @@ export class AdminService {
         },
       },
     });
+    return created.aliases
+      ? {
+          ...created,
+          aliases: created.aliases.map((alias) => ({
+            ...alias,
+            locale: toApiAliasLocale(alias.locale),
+          })),
+        }
+      : created;
   }
 
   async createExternalAnime(dto: CreateExternalAnimeDto) {
@@ -440,6 +472,10 @@ export class AdminService {
 
     return {
       ...anime,
+      aliases: (anime.aliases ?? []).map((alias) => ({
+        ...alias,
+        locale: toApiAliasLocale(alias.locale),
+      })),
       episodes: (anime.episodes ?? []).map((ep) => ({
         season: ep.season,
         number: ep.number,
@@ -491,12 +527,16 @@ export class AdminService {
     }
     if (aliases !== undefined) {
       data.aliases = {
-        deleteMany: {},
+        deleteMany: {
+          locale: {
+            in: [PrismaAnimeAliasLocale.en, PrismaAnimeAliasLocale.ptBR],
+          },
+        },
         create: this.normalizeAliasInputs(aliases, AnimeAliasSource.MANUAL),
       };
     }
 
-    return this.prisma.anime.update({
+    const updated = await this.prisma.anime.update({
       where: { slug },
       data,
       include: {
@@ -506,6 +546,13 @@ export class AdminService {
         },
       },
     });
+    return {
+      ...updated,
+      aliases: (updated.aliases ?? []).map((alias) => ({
+        ...alias,
+        locale: toApiAliasLocale(alias.locale),
+      })),
+    };
   }
 
   async deleteAnime(slug: string) {
@@ -987,6 +1034,23 @@ export class AdminService {
       }));
     };
 
+    const remapRowAliases = <
+      T extends {
+        aliases?: Array<{ locale: string } & Record<string, unknown>>;
+      },
+    >(
+      row: T,
+    ): T =>
+      Array.isArray(row.aliases)
+        ? {
+            ...row,
+            aliases: row.aliases.map((alias) => ({
+              ...alias,
+              locale: toApiAliasLocale(alias.locale),
+            })),
+          }
+        : row;
+
     if (!term) {
       const [animes, total] = await this.prisma.$transaction([
         this.prisma.anime.findMany({
@@ -998,7 +1062,13 @@ export class AdminService {
         }),
         this.prisma.anime.count({ where }),
       ]);
-      const data = await attachBrokenCounts(animes);
+      const data = (await attachBrokenCounts(animes)).map((row) =>
+        remapRowAliases(
+          row as typeof row & {
+            aliases?: Array<{ locale: string } & Record<string, unknown>>;
+          },
+        ),
+      );
       return {
         data,
         meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
@@ -1025,7 +1095,13 @@ export class AdminService {
     const total = ranked.length;
     const start = (page - 1) * limit;
     const paged = ranked.slice(start, start + limit).map((row) => row.anime);
-    const data = await attachBrokenCounts(paged);
+    const data = (await attachBrokenCounts(paged)).map((row) =>
+      remapRowAliases(
+        row as typeof row & {
+          aliases?: Array<{ locale: string } & Record<string, unknown>>;
+        },
+      ),
+    );
     return {
       data,
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },

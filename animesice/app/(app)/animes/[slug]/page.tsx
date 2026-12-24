@@ -135,26 +135,31 @@ export default function AnimeDetailPage({
           )}
 
           {localizedAliases.length > 0 && (
-            <ul
-              className="mt-2 flex flex-wrap items-center gap-2"
-              aria-label="Títulos alternativos"
-            >
-              {localizedAliases.map((alias) => (
-                <li
-                  key={`${alias.locale}:${alias.title}`}
-                  className="inline-flex items-center gap-1.5 border border-hairline bg-panel/60 px-2 py-0.5 text-caption text-snow"
-                >
-                  <span
-                    className={`font-mono text-[11px] uppercase tracking-wider ${
-                      alias.locale === "pt-BR" ? "text-ice" : "text-mist"
-                    }`}
+            <section className="mt-3" aria-labelledby="anime-alias-heading">
+              <h2
+                id="anime-alias-heading"
+                className="mb-1 font-mono text-[11px] uppercase tracking-wider text-mist"
+              >
+                Também conhecido como
+              </h2>
+              <ul className="flex flex-wrap items-center gap-2">
+                {localizedAliases.map((alias) => (
+                  <li
+                    key={`${alias.locale}:${alias.title}`}
+                    className="inline-flex items-center gap-1.5 border border-hairline bg-panel/60 px-2 py-0.5 text-caption text-snow"
                   >
-                    {alias.label}
-                  </span>
-                  <span className="font-sans">{alias.title}</span>
-                </li>
-              ))}
-            </ul>
+                    <span
+                      className={`font-mono text-[11px] uppercase tracking-wider ${
+                        alias.locale === "pt-BR" ? "text-ice" : "text-mist"
+                      }`}
+                    >
+                      {alias.label}
+                    </span>
+                    <span className="font-sans">{alias.title}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
           )}
 
           {/* Placar de fatos */}

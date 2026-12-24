@@ -1,4 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
+import { AnimeAliasLocale } from '@prisma/client';
 import { CatalogSearchEngine } from '@animesice/catalog-search-napi';
 import { AnimeService } from '@/anime/anime.service';
 import { DEFAULT_PAGE_SIZE } from '@/common/constants';
@@ -153,13 +154,26 @@ describe('AnimeService (busca/filtros/paginação)', () => {
         genres: [],
         episodes: [],
         animeSchedules: [],
+        aliases: [
+          {
+            id: 'al1',
+            locale: AnimeAliasLocale.ptBR,
+            title: 'Título PT',
+            source: 'MANUAL',
+            isPrimary: true,
+            kind: 'MAIN',
+          },
+        ],
       },
     ]);
-    await svc.findBySlug('x');
+    const result = await svc.findBySlug('x');
     const arg = prisma.anime.findMany.mock.calls[0][0];
     expect(arg.where).toEqual({ slug: { in: ['x'] }, published: true });
     expect(arg.include.episodes.orderBy).toEqual({ number: 'asc' });
     expect(arg.include.aliases).toBeDefined();
+    expect(result.aliases).toEqual([
+      expect.objectContaining({ locale: 'pt-BR', kind: 'MAIN' }),
+    ]);
   });
 
   it('findBySlug lança 404 quando o anime não existe', async () => {
@@ -740,7 +754,16 @@ describe('AnimeService catalog search rollout', () => {
         alternativeTitles: ['English title'],
         year: 2024,
         rating: 8,
-        aliases: [{ title: 'Alias', locale: 'ja-Latn', isPrimary: false }],
+        aliases: [
+          {
+            title: 'English Alias',
+            locale: AnimeAliasLocale.en,
+            kind: 'ALIAS',
+          },
+          { title: 'PT Alias', locale: AnimeAliasLocale.ptBR, kind: 'MAIN' },
+          { title: 'Alias', locale: AnimeAliasLocale.jaLatn, kind: 'ALIAS' },
+          { title: '日本語', locale: AnimeAliasLocale.ja, kind: 'ALIAS' },
+        ],
         genres: [{ slug: 'action' }],
       },
     ]);
@@ -753,7 +776,7 @@ describe('AnimeService catalog search rollout', () => {
       title: true,
       japaneseTitle: true,
       alternativeTitles: true,
-      aliases: { select: { title: true, locale: true, isPrimary: true } },
+      aliases: { select: { title: true, locale: true, kind: true } },
       genres: { select: { slug: true } },
     });
     expect(snapshot.select).not.toHaveProperty('sourceMappings');
@@ -763,7 +786,10 @@ describe('AnimeService catalog search rollout', () => {
         id: 'a1',
         aliases: expect.arrayContaining([
           { value: 'Título', locale: 'pt-BR', kind: 'MAIN' },
+          { value: 'English Alias', locale: 'en', kind: 'ALIAS' },
+          { value: 'PT Alias', locale: 'pt-BR', kind: 'MAIN' },
           { value: 'Alias', locale: 'ja-Latn', kind: 'ALIAS' },
+          { value: '日本語', locale: 'ja', kind: 'ALIAS' },
         ]),
         tags: ['action'],
         year: 2024,

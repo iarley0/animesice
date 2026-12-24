@@ -1,13 +1,17 @@
-import type { Anime, AnimeAlias, AnimeAliasLocale } from "@/types";
+import type {
+  Anime,
+  AnimeAlias,
+  EditableAnimeAliasLocale,
+} from "@/types";
 
 export interface DisplayAnimeAlias {
-  locale: AnimeAliasLocale;
+  locale: EditableAnimeAliasLocale;
   label: "PT-BR" | "EN";
   title: string;
   isPrimary: boolean;
 }
 
-const LOCALE_PRIORITY: Record<AnimeAliasLocale, number> = {
+const LOCALE_PRIORITY: Record<EditableAnimeAliasLocale, number> = {
   "pt-BR": 0,
   en: 1,
 };
@@ -92,7 +96,7 @@ export function buildAlternateNames(
 
 export function formatAliasesForTextarea(
   aliases: AnimeAlias[] | undefined,
-  locale: AnimeAliasLocale,
+  locale: EditableAnimeAliasLocale,
 ): string {
   return (aliases ?? [])
     .filter((entry) => entry.locale === locale && entry.title.trim().length > 0)
@@ -104,14 +108,18 @@ export function formatAliasesForTextarea(
 export function parseAliasLines(
   ptBrInput: string,
   enInput: string,
-): Array<{ locale: AnimeAliasLocale; title: string; isPrimary: boolean }> {
+): Array<{
+  locale: EditableAnimeAliasLocale;
+  title: string;
+  isPrimary: boolean;
+}> {
   const result: Array<{
-    locale: AnimeAliasLocale;
+    locale: EditableAnimeAliasLocale;
     title: string;
     isPrimary: boolean;
   }> = [];
 
-  const collect = (raw: string, locale: AnimeAliasLocale) => {
+  const collect = (raw: string, locale: EditableAnimeAliasLocale) => {
     const seen = new Set<string>();
     let first = true;
     for (const line of raw.split(/\r?\n/)) {

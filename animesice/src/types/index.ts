@@ -3,12 +3,14 @@
 export type AnimeFormat = "TV" | "MOVIE" | "OVA" | "ONA" | "SPECIAL" | "MUSIC";
 export type AnimeSeason = "WINTER" | "SPRING" | "SUMMER" | "FALL";
 export type SortMode = "recentlyAdded" | "rating" | "views" | "year" | "title";
-export type AnimeAliasLocale = "en" | "pt-BR";
+export type AnimeAliasLocale = "en" | "pt-BR" | "ja-Latn" | "ja";
+export type EditableAnimeAliasLocale = "en" | "pt-BR";
 
 export interface AnimeAlias {
   id?: string;
   locale: AnimeAliasLocale;
   title: string;
+  kind?: "MAIN" | "ALIAS";
   source?: "ANILIST" | "MAL" | "TMDB" | "MANUAL";
   isPrimary?: boolean;
 }
