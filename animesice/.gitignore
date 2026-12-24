@@ -48,3 +48,4 @@ graphify-out/
 /.agents/skills/*/
 
 /target/
+skills-lock.json
