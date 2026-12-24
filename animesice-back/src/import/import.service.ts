@@ -249,7 +249,20 @@ export class ImportService {
             'string'
             ? (json as { paging: { next: string } }).paging.next
             : null;
-        nextUrl = pagingNext;
+        if (pagingNext) {
+          try {
+            const parsedUrl = new URL(pagingNext);
+            nextUrl =
+              parsedUrl.protocol === 'https:' &&
+              parsedUrl.hostname === 'api.myanimelist.net'
+                ? pagingNext
+                : null;
+          } catch {
+            nextUrl = null;
+          }
+        } else {
+          nextUrl = null;
+        }
         if (nextUrl && page === MAX_MAL_PAGES - 1) {
           truncated = true;
         }
@@ -314,6 +327,7 @@ export class ImportService {
     const matchedByIndex = await this.reconcileEntries(entries);
     const matchedItems: ImportSummaryItem[] = [];
     const seenAnimeIds = new Set<string>();
+    const duplicateMatchedItems: ImportSummaryItem[] = [];
     const notFoundItems: ImportNotFoundItem[] = [];
 
     for (let i = 0; i < entries.length; i++) {
@@ -327,18 +341,24 @@ export class ImportService {
         });
         continue;
       }
-      if (seenAnimeIds.has(match.id)) continue;
-      seenAnimeIds.add(match.id);
-      matchedItems.push({
+      const item: ImportSummaryItem = {
         animeId: match.id,
         slug: match.slug,
         title: match.title,
         externalId: entry.externalId,
-      });
+      };
+      if (seenAnimeIds.has(match.id)) {
+        duplicateMatchedItems.push(item);
+        continue;
+      }
+      seenAnimeIds.add(match.id);
+      matchedItems.push(item);
     }
 
     const importedItems: ImportSummaryItem[] = [];
-    const alreadyExistingItems: ImportSummaryItem[] = [];
+    const alreadyExistingItems: ImportSummaryItem[] = [
+      ...duplicateMatchedItems,
+    ];
 
     if (matchedItems.length > 0) {
       const animeIds = matchedItems.map((m) => m.animeId);
@@ -608,24 +628,35 @@ export class ImportService {
     );
     if (stillUnresolved.length === 0) return matched;
 
-    const titles = stillUnresolved.map(({ entry }) => entry.title);
     const titleRows: CatalogCandidate[] = await this.prisma.anime.findMany({
-      where: {
-        published: true,
-        OR: titles.map((t) => ({
-          title: { equals: t, mode: 'insensitive' as const },
-        })),
-      },
+      where: { published: true },
       select: exactSelect,
+      take: 2000,
     });
 
     const byNormTitle = new Map<string, CatalogCandidate>();
     for (const row of titleRows) {
-      byNormTitle.set(normalizeAliasTitle(row.title), row);
+      const variants = [
+        row.title,
+        ...(row.japaneseTitle ? [row.japaneseTitle] : []),
+        ...row.alternativeTitles,
+      ];
+      for (const variant of variants) {
+        const norm = normalizeAliasTitle(variant);
+        if (norm && !byNormTitle.has(norm)) {
+          byNormTitle.set(norm, row);
+        }
+      }
     }
     for (const { index, entry } of stillUnresolved) {
-      const hit = byNormTitle.get(normalizeAliasTitle(entry.title));
-      if (hit) matched.set(index, hit);
+      const candidates = [entry.title, ...entry.aliases];
+      for (const candidate of candidates) {
+        const hit = byNormTitle.get(normalizeAliasTitle(candidate));
+        if (hit) {
+          matched.set(index, hit);
+          break;
+        }
+      }
     }
 
     return matched;

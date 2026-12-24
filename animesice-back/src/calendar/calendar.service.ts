@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { NON_ADULT_ANIME_FILTERS, shouldExcludeAdult } from '@/common/adult';
 import { PrismaService } from '@/prisma/prisma.service';
 
 const DEFAULT_SCHEDULE_TZ = process.env.WT_SCHEDULE_TZ ?? 'America/Sao_Paulo';
@@ -96,8 +97,17 @@ export function convertWeeklySlot(
     return { dayOfWeek, time };
   }
 
-  // 2026-01-04 is a Sunday (dayOfWeek 0).
-  const baseUtcMs = Date.UTC(2026, 0, 4 + dayOfWeek, hour, minute, 0);
+  // Anchor to the Sunday of the current week so DST transitions reflect today.
+  const now = new Date();
+  const sundayUtcMs = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() - now.getUTCDay(),
+    hour,
+    minute,
+    0,
+  );
+  const baseUtcMs = sundayUtcMs + dayOfWeek * 86_400_000;
   const sourceOffsetMs = getTimeZoneOffsetMs(new Date(baseUtcMs), sourceTz);
   const instant = new Date(baseUtcMs - sourceOffsetMs);
 
@@ -214,7 +224,9 @@ export class CalendarService {
     const schedules = await this.prisma.animeSchedule.findMany({
       where: {
         animeId: { in: animeIds },
-        anime: { published: true },
+        anime: shouldExcludeAdult()
+          ? { published: true, AND: NON_ADULT_ANIME_FILTERS }
+          : { published: true },
       },
       include: {
         anime: {

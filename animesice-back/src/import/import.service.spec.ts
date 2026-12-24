@@ -592,4 +592,77 @@ describe('ImportService', () => {
       else process.env.MAL_CLIENT_ID = origClientId;
     }
   });
+
+  it('matches normalized punctuation/alias variants in fallback and rejects malformed MAL IDs', async () => {
+    const prisma = makePrisma();
+    prisma.anime.findMany
+      .mockResolvedValueOnce([]) // exact external id lookup
+      .mockResolvedValueOnce([
+        {
+          id: 'a-sg',
+          slug: 'steins-gate',
+          title: 'Steins;Gate',
+          malId: null,
+          anilistId: null,
+          year: 2011,
+          format: 'TV',
+          episodeCount: 24,
+          studios: [],
+          alternativeTitles: ['Steins Gate'],
+          japaneseTitle: null,
+          externalIds: [],
+        },
+      ]);
+    const svc = new ImportService(prisma as unknown as PrismaService);
+    const res = await svc.importFromRequest('u1', {
+      source: 'mal',
+      destination: 'favorites',
+      xml: `
+        <myanimelist>
+          <anime><series_animedb_id>9253</series_animedb_id><series_title>Steins Gate</series_title></anime>
+          <anime><series_animedb_id>9253</series_animedb_id><series_title>Steins Gate</series_title></anime>
+          <anime><series_animedb_id>abc</series_animedb_id><series_title>Bad ID</series_title></anime>
+        </myanimelist>
+      `,
+    });
+    expect(res.imported).toBe(1);
+    expect(res.alreadyExisting).toBe(1);
+    expect(res.invalid).toBe(1);
+    expect(res.total).toBe(3);
+  });
+
+  it('does not follow untrusted MAL paging.next host', async () => {
+    const prisma = makePrisma();
+    prisma.anime.findMany.mockResolvedValue([]);
+    const svc = new ImportService(prisma as unknown as PrismaService);
+    const origFetch = global.fetch;
+    const origClientId = process.env.MAL_CLIENT_ID;
+    const mockFetch = jest.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        data: [
+          {
+            node: { id: 1, title: 'One' },
+            list_status: { status: 'watching' },
+          },
+        ],
+        paging: { next: 'https://evil.example/steal-header' },
+      }),
+    });
+    try {
+      process.env.MAL_CLIENT_ID = 'secret-id';
+      global.fetch = mockFetch;
+      const res = await svc.importFromRequest('u1', {
+        source: 'mal',
+        destination: 'favorites',
+        username: 'tester',
+      });
+      expect(res.notFound).toBe(1);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    } finally {
+      global.fetch = origFetch;
+      if (origClientId === undefined) delete process.env.MAL_CLIENT_ID;
+      else process.env.MAL_CLIENT_ID = origClientId;
+    }
+  });
 });

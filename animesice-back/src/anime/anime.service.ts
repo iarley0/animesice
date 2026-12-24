@@ -6,6 +6,7 @@ import {
   Injectable,
   NotFoundException,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import {
   Prisma,
@@ -899,7 +900,12 @@ export class AnimeService {
         ...existingAnd,
         { communityItems: { some: { list: listFilter } } },
       ];
-    } else if (userId && q.listMode) {
+    } else if (q.listMode) {
+      if (!userId) {
+        throw new UnauthorizedException(
+          'Autenticação necessária para filtrar por listMode.',
+        );
+      }
       const existingAnd = Array.isArray(countWhere.AND)
         ? countWhere.AND
         : countWhere.AND
@@ -972,8 +978,16 @@ export class AnimeService {
       }
     }
 
-    if (q.excludeIds)
-      countWhere.id = { notIn: q.excludeIds.split(',').slice(-50) };
+    if (q.excludeIds) {
+      const ids = q.excludeIds
+        .split(',')
+        .map((id) => id.trim())
+        .filter(Boolean)
+        .slice(-50);
+      if (ids.length > 0) {
+        countWhere.id = { notIn: ids };
+      }
+    }
     if (userId && q.excludeWatched === 'true') {
       countWhere.episodes = { none: { watchHistories: { some: { userId } } } };
       countWhere.animeList = { none: { userId, status: 'COMPLETED' } };

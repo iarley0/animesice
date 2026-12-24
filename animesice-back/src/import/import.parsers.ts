@@ -74,9 +74,9 @@ export function parseMalXml(xml: string): ParseImportResult {
     const rawStatus = extractXmlTag(block, 'my_status');
 
     const malId = toPositiveInt(malIdRaw);
-    if (!title || (!malId && !title.trim())) {
+    if (!title || (malIdRaw !== null && malId === null)) {
       invalid.push({
-        reason: 'Entrada MAL sem título ou ID válido.',
+        reason: 'Entrada MAL sem título ou ID numérico válido.',
         rawTitle: title ?? undefined,
         externalId: malIdRaw,
       });

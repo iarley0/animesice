@@ -38,7 +38,7 @@ export class UpdateMeDto {
   @MaxLength(500)
   bio?: string;
 
-  @IsOptional()
+  @ValidateIf((_, value: unknown) => value !== undefined)
   @IsString()
   @MaxLength(64)
   @Validate(IsIanaTimezoneConstraint)
