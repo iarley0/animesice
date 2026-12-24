@@ -47,7 +47,19 @@ COPY scraper-rust/ ./
 # (~3 min). Separar `cargo build` de dummy src se o tempo de CI incomodar.
 RUN cargo build --release --locked --bins
 
-# Stage 5: Production
+# Stage 5: Catalog Search NAPI (vendor/catalog-search-rs/)
+# Compila o addon nativo .node na mesma base Debian Bookworm (glibc 2.36)
+# do runtime Node 24 para garantir ABI/glibc compatíveis com a imagem final.
+FROM rust:1-slim-bookworm AS catalogsearchbuild
+
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /catalog-search
+COPY vendor/catalog-search-rs/ ./
+RUN cargo build --release --locked -p catalog-search-napi
+
+# Stage 6: Production
 FROM base AS production
 
 ENV NODE_ENV=production
@@ -55,6 +67,7 @@ ENV NODE_ENV=production
 COPY --from=base /usr/bin/dumb-init /usr/bin/dumb-init
 COPY --chown=node:node --from=deps /app/node_modules ./node_modules
 COPY --chown=node:node --from=deps /app/vendor/catalog-search-rs/packages/napi ./vendor/catalog-search-rs/packages/napi
+COPY --chown=node:node --from=catalogsearchbuild /catalog-search/target/release/libcatalog_search_napi.so ./vendor/catalog-search-rs/packages/napi/index.linux-x64-gnu.node
 COPY --chown=node:node --from=build /app/dist ./dist
 COPY --chown=node:node --from=build /app/prisma ./prisma
 COPY --chown=node:node --from=build /app/node_modules/.prisma ./node_modules/.prisma
@@ -88,7 +101,7 @@ RUN chown -R node:node /ms-playwright && \
 
 USER node
 
-RUN node -e "const { CatalogSearchEngine } = require('@animesice/catalog-search-napi'); const e = new CatalogSearchEngine(); if (e.stats().docCount !== 0) throw new Error('unexpected initial docCount');"
+RUN node -e "const { CatalogSearchEngine } = require('@animesice/catalog-search-napi'); const e = new CatalogSearchEngine(); if (e.stats().docCount !== 0 || e.stats().isReady !== false) throw new Error('unexpected initial stats'); e.rebuild(JSON.stringify([{ id: 'smoke', aliases: [{ value: 'Frieren', locale: 'en', kind: 'MAIN' }], tags: ['fantasy'], year: 2023, trend: { weighted_activity: 0, age_hours: 0, base_popularity: 9 } }])); const hits = JSON.parse(e.search(JSON.stringify({ text: 'frieren', fuzzy: true, limit: 5, filter: {} }))); if (!e.stats().isReady || hits[0]?.document?.id !== 'smoke') throw new Error('catalog-search-napi smoke failed');"
 
 EXPOSE 3000
 
