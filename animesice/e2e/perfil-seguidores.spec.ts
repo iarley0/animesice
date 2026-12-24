@@ -270,4 +270,37 @@ await page.goto("/usuarios/ana");
       brunoRow.getByRole("button", { name: "Seguir", exact: true }),
     ).toBeVisible();
   });
+
+  test("discord respeita privacidade showDiscord e exibe ação de copiar quando ativo", async ({
+    page,
+  }) => {
+    await blockAds(page);
+    await mockGeneric(page);
+    await mockFollowLists(page, [], [], {
+      showDiscord: false,
+      discordUserId: "999",
+      discordUsername: "ana_hidden",
+    });
+
+    await page.goto("/usuarios/ana");
+    await expect(page.getByText("Ana Teste").first()).toBeVisible();
+    await expect(page.getByText("ana_hidden")).toHaveCount(0);
+
+    await mockFollowLists(page, [], [], {
+      showDiscord: true,
+      discordUserId: null,
+      discordUsername: "ana_discord",
+    });
+
+    await page.goto("/usuarios/ana");
+    await expect(page.getByText("ana_discord")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Copiar usuário do Discord: ana_discord" }),
+    ).toBeVisible();
+
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1,
+    );
+    expect(hasOverflow).toBe(false);
+  });
 });

@@ -52,7 +52,7 @@ export function ProfileNav({
               type="button"
               onClick={() => onNavigate(t.id)}
               aria-current={isActive ? "page" : undefined}
-              className={`relative min-h-11 whitespace-nowrap active:bg-ice/10 focus-visible:-outline-offset-2 px-4 py-3 font-mono text-body-sm uppercase tracking-wider transition-colors ${
+              className={`relative min-h-11 cursor-pointer whitespace-nowrap active:bg-ice/10 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ice motion-reduce:transition-none px-4 py-3 font-mono text-body-sm uppercase tracking-wider transition-colors ${
                 isActive ? "text-ice" : "text-mist hover:text-snow"
               }`}
             >

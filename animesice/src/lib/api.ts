@@ -870,9 +870,24 @@ export const api = {
     return result;
   },
 
-  adminListAnimes: (page = 1, limit = 50, search?: string, counts = true) =>
-    request<Paginated<Anime & { _count: { episodes: number } }>>(
-      `/admin/animes?page=${page}&limit=${limit}${search ? `&search=${encodeURIComponent(search)}` : ""}${counts ? "" : "&counts=false"}`,
+  adminListAnimes: (
+    page = 1,
+    limit = 50,
+    search?: string,
+    counts = true,
+    issue?: AdminAnimeIssueFilter,
+  ) =>
+    request<
+      Paginated<
+        Anime & {
+          _count: { episodes: number };
+          brokenEpisodes?: number;
+          catalogUnpublished?: boolean;
+          anilistId?: number | null;
+        }
+      >
+    >(
+      `/admin/animes?page=${page}&limit=${limit}${search ? `&search=${encodeURIComponent(search)}` : ""}${counts ? "" : "&counts=false"}${issue ? `&issue=${encodeURIComponent(issue)}` : ""}`,
     ),
 
   adminCreateAnime: (dto: {
@@ -899,10 +914,7 @@ export const api = {
     }),
 
   adminGetAnime: (slug: string) =>
-    request<Omit<Anime, "episodes"> & {
-      _count: { episodes: number };
-      episodes: Pick<Episode, "season" | "number">[];
-    }>(`/admin/anime/${slug}`),
+    request<AdminAnimeDetail>(`/admin/anime/${slug}`),
 
   adminCreateExternalAnime: (
     url: string,
@@ -1402,7 +1414,7 @@ export const api = {
   },
 
   // --- Community Lists ("Listas") ---
-  listCommunityLists: (params: { page?: number; limit?: number; sort?: string; q?: string; tag?: string; type?: string } = {}) => {
+  listCommunityLists: (params: { page?: number; limit?: number; sort?: string; q?: string; tag?: string; type?: string; author?: string } = {}) => {
     const sp = new URLSearchParams();
     if (params.page) sp.set("page", String(params.page));
     if (params.limit) sp.set("limit", String(params.limit));
@@ -1410,6 +1422,7 @@ export const api = {
     if (params.q) sp.set("q", params.q);
     if (params.tag) sp.set("tag", params.tag);
     if (params.type) sp.set("type", params.type);
+    if (params.author) sp.set("author", params.author);
     const qs = sp.toString();
     return request<import("@/types").CommunityListListResponse>(`/community-lists${qs ? `?${qs}` : ""}`);
   },
@@ -1432,9 +1445,9 @@ export const api = {
   reorderCommunityListItems: (slug: string, itemIds: string[]) =>
     request<import("@/types").CommunityListDetail>(`/community-lists/${encodeURIComponent(slug)}/reorder`, { method: "POST", body: JSON.stringify({ itemIds }) }),
   toggleCommunityListLike: (slug: string) =>
-    request<{ liked: boolean }>(`/community-lists/${encodeURIComponent(slug)}/like`, { method: "POST" }),
+    request<{ liked: boolean; likesCount?: number }>(`/community-lists/${encodeURIComponent(slug)}/like`, { method: "POST" }),
   toggleCommunityListSave: (slug: string) =>
-    request<{ saved: boolean }>(`/community-lists/${encodeURIComponent(slug)}/save`, { method: "POST" }),
+    request<{ saved: boolean; savesCount?: number }>(`/community-lists/${encodeURIComponent(slug)}/save`, { method: "POST" }),
   editCommunityNote: (slug: string, id: string, note: string) =>
     request<import("@/types").CommunityListDetail>(`/community-lists/${encodeURIComponent(slug)}/items/${encodeURIComponent(id)}`, {method:"PATCH", body:JSON.stringify({note})}),
   addCommunityListCollaborator: (slug: string, userName: string) =>
@@ -1627,6 +1640,19 @@ export const api = {
     request<{ jobId: string | null; dedupeKey: string; status: string }>(
       `/admin/watchtower/episodes/${encodeURIComponent(slug)}/${number}/reextract${season > 1 ? `?season=${season}` : ""}`,
       { method: "POST" },
+    ),
+
+  watchtowerFixAnime: (
+    slug: string,
+    body?: {
+      mode?: "scan" | "repair" | "both";
+      episodeNumber?: number;
+      season?: number;
+    },
+  ) =>
+    request<{ anime: string; scanQueued: boolean; repairEnqueued: number }>(
+      `/admin/watchtower/animes/${encodeURIComponent(slug)}/fix`,
+      { method: "POST", body: JSON.stringify(body ?? { mode: "both" }) },
     ),
 
   watchtowerToggleSource: (id: string, disabled: boolean) =>
@@ -2925,3 +2951,48 @@ export interface WatchtowerReconciliationListResponse {
     totalPages: number;
   };
 }
+
+export type AdminAnimeIssueFilter =
+  | "broken_episodes"
+  | "no_episodes"
+  | "catalog_unpublished"
+  | "no_anilist";
+
+export interface AdminAnimeSourceMapping {
+  id: string;
+  sourceId: string;
+  externalUrl: string;
+  audio: string;
+  confidence: number;
+  verifiedAt?: string | null;
+  lastError?: string | null;
+  updatedAt: string;
+}
+
+export interface AdminAnimeRecentJob {
+  id: string;
+  type: string;
+  dedupeKey: string;
+  status: string;
+  priority: number;
+  attempts: number;
+  maxAttempts: number;
+  lastError?: string | null;
+  updatedAt: string;
+}
+
+export interface AdminAnimeEpisodeRow {
+  season: number;
+  number: number;
+  title?: string | null;
+  videoBroken: boolean;
+  hasVideo: boolean;
+}
+
+export type AdminAnimeDetail = Omit<Anime, "episodes"> & {
+  catalogUnpublished?: boolean;
+  _count: { episodes: number };
+  episodes: AdminAnimeEpisodeRow[];
+  sourceMappings?: AdminAnimeSourceMapping[];
+  recentJobs?: AdminAnimeRecentJob[];
+};

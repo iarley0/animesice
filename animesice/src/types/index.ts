@@ -342,6 +342,7 @@ export interface CommentRepliesResponse {
 export interface PublicUserProfile {
   discordUserId?: string | null;
   discordUsername?: string | null;
+  showDiscord?: boolean;
   isSupporterVip?: boolean;
   isVip?: boolean;
   vipTier?: string | null;
@@ -1759,6 +1760,8 @@ export interface CommunityListSummary {
   owner: CommunityListOwner;
   _count: { items: number; likes: number; saves: number };
   items: { anime: CommunityListAnimePreview }[];
+  /** Sprint 2A: up to 4 pre-extracted cover URLs for mosaic cards. */
+  mosaicCovers?: string[];
 }
 
 export interface CommunityListDetail extends CommunityListSummary {
