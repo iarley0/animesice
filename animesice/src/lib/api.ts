@@ -1569,22 +1569,97 @@ export const api = {
     }),
 
   // --- Rooms (watch party) ---
+  getRoomLobby: () => request<RoomLobbyResponse>(`/room`),
+
+  getRoomHistory: (limit = 10) =>
+    request<RoomSummary[]>(`/room/history?limit=${limit}`),
+
   createRoom: (body: {
     isPublic?: boolean;
     scheduledAt?: string;
     animeSlug: string;
     episodeNumber: number;
     maxParticipants?: number;
+    controlLocked?: boolean;
+    initialQueue?: number[];
+    inviteTtlHours?: number;
   }) =>
     request<RoomInfo>(`/room`, { method: "POST", body: JSON.stringify(body) }),
 
-  getRoom: (slug: string) => request<RoomInfo>(`/room/${slug}`),
+  getRoom: (slug: string, invite?: string) =>
+    request<RoomInfo>(
+      `/room/${encodeURIComponent(slug)}${invite ? `?invite=${encodeURIComponent(invite)}` : ""}`,
+    ),
 
-  getRoomMessages: (slug: string) =>
-    request<RoomMessageItem[]>(`/room/${slug}/messages`),
+  updateRoomSchedule: (
+    slug: string,
+    body: { scheduledAt?: string; isPublic?: boolean; startNow?: boolean },
+  ) =>
+    request<RoomInfo>(`/room/${encodeURIComponent(slug)}/schedule`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    }),
+
+  startRoom: (slug: string) =>
+    request<RoomInfo>(`/room/${encodeURIComponent(slug)}/start`, {
+      method: "POST",
+    }),
+
+  endRoom: (slug: string) =>
+    request<RoomInfo>(`/room/${encodeURIComponent(slug)}/end`, {
+      method: "POST",
+    }),
+
+  createRoomInvite: (slug: string, ttlHours = 24) =>
+    request<RoomInviteResponse>(`/room/${encodeURIComponent(slug)}/invite`, {
+      method: "POST",
+      body: JSON.stringify({ ttlHours }),
+    }),
+
+  revokeRoomInvite: (slug: string) =>
+    request<{ revoked: boolean; revokedAt: string; version: number }>(
+      `/room/${encodeURIComponent(slug)}/invite`,
+      { method: "DELETE" },
+    ),
+
+  updateRoomVisibility: (slug: string, isPublic: boolean) =>
+    request<{ id: string; slug: string; isPublic: boolean }>(
+      `/room/${encodeURIComponent(slug)}/visibility`,
+      { method: "PATCH", body: JSON.stringify({ isPublic }) },
+    ),
+
+  toggleRoomLock: (slug: string, locked: boolean) =>
+    request<{ id: string; slug: string; controlLocked: boolean }>(
+      `/room/${encodeURIComponent(slug)}/lock`,
+      { method: "PATCH", body: JSON.stringify({ locked }) },
+    ),
+
+  transferRoomHost: (slug: string, targetUserId: string) =>
+    request<{
+      roomId: string;
+      slug: string;
+      previousHostId: string;
+      newHostId: string;
+    }>(`/room/${encodeURIComponent(slug)}/transfer-host`, {
+      method: "POST",
+      body: JSON.stringify({ targetUserId }),
+    }),
+
+  saveRoomProgress: (slug: string, episodeNumber: number, progressSec: number) =>
+    request<unknown>(`/room/${encodeURIComponent(slug)}/progress`, {
+      method: "PATCH",
+      body: JSON.stringify({ episodeNumber, progressSec }),
+    }),
+
+  getRoomMessages: (slug: string, invite?: string) =>
+    request<RoomMessageItem[]>(
+      `/room/${encodeURIComponent(slug)}/messages${invite ? `?invite=${encodeURIComponent(invite)}` : ""}`,
+    ),
 
   deleteRoom: (slug: string) =>
-    request<{ message: string }>(`/room/${slug}`, { method: "DELETE" }),
+    request<{ message: string }>(`/room/${encodeURIComponent(slug)}`, {
+      method: "DELETE",
+    }),
 
   // --- Admin: audit (SUPERADMIN) ---
   adminGetSensitiveAccess: (
@@ -2754,13 +2829,79 @@ export const api = {
   revalidateAdminCache,
 };
 
-export interface RoomInfo {
-  queue?: number[];
-  scheduledAt?: string | null;
+export type RoomStatus = "SCHEDULED" | "LIVE" | "ENDED";
+
+export type RoomQueueItemStatus = "PENDING" | "PLAYING" | "WATCHED" | "SKIPPED";
+
+export interface RoomQueueItem {
   id: string;
-  slug: string;
+  roomId: string;
   animeSlug: string;
   episodeNumber: number;
+  position: number;
+  status: RoomQueueItemStatus;
+  addedById: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RoomInviteResponse {
+  token: string;
+  inviteUrl: string;
+  expiresAt: string;
+  version: number;
+}
+
+export interface RoomSummary {
+  id: string;
+  slug: string;
+  creatorId?: string;
+  hostId?: string;
+  animeSlug: string;
+  episodeNumber: number;
+  roomEpisodeNumber?: number;
+  progressSec?: number;
+  lastVisitedAt?: string;
+  status: RoomStatus | string;
+  isPublic?: boolean;
+  controlLocked?: boolean;
+  scheduledAt?: string | null;
+  endedAt?: string | null;
+  maxParticipants: number;
+  participants: number;
+  queueCount?: number;
+  isHost?: boolean;
+}
+
+export interface RoomLobbyResponse {
+  rooms: RoomSummary[];
+  recent: RoomSummary[];
+}
+
+export interface RoomInfo {
+  id: string;
+  slug: string;
+  creatorId?: string;
+  hostId?: string;
+  animeSlug: string;
+  episodeNumber: number;
+  isPublic?: boolean;
+  status?: RoomStatus;
+  scheduledAt?: string | null;
+  endedAt?: string | null;
+  controlLocked?: boolean;
+  inviteToken?: string | null;
+  inviteUrl?: string | null;
+  inviteExpiresAt?: string | null;
+  inviteRevokedAt?: string | null;
+  queue?: number[];
+  queueItems?: RoomQueueItem[];
+  isHost?: boolean;
+  resume?: {
+    episodeNumber: number;
+    progressSec: number;
+    updatedAt: string;
+  } | null;
   maxParticipants: number;
   expiresAt: string;
   createdAt: string;
