@@ -118,9 +118,12 @@ async fn connect_unlocked(
     let client = if db_uses_tls(database_url) {
         let mut roots = rustls::RootCertStore::empty();
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        let tls = rustls::ClientConfig::builder()
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+        let tls = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
+            rustls::crypto::aws_lc_rs::default_provider(),
+        ))
+        .with_safe_default_protocol_versions()?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
         let (client, connection) = config.connect(MakeRustlsConnect::new(tls)).await?;
         tokio::spawn(async move {
             if connection.await.is_err() {
