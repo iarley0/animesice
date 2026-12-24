@@ -50,6 +50,40 @@ function readValue(value: unknown) {
     : String(value);
 }
 
+function seasonalReadiness(value: unknown) {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return [];
+  const seasons = (value as Record<string, unknown>).seasons;
+  if (typeof seasons !== "object" || seasons === null || Array.isArray(seasons))
+    return [];
+  return Object.entries(seasons).map(([key, raw]) => {
+    const season = typeof raw === "object" && raw !== null && !Array.isArray(raw)
+      ? raw as Record<string, unknown>
+      : {};
+    const lists = Array.isArray(season.featuredListSlugs)
+      ? season.featuredListSlugs.length
+      : 0;
+    const categories = Array.isArray(season.categories) ? season.categories : [];
+    const options = categories.reduce((total, category) => {
+      if (typeof category !== "object" || category === null || Array.isArray(category))
+        return total;
+      const choices = (category as Record<string, unknown>).options;
+      return total + (Array.isArray(choices) ? choices.length : 0);
+    }, 0);
+    const rewards = Array.isArray(season.rewardCosmeticKeys)
+      ? season.rewardCosmeticKeys.length
+      : 0;
+    return {
+      key,
+      title: typeof season.title === "string" ? season.title : key,
+      lists,
+      categories: categories.length,
+      options,
+      rewards,
+    };
+  });
+}
+
 export default function AdminGachaConfigPage() {
   const { user } = useAuth();
   const [entries, setEntries] = useState<ConfigEntry[]>([]);
@@ -73,6 +107,8 @@ export default function AdminGachaConfigPage() {
   const editingEntry = editing
     ? (entries.find((entry) => entry.key === editing) ?? null)
     : null;
+  const eventTheme = entries.find((entry) => entry.key === "event-theme");
+  const seasonalStatus = eventTheme ? seasonalReadiness(eventTheme.value) : [];
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -222,6 +258,40 @@ export default function AdminGachaConfigPage() {
           Você pode conferir os valores, mas só contas superadmin alteram estas
           chaves.
         </p>
+      )}
+
+      {seasonalStatus.length > 0 && (
+        <section
+          className="mt-4 border border-hairline bg-panel p-4"
+          aria-labelledby="seasonal-readiness-heading"
+        >
+          <h2 id="seasonal-readiness-heading" className="font-display text-body-lg text-snow">
+            Preparação dos eventos sazonais
+          </h2>
+          <p className="mt-1 text-body-sm text-mist">
+            Antes de divulgar uma estação, confirme que as referências são Listas públicas existentes e cosméticos publicados. Preencha também as categorias e opções em <code className="font-mono">event-theme</code>.
+          </p>
+          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+            {seasonalStatus.map((season) => {
+              const ready = season.lists > 0 && season.categories > 0 && season.options > 0 && season.rewards > 0;
+              return (
+                <li key={season.key} className="border border-hairline p-3 text-body-sm">
+                  <p className={ready ? "text-ice" : "text-signal"}>
+                    {season.title}: {ready ? "campos preenchidos" : "incompleta"}
+                  </p>
+                  <p className="mt-1 text-caption text-mist">
+                    Listas {season.lists} · categorias {season.categories} · opções {season.options} · cosméticos {season.rewards}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+          {canEdit && eventTheme && (
+            <button type="button" className="admin-tab mt-3" onClick={() => startEdit(eventTheme)}>
+              Abrir configuração sazonal
+            </button>
+          )}
+        </section>
       )}
 
       <div className="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_12rem]">

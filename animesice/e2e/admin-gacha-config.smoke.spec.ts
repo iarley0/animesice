@@ -6,6 +6,15 @@ const BASE = "http://localhost:3000";
 const CONFIG = [
   { key: "economia.custoRoll", value: 120, label: "Custo do roll", group: "economia" },
   { key: "skins.precoBase", value: 4500, label: "Preço base", group: "skins" },
+  {
+    key: "event-theme", label: "Eventos sazonais", group: "eventos",
+    value: { seasons: {
+      verao: { title: "Verão", featuredListSlugs: [], categories: [], rewardCosmeticKeys: [] },
+      outono: { title: "Outono", featuredListSlugs: ["lista-oficial"], categories: [{ key: "melhor", options: [{ key: "a", label: "A" }] }], rewardCosmeticKeys: ["TORII_FRAME"] },
+      inverno: { title: "Inverno", featuredListSlugs: [], categories: [], rewardCosmeticKeys: [] },
+      primavera: { title: "Primavera", featuredListSlugs: [], categories: [], rewardCosmeticKeys: [] },
+    } },
+  },
 ];
 
 async function mockConfig(page: import("@playwright/test").Page, role: string, patches: unknown[] = []) {
@@ -73,6 +82,18 @@ test("chave em edição sobrevive a recarregar pela URL", async ({ page }) => {
   await mockConfig(page, "SUPERADMIN");
   await page.goto("/admin/gacha/config?chave=skins.precoBase");
   await expect(page.getByRole("textbox", { name: /Preço base/ })).toHaveValue("4500");
+});
+
+test("painel destaca estações incompletas e abre event-theme", async ({ page }) => {
+  await mockConfig(page, "SUPERADMIN");
+  await page.goto("/admin/gacha/config");
+  const readiness = page.getByRole("region", {
+    name: "Preparação dos eventos sazonais",
+  });
+  await expect(readiness).toContainText("Verão: incompleta");
+  await expect(readiness).toContainText("Outono: campos preenchidos");
+  await readiness.getByRole("button", { name: "Abrir configuração sazonal" }).click();
+  await expect(page.getByRole("textbox", { name: /Eventos sazonais/ })).toBeFocused();
 });
 
 test("no celular o campo de edição ocupa a largura do card", async ({ page }) => {
