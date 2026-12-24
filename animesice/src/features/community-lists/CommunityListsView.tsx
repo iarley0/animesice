@@ -24,7 +24,9 @@ export function CommunityListsView() {
   const searchParams = useSearchParams();
   const initialQ = searchParams.get("q") ?? "";
   const initialTag = searchParams.get("tag") ?? "";
-  const initialAuthor = searchParams.get("author") ?? "";
+  const initialAuthor = (searchParams.get("author") ?? "")
+    .trim()
+    .replace(/^@+/, "");
   const initialSort = searchParams.get("sort") ?? "recent";
   const initialType = searchParams.get("type") ?? "";
   const initialPage = Math.max(1, Number(searchParams.get("page")) || 1);
@@ -135,7 +137,9 @@ export function CommunityListsView() {
             setPage(1);
             setQuery(q.trim());
             setActiveTag(tag.trim());
-            setActiveAuthor(author.trim());
+            const normalizedAuthor = author.trim().replace(/^@+/, "");
+            setAuthor(normalizedAuthor);
+            setActiveAuthor(normalizedAuthor);
           }}
         >
           <input

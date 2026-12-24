@@ -128,12 +128,19 @@ export default function PublicProfilePage({
   const [discordCopied, setDiscordCopied] = useState(false);
   const [discordNotice, setDiscordNotice] = useState("");
   const discordTimerRef = useRef<number | null>(null);
+  const discordTokenRef = useRef(0);
+
+  function clearDiscordTimer() {
+    if (discordTimerRef.current !== null) {
+      window.clearTimeout(discordTimerRef.current);
+      discordTimerRef.current = null;
+    }
+  }
 
   useEffect(() => {
     return () => {
-      if (discordTimerRef.current !== null) {
-        window.clearTimeout(discordTimerRef.current);
-      }
+      discordTokenRef.current += 1;
+      clearDiscordTimer();
     };
   }, []);
 
@@ -176,6 +183,8 @@ export default function PublicProfilePage({
       setTabFollowersHasMore(false);
       setFollowLoadingMore(false);
       setFollowLoadError("");
+      discordTokenRef.current += 1;
+      clearDiscordTimer();
       setDiscordCopied(false);
       setDiscordNotice("");
       setCollectionStatus("ALL");
@@ -234,6 +243,8 @@ export default function PublicProfilePage({
     load();
     return () => {
       cancelled = true;
+      discordTokenRef.current += 1;
+      clearDiscordTimer();
     };
   }, [params, router]);
 
@@ -534,27 +545,33 @@ export default function PublicProfilePage({
     setActiveTab(tab);
   }
 
+  const discordUserId = profile.discordUserId?.trim() || "";
+  const discordUsername = profile.discordUsername?.trim() || "";
+
   function handleCopyDiscord() {
-    if (!profile?.discordUsername) return;
+    if (!discordUsername) return;
     if (!navigator.clipboard?.writeText) {
       setDiscordCopied(false);
       setDiscordNotice("Copie manualmente o usuário do Discord.");
       return;
     }
+    const token = discordTokenRef.current;
     navigator.clipboard
-      .writeText(profile.discordUsername)
+      .writeText(discordUsername)
       .then(() => {
+        if (discordTokenRef.current !== token) return;
         setDiscordCopied(true);
         setDiscordNotice("Usuário do Discord copiado.");
-        if (discordTimerRef.current !== null) {
-          window.clearTimeout(discordTimerRef.current);
-        }
+        clearDiscordTimer();
         discordTimerRef.current = window.setTimeout(() => {
+          if (discordTokenRef.current !== token) return;
           setDiscordCopied(false);
+          setDiscordNotice("");
           discordTimerRef.current = null;
         }, 2000);
       })
       .catch(() => {
+        if (discordTokenRef.current !== token) return;
         setDiscordCopied(false);
         setDiscordNotice("Não foi possível copiar o usuário do Discord.");
       });
@@ -577,29 +594,29 @@ export default function PublicProfilePage({
         <ProfileStats counts={profile._count} onNavigate={handleNavigate} />
         {displayDiscord && (
           <div className="mt-3 flex flex-wrap items-center gap-2 text-body-sm text-mist">
-            {profile.discordUserId ? (
+            {discordUserId ? (
               <a
                 className="inline-flex min-h-11 items-center gap-2 rounded border border-hairline bg-panel px-3 py-1.5 text-ice transition-colors hover:border-ice/60 hover:text-snow active:bg-ice/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice motion-reduce:transition-none"
-                href={`https://discord.com/users/${encodeURIComponent(profile.discordUserId)}`}
+                href={`https://discord.com/users/${encodeURIComponent(discordUserId)}`}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 <DiscordIcon size={16} />
-                <span>{profile.discordUsername || "Discord"}</span>
+                <span>{discordUsername || "Discord"}</span>
                 <span aria-hidden="true">↗</span>
               </a>
             ) : (
               <span className="inline-flex min-h-11 items-center gap-2 rounded border border-hairline bg-panel px-3 py-1.5 text-ice">
                 <DiscordIcon size={16} />
-                <span>{profile.discordUsername}</span>
+                <span>{discordUsername}</span>
               </span>
             )}
-            {profile.discordUsername && (
+            {discordUsername && (
               <button
                 type="button"
                 onClick={handleCopyDiscord}
                 aria-pressed={discordCopied}
-                aria-label={`Copiar usuário do Discord: ${profile.discordUsername}`}
+                aria-label={`Copiar usuário do Discord: ${discordUsername}`}
                 className="btn-ghost min-h-11 cursor-pointer px-3 text-caption focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed motion-reduce:transform-none motion-reduce:transition-none"
               >
                 {discordCopied ? "Copiado!" : "Copiar"}
