@@ -656,9 +656,9 @@ describe('RoomService', () => {
 
       const lobbyRes = await service.lobby('u1');
       expect(lobbyRes.rooms).toHaveLength(2);
-      expect(lobbyRes.rooms[1].status).toBe(RoomStatus.LIVE);
+      expect(lobbyRes.rooms[1]!.status).toBe(RoomStatus.LIVE);
       expect(lobbyRes.recent).toHaveLength(1);
-      expect(lobbyRes.recent[0].isHost).toBe(true);
+      expect(lobbyRes.recent[0]!.isHost).toBe(true);
 
       prisma.room.findMany.mockResolvedValueOnce([]);
       const emptyPromoted = await service.promoteDueScheduledRooms();
@@ -668,7 +668,7 @@ describe('RoomService', () => {
       prisma.room.updateMany.mockResolvedValueOnce({ count: 1 });
       const promoted = await service.promoteDueScheduledRooms();
       expect(promoted).toHaveLength(1);
-      expect(promoted[0].status).toBe(RoomStatus.LIVE);
+      expect(promoted[0]!.status).toBe(RoomStatus.LIVE);
     });
 
     it('cobre updateSchedule, startRoom, endRoom, toggleLock, transferHost, generateInvite e revokeInvite', async () => {
@@ -743,6 +743,93 @@ describe('RoomService', () => {
       expect(() =>
         service.assertCanAccessRoom(room, 'guest', expiredTok),
       ).toThrow(ForbiddenException);
+    });
+
+    it('cobre caminhos de erro de fila e updateSchedule com data futura/inválida', async () => {
+      const room = makeRoom();
+      prisma.room.findUnique.mockResolvedValue(room);
+      prisma.room.update.mockResolvedValue({
+        ...room,
+        status: RoomStatus.SCHEDULED,
+      });
+
+      await expect(
+        service.updateSchedule('creator-1', 'room-1', {
+          scheduledAt: new Date(Date.now() - 60_000).toISOString(),
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      const futureIso = new Date(Date.now() + 7_200_000).toISOString();
+      const rescheduled = await service.updateSchedule('creator-1', 'room-1', {
+        scheduledAt: futureIso,
+      });
+      expect(rescheduled.room.status).toBe(RoomStatus.SCHEDULED);
+
+      prisma.episode.findFirst.mockResolvedValueOnce(null);
+      await expect(
+        service.addQueueItem('creator-1', 'room-1', { episodeNumber: 99 }),
+      ).rejects.toThrow(NotFoundException);
+
+      prisma.episode.findFirst.mockResolvedValueOnce({ id: 'ep2' });
+      prisma.roomQueueItem.findMany.mockResolvedValueOnce([
+        {
+          id: 'q0',
+          roomId: 'r1',
+          animeSlug: 'solo',
+          episodeNumber: 2,
+          position: 0,
+          status: RoomQueueItemStatus.PLAYING,
+        },
+      ]);
+      await expect(
+        service.addQueueItem('creator-1', 'room-1', { episodeNumber: 2 }),
+      ).rejects.toThrow(BadRequestException);
+
+      prisma.roomQueueItem.findMany.mockResolvedValueOnce([
+        {
+          id: 'q0',
+          roomId: 'r1',
+          animeSlug: 'solo',
+          episodeNumber: 2,
+          position: 0,
+          status: RoomQueueItemStatus.PLAYING,
+        },
+      ]);
+      await expect(
+        service.reorderQueue('creator-1', 'room-1', ['invalid-id']),
+      ).rejects.toThrow(BadRequestException);
+
+      prisma.roomQueueItem.findUnique.mockResolvedValueOnce(null);
+      await expect(
+        service.removeQueueItem('creator-1', 'room-1', 'missing'),
+      ).rejects.toThrow(NotFoundException);
+
+      prisma.roomQueueItem.findUnique.mockResolvedValueOnce({
+        id: 'q1',
+        roomId: 'r1',
+        status: RoomQueueItemStatus.PENDING,
+      });
+      prisma.roomQueueItem.delete.mockResolvedValueOnce({ id: 'q1' });
+      prisma.roomQueueItem.findMany.mockResolvedValueOnce([]);
+      const removed = await service.removeQueueItem(
+        'creator-1',
+        'room-1',
+        'q1',
+      );
+      expect(removed.reason).toBe('remove');
+
+      prisma.roomQueueItem.findMany.mockResolvedValueOnce([
+        {
+          id: 'q0',
+          roomId: 'r1',
+          animeSlug: 'solo',
+          episodeNumber: 2,
+          position: 0,
+          status: RoomQueueItemStatus.PLAYING,
+        },
+      ]);
+      const notAdvanced = await service.advanceQueue('creator-1', 'room-1');
+      expect(notAdvanced.advanced).toBe(false);
     });
   });
 
