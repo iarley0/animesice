@@ -855,48 +855,61 @@ export class RoomService {
       throw new NotFoundException('Episódio não encontrado.');
     }
 
-    const { items, legacyQueue } = await this.prisma.$transaction(
-      async (tx) => {
-        const existingItems = await this.getQueueItems(room.id, tx);
-        const pendingCount = existingItems.filter(
-          (i) => i.status === RoomQueueItemStatus.PENDING,
-        ).length;
-        if (pendingCount >= MAX_PENDING_QUEUE_ITEMS) {
-          throw new BadRequestException(
-            `A fila atingiu o limite de ${MAX_PENDING_QUEUE_ITEMS} episódios pendentes.`,
+    let result: {
+      items: Awaited<ReturnType<RoomService['getQueueItems']>>;
+      legacyQueue: number[];
+    } | null = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        result = await this.prisma.$transaction(async (tx) => {
+          const existingItems = await this.getQueueItems(room.id, tx);
+          const pendingCount = existingItems.filter(
+            (i) => i.status === RoomQueueItemStatus.PENDING,
+          ).length;
+          if (pendingCount >= MAX_PENDING_QUEUE_ITEMS) {
+            throw new BadRequestException(
+              `A fila atingiu o limite de ${MAX_PENDING_QUEUE_ITEMS} episódios pendentes.`,
+            );
+          }
+
+          const duplicate = existingItems.some(
+            (i) =>
+              i.animeSlug === targetAnimeSlug &&
+              i.episodeNumber === dto.episodeNumber &&
+              (i.status === RoomQueueItemStatus.PENDING ||
+                i.status === RoomQueueItemStatus.PLAYING),
           );
-        }
+          if (duplicate) {
+            throw new BadRequestException('Este episódio já está na fila.');
+          }
 
-        const duplicate = existingItems.some(
-          (i) =>
-            i.animeSlug === targetAnimeSlug &&
-            i.episodeNumber === dto.episodeNumber &&
-            (i.status === RoomQueueItemStatus.PENDING ||
-              i.status === RoomQueueItemStatus.PLAYING),
-        );
-        if (duplicate) {
-          throw new BadRequestException('Este episódio já está na fila.');
-        }
+          const nextPosition =
+            existingItems.length > 0
+              ? Math.max(...existingItems.map((i) => i.position)) + 1
+              : 0;
 
-        const nextPosition =
-          existingItems.length > 0
-            ? Math.max(...existingItems.map((i) => i.position)) + 1
-            : 0;
+          await tx.roomQueueItem.create({
+            data: {
+              roomId: room.id,
+              animeSlug: targetAnimeSlug,
+              episodeNumber: dto.episodeNumber,
+              position: nextPosition,
+              status: RoomQueueItemStatus.PENDING,
+              addedById: userId,
+            },
+          });
 
-        await tx.roomQueueItem.create({
-          data: {
-            roomId: room.id,
-            animeSlug: targetAnimeSlug,
-            episodeNumber: dto.episodeNumber,
-            position: nextPosition,
-            status: RoomQueueItemStatus.PENDING,
-            addedById: userId,
-          },
+          return this.syncLegacyQueue(room.id, room.animeSlug, tx);
         });
-
-        return this.syncLegacyQueue(room.id, room.animeSlug, tx);
-      },
-    );
+        break;
+      } catch (err) {
+        if ((err as { code?: string })?.code === 'P2002' && attempt < 2) {
+          continue;
+        }
+        throw err;
+      }
+    }
+    const { items, legacyQueue } = result!;
 
     return {
       roomId: room.id,
@@ -1008,65 +1021,91 @@ export class RoomService {
     }
     this.assertNotEnded(room);
 
-    const items = await this.getQueueItems(room.id);
-    const currentPlaying = items.find(
-      (i) => i.status === RoomQueueItemStatus.PLAYING,
-    );
-    const nextPending = items.find(
-      (i) => i.status === RoomQueueItemStatus.PENDING,
-    );
-
-    if (!nextPending) {
-      return {
-        roomId: room.id,
-        slug: room.slug,
-        animeSlug: room.animeSlug,
-        episodeNumber: room.episodeNumber,
-        queue: room.queue,
-        queueItems: items,
-        advanced: false,
-        reason: options?.reason ?? ('next' as const),
-      };
-    }
-
     const doneStatus = options?.skipped
       ? RoomQueueItemStatus.SKIPPED
       : RoomQueueItemStatus.WATCHED;
 
-    const { items: updatedItems, legacyQueue } = await this.prisma.$transaction(
-      async (tx) => {
-        if (currentPlaying) {
-          await tx.roomQueueItem.update({
-            where: { id: currentPlaying.id },
-            data: { status: doneStatus },
-          });
-        }
-        await tx.roomQueueItem.update({
-          where: { id: nextPending.id },
-          data: { status: RoomQueueItemStatus.PLAYING },
-        });
-        await tx.room.update({
-          where: { id: room.id },
-          data: {
-            animeSlug: nextPending.animeSlug,
-            episodeNumber: nextPending.episodeNumber,
-            lastActivityAt: new Date(),
-          },
-        });
-        return this.syncLegacyQueue(room.id, nextPending.animeSlug, tx);
-      },
-    );
+    return this.prisma.$transaction(async (tx) => {
+      const items = await this.getQueueItems(room.id, tx);
+      const currentPlaying = items.find(
+        (i) => i.status === RoomQueueItemStatus.PLAYING,
+      );
+      const nextPending = items.find(
+        (i) => i.status === RoomQueueItemStatus.PENDING,
+      );
 
-    return {
-      roomId: room.id,
-      slug: room.slug,
-      animeSlug: nextPending.animeSlug,
-      episodeNumber: nextPending.episodeNumber,
-      queue: legacyQueue,
-      queueItems: updatedItems,
-      advanced: true,
-      reason: options?.reason ?? ('next' as const),
-    };
+      if (!nextPending) {
+        return {
+          roomId: room.id,
+          slug: room.slug,
+          animeSlug: room.animeSlug,
+          episodeNumber: room.episodeNumber,
+          queue: room.queue,
+          queueItems: items,
+          advanced: false,
+          reason: options?.reason ?? ('next' as const),
+        };
+      }
+
+      const claimed = tx.roomQueueItem.updateMany
+        ? await tx.roomQueueItem.updateMany({
+            where: {
+              id: nextPending.id,
+              status: RoomQueueItemStatus.PENDING,
+            },
+            data: { status: RoomQueueItemStatus.PLAYING },
+          })
+        : (await tx.roomQueueItem.update({
+            where: { id: nextPending.id },
+            data: { status: RoomQueueItemStatus.PLAYING },
+          }),
+          { count: 1 });
+
+      if (claimed.count === 0) {
+        const freshItems = await this.getQueueItems(room.id, tx);
+        return {
+          roomId: room.id,
+          slug: room.slug,
+          animeSlug: room.animeSlug,
+          episodeNumber: room.episodeNumber,
+          queue: room.queue,
+          queueItems: freshItems,
+          advanced: false,
+          reason: options?.reason ?? ('next' as const),
+        };
+      }
+
+      if (currentPlaying) {
+        await tx.roomQueueItem.update({
+          where: { id: currentPlaying.id },
+          data: { status: doneStatus },
+        });
+      }
+      await tx.room.update({
+        where: { id: room.id },
+        data: {
+          animeSlug: nextPending.animeSlug,
+          episodeNumber: nextPending.episodeNumber,
+          lastActivityAt: new Date(),
+        },
+      });
+      const { items: updatedItems, legacyQueue } = await this.syncLegacyQueue(
+        room.id,
+        nextPending.animeSlug,
+        tx,
+      );
+
+      return {
+        roomId: room.id,
+        slug: room.slug,
+        animeSlug: nextPending.animeSlug,
+        episodeNumber: nextPending.episodeNumber,
+        queue: legacyQueue,
+        queueItems: updatedItems,
+        advanced: true,
+        reason: options?.reason ?? ('next' as const),
+      };
+    });
   }
 
   async saveProgress(

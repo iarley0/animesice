@@ -358,7 +358,7 @@ export class RoomController {
   @Delete(':slug')
   @UseGuards(JwtAuthGuard, VerifiedGuard)
   @ApiBearerAuth('JWT-auth')
-  @ApiOperation({ summary: 'Deletar sala (apenas criador ou host)' })
+  @ApiOperation({ summary: 'Deletar sala (apenas host)' })
   @ApiResponse({ status: 200, description: 'Sala deletada' })
   @ApiResponse({ status: 403, description: 'Sem permissão' })
   delete(@Req() req: AuthenticatedRequest, @Param('slug') slug: string) {

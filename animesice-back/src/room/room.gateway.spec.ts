@@ -1269,4 +1269,35 @@ describe('RoomGateway', () => {
       'q-pending',
     );
   });
+
+  it('joinedRoom emite resumeAtSec 0 quando RoomVisit.episodeNumber difere do episódio atual', async () => {
+    const socket = makeSocket();
+    (gateway as any).userMap.set(socket.id, 'u-resume');
+    mocks.roomService.getRoomBySlug.mockResolvedValue({
+      id: 'r1',
+      slug: 'abc',
+      creatorId: 'host',
+      episodeNumber: 3,
+      animeSlug: 'solo',
+      maxParticipants: 20,
+      controlLocked: true,
+    });
+    mocks.roomService.validateInviteAccess.mockReturnValue({ allowed: true });
+    mocks.prisma.roomBan.findUnique.mockResolvedValueOnce(null);
+    mocks.prisma.user.findUnique.mockResolvedValue({
+      id: 'u-resume',
+      name: 'User',
+      userName: 'user',
+      avatar: null,
+    });
+    mocks.prisma.roomVisit.upsert.mockResolvedValueOnce({
+      episodeNumber: 2,
+      progressSec: 180,
+    });
+    await gateway.handleJoinRoom(socket, { slug: 'abc' });
+    expect(socket.emit).toHaveBeenCalledWith(
+      'joinedRoom',
+      expect.objectContaining({ episodeNumber: 3, resumeAtSec: 0 }),
+    );
+  });
 });

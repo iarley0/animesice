@@ -39,6 +39,7 @@ function makePrisma() {
       findUnique: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       delete: jest.fn(),
     },
     roomMessage: {
@@ -499,6 +500,100 @@ describe('RoomService', () => {
       });
       expect(advanced.advanced).toBe(true);
       expect(advanced.episodeNumber).toBe(4);
+    });
+
+    it('addQueueItem faz retry seguro em colisão P2002 de position', async () => {
+      prisma.room.findUnique.mockResolvedValue(makeRoom());
+      prisma.episode.findFirst.mockResolvedValue({ id: 'ep5' });
+      const base = [
+        {
+          id: 'q0',
+          roomId: 'r1',
+          animeSlug: 'solo',
+          episodeNumber: 2,
+          position: 0,
+          status: RoomQueueItemStatus.PLAYING,
+        },
+      ];
+      const collision = new Error('Unique constraint failed');
+      (collision as { code?: string }).code = 'P2002';
+
+      prisma.roomQueueItem.findMany
+        .mockResolvedValueOnce(base)
+        .mockResolvedValueOnce([
+          ...base,
+          {
+            id: 'q-other',
+            roomId: 'r1',
+            animeSlug: 'solo',
+            episodeNumber: 4,
+            position: 1,
+            status: RoomQueueItemStatus.PENDING,
+          },
+        ])
+        .mockResolvedValueOnce([
+          ...base,
+          {
+            id: 'q-other',
+            roomId: 'r1',
+            animeSlug: 'solo',
+            episodeNumber: 4,
+            position: 1,
+            status: RoomQueueItemStatus.PENDING,
+          },
+          {
+            id: 'q-new',
+            roomId: 'r1',
+            animeSlug: 'solo',
+            episodeNumber: 5,
+            position: 2,
+            status: RoomQueueItemStatus.PENDING,
+          },
+        ]);
+      prisma.roomQueueItem.create
+        .mockRejectedValueOnce(collision)
+        .mockResolvedValueOnce({ id: 'q-new' });
+      prisma.room.update.mockResolvedValue({});
+
+      const result = await service.addQueueItem('creator-1', 'room-1', {
+        episodeNumber: 5,
+      });
+      expect(prisma.roomQueueItem.create).toHaveBeenCalledTimes(2);
+      expect(prisma.roomQueueItem.create).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ position: 2, episodeNumber: 5 }),
+        }),
+      );
+      expect(result.queue).toEqual([4, 5]);
+    });
+
+    it('advanceQueue não avança em duplicidade quando claim concorrente retorna count 0', async () => {
+      prisma.room.findUnique.mockResolvedValue(makeRoom());
+      prisma.roomQueueItem.findMany.mockResolvedValue([
+        {
+          id: 'q0',
+          roomId: 'r1',
+          animeSlug: 'solo',
+          episodeNumber: 2,
+          position: 0,
+          status: RoomQueueItemStatus.PLAYING,
+        },
+        {
+          id: 'q1',
+          roomId: 'r1',
+          animeSlug: 'solo',
+          episodeNumber: 4,
+          position: 1,
+          status: RoomQueueItemStatus.PENDING,
+        },
+      ]);
+      prisma.roomQueueItem.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      const result = await service.advanceQueue('creator-1', 'room-1', {
+        reason: 'auto-next',
+      });
+      expect(result.advanced).toBe(false);
+      expect(prisma.room.update).not.toHaveBeenCalled();
     });
   });
 
