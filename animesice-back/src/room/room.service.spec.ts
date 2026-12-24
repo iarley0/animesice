@@ -595,6 +595,155 @@ describe('RoomService', () => {
       expect(result.advanced).toBe(false);
       expect(prisma.room.update).not.toHaveBeenCalled();
     });
+
+    it('cobre lobby, getUserHistory e promoteDueScheduledRooms', async () => {
+      const now = Date.now();
+      prisma.room.findMany.mockResolvedValueOnce([
+        {
+          id: 'r1',
+          slug: 'pub',
+          creatorId: 'u1',
+          hostId: 'u1',
+          animeSlug: 'solo',
+          episodeNumber: 1,
+          scheduledAt: null,
+          endedAt: null,
+          status: RoomStatus.LIVE,
+          isPublic: true,
+          controlLocked: true,
+          maxParticipants: 20,
+          queue: [2],
+        },
+        {
+          id: 'r2',
+          slug: 'sched-past',
+          creatorId: 'u2',
+          hostId: null,
+          animeSlug: 'solo',
+          episodeNumber: 1,
+          scheduledAt: new Date(now - 60_000),
+          endedAt: null,
+          status: RoomStatus.SCHEDULED,
+          isPublic: true,
+          controlLocked: true,
+          maxParticipants: 20,
+          queue: [],
+        },
+      ]);
+      prisma.roomVisit.findMany.mockResolvedValueOnce([
+        {
+          episodeNumber: 2,
+          progressSec: 90,
+          updatedAt: new Date(now),
+          room: {
+            id: 'r1',
+            slug: 'pub',
+            creatorId: 'u1',
+            hostId: 'u1',
+            animeSlug: 'solo',
+            episodeNumber: 1,
+            scheduledAt: new Date(now + 60_000),
+            endedAt: null,
+            status: RoomStatus.SCHEDULED,
+            isPublic: true,
+            controlLocked: true,
+            maxParticipants: 20,
+            expiresAt: new Date(now + 3600_000),
+            queue: [2, 3],
+          },
+        },
+      ]);
+
+      const lobbyRes = await service.lobby('u1');
+      expect(lobbyRes.rooms).toHaveLength(2);
+      expect(lobbyRes.rooms[1].status).toBe(RoomStatus.LIVE);
+      expect(lobbyRes.recent).toHaveLength(1);
+      expect(lobbyRes.recent[0].isHost).toBe(true);
+
+      prisma.room.findMany.mockResolvedValueOnce([]);
+      const emptyPromoted = await service.promoteDueScheduledRooms();
+      expect(emptyPromoted).toEqual([]);
+
+      prisma.room.findMany.mockResolvedValueOnce([{ id: 'r2', slug: 's2' }]);
+      prisma.room.updateMany.mockResolvedValueOnce({ count: 1 });
+      const promoted = await service.promoteDueScheduledRooms();
+      expect(promoted).toHaveLength(1);
+      expect(promoted[0].status).toBe(RoomStatus.LIVE);
+    });
+
+    it('cobre updateSchedule, startRoom, endRoom, toggleLock, transferHost, generateInvite e revokeInvite', async () => {
+      const room = makeRoom({ status: RoomStatus.SCHEDULED });
+      prisma.room.findUnique.mockResolvedValue(room);
+      prisma.room.update.mockResolvedValue({
+        ...room,
+        status: RoomStatus.LIVE,
+        controlLocked: false,
+      });
+
+      const sched = await service.updateSchedule('creator-1', 'room-1', {
+        startNow: true,
+        isPublic: true,
+      });
+      expect(sched.room.status).toBe(RoomStatus.LIVE);
+
+      const started = await service.startRoom('creator-1', 'room-1');
+      expect(started.status).toBe(RoomStatus.LIVE);
+
+      const ended = await service.endRoom('creator-1', 'room-1');
+      expect(ended.endedAt).toBeTruthy();
+
+      const locked = await service.toggleLock('creator-1', 'room-1', false);
+      expect(locked.controlLocked).toBe(false);
+
+      await expect(
+        service.transferHost('creator-1', 'room-1', 'creator-1'),
+      ).rejects.toThrow(BadRequestException);
+      prisma.user.findUnique.mockResolvedValueOnce(null);
+      await expect(
+        service.transferHost('creator-1', 'room-1', 'missing'),
+      ).rejects.toThrow(NotFoundException);
+      prisma.user.findUnique.mockResolvedValueOnce({
+        id: 'u2',
+        name: 'Bob',
+        userName: 'bob',
+        avatar: null,
+      });
+      const transferred = await service.transferHost(
+        'creator-1',
+        'room-1',
+        'u2',
+      );
+      expect(transferred.newHostId).toBe('u2');
+
+      const invite = await service.generateInvite('creator-1', 'room-1', 12);
+      expect(invite.token).toBeTruthy();
+      const revoked = await service.revokeInvite('creator-1', 'room-1');
+      expect(revoked.revoked).toBe(true);
+      const vis = await service.updateVisibility('creator-1', 'room-1', true);
+      expect(vis).toBeTruthy();
+    });
+
+    it('cobre assertCanAccessRoom para missing, expired e invalid', () => {
+      const room = makeRoom({ isPublic: false });
+      expect(() => service.assertCanAccessRoom(room, 'guest')).toThrow(
+        ForbiddenException,
+      );
+      expect(() =>
+        service.assertCanAccessRoom(room, 'guest', 'bad-token'),
+      ).toThrow(ForbiddenException);
+      const expiredTok = signInviteToken(
+        {
+          roomId: room.id,
+          slug: room.slug,
+          ver: room.inviteVersion,
+          exp: Date.now() - 10_000,
+        },
+        secret,
+      );
+      expect(() =>
+        service.assertCanAccessRoom(room, 'guest', expiredTok),
+      ).toThrow(ForbiddenException);
+    });
   });
 
   describe('getMessages', () => {
