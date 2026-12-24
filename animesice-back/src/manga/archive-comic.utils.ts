@@ -1,5 +1,8 @@
 import type { ArchiveComic } from '@prisma/client';
 
+export const DEFAULT_ARCHIVE_SUBTITLE = 'HQ externa via Internet Archive';
+export const DEFAULT_ARCHIVE_SOURCE_LABEL = 'Internet Archive';
+
 export const ARCHIVE_IDENTIFIER_REGEX =
   /^(?!.*\.\.)[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/;
 

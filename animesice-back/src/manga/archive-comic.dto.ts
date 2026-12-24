@@ -64,7 +64,6 @@ export class ArchiveComicPatchDto {
 
   @ValidateIf((_, v) => v !== undefined)
   @IsString()
-  @Matches(/\S/)
   @MaxLength(200)
   subtitle?: string;
 
@@ -76,7 +75,6 @@ export class ArchiveComicPatchDto {
 
   @ValidateIf((_, v) => v !== undefined)
   @IsString()
-  @Matches(/\S/)
   @MaxLength(100)
   sourceLabel?: string;
 

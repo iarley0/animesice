@@ -10,6 +10,8 @@ import type {
   ArchiveComicPatchDto,
 } from './archive-comic.dto';
 import {
+  DEFAULT_ARCHIVE_SOURCE_LABEL,
+  DEFAULT_ARCHIVE_SUBTITLE,
   isValidArchiveIdentifier,
   serializeArchiveComic,
   type SerializedArchiveComic,
@@ -70,9 +72,9 @@ export class ArchiveComicService {
         data: {
           identifier,
           title: dto.title.trim(),
-          subtitle: dto.subtitle?.trim() || 'HQ externa via Internet Archive',
+          subtitle: dto.subtitle?.trim() || DEFAULT_ARCHIVE_SUBTITLE,
           synopsis: dto.synopsis.trim(),
-          sourceLabel: dto.sourceLabel?.trim() || 'Internet Archive',
+          sourceLabel: dto.sourceLabel?.trim() || DEFAULT_ARCHIVE_SOURCE_LABEL,
           enabled: dto.enabled ?? true,
           sort: dto.sort ?? 0,
         },
@@ -102,10 +104,14 @@ export class ArchiveComicService {
     }
     const data = {
       ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
-      ...(dto.subtitle !== undefined ? { subtitle: dto.subtitle.trim() } : {}),
+      ...(dto.subtitle !== undefined
+        ? { subtitle: dto.subtitle.trim() || DEFAULT_ARCHIVE_SUBTITLE }
+        : {}),
       ...(dto.synopsis !== undefined ? { synopsis: dto.synopsis.trim() } : {}),
       ...(dto.sourceLabel !== undefined
-        ? { sourceLabel: dto.sourceLabel.trim() }
+        ? {
+            sourceLabel: dto.sourceLabel.trim() || DEFAULT_ARCHIVE_SOURCE_LABEL,
+          }
         : {}),
       ...(dto.sort !== undefined ? { sort: dto.sort } : {}),
     };

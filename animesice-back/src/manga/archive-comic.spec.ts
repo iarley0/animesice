@@ -9,6 +9,8 @@ import { AUDIT_KEY } from '@/auth/decorators/audit.decorator';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { RolesGuard } from '@/auth/roles.guard';
 import {
+  DEFAULT_ARCHIVE_SOURCE_LABEL,
+  DEFAULT_ARCHIVE_SUBTITLE,
   deriveArchiveComicUrls,
   isValidArchiveIdentifier,
   serializeArchiveComic,
@@ -93,6 +95,27 @@ describe('ArchiveComic DTO validation', () => {
         { type: 'body', metatype: ArchiveComicPatchDto },
       ),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('accepts empty optional subtitle/sourceLabel on PATCH and resets to defaults', async () => {
+    const transformed = await strictPipe.transform(
+      { subtitle: '   ', sourceLabel: '' },
+      { type: 'body', metatype: ArchiveComicPatchDto },
+    );
+    const prisma = {
+      archiveComic: {
+        update: jest.fn().mockResolvedValue(baseRow),
+      },
+    };
+    const svc = new ArchiveComicService(prisma as never);
+    await svc.update(baseRow.identifier, transformed as ArchiveComicPatchDto);
+    expect(prisma.archiveComic.update).toHaveBeenCalledWith({
+      where: { identifier: baseRow.identifier },
+      data: {
+        subtitle: DEFAULT_ARCHIVE_SUBTITLE,
+        sourceLabel: DEFAULT_ARCHIVE_SOURCE_LABEL,
+      },
+    });
   });
 
   it('rejects invalid identifier format', async () => {
