@@ -387,6 +387,21 @@ model MangaProgress {
   @@index([userId, updatedAt])
 }
 
+model ArchiveComic {
+  id          String   @id @default(uuid())
+  identifier  String   @unique
+  title       String
+  subtitle    String   @default("HQ externa via Internet Archive")
+  synopsis    String
+  sourceLabel String   @default("Internet Archive")
+  enabled     Boolean  @default(true)
+  sort        Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([enabled, sort, updatedAt])
+}
+
 /// Preset da galeria de fundos de perfil — controlado pelo painel admin.
 /// A imagem fica em `imageUrl` (mesmo padrão de GachaSkin), sem upload:
 /// o admin aponta a URL e o front consome direto.

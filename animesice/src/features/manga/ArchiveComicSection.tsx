@@ -1,5 +1,8 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "@/runtime/link";
-import { filterArchiveComics } from "./archive-org";
+import { fetchArchiveComics, type ArchiveComic } from "./archive-org";
 
 type ArchiveComicSectionProps = {
   query?: string;
@@ -10,7 +13,22 @@ export function ArchiveComicSection({
   query,
   className = "",
 }: ArchiveComicSectionProps) {
-  const comics = filterArchiveComics(query);
+  const [comics, setComics] = useState<ArchiveComic[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchArchiveComics(query)
+      .then((items) => {
+        if (active) setComics(items);
+      })
+      .catch(() => {
+        if (active) setComics([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [query]);
+
   if (comics.length === 0) return null;
 
   return (
