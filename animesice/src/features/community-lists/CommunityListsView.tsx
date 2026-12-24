@@ -215,14 +215,23 @@ export function CommunityListsView() {
               ? "Tente ajustar a busca, a tag ou o tipo para encontrar outras curadorias."
               : "Seja o primeiro a criar uma curadoria e ajudar a comunidade a descobrir algo bom."}
           </p>
-          {hasFilters && (
+          {hasFilters ? (
             <button
               type="button"
               onClick={clearFilters}
-              className="btn-ghost mt-4"
+              className="btn-ghost mt-4 cursor-pointer"
             >
               Limpar filtros
             </button>
+          ) : (
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <Link href="/comunidade/listas/nova" className="btn-ice">
+                Criar primeira Lista
+              </Link>
+              <Link href="/animes" className="btn-ghost">
+                Explorar catálogo
+              </Link>
+            </div>
           )}
         </div>
       ) : (
@@ -254,7 +263,10 @@ export function CommunityListsView() {
                   {Array.from({
                     length: Math.max(0, 4 - (list.items?.length ?? 0)),
                   }).map((_, i) => (
-                    <div key={`e${i}`} className="aspect-[3/4] bg-slate/20" />
+                    <div
+                      key={`e${i}`}
+                      className="aspect-[3/4] border border-hairline/40 bg-gradient-to-br from-slate/30 via-panel to-ink/80"
+                    />
                   ))}
                 </div>
                 <div className="flex items-start justify-between gap-3">
@@ -286,8 +298,9 @@ export function CommunityListsView() {
                   {displayName(list.owner)}
                 </UserProfilePreview>
                 <span>{list._count.items} títulos</span>
-                <span>{list.views} views</span>
+                <span>{list._count.likes} curtidas</span>
                 <span>{list._count.saves} salvos</span>
+                <span>{list.views} views</span>
               </div>
             </article>
           ))}

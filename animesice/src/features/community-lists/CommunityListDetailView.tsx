@@ -23,6 +23,7 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
   const [typeFilter, setTypeFilter] = useState<"ALL" | "TV" | "MOVIE">("ALL");
   const [notice, notify] = useState("");
   const [pending, setPending] = useState("");
+  const [reordering, setReordering] = useState(false);
   const busy = !!pending;
 
   useEffect(() => {
@@ -306,6 +307,16 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
             {l}
           </button>
         ))}
+        {list.canEdit && sort === "manual" && typeFilter === "ALL" && list.items.length > 1 && (
+          <button
+            type="button"
+            onClick={() => setReordering((r) => !r)}
+            aria-pressed={reordering}
+            className="btn-filter sm:ml-auto"
+          >
+            {reordering ? "Concluir ordenação" : "Reordenar"}
+          </button>
+        )}
       </div>
 
       {items.length === 0 ? (
@@ -412,23 +423,47 @@ export function CommunityListDetailView({ slug }: { slug: string }) {
                     >
                       {pending === "note-" + item.id ? "Salvando…" : "Nota"}
                     </button>
-                    {idx > 0 && sort === "manual" && typeFilter === "ALL" && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        aria-busy={pending === "move-" + item.id}
-                        className="btn-ghost"
-                        onClick={() => {
-                          const ids = items.map((i) => i.id);
-                          [ids[idx], ids[idx - 1]] = [ids[idx - 1], ids[idx]];
-                          void updateItem(
-                            "move-" + item.id,
-                            api.reorderCommunityListItems(slug, ids),
-                          );
-                        }}
-                      >
-                        {pending === "move-" + item.id ? "Movendo…" : "Subir"}
-                      </button>
+                    {list.canEdit && sort === "manual" && typeFilter === "ALL" && (reordering || items.length > 1) && (
+                      <>
+                        {idx > 0 && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            aria-busy={pending === "move-" + item.id}
+                            aria-label={`Subir ${item.anime.title}`}
+                            className="btn-ghost cursor-pointer disabled:cursor-not-allowed"
+                            onClick={() => {
+                              const ids = items.map((i) => i.id);
+                              [ids[idx], ids[idx - 1]] = [ids[idx - 1], ids[idx]];
+                              void updateItem(
+                                "move-" + item.id,
+                                api.reorderCommunityListItems(slug, ids),
+                              );
+                            }}
+                          >
+                            {pending === "move-" + item.id ? "Movendo…" : "Subir"}
+                          </button>
+                        )}
+                        {idx < items.length - 1 && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            aria-busy={pending === "down-" + item.id}
+                            aria-label={`Descer ${item.anime.title}`}
+                            className="btn-ghost cursor-pointer disabled:cursor-not-allowed"
+                            onClick={() => {
+                              const ids = items.map((i) => i.id);
+                              [ids[idx], ids[idx + 1]] = [ids[idx + 1], ids[idx]];
+                              void updateItem(
+                                "down-" + item.id,
+                                api.reorderCommunityListItems(slug, ids),
+                              );
+                            }}
+                          >
+                            {pending === "down-" + item.id ? "Movendo…" : "Descer"}
+                          </button>
+                        )}
+                      </>
                     )}
                   </>
                 )}

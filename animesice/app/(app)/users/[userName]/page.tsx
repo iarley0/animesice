@@ -35,6 +35,7 @@ import {
   type ProfileTab,
 } from "@/features/profile/public-page";
 import { buildTaste } from "@/features/profile";
+import { DiscordIcon } from "@/components/common/DiscordIcon";
 
 const LIMIT = 24;
 
@@ -121,6 +122,7 @@ export default function PublicProfilePage({
   const [featuredCard, setFeaturedCard] = useState<GachaFeatured | null>(null);
   const [profileShowcase, setProfileShowcase] =
     useState<GachaProfileShowcase | null>(null);
+  const [discordCopied, setDiscordCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -511,7 +513,38 @@ export default function PublicProfilePage({
 
       <div id="profile-content" className="mx-auto max-w-shelf px-4 pb-16 pt-4">
         <ProfileStats counts={profile._count} onNavigate={handleNavigate} />
-        {profile.discordUserId && <a className="inline-flex min-h-11 items-center text-ice" href={`https://discord.com/users/${profile.discordUserId}`}>{profile.discordUsername || "Discord"} ↗</a>}
+        {profile.discordUserId && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-body-sm text-mist">
+            <a
+              className="inline-flex min-h-11 items-center gap-2 rounded border border-hairline bg-panel px-3 py-1.5 text-ice transition-colors hover:border-ice/60 hover:text-snow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice"
+              href={`https://discord.com/users/${profile.discordUserId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <DiscordIcon className="h-4 w-4" aria-hidden="true" />
+              <span>{profile.discordUsername || "Discord"}</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+            {profile.discordUsername && (
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard
+                    .writeText(profile.discordUsername!)
+                    .then(() => {
+                      setDiscordCopied(true);
+                      setTimeout(() => setDiscordCopied(false), 2000);
+                    })
+                    .catch(() => setDiscordCopied(false));
+                }}
+                aria-label="Copiar usuário do Discord"
+                className="btn-ghost cursor-pointer min-h-11 px-3 text-caption"
+              >
+                {discordCopied ? "Copiado!" : "Copiar"}
+              </button>
+            )}
+          </div>
+        )}
         <Season key={profile.id} userId={profile.id} />
 
         <div className="mt-6">
