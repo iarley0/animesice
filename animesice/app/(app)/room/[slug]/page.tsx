@@ -3,7 +3,16 @@
 import { useCallback, useEffect, useState, useRef } from "react";
 import Link from "@/runtime/link";
 import { useRouter } from "@/runtime/navigation";
-import { api, ApiError, isProxyEmbed, type RoomInfo, type RoomMessageItem, type StreamSource } from "@/lib/api";
+import {
+  api,
+  ApiError,
+  isProxyEmbed,
+  type RoomInfo,
+  type RoomMessageItem,
+  type RoomQueueItem,
+  type RoomStatus,
+  type StreamSource,
+} from "@/lib/api";
 import { resolveAsyncSource } from "@/lib/resolve-async-source";
 import { useAuth } from "@/lib/auth-context";
 import type { Episode, Anime } from "@/types";
@@ -13,6 +22,17 @@ import { Avatar } from "@/components/common/Avatar";
 import { UserProfilePreview } from "@/features/social/identity";
 import { VipBadge } from "@/features/vip/VipBadge";
 import { vipFrameClass, vipNameClass } from "@/features/vip/cosmetics";
+import { formatDateTime } from "@/lib/time";
+import {
+  buildRoomShareUrl,
+  formatPlaybackTime,
+  normalizeRoomStatus,
+  reorderQueueIds,
+  resolveRoomResumeAtSec,
+  roomStatusLabel,
+  shouldApplyJoinedResume,
+  stripResumeQueryParam,
+} from "@/lib/watch2gether";
 import { io, Socket } from "socket.io-client";
 
 interface Participant {
@@ -27,6 +47,13 @@ interface Participant {
   vipNameStyle?: string | null;
   vipAvatarFrame?: string | null;
 }
+
+const QUEUE_STATUS_LABEL: Record<RoomQueueItem["status"], string> = {
+  PLAYING: "Tocando",
+  PENDING: "Na fila",
+  WATCHED: "Assistido",
+  SKIPPED: "Pulado",
+};
 
 function mergeMessages(
   current: RoomMessageItem[],
@@ -48,7 +75,17 @@ export default function RoomPage({
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const [room, setRoom] = useState<RoomInfo | null>(null);
-  const [episode, setEpisode] = useState<(Episode & { anime: Anime }) | null>(null);
+  const [roomStatus, setRoomStatus] = useState<RoomStatus>("LIVE");
+  const [controlLocked, setControlLocked] = useState(true);
+  const [isPublic, setIsPublic] = useState(false);
+  const [inviteToken, setInviteToken] = useState<string | null>(null);
+  const [generatedInviteToken, setGeneratedInviteToken] = useState<
+    string | null
+  >(null);
+  const [resumeAtSec, setResumeAtSec] = useState(0);
+  const [episode, setEpisode] = useState<(Episode & { anime: Anime }) | null>(
+    null,
+  );
   const [source, setSource] = useState<StreamSource | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [loadingSource, setLoadingSource] = useState(false);
@@ -57,32 +94,71 @@ export default function RoomPage({
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [joined, setJoined] = useState(false);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isHost, setIsHost] = useState(false);
-  const [queue, setQueue] = useState<number[]>([]);
+  const [queueItems, setQueueItems] = useState<RoomQueueItem[]>([]);
   const [copied, setCopied] = useState(false);
+  const [busyHostAction, setBusyHostAction] = useState(false);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [unreadMessages, setUnreadMessages] = useState(0);
+  const [episodeTarget, setEpisodeTarget] = useState<{
+    animeSlug: string;
+    episodeNumber: number;
+  } | null>(null);
   const socketRef = useRef<Socket | null>(null);
   const messagesRef = useRef<HTMLDivElement | null>(null);
   const shouldStickToBottomRef = useRef(true);
+  const inviteTokenRef = useRef<string | null>(null);
+  const episodeAdvancedRef = useRef(false);
+  const initialResumeEpisodeRef = useRef<number | null>(null);
+  const currentEpisodeRef = useRef<{ animeSlug: string; episodeNumber: number } | null>(
+    null,
+  );
+  const roomLoaded = Boolean(room);
 
-  const scrollChatToBottom = useCallback((behavior: ScrollBehavior = "smooth") => {
-    const element = messagesRef.current;
-    element?.scrollTo({ top: element.scrollHeight, behavior });
-    shouldStickToBottomRef.current = true;
-    setUnreadMessages(0);
-  }, []);
+  const scrollChatToBottom = useCallback(
+    (behavior: ScrollBehavior = "smooth") => {
+      const element = messagesRef.current;
+      element?.scrollTo({ top: element.scrollHeight, behavior });
+      shouldStickToBottomRef.current = true;
+      setUnreadMessages(0);
+    },
+    [],
+  );
+
+  useEffect(() => {
+    inviteTokenRef.current = inviteToken;
+  }, [inviteToken]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const inv = sp.get("invite");
+    if (inv) {
+      inviteTokenRef.current = inv;
+      setInviteToken(inv);
+    }
+    const t = Number(sp.get("t"));
+    if (Number.isFinite(t) && t > 0) setResumeAtSec(Math.floor(t));
+  }, [slug]);
 
   useEffect(() => {
     if (!slug) return;
-    // Reset de estado da sala anterior (navegação client-side entre salas).
+    const sp =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search)
+        : null;
+    const urlInvite = sp?.get("invite") ?? undefined;
+    const urlResume = Number(sp?.get("t"));
+
     setLoading(true);
     setRoom(null);
+    setEpisodeTarget(null);
     setEpisode(null);
     setSource(null);
     setSourceError(null);
@@ -92,57 +168,102 @@ export default function RoomPage({
     setConnected(false);
     setError(null);
     setRealtimeError(null);
-    let gotRoom = false;
+    episodeAdvancedRef.current = false;
+    initialResumeEpisodeRef.current = null;
+    let cancelled = false;
+
+    api
+      .getRoom(slug, urlInvite)
+      .then((r) => {
+        if (cancelled) return;
+        setRoom(r);
+        setRoomStatus(normalizeRoomStatus(r.status));
+        setControlLocked(r.controlLocked ?? true);
+        setIsPublic(Boolean(r.isPublic));
+        setIsHost(Boolean(r.isHost));
+        setQueueItems(r.queueItems ?? []);
+        currentEpisodeRef.current = {
+          animeSlug: r.animeSlug,
+          episodeNumber: r.episodeNumber,
+        };
+        initialResumeEpisodeRef.current = r.resume?.episodeNumber ?? null;
+        setResumeAtSec(
+          resolveRoomResumeAtSec({
+            urlResumeSec: urlResume,
+            roomEpisodeNumber: r.episodeNumber,
+            resume: r.resume,
+          }),
+        );
+        setEpisodeTarget({
+          animeSlug: r.animeSlug,
+          episodeNumber: r.episodeNumber,
+        });
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        const msg =
+          e instanceof ApiError ? e.message : "Sala não encontrada ou expirada.";
+        setError(msg);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [slug]);
+
+  useEffect(() => {
+    if (!episodeTarget) return;
+    const { animeSlug, episodeNumber } = episodeTarget;
     let cancelled = false;
     const ac = new AbortController();
 
-    api
-      .getRoom(slug)
-      .then(async (r) => {
-        if (cancelled) return;
-        gotRoom = true;
-        setRoom(r);
-        setQueue(r.queue ?? []);
-        setLoadingSource(true);
+    setEpisode(null);
+    setSource(null);
+    setSourceError(null);
+    setLoadingSource(true);
 
-        // Busca episódio em paralelo com source async
-        const [ep, srcRes] = await Promise.all([
-          api.getEpisode(r.animeSlug, r.episodeNumber),
-          api.streamSourceAsync(r.animeSlug, r.episodeNumber).catch(() => null),
-        ]);
-
+    Promise.all([
+      api.getEpisode(animeSlug, episodeNumber),
+      api.streamSourceAsync(animeSlug, episodeNumber).catch(() => null),
+    ])
+      .then(async ([ep, srcRes]) => {
         if (cancelled) return;
         setEpisode(ep);
 
-        // Source direto (vídeo já existia no cache)
         if (srcRes && "src" in srcRes) {
           const src = srcRes as StreamSource;
           setSource(src);
-          api._sourceCache.set(r.animeSlug, r.episodeNumber, src);
+          api._sourceCache.set(animeSlug, episodeNumber, src);
           return;
         }
 
-        // Extração assíncrona em andamento — SSE + polling (src compartilhado com WatchClient)
         if (srcRes && "jobId" in srcRes) {
           const jobId = (srcRes as { jobId: string }).jobId;
           const result = await resolveAsyncSource(
-            r.animeSlug, r.episodeNumber, jobId, ac.signal,
+            animeSlug,
+            episodeNumber,
+            jobId,
+            ac.signal,
           );
 
           if (cancelled) return;
 
           if (result.type === "source") {
             setSource(result.source);
-            api._sourceCache.set(r.animeSlug, r.episodeNumber, result.source);
+            api._sourceCache.set(animeSlug, episodeNumber, result.source);
           } else if (result.type === "failed") {
             setSourceError(result.error);
           } else {
-            // Esgotou tentativas — fallback síncrono
             try {
-              const src = await api.streamSource(r.animeSlug, r.episodeNumber);
+              const src = await api.streamSource(animeSlug, episodeNumber);
               if (!cancelled) {
                 setSource(src);
-                api._sourceCache.set(r.animeSlug, r.episodeNumber, src);
+                api._sourceCache.set(animeSlug, episodeNumber, src);
               }
             } catch {
               if (!cancelled) setSourceError("Não foi possível obter o vídeo.");
@@ -152,16 +273,12 @@ export default function RoomPage({
       })
       .catch((e) => {
         if (cancelled) return;
-        const msg = e instanceof ApiError ? e.message : "Sala não encontrada ou expirada.";
-        if (gotRoom) {
-          setSourceError(msg);
-        } else {
-          setError(msg);
-        }
+        const msg =
+          e instanceof ApiError ? e.message : "Não foi possível obter o vídeo.";
+        setSourceError(msg);
       })
       .finally(() => {
         if (!cancelled) {
-          setLoading(false);
           setLoadingSource(false);
         }
       });
@@ -170,101 +287,244 @@ export default function RoomPage({
       cancelled = true;
       ac.abort();
     };
-  }, [slug]);
+  }, [episodeTarget]);
 
   useEffect(() => {
-    if (!slug || !user || !room) return;
+    if (!slug || !user || !roomLoaded) return;
 
     const apiUrl = process.env.PUBLIC_API_URL || "http://localhost:3001";
     const origin = apiUrl.replace(/\/api\/?$/, "");
-    const socket = io(`${origin}/room`, {
+    const nextSocket = io(`${origin}/room`, {
       withCredentials: true,
       reconnection: true,
       reconnectionAttempts: Infinity,
     });
-    socketRef.current = socket;
-    setSocket(socket);
+    socketRef.current = nextSocket;
+    setSocket(nextSocket);
 
     let historyReceived = false;
 
-    socket.on("connect", () => {
+    nextSocket.on("connect", () => {
       setConnected(true);
       setRealtimeError(null);
-      socket.emit("joinRoom", { slug });
+      const token = inviteTokenRef.current;
+      nextSocket.emit("joinRoom", {
+        slug,
+        ...(token ? { inviteToken: token } : {}),
+      });
     });
 
-    socket.on("disconnect", () => {
+    nextSocket.on("disconnect", () => {
       setConnected(false);
       setJoined(false);
     });
 
-    socket.on("connect_error", () => {
+    nextSocket.on("connect_error", () => {
       setConnected(false);
-      setRealtimeError("Conexão com a sala interrompida. Tentando reconectar...");
+      setRealtimeError(
+        "Conexão com a sala interrompida. Tentando reconectar...",
+      );
     });
 
-    socket.on("joinedRoom", (data: { roomId: string; isHost: boolean }) => {
-      setIsHost(data.isHost);
-      setJoined(true);
-      setRealtimeError(null);
-      socket.emit("loadHistory", { slug });
-    });
+    nextSocket.on(
+      "joinedRoom",
+      (data: {
+        roomId: string;
+        isHost: boolean;
+        status?: RoomStatus;
+        controlLocked?: boolean;
+        queueItems?: RoomQueueItem[];
+        episodeNumber?: number;
+        resumeEpisodeNumber?: number;
+        resumeAtSec?: number;
+      }) => {
+        setIsHost(data.isHost);
+        if (data.status) setRoomStatus(normalizeRoomStatus(data.status));
+        if (typeof data.controlLocked === "boolean") {
+          setControlLocked(data.controlLocked);
+        }
+        if (Array.isArray(data.queueItems)) setQueueItems(data.queueItems);
+        if (
+          shouldApplyJoinedResume({
+            joinedEpisodeNumber: data.episodeNumber,
+            joinedResumeEpisodeNumber: data.resumeEpisodeNumber,
+            joinedResumeAtSec: data.resumeAtSec,
+            currentEpisodeNumber: currentEpisodeRef.current?.episodeNumber,
+            initialResumeEpisodeNumber: initialResumeEpisodeRef.current,
+            episodeAdvanced: episodeAdvancedRef.current,
+          })
+        ) {
+          setResumeAtSec((prev) => (prev > 0 ? prev : data.resumeAtSec!));
+        }
+        setJoined(true);
+        setRealtimeError(null);
+        nextSocket.emit("loadHistory", { slug });
+      },
+    );
 
-    socket.on("newMessage", (msg: RoomMessageItem) => {
+    nextSocket.on("newMessage", (msg: RoomMessageItem) => {
       setMessages((prev) => mergeMessages(prev, [msg]));
       if (!shouldStickToBottomRef.current) {
         setUnreadMessages((count) => count + 1);
       }
     });
 
-    socket.on("messageHistory", (msgs: RoomMessageItem[]) => {
+    nextSocket.on("messageHistory", (msgs: RoomMessageItem[]) => {
       historyReceived = true;
       setMessages((prev) => mergeMessages(prev, msgs));
     });
 
-    socket.on("removed", () => { socket.disconnect(); setError("Você foi removido pelo host."); });
-    socket.on("queueChanged", (v: {queue: number[]; episodeNumber: number}) => {
-      setQueue(v.queue);
-      if (room.episodeNumber !== v.episodeNumber) window.location.reload();
+    nextSocket.on("removed", () => {
+      nextSocket.disconnect();
+      setError("Você foi removido pelo host.");
     });
-    socket.on("participantList", (list: Participant[]) => {
+
+    nextSocket.on("inviteInvalid", (data: { message?: string }) => {
+      nextSocket.disconnect();
+      setError(data?.message ?? "Convite inválido ou expirado.");
+    });
+
+    nextSocket.on("roomEnded", (data: { message?: string }) => {
+      setRoomStatus("ENDED");
+      setNotice(data?.message ?? "Esta sala foi encerrada.");
+    });
+
+    nextSocket.on(
+      "roomStatusChanged",
+      (event: { status: RoomStatus; startedAt?: string; endedAt?: string }) => {
+        const nextStatus = normalizeRoomStatus(event.status);
+        setRoomStatus(nextStatus);
+        if (nextStatus === "LIVE") {
+          setNotice("A sala está ao vivo agora!");
+        } else if (nextStatus === "ENDED") {
+          setNotice("O host encerrou esta sala.");
+        }
+      },
+    );
+
+    nextSocket.on("roomLockChanged", (event: { controlLocked: boolean }) => {
+      setControlLocked(event.controlLocked);
+      setNotice(
+        event.controlLocked
+          ? "O host travou os controles do player."
+          : "O host destravou os controles do player.",
+      );
+    });
+
+    nextSocket.on(
+      "hostChanged",
+      (event: {
+        newHostId: string;
+        host?: { userName: string | null; name: string | null } | null;
+      }) => {
+        const amIHost = event.newHostId === user.id;
+        setIsHost(amIHost);
+        const hostName =
+          event.host?.userName ?? event.host?.name ?? "outro participante";
+        setNotice(
+          amIHost
+            ? "Você agora é o host desta sala."
+            : `Host transferido para ${hostName}.`,
+        );
+      },
+    );
+
+    nextSocket.on("permissionDenied", (event: { message?: string }) => {
+      setRealtimeError(
+        event?.message ?? "Apenas o host pode executar esta ação.",
+      );
+    });
+
+    const advanceToEpisode = (animeSlug: string, episodeNumber: number) => {
+      currentEpisodeRef.current = { animeSlug, episodeNumber };
+      episodeAdvancedRef.current = true;
+      setRoom((prev) =>
+        prev ? { ...prev, animeSlug, episodeNumber } : prev,
+      );
+      setResumeAtSec(0);
+      if (typeof window !== "undefined") {
+        const nextUrl = stripResumeQueryParam(window.location.href);
+        if (nextUrl !== window.location.href) {
+          window.history.replaceState(null, "", nextUrl);
+        }
+      }
+      setEpisodeTarget({ animeSlug, episodeNumber });
+    };
+
+    nextSocket.on(
+      "queueUpdated",
+      (event: {
+        animeSlug: string;
+        episodeNumber: number;
+        queueItems: RoomQueueItem[];
+        reason: string;
+      }) => {
+        setQueueItems(event.queueItems ?? []);
+        const prevEp = currentEpisodeRef.current;
+        if (
+          prevEp &&
+          (prevEp.animeSlug !== event.animeSlug ||
+            prevEp.episodeNumber !== event.episodeNumber)
+        ) {
+          setNotice(
+            event.reason === "auto-next"
+              ? `Avançando automaticamente para o episódio ${event.episodeNumber}.`
+              : `Reproduzindo episódio ${event.episodeNumber}.`,
+          );
+          advanceToEpisode(event.animeSlug, event.episodeNumber);
+        }
+      },
+    );
+
+    nextSocket.on(
+      "queueChanged",
+      (v: { queue: number[]; episodeNumber: number; animeSlug?: string }) => {
+        const prevEp = currentEpisodeRef.current;
+        if (prevEp && prevEp.episodeNumber !== v.episodeNumber) {
+          advanceToEpisode(v.animeSlug ?? prevEp.animeSlug, v.episodeNumber);
+        }
+      },
+    );
+
+    nextSocket.on("participantList", (list: Participant[]) => {
       setParticipants(list);
     });
 
     const fallbackTimer = setTimeout(() => {
       if (!historyReceived) {
-        api.getRoomMessages(slug)
+        api
+          .getRoomMessages(slug, inviteTokenRef.current ?? undefined)
           .then((msgs) => setMessages((prev) => mergeMessages(prev, msgs)))
           .catch(() => {});
       }
     }, 3000);
 
-    socket.on("roomFull", () => {
+    nextSocket.on("roomFull", () => {
       setError("Sala cheia.");
-      socket.disconnect();
+      nextSocket.disconnect();
     });
 
-    socket.on("error", (data: { message: string }) => {
+    nextSocket.on("error", (data: { message: string }) => {
       setRealtimeError(data.message);
     });
-    socket.on("rateLimited", (data: { message: string }) => {
+    nextSocket.on("rateLimited", (data: { message: string }) => {
       setRealtimeError(data.message);
     });
-    socket.on("duplicate", (data: { message: string }) => {
+    nextSocket.on("duplicate", (data: { message: string }) => {
       setRealtimeError(data.message);
     });
-    socket.on("suspended", (data: { message: string }) => {
+    nextSocket.on("suspended", (data: { message: string }) => {
       setError(data.message);
     });
 
     return () => {
       clearTimeout(fallbackTimer);
-      socket.emit("leaveRoom", { slug });
-      socket.disconnect();
+      nextSocket.emit("leaveRoom", { slug });
+      nextSocket.disconnect();
       socketRef.current = null;
       setSocket(null);
     };
-  }, [slug, user, room]);
+  }, [slug, user, roomLoaded]);
 
   useEffect(() => {
     if (shouldStickToBottomRef.current) {
@@ -276,7 +536,8 @@ export default function RoomPage({
   function handleChatScroll() {
     const element = messagesRef.current;
     if (!element) return;
-    const isNearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 48;
+    const isNearBottom =
+      element.scrollHeight - element.scrollTop - element.clientHeight < 48;
     shouldStickToBottomRef.current = isNearBottom;
     if (isNearBottom) setUnreadMessages(0);
   }
@@ -289,12 +550,81 @@ export default function RoomPage({
     setInput("");
   }
 
+  async function handleCopyInvite() {
+    const token = generatedInviteToken ?? inviteToken;
+    const url = buildRoomShareUrl(window.location.origin, slug, token);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setNotice("Link de convite copiado.");
+      setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setRealtimeError("Copie o endereço desta sala manualmente.");
+    }
+  }
+
+  async function handleGenerateInvite() {
+    setBusyHostAction(true);
+    setRealtimeError(null);
+    try {
+      const res = await api.createRoomInvite(slug, 24);
+      setGeneratedInviteToken(res.token);
+      const url = buildRoomShareUrl(window.location.origin, slug, res.token);
+      await navigator.clipboard.writeText(url).catch(() => undefined);
+      setNotice("Novo link de convite gerado (expira em 24h).");
+    } catch (e) {
+      setRealtimeError(
+        e instanceof ApiError ? e.message : "Erro ao gerar link de convite.",
+      );
+    } finally {
+      setBusyHostAction(false);
+    }
+  }
+
+  async function handleRevokeInvite() {
+    setBusyHostAction(true);
+    setRealtimeError(null);
+    try {
+      await api.revokeRoomInvite(slug);
+      setGeneratedInviteToken(null);
+      setInviteToken(null);
+      setNotice("Convite anterior revogado.");
+    } catch (e) {
+      setRealtimeError(
+        e instanceof ApiError ? e.message : "Erro ao revogar convite.",
+      );
+    } finally {
+      setBusyHostAction(false);
+    }
+  }
+
+  async function handleToggleVisibility() {
+    setBusyHostAction(true);
+    setRealtimeError(null);
+    try {
+      const nextPublic = !isPublic;
+      await api.updateRoomVisibility(slug, nextPublic);
+      setIsPublic(nextPublic);
+      setNotice(
+        nextPublic
+          ? "Sala agora está pública no lobby."
+          : "Sala agora aceita apenas convidados com link válido.",
+      );
+    } catch (e) {
+      setRealtimeError(
+        e instanceof ApiError ? e.message : "Erro ao alterar visibilidade.",
+      );
+    } finally {
+      setBusyHostAction(false);
+    }
+  }
+
   async function handleDeleteRoom() {
     if (!slug) return;
     setDeleting(true);
     try {
       await api.deleteRoom(slug);
-      router.push("/inicio");
+      router.push("/sala");
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Erro ao deletar sala.");
       setConfirmDelete(false);
@@ -302,6 +632,14 @@ export default function RoomPage({
       setDeleting(false);
     }
   }
+
+  function moveQueueItem(index: number, delta: -1 | 1) {
+    const orderedIds = reorderQueueIds(queueItems, index, index + delta);
+    if (!orderedIds || !socket) return;
+    socket.emit("hostAction", { slug, action: "reorder", orderedIds });
+  }
+
+  const pendingCount = queueItems.filter((i) => i.status === "PENDING").length;
 
   if (authLoading) {
     return (
@@ -315,7 +653,10 @@ export default function RoomPage({
     return (
       <div className="mx-auto max-w-shelf px-4 py-6">
         <p className="text-body-sm text-mist">
-          <Link href="/login" className="text-ice underline">
+          <Link
+            href="/login"
+            className="text-ice underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+          >
             Entre
           </Link>{" "}
           para participar da watch party.
@@ -335,123 +676,398 @@ export default function RoomPage({
   if (error || !room) {
     return (
       <div className="mx-auto max-w-shelf px-4 py-6">
-        <p className="mb-3 text-body-sm text-signal">
+        <p role="alert" className="mb-3 text-body-sm text-signal">
           {error ?? "Sala não encontrada."}
         </p>
-        <Link href="/inicio" className="btn-ghost">
-          Voltar ao inicio
+        <Link
+          href="/sala"
+          className="btn-ghost min-h-11 inline-flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+        >
+          Voltar às salas
         </Link>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-shelf px-4 py-6">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <Link
-          href={`/animes/${room.animeSlug}/${room.episodeNumber}`}
-          className="inline-flex min-h-11 items-center text-body-sm text-mist transition-colors hover:text-ice"
-        >
-          ← Voltar ao episódio
-        </Link>
-        <button type="button" aria-live="polite" data-selected={copied} className="btn-ghost" onClick={()=>navigator.clipboard.writeText(location.href).then(()=>setCopied(true)).catch(()=>setRealtimeError("Copie o endereço desta sala."))}>{copied?"Copiado":"Copiar convite"}</button>
-        {isHost && (confirmDelete ? (
-          <div className="flex gap-2">
-            <button
-              onClick={handleDeleteRoom}
-              disabled={deleting}
-              className="btn-danger btn-sm"
-            >
-              {deleting ? "Deletando..." : "Confirmar?"}
-            </button>
-            <button
-              onClick={() => setConfirmDelete(false)}
-              className="btn-ghost btn-sm"
-            >
-              Cancelar
-            </button>
-          </div>
-        ) : (
-          <button
-            onClick={() => setConfirmDelete(true)}
-            className="btn-ghost btn-sm text-signal"
+    <div className="mx-auto max-w-shelf space-y-4 px-4 py-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            href="/sala"
+            className="inline-flex min-h-11 items-center text-body-sm text-mist motion-safe:transition-colors hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
           >
-            Deletar sala
+            ← Salas
+          </Link>
+          <span className="rounded border border-ice/40 bg-ice/10 px-2 py-0.5 font-mono text-caption uppercase tracking-wider text-ice">
+            {roomStatusLabel(roomStatus)}
+          </span>
+          <span className="rounded border border-hairline bg-panel px-2 py-0.5 font-mono text-caption text-mist">
+            {isPublic ? "Pública" : "Somente convite"}
+          </span>
+          {isHost && (
+            <span className="rounded border border-ice bg-ice/20 px-2 py-0.5 font-mono text-caption font-semibold text-ice">
+              ★ Você é o Host
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            aria-live="polite"
+            aria-label="Copiar link de convite da sala"
+            data-selected={copied}
+            className="btn-ghost min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+            onClick={() => void handleCopyInvite()}
+          >
+            {copied ? "Convite copiado" : "Copiar convite"}
           </button>
-        ))}
+          {isHost &&
+            (confirmDelete ? (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteRoom()}
+                  disabled={deleting}
+                  className="btn-danger min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                >
+                  {deleting ? "Deletando..." : "Confirmar exclusão"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(false)}
+                  className="btn-ghost min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                >
+                  Cancelar
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(true)}
+                className="btn-ghost min-h-11 text-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+              >
+                Deletar sala
+              </button>
+            ))}
+        </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-        <div>
-          <h1 className="font-display text-display-lg text-snow">
-            {episode ? episode.anime.title : "Carregando..."}
-          </h1>
-          <p className="mt-1 font-display text-body-sm font-medium text-ice tabular-nums">
-            EP {room.episodeNumber} · Watch Party {isHost && "· Host"}
-          </p>
+      {notice && (
+        <p
+          role="status"
+          aria-live="polite"
+          className="rounded border border-ice/40 bg-ice/10 px-3 py-2 text-body-sm text-ice"
+        >
+          {notice}
+        </p>
+      )}
+      {realtimeError && (
+        <p
+          role="alert"
+          className="rounded border border-signal/40 bg-signal/10 px-3 py-2 text-body-sm text-signal"
+        >
+          {realtimeError}
+        </p>
+      )}
 
-          {realtimeError && (
-            <p role="status" className="mt-2 text-caption text-signal">
-              {realtimeError}
+      <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
+        <div className="min-w-0 space-y-4">
+          <div>
+            <h1 className="font-display text-display-lg text-snow">
+              {episode ? episode.anime.title : room.animeSlug}
+            </h1>
+            <p className="mt-1 font-display text-body-sm font-medium text-ice tabular-nums">
+              EP {room.episodeNumber} · Código {slug}
+              {resumeAtSec > 0
+                ? ` · Retomada em ${formatPlaybackTime(resumeAtSec)}`
+                : ""}
             </p>
-          )}
-          <details className="my-2 border border-hairline p-3">
-            <summary className="min-h-11 py-2 hover:text-ice">Fila de episódios ({queue.length}) · Código {slug}</summary>
-            {room.scheduledAt && <p>Agendada para {new Date(room.scheduledAt).toLocaleString("pt-BR")}</p>}
-            {queue.map(n => <p key={n} className="mb-2 flex flex-wrap items-center justify-between gap-2">Episódio {n} {isHost && <button type="button" aria-label={`Remover episódio ${n}`} className="btn-ghost" onClick={()=>socket?.emit("hostAction",{slug, action:"remove",episode:n})}>Remover</button>}</p>)}
-            {isHost && <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();socket?.emit("hostAction",{slug,action:"add",episode:Number(new FormData(e.currentTarget).get("episode"))})}}>
-              <input className="field w-24" aria-label="Episódio" name="episode" type="number" min={1} defaultValue={room.episodeNumber+1} required />
-              <button type="submit" className="btn-ice">Adicionar</button>
-              <button type="button" disabled={!queue.length} className="btn-ghost" onClick={()=>socket?.emit("hostAction",{slug,action:"next"})}>Próximo episódio</button>
-            </form>}
-          </details>
-          {joined && participants.length > 0 && !participants.some((p) => p.isHost) && (
-            <p role="status" className="mt-2 text-caption text-mist">
-              O host saiu. A reprodução ficará pausada até ele voltar.
-            </p>
+            {room.scheduledAt && roomStatus === "SCHEDULED" && (
+              <p className="mt-1 text-body-sm text-mist">
+                Agendada para {formatDateTime(room.scheduledAt)}
+              </p>
+            )}
+          </div>
+
+          {isHost && (
+            <section
+              aria-label="Controles exclusivos do host"
+              className="flex flex-wrap items-center gap-2 rounded-md border border-ice/30 bg-panel p-3"
+            >
+              <span className="mr-1 font-mono text-caption uppercase tracking-wider text-ice">
+                Controles do host:
+              </span>
+              {roomStatus === "SCHEDULED" && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    socket?.emit("hostAction", { slug, action: "startRoom" })
+                  }
+                  className="btn-ice min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                >
+                  Iniciar sala agora
+                </button>
+              )}
+              <button
+                type="button"
+                aria-pressed={controlLocked}
+                aria-label={
+                  controlLocked
+                    ? "Destravar controles do player para convidados"
+                    : "Travar controles do player somente para o host"
+                }
+                onClick={() =>
+                  socket?.emit("hostAction", {
+                    slug,
+                    action: "toggleLock",
+                    locked: !controlLocked,
+                  })
+                }
+                className="btn-ghost min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+              >
+                {controlLocked ? "Player travado" : "Player destravado"}
+              </button>
+              <button
+                type="button"
+                disabled={busyHostAction}
+                onClick={() => void handleToggleVisibility()}
+                className="btn-ghost min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+              >
+                {isPublic ? "Tornar somente convite" : "Tornar pública"}
+              </button>
+              <button
+                type="button"
+                disabled={busyHostAction}
+                onClick={() => void handleGenerateInvite()}
+                className="btn-ghost min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+              >
+                Gerar novo convite
+              </button>
+              <button
+                type="button"
+                disabled={busyHostAction}
+                onClick={() => void handleRevokeInvite()}
+                className="btn-ghost min-h-11 text-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+              >
+                Revogar convite
+              </button>
+              {roomStatus !== "ENDED" && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    socket?.emit("hostAction", { slug, action: "endRoom" })
+                  }
+                  className="btn-ghost min-h-11 text-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                >
+                  Encerrar sala
+                </button>
+              )}
+            </section>
           )}
 
-          <div className="mt-4">
+          {joined &&
+            participants.length > 0 &&
+            !participants.some((p) => p.isHost) && (
+              <p role="status" className="text-caption text-mist">
+                O host saiu. A reprodução ficará pausada até ele voltar.
+              </p>
+            )}
+
+          <div className="aspect-video w-full overflow-hidden rounded-md border border-hairline bg-black">
             {episode && source && isProxyEmbed(source.src) ? (
               <SyncedVideoPlayer
                 src={""}
                 embedUrl={source.src}
-                posterUrl={source.thumbnailUrl ?? episode.thumbnailUrl ?? undefined}
+                posterUrl={
+                  source.thumbnailUrl ?? episode.thumbnailUrl ?? undefined
+                }
                 animeSlug={room.animeSlug}
                 episodeNumber={room.episodeNumber}
+                animeTitle={episode.anime.title}
                 socket={socket}
                 roomSlug={slug}
                 isHost={isHost}
+                controlLocked={controlLocked}
+                resumeAtSec={resumeAtSec}
               />
             ) : sourceError ? (
-              <p className="text-body-sm text-signal">{sourceError}</p>
+              <div className="flex h-full items-center justify-center p-4 text-body-sm text-signal">
+                {sourceError}
+              </div>
             ) : loadingSource ? (
               <EpisodeLoadingState />
             ) : source ? (
               <SyncedVideoPlayer
                 src={source.src}
-                posterUrl={source.thumbnailUrl ?? episode?.thumbnailUrl ?? undefined}
+                posterUrl={
+                  source.thumbnailUrl ?? episode?.thumbnailUrl ?? undefined
+                }
                 animeSlug={room.animeSlug}
                 episodeNumber={room.episodeNumber}
+                animeTitle={episode?.anime.title}
                 socket={socket}
                 roomSlug={slug}
                 isHost={isHost}
+                controlLocked={controlLocked}
+                resumeAtSec={resumeAtSec}
               />
             ) : (
-              <p className="text-body-sm text-mist">
+              <div className="flex h-full items-center justify-center p-4 text-body-sm text-mist">
                 Vídeo não disponível para esta sala.
-              </p>
+              </div>
             )}
           </div>
 
-          {!isHost && source && !isProxyEmbed(source.src) && (
-            <p className="mt-2 text-caption text-mist">
-              O host controla a reprodução. Seu player sincroniza automaticamente.
+          {!isHost && (
+            <p className="text-caption text-mist">
+              {controlLocked
+                ? "Player travado pelo host. Seu vídeo sincroniza automaticamente."
+                : "Modo convidado · apenas leitura na fila e controles sincronizados."}
             </p>
           )}
+
+          <section
+            aria-labelledby="queue-heading"
+            className="rounded-md border border-hairline bg-panel p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2
+                id="queue-heading"
+                className="font-display text-lg text-snow"
+              >
+                Fila de episódios ({pendingCount} pendentes)
+              </h2>
+              {isHost ? (
+                <button
+                  type="button"
+                  disabled={!pendingCount}
+                  aria-label="Pular para o próximo episódio da fila"
+                  onClick={() =>
+                    socket?.emit("hostAction", { slug, action: "skip" })
+                  }
+                  className="btn-ice min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice disabled:opacity-50"
+                >
+                  Próximo episódio →
+                </button>
+              ) : (
+                <span className="font-mono text-caption text-mist">
+                  Somente leitura
+                </span>
+              )}
+            </div>
+
+            {queueItems.length === 0 ? (
+              <p className="text-body-sm text-mist">
+                Nenhum episódio na fila ainda.
+              </p>
+            ) : (
+              <ol className="space-y-2">
+                {queueItems.map((item, idx) => (
+                  <li
+                    key={item.id}
+                    className={`flex flex-wrap items-center justify-between gap-2 rounded border px-3 py-2 ${
+                      item.status === "PLAYING"
+                        ? "border-ice/50 bg-ice/10"
+                        : "border-hairline bg-ink/40"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <span className="font-sans text-body-sm font-medium text-snow">
+                        {item.animeSlug} · EP {item.episodeNumber}
+                      </span>
+                      <span className="ml-2 rounded bg-hairline/40 px-1.5 py-0.5 font-mono text-caption text-mist">
+                        {QUEUE_STATUS_LABEL[item.status]}
+                      </span>
+                    </div>
+                    {isHost && (
+                      <div className="flex flex-wrap items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={idx === 0}
+                          aria-label={`Mover episódio ${item.episodeNumber} para cima`}
+                          onClick={() => moveQueueItem(idx, -1)}
+                          className="btn-ghost min-h-11 min-w-11 px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice disabled:opacity-40"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          disabled={idx === queueItems.length - 1}
+                          aria-label={`Mover episódio ${item.episodeNumber} para baixo`}
+                          onClick={() => moveQueueItem(idx, 1)}
+                          className="btn-ghost min-h-11 min-w-11 px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice disabled:opacity-40"
+                        >
+                          ↓
+                        </button>
+                        {item.status !== "PLAYING" && (
+                          <button
+                            type="button"
+                            aria-label={`Remover episódio ${item.episodeNumber} da fila`}
+                            onClick={() =>
+                              socket?.emit("hostAction", {
+                                slug,
+                                action: "remove",
+                                itemId: item.id,
+                              })
+                            }
+                            className="btn-ghost min-h-11 px-3 text-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                          >
+                            Remover
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ol>
+            )}
+
+            {isHost && (
+              <form
+                className="flex flex-wrap items-end gap-2 pt-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const form = e.currentTarget;
+                  const epNum = Number(new FormData(form).get("episode"));
+                  if (Number.isInteger(epNum) && epNum >= 1) {
+                    socket?.emit("hostAction", {
+                      slug,
+                      action: "add",
+                      episode: epNum,
+                    });
+                    form.reset();
+                  }
+                }}
+              >
+                <label className="text-caption text-mist">
+                  Adicionar episódio
+                  <input
+                    className="field mt-1 block min-h-11 w-28 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                    aria-label="Número do episódio para adicionar"
+                    name="episode"
+                    type="number"
+                    min={1}
+                    defaultValue={room.episodeNumber + 1}
+                    required
+                  />
+                </label>
+                <button
+                  type="submit"
+                  className="btn-ice min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                >
+                  Adicionar à fila
+                </button>
+              </form>
+            )}
+          </section>
         </div>
 
-        <div className="flex h-[600px] flex-col border border-hairline bg-panel">
+        <aside
+          aria-label="Participantes e chat da sala"
+          className="flex h-[560px] flex-col rounded-md border border-hairline bg-panel lg:h-[640px]"
+        >
           <div className="flex items-center justify-between border-b border-hairline px-3 py-2">
             <span className="font-mono text-body-sm font-medium text-ice">
               Chat da sala
@@ -460,15 +1076,16 @@ export default function RoomPage({
               <span
                 className={`h-2 w-2 rounded-full ${connected ? "bg-ice" : "bg-signal"}`}
               />
-              <span className="text-caption text-mist">
+              <span className="text-caption text-mist tabular-nums">
                 {participants.length}/{room.maxParticipants} online
               </span>
             </div>
           </div>
 
           {participants.length > 0 && (
-            <div className="flex flex-wrap gap-1 border-b border-hairline px-3 py-2">
+            <div className="max-h-40 space-y-1.5 overflow-y-auto border-b border-hairline px-3 py-2">
               {participants.map((p) => {
+                const displayName = p.userName ?? p.name ?? "Anônimo";
                 const participantFrameClass = p.isVip
                   ? vipFrameClass(p.vipAvatarFrame, true)
                   : "";
@@ -476,48 +1093,89 @@ export default function RoomPage({
                   ? vipNameClass(p.vipNameStyle, true)
                   : "";
                 return (
-                  <span
+                  <div
                     key={p.userId}
-                    className="inline-flex max-w-full flex-wrap items-center gap-1 rounded bg-hairline/30 px-1.5 py-0.5 text-caption"
+                    className="flex flex-wrap items-center justify-between gap-1 rounded bg-hairline/25 px-2 py-1 text-caption"
                   >
-                    <UserProfilePreview
-                      user={{
-                        id: p.userId,
-                        userName: p.userName,
-                        name: p.name,
-                        avatar: p.avatar,
-                      }}
-                      className={`inline-flex min-h-8 items-center gap-1 ${
-                        p.isHost ? "font-medium" : ""
-                      }`}
-                    >
-                      {p.avatar && (
-                        <Avatar
-                          name={p.userName ?? p.name}
-                          src={p.avatar}
-                          size={16}
-                          className={participantFrameClass}
+                    <div className="inline-flex min-w-0 items-center gap-1">
+                      <UserProfilePreview
+                        user={{
+                          id: p.userId,
+                          userName: p.userName,
+                          name: p.name,
+                          avatar: p.avatar,
+                        }}
+                        className={`inline-flex min-h-8 items-center gap-1 ${
+                          p.isHost ? "font-medium" : ""
+                        }`}
+                      >
+                        {p.avatar && (
+                          <Avatar
+                            name={displayName}
+                            src={p.avatar}
+                            size={16}
+                            className={participantFrameClass}
+                          />
+                        )}
+                        <span
+                          className={
+                            participantNameStyle ||
+                            (p.isHost ? "text-ice" : "text-mist")
+                          }
+                        >
+                          {displayName}
+                        </span>
+                      </UserProfilePreview>
+                      {p.isVip && (
+                        <VipBadge
+                          size="sm"
+                          tier={p.vipTier}
+                          months={p.vipMonths}
                         />
                       )}
-                      <span
-                        className={
-                          participantNameStyle ||
-                          (p.isHost ? "text-ice" : "text-mist")
-                        }
-                      >
-                        {p.userName ?? p.name ?? "Anônimo"}
-                      </span>
-                    </UserProfilePreview>
-                    {p.isVip && (
-                      <VipBadge
-                        size="sm"
-                        tier={p.vipTier}
-                        months={p.vipMonths}
-                      />
+                      {p.isHost && (
+                        <span
+                          aria-label="Host"
+                          className="font-mono text-ice"
+                        >
+                          ★ Host
+                        </span>
+                      )}
+                    </div>
+
+                    {isHost && !p.isHost && (
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          aria-label={`Transferir host para ${displayName}`}
+                          className="btn-ghost min-h-8 px-2 text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                          onClick={() =>
+                            socket?.emit("hostAction", {
+                              slug,
+                              action: "transferHost",
+                              userId: p.userId,
+                            })
+                          }
+                        >
+                          Passar host
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Remover ${displayName} da sala`}
+                          className="btn-ghost min-h-8 px-2 text-caption text-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                          onClick={() =>
+                            socket?.emit("hostAction", {
+                              slug,
+                              action: "kick",
+                              userId: p.userId,
+                            })
+                          }
+                        >
+                          Expulsar
+                        </button>
+                      </div>
                     )}
-                    {isHost && !p.isHost && <button type="button" aria-label={`Remover ${p.userName ?? p.name ?? "participante"} da sala`} className="btn-ghost" onClick={()=>socket?.emit("hostAction",{slug,action:"kick", userId:p.userId})}>Remover</button>}
-                    {p.isHost && <span className="text-ice">★</span>}
-                  </span>
+                  </div>
                 );
               })}
             </div>
@@ -527,7 +1185,7 @@ export default function RoomPage({
             <div
               ref={messagesRef}
               onScroll={handleChatScroll}
-              className="h-full overflow-y-auto p-3 space-y-2"
+              className="h-full space-y-2 overflow-y-auto p-3"
             >
               {messages.length === 0 && (
                 <p className="text-caption text-mist">
@@ -557,8 +1215,7 @@ export default function RoomPage({
                         />
                       </>
                     )}
-                    :{" "}
-                    <span className="text-mist">{msg.content}</span>
+                    : <span className="text-mist">{msg.content}</span>
                   </div>
                 );
               })}
@@ -567,9 +1224,10 @@ export default function RoomPage({
               <button
                 type="button"
                 onClick={() => scrollChatToBottom()}
-                className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-ice px-3 py-1 text-caption font-medium text-ink shadow-lg"
+                className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-ice px-3 py-1 text-caption font-medium text-ink shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-snow"
               >
-                {unreadMessages} {unreadMessages === 1 ? "nova mensagem" : "novas mensagens"} ↓
+                {unreadMessages}{" "}
+                {unreadMessages === 1 ? "nova mensagem" : "novas mensagens"} ↓
               </button>
             )}
           </div>
@@ -583,19 +1241,19 @@ export default function RoomPage({
                 placeholder="Mensagem..."
                 aria-label="Mensagem"
                 maxLength={500}
-                className="field flex-1"
+                className="field min-h-11 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
               />
               <button
                 type="submit"
                 disabled={!input.trim() || !connected}
                 aria-label="Enviar mensagem"
-                className="btn-ice"
+                className="btn-ice min-h-11 min-w-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
               >
                 →
               </button>
             </div>
           </form>
-        </div>
+        </aside>
       </div>
     </div>
   );

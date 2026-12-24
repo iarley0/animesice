@@ -61,6 +61,17 @@ describe('RoomGateway', () => {
       getMessages: jest.fn(),
       createMessage: jest.fn(),
       touchActivity: jest.fn(),
+      validateInviteAccess: jest.fn().mockReturnValue({ allowed: true }),
+      getQueueItems: jest.fn().mockResolvedValue([]),
+      addQueueItem: jest.fn(),
+      removeQueueItem: jest.fn(),
+      reorderQueue: jest.fn(),
+      advanceQueue: jest.fn(),
+      transferHost: jest.fn(),
+      toggleLock: jest.fn(),
+      startRoom: jest.fn(),
+      endRoom: jest.fn(),
+      saveProgress: jest.fn().mockResolvedValue({}),
     },
     moderationService: {
       isUserSuspended: jest.fn(),
@@ -101,6 +112,9 @@ describe('RoomGateway', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
+    mocks.roomService.validateInviteAccess.mockReturnValue({ allowed: true });
+    mocks.roomService.getQueueItems.mockResolvedValue([]);
+    mocks.roomService.saveProgress.mockResolvedValue({});
     mocks.prisma.refreshToken.findFirst.mockResolvedValue({
       updatedAt: new Date(),
     });
@@ -403,13 +417,16 @@ describe('RoomGateway', () => {
         select: expect.anything(),
       });
       expect(mocks.roomService.touchActivity).toHaveBeenCalledWith('r1');
-      expect(socket.emit).toHaveBeenCalledWith('joinedRoom', {
-        roomId: 'r1',
-        slug: 'abc',
-        animeSlug: 'solo',
-        episodeNumber: 1,
-        isHost: true,
-      });
+      expect(socket.emit).toHaveBeenCalledWith(
+        'joinedRoom',
+        expect.objectContaining({
+          roomId: 'r1',
+          slug: 'abc',
+          animeSlug: 'solo',
+          episodeNumber: 1,
+          isHost: true,
+        }),
+      );
       expect(server.emit).toHaveBeenCalledWith('participantList', [
         expect.objectContaining({ userId: 'user-1', isHost: true }),
       ]);
@@ -941,53 +958,179 @@ describe('RoomGateway', () => {
       expect(socket.emit).not.toHaveBeenCalled();
     });
   });
-  it('denies queue controls without host rights', async () => {
+  it('denies queue controls without host rights and emits permissionDenied', async () => {
     const socket = makeSocket({ rooms: new Set(['room:r1']) });
     addParticipant('r1', makeParticipant());
     await gateway.hostAction(socket, { slug: 'abc', action: 'next' });
     expect(mocks.roomService.getRoomBySlug).not.toHaveBeenCalled();
+    expect(socket.emit).toHaveBeenCalledWith(
+      'permissionDenied',
+      expect.objectContaining({ action: 'next' }),
+    );
   });
-  it('persists host queue edits and broadcasts the next episode', async () => {
+  it('persists host queue edits via RoomService and broadcasts queueUpdated', async () => {
     const socket = makeSocket({ rooms: new Set(['room:r1']) });
     addParticipant('r1', makeParticipant({ isHost: true }));
-    mocks.roomService.getRoomBySlug.mockResolvedValue(makeRoom({ queue: [2] }));
-    mocks.prisma.room.updateMany.mockResolvedValue({ count: 1 });
-    mocks.prisma.episode.findFirst.mockResolvedValue({ id: 'ep' });
+    mocks.roomService.addQueueItem.mockResolvedValue({
+      roomId: 'r1',
+      slug: 'abc',
+      animeSlug: 'solo',
+      episodeNumber: 1,
+      queue: [2, 3],
+      queueItems: [],
+      reason: 'add',
+    });
     await gateway.hostAction(socket, {
       slug: 'abc',
       action: 'add',
       episode: 3,
     });
+    expect(server.emit).toHaveBeenCalledWith(
+      'queueUpdated',
+      expect.objectContaining({ queue: [2, 3], reason: 'add' }),
+    );
     expect(server.emit).toHaveBeenCalledWith('queueChanged', {
       queue: [2, 3],
       episodeNumber: 1,
+      animeSlug: 'solo',
+    });
+
+    mocks.roomService.removeQueueItem.mockResolvedValue({
+      roomId: 'r1',
+      slug: 'abc',
+      animeSlug: 'solo',
+      episodeNumber: 1,
+      queue: [],
+      queueItems: [],
+      reason: 'remove',
     });
     await gateway.hostAction(socket, {
       slug: 'abc',
       action: 'remove',
-      episode: 2,
+      itemId: 'q2',
     });
-    expect(server.emit).toHaveBeenCalledWith('queueChanged', {
+    expect(server.emit).toHaveBeenCalledWith(
+      'queueUpdated',
+      expect.objectContaining({ queue: [], reason: 'remove' }),
+    );
+
+    mocks.roomService.advanceQueue.mockResolvedValue({
+      roomId: 'r1',
+      slug: 'abc',
+      animeSlug: 'solo',
+      episodeNumber: 2,
       queue: [],
-      episodeNumber: 1,
+      queueItems: [],
+      advanced: true,
+      reason: 'next',
     });
     await gateway.hostAction(socket, { slug: 'abc', action: 'next' });
-    expect(server.emit).toHaveBeenCalledWith('queueChanged', {
-      queue: [],
-      episodeNumber: 2,
-    });
-    await gateway.hostAction(socket, {
+    expect(server.emit).toHaveBeenCalledWith(
+      'queueUpdated',
+      expect.objectContaining({ episodeNumber: 2, reason: 'next' }),
+    );
+  });
+  it('rejeita playerSync e episodeEnded de não-host com permissionDenied', async () => {
+    const socket = makeSocket({ rooms: new Set(['room:r1']) });
+    (gateway as any).userMap.set(socket.id, 'user-1');
+    addParticipant('r1', makeParticipant({ isHost: false }));
+    gateway.handlePlayerSync(socket, {
       slug: 'abc',
-      action: 'add',
-      episode: 2,
+      currentTime: 42,
+      isPlaying: true,
+      action: 'seek',
     });
-    expect(socket.emit).toHaveBeenCalledWith('error', expect.any(Object));
-    expect(mocks.prisma.room.updateMany).toHaveBeenCalledTimes(3);
+    expect(socket.emit).toHaveBeenCalledWith(
+      'permissionDenied',
+      expect.objectContaining({ action: 'seek' }),
+    );
+    await gateway.handleEpisodeEnded(socket, { slug: 'abc', episodeNumber: 1 });
+    expect(socket.emit).toHaveBeenCalledWith(
+      'permissionDenied',
+      expect.objectContaining({ action: 'episodeEnded' }),
+    );
+  });
+  it('avança fila automaticamente em episodeEnded quando emitido pelo host', async () => {
+    const socket = makeSocket({ rooms: new Set(['room:r1']) });
+    addParticipant('r1', makeParticipant({ isHost: true }));
+    mocks.roomService.advanceQueue.mockResolvedValue({
+      roomId: 'r1',
+      slug: 'abc',
+      animeSlug: 'solo',
+      episodeNumber: 2,
+      queue: [3],
+      queueItems: [],
+      advanced: true,
+      reason: 'auto-next',
+    });
+    await gateway.handleEpisodeEnded(socket, { slug: 'abc', episodeNumber: 1 });
+    expect(server.emit).toHaveBeenCalledWith(
+      'queueUpdated',
+      expect.objectContaining({
+        episodeNumber: 2,
+        queue: [3],
+        reason: 'auto-next',
+      }),
+    );
+  });
+  it('transfere host e atualiza participantes', async () => {
+    const hostSocket = makeSocket({ rooms: new Set(['room:r1']) });
+    addParticipant('r1', makeParticipant({ isHost: true }));
+    addParticipant(
+      'r1',
+      makeParticipant({ socketId: 'sock2', userId: 'user-2', isHost: false }),
+    );
+    mocks.roomService.transferHost.mockResolvedValue({
+      roomId: 'r1',
+      slug: 'abc',
+      previousHostId: 'user-1',
+      newHostId: 'user-2',
+      host: { id: 'user-2', userName: 'bob', name: 'Bob', avatar: null },
+    });
+    await gateway.hostAction(hostSocket, {
+      slug: 'abc',
+      action: 'transferHost',
+      userId: 'user-2',
+    });
+    expect(server.emit).toHaveBeenCalledWith(
+      'hostChanged',
+      expect.objectContaining({
+        previousHostId: 'user-1',
+        newHostId: 'user-2',
+      }),
+    );
+    const listCall = server.emit.mock.calls.find(
+      (call: [string, unknown]) => call[0] === 'participantList',
+    );
+    const list = listCall[1] as Array<{ userId: string; isHost: boolean }>;
+    expect(list.find((p) => p.userId === 'user-2')?.isHost).toBe(true);
+    expect(list.find((p) => p.userId === 'user-1')?.isHost).toBe(false);
+  });
+  it('emite inviteInvalid quando convite é rejeitado', async () => {
+    const socket = makeSocket();
+    (gateway as any).userMap.set(socket.id, 'guest');
+    mocks.roomService.getRoomBySlug.mockResolvedValue(
+      makeRoom({ isPublic: false }),
+    );
+    mocks.roomService.validateInviteAccess.mockReturnValue({
+      allowed: false,
+      reason: 'expired',
+    });
+    await gateway.handleJoinRoom(socket, {
+      slug: 'abc',
+      inviteToken: 'expired-tok',
+    });
+    expect(socket.emit).toHaveBeenCalledWith(
+      'inviteInvalid',
+      expect.objectContaining({ reason: 'expired' }),
+    );
+    expect(socket.join).not.toHaveBeenCalled();
   });
   it('disconnects only the targeted guest', async () => {
     const socket = makeSocket({ rooms: new Set(['room:r1']) });
     addParticipant('r1', makeParticipant({ isHost: true }));
     addParticipant('r1', makeParticipant({ socketId: 'guest', userId: 'e' }));
+    mocks.roomService.getRoomBySlug.mockResolvedValue(makeRoom());
     server.in = jest.fn().mockReturnThis();
     server.disconnectSockets = jest.fn();
     await gateway.hostAction(socket, {
@@ -1012,6 +1155,7 @@ describe('RoomGateway', () => {
       creatorId: 'host',
       maxParticipants: 20,
     });
+    mocks.roomService.validateInviteAccess.mockReturnValue({ allowed: true });
     mocks.prisma.roomBan.findUnique.mockResolvedValueOnce({
       expiresAt: new Date(Date.now() + 60_000),
     });
@@ -1028,6 +1172,7 @@ describe('RoomGateway', () => {
       creatorId: 'host',
       maxParticipants: 20,
     });
+    mocks.roomService.validateInviteAccess.mockReturnValue({ allowed: true });
     mocks.prisma.roomBan.findUnique.mockResolvedValueOnce({
       expiresAt: new Date(Date.now() - 60_000),
     });
@@ -1039,5 +1184,120 @@ describe('RoomGateway', () => {
     });
     await gateway.handleJoinRoom(socket, { slug: 'abc' });
     expect(socket.join).toHaveBeenCalledWith('room:r1');
+  });
+
+  it('permite playerSync e episodeEnded de não-host quando controlLocked é false', async () => {
+    const guestSocket = makeSocket({ rooms: new Set(['room:r1']) });
+    (gateway as any).userMap.set(guestSocket.id, 'guest-1');
+    addParticipant(
+      'r1',
+      makeParticipant({
+        socketId: guestSocket.id,
+        userId: 'guest-1',
+        isHost: false,
+      }),
+    );
+    gateway.emitRoomLockChanged({
+      roomId: 'r1',
+      slug: 'abc',
+      controlLocked: false,
+    });
+
+    gateway.handlePlayerSync(guestSocket, {
+      slug: 'abc',
+      currentTime: 30,
+      isPlaying: true,
+      action: 'play',
+    });
+    expect(server.emit).toHaveBeenCalledWith('playerSync', {
+      currentTime: 30,
+      isPlaying: true,
+      origin: 'guest-1',
+    });
+
+    mocks.roomService.advanceQueue.mockResolvedValue({
+      roomId: 'r1',
+      slug: 'abc',
+      animeSlug: 'solo',
+      episodeNumber: 2,
+      queue: [],
+      queueItems: [],
+      advanced: true,
+    });
+    await gateway.handleEpisodeEnded(guestSocket, { slug: 'abc' });
+    expect(mocks.roomService.advanceQueue).toHaveBeenCalledWith(
+      'guest-1',
+      'abc',
+      expect.objectContaining({
+        reason: 'auto-next',
+        allowWhenUnlocked: true,
+      }),
+    );
+  });
+
+  it('hostAction remove fallback filtra apenas itens PENDING', async () => {
+    const hostSocket = makeSocket({ rooms: new Set(['room:r1']) });
+    addParticipant(
+      'r1',
+      makeParticipant({
+        socketId: hostSocket.id,
+        userId: 'host-1',
+        isHost: true,
+      }),
+    );
+    mocks.roomService.getQueueItems.mockResolvedValue([
+      { id: 'q-playing', episodeNumber: 2, status: 'PLAYING' },
+      { id: 'q-pending', episodeNumber: 2, status: 'PENDING' },
+    ]);
+    mocks.roomService.removeQueueItem.mockResolvedValue({
+      roomId: 'r1',
+      slug: 'abc',
+      animeSlug: 'solo',
+      episodeNumber: 2,
+      queue: [],
+      queueItems: [],
+      reason: 'remove',
+    });
+    await gateway.hostAction(hostSocket, {
+      slug: 'abc',
+      action: 'remove',
+      episode: 2,
+    });
+    expect(mocks.roomService.removeQueueItem).toHaveBeenCalledWith(
+      'host-1',
+      'abc',
+      'q-pending',
+    );
+  });
+
+  it('joinedRoom emite resumeAtSec 0 quando RoomVisit.episodeNumber difere do episódio atual', async () => {
+    const socket = makeSocket();
+    (gateway as any).userMap.set(socket.id, 'u-resume');
+    mocks.roomService.getRoomBySlug.mockResolvedValue({
+      id: 'r1',
+      slug: 'abc',
+      creatorId: 'host',
+      episodeNumber: 3,
+      animeSlug: 'solo',
+      maxParticipants: 20,
+      controlLocked: true,
+    });
+    mocks.roomService.validateInviteAccess.mockReturnValue({ allowed: true });
+    mocks.prisma.roomBan.findUnique.mockResolvedValueOnce(null);
+    mocks.prisma.user.findUnique.mockResolvedValue({
+      id: 'u-resume',
+      name: 'User',
+      userName: 'user',
+      avatar: null,
+    });
+    mocks.prisma.roomVisit.upsert.mockResolvedValueOnce({
+      episodeNumber: 2,
+      progressSec: 180,
+    });
+    await gateway.handleJoinRoom(socket, { slug: 'abc' });
+    expect(socket.emit).toHaveBeenCalledWith(
+      'joinedRoom',
+      expect.objectContaining({ episodeNumber: 3, resumeAtSec: 0 }),
+    );
   });
 });

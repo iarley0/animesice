@@ -17,6 +17,8 @@ interface SyncedVideoPlayerProps {
   socket: Socket | null;
   roomSlug: string;
   isHost: boolean;
+  controlLocked?: boolean;
+  resumeAtSec?: number;
 }
 
 interface PlayerSyncPayload {
@@ -40,6 +42,8 @@ export function SyncedVideoPlayer({
   socket,
   roomSlug,
   isHost,
+  controlLocked = true,
+  resumeAtSec = 0,
 }: SyncedVideoPlayerProps) {
   if (
     (embedUrl && isBloggerEmbed(embedUrl)) ||
@@ -108,6 +112,8 @@ export function SyncedVideoPlayer({
       socket={socket}
       roomSlug={roomSlug}
       isHost={isHost}
+      controlLocked={controlLocked}
+      resumeAtSec={resumeAtSec}
     />
   );
 }
@@ -257,6 +263,8 @@ function NativeSyncedPlayer({
   socket,
   roomSlug,
   isHost,
+  controlLocked,
+  resumeAtSec,
 }: {
   src: string;
   posterUrl?: string;
@@ -266,21 +274,25 @@ function NativeSyncedPlayer({
   socket: Socket | null;
   roomSlug: string;
   isHost: boolean;
+  controlLocked: boolean;
+  resumeAtSec: number;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const videoContainerRef = useRef<HTMLDivElement | null>(null);
   const lastSyncSentRef = useRef<number>(0);
   const lastSyncPlayingRef = useRef<boolean | null>(null);
   const isApplyingSyncRef = useRef(false);
+  const appliedResumeRef = useRef(false);
   const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSyncRef = useRef<PlayerSyncPayload | null>(null);
   const guestUiHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [synced, setSynced] = useState(isHost);
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [fatalError, setFatalError] = useState(false);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [guestUiVisible, setGuestUiVisible] = useState(false);
-  const [guestMuted, setGuestMuted] = useState(false);
+  const [guestMuted, setGuestMuted] = useState(true);
   const [guestVolume, setGuestVolume] = useState(100);
   const [guestFullscreen, setGuestFullscreen] = useState(false);
 
@@ -349,12 +361,25 @@ function NativeSyncedPlayer({
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
+    // Start muted so audio only plays after explicit user interaction.
+    video.muted = !audioUnlocked;
+  }, [audioUnlocked, retryAttempt]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
     const applyPendingSync = () => {
+      if (!appliedResumeRef.current && resumeAtSec > 0) {
+        appliedResumeRef.current = true;
+        if (Math.abs(video.currentTime - resumeAtSec) >= SYNC_TOLERANCE_SEC) {
+          video.currentTime = resumeAtSec;
+        }
+      }
       if (pendingSyncRef.current) applySync(pendingSyncRef.current);
     };
     video.addEventListener("loadedmetadata", applyPendingSync);
     return () => video.removeEventListener("loadedmetadata", applyPendingSync);
-  }, [applySync, retryAttempt]);
+  }, [applySync, retryAttempt, resumeAtSec]);
 
   useEffect(() => {
     if (!socket) return;
@@ -470,6 +495,13 @@ function NativeSyncedPlayer({
     let timeSyncTimer: ReturnType<typeof setInterval> | null = null;
 
     async function sendProgress(progress: number, duration: number, completed?: boolean) {
+      if (socket?.connected && episodeNumber != null) {
+        socket.emit("saveProgress", {
+          slug: roomSlug,
+          episodeNumber,
+          progressSec: Math.floor(progress),
+        });
+      }
       try {
         await fetch(`${API_URL}/watch-history/${animeSlug}/${episodeNumber}`, {
           method: "POST",
@@ -542,6 +574,9 @@ function NativeSyncedPlayer({
       if (video && video.duration > 0) {
         sendProgress(video.duration, video.duration, true);
       }
+      if (isHost && socket?.connected) {
+        socket.emit("episodeEnded", { slug: roomSlug, episodeNumber });
+      }
     }
 
     video.addEventListener("play", onPlay);
@@ -558,7 +593,7 @@ function NativeSyncedPlayer({
       if (timeSyncTimer) clearInterval(timeSyncTimer);
       if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
     };
-  }, [animeSlug, episodeNumber, isHost, sendSync, retryAttempt]);
+  }, [animeSlug, episodeNumber, isHost, roomSlug, sendSync, socket, retryAttempt]);
 
   const retry = useCallback(() => {
     setFatalError(false);
@@ -635,13 +670,32 @@ function NativeSyncedPlayer({
       <video
         ref={videoRef}
         controls={isHost}
+        muted={!audioUnlocked}
         playsInline
         preload="metadata"
         poster={safePoster}
         aria-label={animeTitle && episodeNumber != null ? `${animeTitle} — Episodio ${episodeNumber}` : "Player de video"}
-        className="video-frame"
+        className="video-frame aspect-video w-full"
         onClick={!isHost ? blockGuestVideoClick : undefined}
       />
+      {!audioUnlocked && (
+        <button
+          type="button"
+          onClick={() => {
+            setAudioUnlocked(true);
+            const video = videoRef.current;
+            if (video) {
+              video.muted = false;
+              setGuestMuted(false);
+            }
+          }}
+          aria-label="Ativar áudio do player"
+          className="absolute top-2 left-2 inline-flex min-h-11 items-center gap-2 rounded border border-ice/50 bg-black/80 px-3 py-2 text-caption font-medium text-snow motion-safe:transition-colors hover:border-ice hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+        >
+          <MutedIcon />
+          Ativar áudio
+        </button>
+      )}
       {!isHost && playbackBlocked && (
         <button
           type="button"
@@ -658,7 +712,7 @@ function NativeSyncedPlayer({
       )}
       {!isHost && (
         <div
-          className={`absolute inset-x-0 bottom-0 flex items-center gap-3 px-3 pb-3 transition-opacity duration-200 ${
+          className={`absolute inset-x-0 bottom-0 flex items-center gap-3 px-3 pb-3 motion-safe:transition-opacity motion-safe:duration-200 ${
             guestUiVisible ? "opacity-100" : "pointer-events-none opacity-0"
           }`}
         >
@@ -667,9 +721,12 @@ function NativeSyncedPlayer({
             aria-label={guestMuted ? "Ativar som" : "Silenciar"}
             onClick={() => {
               const video = videoRef.current;
-              if (video) video.muted = !video.muted;
+              if (!video) return;
+              const nextMuted = !video.muted;
+              video.muted = nextMuted;
+              if (!nextMuted) setAudioUnlocked(true);
             }}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-black/70 text-snow transition-colors hover:bg-black/90 hover:text-ice"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-black/70 text-snow motion-safe:transition-colors hover:bg-black/90 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
           >
             {guestMuted ? <MutedIcon /> : <VolumeIcon />}
           </button>
@@ -685,8 +742,9 @@ function NativeSyncedPlayer({
               video.volume = volume;
               if (volume === 0) {
                 video.muted = true;
-              } else if (video.muted) {
+              } else {
                 video.muted = false;
+                setAudioUnlocked(true);
               }
             }}
             className="guest-volume w-24"
@@ -703,7 +761,7 @@ function NativeSyncedPlayer({
                 void videoContainerRef.current?.requestFullscreen?.();
               }
             }}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded bg-black/70 text-snow transition-colors hover:bg-black/90 hover:text-ice"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-black/70 text-snow motion-safe:transition-colors hover:bg-black/90 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
           >
             {guestFullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
           </button>
@@ -712,7 +770,15 @@ function NativeSyncedPlayer({
       <div className="absolute top-2 right-2 flex items-center gap-2 rounded bg-black/70 px-2 py-1 text-caption">
         <span className={`h-2 w-2 rounded-full ${synced ? "bg-ice" : "bg-signal"}`} />
         <span className="text-mist">
-          {isHost ? "Host" : synced ? "Sincronizado" : "Sincronizando..."}
+          {isHost
+            ? "Host"
+            : controlLocked
+              ? synced
+                ? "Sincronizado · Travado pelo host"
+                : "Sincronizando..."
+              : synced
+                ? "Sincronizado"
+                : "Sincronizando..."}
         </span>
       </div>
     </div>

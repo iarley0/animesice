@@ -9,7 +9,16 @@ import {
   ConnectedSocket,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { RoomService } from '@/room/room.service';
+import { RoomQueueItemStatus, RoomStatus } from '@prisma/client';
+import { RoomService, getEffectiveHostId } from '@/room/room.service';
+import type {
+  HostChangedEvent,
+  PermissionDeniedEvent,
+  QueueUpdatedEvent,
+  RoomLockChangedEvent,
+  RoomParticipantPayload,
+  RoomStatusChangedEvent,
+} from '@/room/room.types';
 import { ModerationService } from '@/moderation/moderation.service';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -40,6 +49,27 @@ interface PlayerSyncState {
   updatedAt: number;
 }
 
+type HostActionPayload = {
+  slug: string;
+  action:
+    | 'add'
+    | 'remove'
+    | 'next'
+    | 'skip'
+    | 'reorder'
+    | 'kick'
+    | 'transferHost'
+    | 'toggleLock'
+    | 'startRoom'
+    | 'endRoom';
+  animeSlug?: string;
+  episode?: number;
+  itemId?: string;
+  orderedIds?: string[];
+  userId?: string;
+  locked?: boolean;
+};
+
 @WebSocketGateway({
   cors: {
     origin: (process.env.CORS_ORIGIN ?? '')
@@ -59,6 +89,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private messageTimestamps = new Map<string, number[]>();
   private lastMessage = new Map<string, { content: string; time: number }>();
   private roomParticipants = new Map<string, Map<string, RoomParticipant>>();
+  private roomControlLocked = new Map<string, boolean>();
   private readonly lastRoomLeave = new WeakMap<Socket, symbol>();
   private playerState = new Map<string, PlayerSyncState>();
 
@@ -132,8 +163,6 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
       this.messageTimestamps.delete(userId);
       this.lastMessage.delete(userId);
     }
-    // Socket.IO já pode ter esvaziado client.rooms quando o callback de
-    // disconnect roda. A fonte confiável aqui é o nosso registro de presença.
     for (const [roomId, participants] of this.roomParticipants) {
       const participant = participants.get(client.id);
       if (!participant) continue;
@@ -143,10 +172,55 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  emitRoomStatusChanged(event: RoomStatusChangedEvent) {
+    if (event.status === RoomStatus.ENDED) {
+      this.pauseRoomPlayer(event.roomId, 'room-ended');
+    }
+    this.server?.to(`room:${event.roomId}`).emit('roomStatusChanged', event);
+  }
+
+  emitQueueUpdated(event: QueueUpdatedEvent) {
+    if (event.reason === 'next' || event.reason === 'auto-next') {
+      this.playerState.delete(event.roomId);
+    }
+    this.server?.to(`room:${event.roomId}`).emit('queueUpdated', event);
+    // Retrocompatibilidade com clientes antigos.
+    this.server?.to(`room:${event.roomId}`).emit('queueChanged', {
+      queue: event.queue,
+      episodeNumber: event.episodeNumber,
+      animeSlug: event.animeSlug,
+    });
+  }
+
+  emitRoomLockChanged(event: RoomLockChangedEvent) {
+    this.roomControlLocked.set(event.roomId, event.controlLocked);
+    this.server?.to(`room:${event.roomId}`).emit('roomLockChanged', event);
+  }
+
+  emitHostChanged(event: HostChangedEvent) {
+    const participants = this.roomParticipants.get(event.roomId);
+    if (participants) {
+      for (const participant of participants.values()) {
+        participant.isHost = participant.userId === event.newHostId;
+      }
+    }
+    this.server?.to(`room:${event.roomId}`).emit('hostChanged', event);
+    this.broadcastParticipantList(event.roomId);
+  }
+
+  private emitPermissionDenied(
+    client: Socket,
+    action: string,
+    message = 'Apenas o host pode executar esta ação.',
+  ) {
+    const payload: PermissionDeniedEvent = { action, message };
+    client.emit('permissionDenied', payload);
+  }
+
   @SubscribeMessage('joinRoom')
   async handleJoinRoom(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { slug: string },
+    @MessageBody() data: { slug: string; inviteToken?: string },
   ) {
     if (typeof data?.slug !== 'string') return;
     const lastLeave = this.lastRoomLeave.get(client);
@@ -160,7 +234,42 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return;
 
     try {
-      const room = await this.roomService.getRoomBySlug(data.slug);
+      const room = await this.roomService.getRoomBySlug(data.slug, {
+        allowEnded: true,
+      });
+
+      if (room.status === RoomStatus.ENDED || room.endedAt) {
+        client.emit('roomEnded', {
+          roomId: room.id,
+          slug: room.slug,
+          message: 'Esta sala foi encerrada.',
+        });
+        return;
+      }
+
+      if (room.expiresAt && room.expiresAt < new Date()) {
+        client.emit('error', { message: 'Sala expirada.' });
+        return;
+      }
+
+      const inviteCheck = this.roomService.validateInviteAccess(
+        room,
+        userId,
+        data.inviteToken,
+      );
+      if (!inviteCheck.allowed) {
+        client.emit('inviteInvalid', {
+          reason: inviteCheck.reason ?? 'invalid',
+          message:
+            inviteCheck.reason === 'expired'
+              ? 'O link de convite expirou.'
+              : inviteCheck.reason === 'missing'
+                ? 'Esta sala é somente por convite.'
+                : 'Convite inválido ou revogado.',
+        });
+        return;
+      }
+
       const ban = await this.prisma.roomBan?.findUnique({
         where: { roomId_userId: { roomId: room.id, userId } },
         select: { expiresAt: true },
@@ -169,6 +278,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         client.emit('removed');
         return;
       }
+
       const user = await this.prisma.user.findUnique({
         where: { id: userId },
         select: {
@@ -182,9 +292,6 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (!client.connected || this.lastRoomLeave.get(client) !== lastLeave)
         return;
 
-      // Seção crítica síncrona (sem awaits): check + reserva na mesma volta
-      // do event loop — evita oversell quando dois joinRoom passam o check
-      // antes de qualquer um gravar (F2).
       const participants = this.roomParticipants.get(room.id);
       const uniqueUsers = new Set(
         Array.from(participants?.values() ?? []).map((item) => item.userId),
@@ -200,6 +307,8 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return;
       }
 
+      const effectiveHostId = getEffectiveHostId(room);
+      const isHost = effectiveHostId === userId;
       const participant: RoomParticipant = {
         roomSlug: room.slug,
         userId,
@@ -207,7 +316,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         userName: user?.userName ?? null,
         name: user?.name ?? null,
         avatar: user?.avatar ?? null,
-        isHost: room.creatorId === userId,
+        isHost,
         ...serializePublicVipFields(user),
       };
       this.addParticipant(room.id, participant);
@@ -223,27 +332,44 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         throw error;
       }
 
-      // ponytail: presença/ocupação é por processo — >1 réplica = capacity ×N
-      // e participant list fragmentada. Upgrade path: Redis adapter do
-      // socket.io + estado compartilhado quando o deploy deixar de ser
-      // single-container.
-      if (room.creatorId === userId) {
+      if (isHost) {
         await this.roomService.touchActivity(room.id);
       }
       if (this.roomParticipants.get(room.id)?.get(client.id) !== participant)
         return;
 
-      await this.prisma.roomVisit.upsert({
+      const visit = await this.prisma.roomVisit.upsert({
         where: { roomId_userId: { roomId: room.id, userId } },
-        create: { roomId: room.id, userId },
+        create: {
+          roomId: room.id,
+          userId,
+          episodeNumber: room.episodeNumber,
+          progressSec: 0,
+        },
         update: { updatedAt: new Date() },
+        select: { episodeNumber: true, progressSec: true },
       });
+
+      const queueItems = await this.roomService.getQueueItems(room.id);
+      const controlLocked = room.controlLocked ?? true;
+      this.roomControlLocked.set(room.id, controlLocked);
+      const resumeAtSec =
+        visit && visit.episodeNumber === room.episodeNumber
+          ? visit.progressSec
+          : 0;
+
       client.emit('joinedRoom', {
         roomId: room.id,
         slug: room.slug,
         animeSlug: room.animeSlug,
         episodeNumber: room.episodeNumber,
-        isHost: room.creatorId === userId,
+        isHost,
+        hostId: effectiveHostId,
+        status: room.status ?? RoomStatus.LIVE,
+        scheduledAt: room.scheduledAt ?? null,
+        controlLocked,
+        queueItems,
+        resumeAtSec,
       });
 
       const player = this.playerState.get(room.id);
@@ -341,85 +467,264 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
-  @SubscribeMessage('hostAction')
-  async hostAction(
+  @SubscribeMessage('saveProgress')
+  async handleSaveProgress(
     @ConnectedSocket() client: Socket,
     @MessageBody()
-    data: { slug: string; action: string; episode?: number; userId?: string },
+    data: { slug: string; episodeNumber: number; progressSec: number },
+  ) {
+    const userId = this.userMap.get(client.id);
+    if (!userId || typeof data?.slug !== 'string') return;
+    if (
+      !Number.isFinite(data.episodeNumber) ||
+      data.episodeNumber < 1 ||
+      !Number.isFinite(data.progressSec) ||
+      data.progressSec < 0
+    ) {
+      return;
+    }
+
+    const membership = this.findMembership(client.id, data.slug);
+    if (!membership || !client.rooms.has(`room:${membership.roomId}`)) return;
+
+    await this.roomService
+      .saveProgress(userId, data.slug, data.episodeNumber, data.progressSec, {
+        skipAccessCheck: true,
+      })
+      .catch(() => undefined);
+  }
+
+  @SubscribeMessage('episodeEnded')
+  async handleEpisodeEnded(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { slug: string; episodeNumber?: number },
   ) {
     if (typeof data?.slug !== 'string') return;
     const member = this.findMembership(client.id, data.slug);
-    if (
-      !member?.participant.isHost ||
-      !client.rooms.has('room:' + member.roomId)
-    )
-      return;
-    const { roomId, participant } = member;
-    const channel = 'room:' + roomId;
-    if (data.action === 'kick') {
-      if (typeof data.userId !== 'string' || !data.userId) return;
-      const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-      await this.prisma.roomBan?.upsert({
-        where: { roomId_userId: { roomId, userId: data.userId } },
-        create: { roomId, userId: data.userId, expiresAt },
-        update: { expiresAt },
-      });
-      for (const p of this.roomParticipants.get(roomId)?.values() ?? []) {
-        if (!p.isHost && p.userId === data.userId) {
-          this.server.to(p.socketId).emit('removed');
-          this.server.in(p.socketId).disconnectSockets(true);
-        }
-      }
+    if (!member || !client.rooms.has(`room:${member.roomId}`)) return;
+    const isLocked = this.roomControlLocked.get(member.roomId) !== false;
+    if (!member.participant.isHost && isLocked) {
+      this.emitPermissionDenied(
+        client,
+        'episodeEnded',
+        'Apenas o host pode avançar a fila automaticamente.',
+      );
       return;
     }
+
     try {
-      const room = await this.roomService.getRoomBySlug(data.slug);
-      if (room.creatorId !== participant.userId || room.id !== roomId) return;
-      const queue = [...room.queue];
-      let episodeNumber = room.episodeNumber;
-      if (
-        data.action === 'add' &&
-        typeof data.episode === 'number' &&
-        Number.isInteger(data.episode) &&
-        queue.length < 50
-      ) {
-        const ep = await this.prisma.episode.findFirst({
-          where: { anime: { slug: room.animeSlug }, number: data.episode },
-          select: { id: true },
-        });
-        if (!ep || queue.includes(data.episode)) throw new Error();
-        queue.push(data.episode);
-      } else if (
-        data.action === 'remove' &&
-        data.episode !== undefined &&
-        queue.includes(data.episode)
-      )
-        queue.splice(queue.indexOf(data.episode), 1);
-      else if (data.action === 'next' && queue.length)
-        episodeNumber = queue.shift()!;
-      else throw new Error();
-      const result = await this.prisma.room.updateMany({
-        where: {
-          id: roomId,
-          queue: { equals: room.queue },
-          episodeNumber: room.episodeNumber,
+      const result = await this.roomService.advanceQueue(
+        member.participant.userId,
+        data.slug,
+        {
+          reason: 'auto-next',
+          skipped: false,
+          allowWhenUnlocked: !member.participant.isHost && !isLocked,
         },
-        data: { queue, episodeNumber, lastActivityAt: new Date() },
-      });
-      if (!result.count) throw new Error();
-      if (data.action === 'next') this.playerState.delete(roomId);
-      this.server.to(channel).emit('queueChanged', { queue, episodeNumber });
+      );
+      if (result.advanced) {
+        this.emitQueueUpdated({
+          roomId: result.roomId,
+          slug: result.slug,
+          animeSlug: result.animeSlug,
+          episodeNumber: result.episodeNumber,
+          queue: result.queue,
+          queueItems: result.queueItems,
+          reason: 'auto-next',
+        });
+      }
     } catch {
       client.emit('error', {
-        message: 'Não foi possível alterar a fila. Confira o episódio.',
+        message: 'Não foi possível avançar para o próximo episódio.',
       });
     }
   }
+
+  @SubscribeMessage('hostAction')
+  async hostAction(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: HostActionPayload,
+  ) {
+    if (typeof data?.slug !== 'string') return;
+    const member = this.findMembership(client.id, data.slug);
+    if (!member || !client.rooms.has(`room:${member.roomId}`)) return;
+    if (!member.participant.isHost) {
+      this.emitPermissionDenied(client, data.action ?? 'hostAction');
+      return;
+    }
+
+    const { roomId, participant } = member;
+
+    try {
+      if (data.action === 'kick') {
+        if (typeof data.userId !== 'string' || !data.userId) return;
+        const room = await this.roomService.getRoomBySlug(data.slug);
+        if (
+          getEffectiveHostId(room) !== participant.userId ||
+          room.id !== roomId
+        ) {
+          this.emitPermissionDenied(client, 'kick');
+          return;
+        }
+        const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+        await this.prisma.roomBan?.upsert({
+          where: { roomId_userId: { roomId, userId: data.userId } },
+          create: { roomId, userId: data.userId, expiresAt },
+          update: { expiresAt },
+        });
+        for (const p of this.roomParticipants.get(roomId)?.values() ?? []) {
+          if (!p.isHost && p.userId === data.userId) {
+            this.server.to(p.socketId).emit('removed');
+            this.server.in(p.socketId).disconnectSockets(true);
+          }
+        }
+        return;
+      }
+
+      if (data.action === 'transferHost') {
+        if (typeof data.userId !== 'string' || !data.userId) return;
+        const transferred = await this.roomService.transferHost(
+          participant.userId,
+          data.slug,
+          data.userId,
+        );
+        this.emitHostChanged(transferred);
+        return;
+      }
+
+      if (data.action === 'toggleLock') {
+        if (typeof data.locked !== 'boolean') return;
+        const updated = await this.roomService.toggleLock(
+          participant.userId,
+          data.slug,
+          data.locked,
+        );
+        this.emitRoomLockChanged({
+          roomId: updated.id,
+          slug: updated.slug,
+          controlLocked: updated.controlLocked,
+        });
+        return;
+      }
+
+      if (data.action === 'startRoom') {
+        const started = await this.roomService.startRoom(
+          participant.userId,
+          data.slug,
+        );
+        this.emitRoomStatusChanged({
+          roomId: started.id,
+          slug: started.slug,
+          previousStatus: started.previousStatus,
+          status: RoomStatus.LIVE,
+          startedAt: started.startedAt,
+        });
+        return;
+      }
+
+      if (data.action === 'endRoom') {
+        const ended = await this.roomService.endRoom(
+          participant.userId,
+          data.slug,
+        );
+        this.emitRoomStatusChanged({
+          roomId: ended.id,
+          slug: ended.slug,
+          previousStatus: ended.previousStatus,
+          status: RoomStatus.ENDED,
+          endedAt: ended.endedAt,
+        });
+        return;
+      }
+
+      if (data.action === 'add') {
+        if (
+          typeof data.episode !== 'number' ||
+          !Number.isInteger(data.episode) ||
+          data.episode < 1
+        ) {
+          throw new Error('Episódio inválido.');
+        }
+        const updated = await this.roomService.addQueueItem(
+          participant.userId,
+          data.slug,
+          { animeSlug: data.animeSlug, episodeNumber: data.episode },
+        );
+        this.emitQueueUpdated(updated);
+        return;
+      }
+
+      if (data.action === 'remove') {
+        let targetItemId = data.itemId;
+        if (!targetItemId && typeof data.episode === 'number') {
+          const items = await this.roomService.getQueueItems(roomId);
+          targetItemId = items.find(
+            (item) =>
+              item.episodeNumber === data.episode &&
+              item.status === RoomQueueItemStatus.PENDING,
+          )?.id;
+        }
+        if (!targetItemId) throw new Error('Item da fila não encontrado.');
+        const updated = await this.roomService.removeQueueItem(
+          participant.userId,
+          data.slug,
+          targetItemId,
+        );
+        this.emitQueueUpdated(updated);
+        return;
+      }
+
+      if (data.action === 'reorder') {
+        if (!Array.isArray(data.orderedIds) || data.orderedIds.length === 0) {
+          throw new Error('Lista de ordenação inválida.');
+        }
+        const updated = await this.roomService.reorderQueue(
+          participant.userId,
+          data.slug,
+          data.orderedIds,
+        );
+        this.emitQueueUpdated(updated);
+        return;
+      }
+
+      if (data.action === 'next' || data.action === 'skip') {
+        const updated = await this.roomService.advanceQueue(
+          participant.userId,
+          data.slug,
+          { skipped: data.action === 'skip', reason: 'next' },
+        );
+        if (updated.advanced) {
+          this.emitQueueUpdated({
+            roomId: updated.roomId,
+            slug: updated.slug,
+            animeSlug: updated.animeSlug,
+            episodeNumber: updated.episodeNumber,
+            queue: updated.queue,
+            queueItems: updated.queueItems,
+            reason: 'next',
+          });
+        }
+        return;
+      }
+
+      throw new Error('Ação desconhecida.');
+    } catch {
+      client.emit('error', {
+        message: 'Não foi possível alterar a sala. Confira os dados.',
+      });
+    }
+  }
+
   @SubscribeMessage('playerSync')
   handlePlayerSync(
     @ConnectedSocket() client: Socket,
     @MessageBody()
-    data: { slug: string; currentTime: number; isPlaying: boolean },
+    data: {
+      slug: string;
+      currentTime: number;
+      isPlaying: boolean;
+      action?: 'play' | 'pause' | 'seek';
+    },
   ) {
     const userId = this.userMap.get(client.id);
     if (!userId || typeof data?.slug !== 'string') return;
@@ -436,7 +741,17 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (!membership) return;
     const { roomId, participant } = membership;
     const channel = `room:${roomId}`;
-    if (!client.rooms.has(channel) || !participant?.isHost) return;
+    if (!client.rooms.has(channel)) return;
+
+    const isLocked = this.roomControlLocked.get(roomId) !== false;
+    if (!participant.isHost && isLocked) {
+      this.emitPermissionDenied(
+        client,
+        data.action ?? 'playerSync',
+        'Apenas o host pode controlar a reprodução.',
+      );
+      return;
+    }
 
     const now = Date.now();
     this.playerState.set(roomId, {
@@ -534,10 +849,12 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     for (const participant of participants?.values() ?? []) {
       uniqueParticipants.set(participant.userId, participant);
     }
-    if (uniqueParticipants.size)
+    if (uniqueParticipants.size) {
       this.roomService.online.set(roomId, uniqueParticipants.size);
-    else this.roomService.online.delete(roomId);
-    const list = participants
+    } else {
+      this.roomService.online.delete(roomId);
+    }
+    const list: RoomParticipantPayload[] = participants
       ? Array.from(uniqueParticipants.values()).map((p) => ({
           userId: p.userId,
           userName: p.userName,
@@ -567,13 +884,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     };
   }
 
-  private pauseIfLastHostLeft(roomId: string, participant: RoomParticipant) {
-    if (!participant.isHost) return;
-    const hostStillConnected = Array.from(
-      this.roomParticipants.get(roomId)?.values() ?? [],
-    ).some((item) => item.isHost);
-    if (hostStillConnected) return;
-
+  private pauseRoomPlayer(roomId: string, origin: string) {
     const state = this.playerState.get(roomId);
     if (!state?.isPlaying) return;
     const pausedState: PlayerSyncState = {
@@ -584,8 +895,18 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     };
     this.playerState.set(roomId, pausedState);
     this.server
-      .to(`room:${roomId}`)
-      .emit('playerSync', this.serializePlayerState(pausedState, 'host-left'));
+      ?.to(`room:${roomId}`)
+      .emit('playerSync', this.serializePlayerState(pausedState, origin));
+  }
+
+  private pauseIfLastHostLeft(roomId: string, participant: RoomParticipant) {
+    if (!participant.isHost) return;
+    const hostStillConnected = Array.from(
+      this.roomParticipants.get(roomId)?.values() ?? [],
+    ).some((item) => item.isHost);
+    if (hostStillConnected) return;
+
+    this.pauseRoomPlayer(roomId, 'host-left');
   }
 
   private extractToken(client: Socket): string | null {

@@ -205,6 +205,8 @@ model User {
   adminNotifications        AdminNotification[]         @relation("AdminNotifications")
   commentLikes              CommentLike[]
   rooms                     Room[]
+  hostedRooms               Room[]                @relation("RoomHost")
+  roomQueueItemsAdded       RoomQueueItem[]       @relation("RoomQueueAddedBy")
   roomMessages              RoomMessage[]
   animeList                 UserAnimeList[]
   notificationPreferences   NotificationPreference[]
@@ -844,28 +846,69 @@ model AdminNotification {
   @@index([category, createdAt])
 }
 
+enum RoomStatus {
+  SCHEDULED
+  LIVE
+  ENDED
+}
+
+enum RoomQueueItemStatus {
+  PENDING
+  PLAYING
+  WATCHED
+  SKIPPED
+}
+
 model Room {
-  isPublic        Boolean     @default(false)
-  scheduledAt     DateTime?
-  queue           Int[]       @default([])
-  visits          RoomVisit[]
-  bans            RoomBan[]
-  id              String      @id @default(uuid())
-  slug            String      @unique
+  id              String          @id @default(uuid())
+  slug            String          @unique
   creatorId       String
-  creator         User        @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  creator         User            @relation(fields: [creatorId], references: [id], onDelete: Cascade)
+  hostId          String?
+  host            User?           @relation("RoomHost", fields: [hostId], references: [id], onDelete: SetNull)
   animeSlug       String
   episodeNumber   Int
-  maxParticipants Int         @default(20)
+  isPublic        Boolean         @default(false)
+  status          RoomStatus      @default(LIVE)
+  scheduledAt     DateTime?
+  endedAt         DateTime?
+  controlLocked   Boolean         @default(false)
+  inviteVersion   Int             @default(1)
+  inviteExpiresAt DateTime?
+  inviteRevokedAt DateTime?
+  queue           Int[]           @default([])
+  maxParticipants Int             @default(20)
   expiresAt       DateTime
-  lastActivityAt  DateTime    @default(now())
-  createdAt       DateTime    @default(now())
+  lastActivityAt  DateTime        @default(now())
+  createdAt       DateTime        @default(now())
 
-  messages RoomMessage[]
+  visits     RoomVisit[]
+  bans       RoomBan[]
+  messages   RoomMessage[]
+  queueItems RoomQueueItem[]
 
   @@index([creatorId])
+  @@index([hostId])
+  @@index([status, scheduledAt])
   @@index([animeSlug, episodeNumber])
   @@index([expiresAt])
+}
+
+model RoomQueueItem {
+  id            String              @id @default(uuid())
+  roomId        String
+  room          Room                @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  animeSlug     String
+  episodeNumber Int
+  position      Int
+  status        RoomQueueItemStatus @default(PENDING)
+  addedById     String?
+  addedBy       User?               @relation("RoomQueueAddedBy", fields: [addedById], references: [id], onDelete: SetNull)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@unique([roomId, position])
+  @@index([roomId, status, position])
 }
 
 model RoomMessage {
@@ -2357,11 +2400,13 @@ model EpisodeView {
 }
 
 model RoomVisit {
-  roomId    String
-  room      Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  updatedAt DateTime @updatedAt
+  roomId        String
+  room          Room     @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  episodeNumber Int?
+  progressSec   Int      @default(0)
+  updatedAt     DateTime @updatedAt
 
   @@id([roomId, userId])
   @@index([userId, updatedAt])
