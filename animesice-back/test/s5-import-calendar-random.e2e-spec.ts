@@ -44,10 +44,18 @@ describe('Sprint 5A: Import, Calendar, Random Filters (E2E)', () => {
       },
     });
     userId = user.id;
+    const session = await prisma.refreshToken.create({
+      data: {
+        userId: user.id,
+        token: `rt-${suffix}`,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      },
+    });
     const token = jwtService.sign({
       sub: user.id,
       email: user.email,
       role: user.role,
+      sid: session.id,
     });
     authHeader = `Bearer ${token}`;
 
@@ -94,6 +102,7 @@ describe('Sprint 5A: Import, Calendar, Random Filters (E2E)', () => {
       where: { animeId: { in: [animeAId, animeBId] } },
     });
     await prisma.favorite.deleteMany({ where: { userId } });
+    await prisma.refreshToken.deleteMany({ where: { userId } });
     await prisma.anime.deleteMany({
       where: { id: { in: [animeAId, animeBId] } },
     });
