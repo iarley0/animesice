@@ -95,9 +95,12 @@ ALTER TABLE "XpLedger" ADD CONSTRAINT "XpLedger_userId_fkey" FOREIGN KEY ("userI
 ALTER TABLE "UserLegacyBadge" ADD CONSTRAINT "UserLegacyBadge_seasonId_fkey" FOREIGN KEY ("seasonId") REFERENCES "Season"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "UserLegacyBadge" ADD CONSTRAINT "UserLegacyBadge_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
--- Enforce XpLedger immutability at DB level
+-- Enforce XpLedger immutability at DB level (permit ON DELETE CASCADE when parent User is deleted)
 CREATE OR REPLACE FUNCTION prevent_xp_ledger_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+  IF TG_OP = 'DELETE' AND NOT EXISTS (SELECT 1 FROM "User" WHERE id = OLD."userId") THEN
+    RETURN OLD;
+  END IF;
   RAISE EXCEPTION 'XpLedger is immutable: % is not allowed', TG_OP;
 END $$;
 

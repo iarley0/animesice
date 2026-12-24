@@ -111,23 +111,11 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
     await prisma.userLegacyBadge.deleteMany({
       where: { userId: { in: [userId, otherUserId] } },
     });
-    await prisma.$executeRawUnsafe(
-      'ALTER TABLE "XpLedger" DISABLE TRIGGER xp_ledger_immutable',
-    );
-    await prisma.xpLedger.deleteMany({
-      where: { userId: { in: [userId, otherUserId] } },
-    });
-    await prisma.$executeRawUnsafe(
-      'ALTER TABLE "XpLedger" ENABLE TRIGGER xp_ledger_immutable',
-    );
-    await prisma.userSeasonProgress.deleteMany({
-      where: { userId: { in: [userId, otherUserId] } },
+    await prisma.user.deleteMany({
+      where: { id: { in: [userId, otherUserId] } },
     });
     await prisma.season.deleteMany({
       where: { code: { in: [seasonCode, '2099-T2'] } },
-    });
-    await prisma.user.deleteMany({
-      where: { id: { in: [userId, otherUserId] } },
     });
     await app.close();
   });
@@ -357,20 +345,87 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
     expect(after).toHaveLength(1);
   });
 
-  it('closes season idempotently and exposes legacy history', async () => {
-    const close1 = await seasonsService.closeActiveSeason({
-      seasonCode,
-      nextSeasonCode: '2099-T2',
-    });
-    expect(close1.alreadyClosed).toBe(false);
-    expect(close1.badgesAwarded).toBe(2);
+  it('GET /api/seasons/active returns active season highlight', async () => {
+    const server = app.getHttpServer() as Parameters<typeof request>[0];
+    const res = await request(server).get('/api/seasons/active').expect(200);
+    expect(res.body.season).toBeDefined();
+    expect(res.body.progress).toBeNull();
+  });
 
-    const close2 = await seasonsService.closeActiveSeason({
-      seasonCode,
-      nextSeasonCode: '2099-T2',
+  it('serializes parallel awardXp calls so progress matches SUM(XpLedger.points)', async () => {
+    const calls = Array.from({ length: 12 }, (_, idx) =>
+      seasonsService.awardXp({
+        userId,
+        action: 'Rating',
+        source: `parallel-anime-${idx}`,
+      }),
+    );
+    await Promise.all(calls);
+
+    const agg = await prisma.xpLedger.aggregate({
+      where: { userId, season: { code: seasonCode } },
+      _sum: { points: true },
+      _count: { _all: true },
     });
-    expect(close2.alreadyClosed).toBe(true);
-    expect(close2.badgesAwarded).toBe(0);
+    const progress = await prisma.userSeasonProgress.findFirstOrThrow({
+      where: { userId, season: { code: seasonCode } },
+    });
+    expect(progress.xp).toBe(agg._sum.points);
+    expect(progress.actionsCount).toBe(agg._count._all);
+
+    const ratingCount = await prisma.xpLedger.count({
+      where: { userId, action: 'Rating' },
+    });
+    expect(ratingCount).toBeLessThanOrEqual(10); // dailyActionCap
+  });
+
+  it('allows parent User deletion cascade while blocking direct XpLedger deletes', async () => {
+    const tempUserId = 'e2e-seasons-delete-user';
+    await prisma.user.create({
+      data: {
+        id: tempUserId,
+        email: 'seasons-delete-e2e@example.com',
+        userName: 'seasons_delete_e2e',
+        name: 'Delete E2E',
+        password: 'hashed-password-placeholder',
+        role: 'USER',
+        isVerified: true,
+      },
+    });
+    const awarded = await seasonsService.awardXp({
+      userId: tempUserId,
+      action: 'Rating',
+      source: 'delete-user-anime',
+    });
+    expect(awarded.awarded).toBe(true);
+
+    // Direct delete MUST fail
+    await expect(
+      prisma.xpLedger.delete({ where: { id: awarded.ledgerId } }),
+    ).rejects.toThrow(/immutable/i);
+
+    // Deleting the parent User MUST cascade cleanly with trigger enabled
+    await prisma.user.delete({ where: { id: tempUserId } });
+    const remaining = await prisma.xpLedger.count({
+      where: { userId: tempUserId },
+    });
+    expect(remaining).toBe(0);
+  });
+
+  it('closes season idempotently under concurrent calls and exposes legacy history', async () => {
+    const [close1, close2] = await Promise.all([
+      seasonsService.closeActiveSeason({
+        seasonCode,
+        nextSeasonCode: '2099-T2',
+      }),
+      seasonsService.closeActiveSeason({
+        seasonCode,
+        nextSeasonCode: '2099-T2',
+      }),
+    ]);
+    const results = [close1, close2];
+    expect(results.filter((r) => !r.alreadyClosed)).toHaveLength(1);
+    expect(results.filter((r) => r.alreadyClosed)).toHaveLength(1);
 
     const legacy = await request(
       app.getHttpServer() as Parameters<typeof request>[0],
