@@ -1,3 +1,16 @@
+# [1.87.0](https://github.com/iarley0/animesice/compare/back-v1.86.0...back-v1.87.0) (2026-12-24)
+
+
+### Bug Fixes
+
+* **notifications:** keep global type chips, serialize episode dedupe, and restore focus ([3c5be3a](https://github.com/iarley0/animesice/commit/3c5be3ae14f816258922f62c90af508ccc4084c2))
+* **notifications:** resolve eslint errors in service and spec ([d8711e5](https://github.com/iarley0/animesice/commit/d8711e54e694d2b4f3dd01be9063dff2deb0396f))
+
+
+### Features
+
+* **notifications:** add type grouping, safe deep-links, confirmation dialog, and episode dedupe ([582910f](https://github.com/iarley0/animesice/commit/582910fd4f592601061fcca9cf752ef821344a56))
+
 # [1.86.0](https://github.com/iarley0/animesice/compare/back-v1.85.0...back-v1.86.0) (2026-12-24)
 
 
