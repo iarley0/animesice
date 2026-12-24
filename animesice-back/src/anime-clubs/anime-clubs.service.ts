@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -14,6 +15,8 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class AnimeClubsService {
+  private readonly logger = new Logger(AnimeClubsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly rooms: RoomService,
@@ -202,32 +205,68 @@ export class AnimeClubsService {
       take: 25,
       orderBy: { nextMeetingAt: 'asc' },
     });
+    let created = 0;
     for (const club of due) {
       const scheduledAt = club.nextMeetingAt;
-      const room = await this.rooms.createRoom(club.ownerId, {
-        animeSlug: club.animeSlug,
-        episodeNumber: club.nextEpisodeNumber,
-        isPublic: true,
-        scheduledAt: scheduledAt.toISOString(),
-      } satisfies CreateRoomDto);
-      await this.prisma.$transaction([
-        this.prisma.animeClubSession.create({
-          data: {
-            clubId: club.id,
-            roomId: room.id,
-            episodeNumber: club.nextEpisodeNumber,
-            scheduledAt,
-          },
-        }),
-        this.prisma.animeClub.update({
-          where: { id: club.id },
-          data: {
-            nextEpisodeNumber: { increment: 1 },
-            nextMeetingAt: new Date(club.nextMeetingAt.getTime() + WEEK_MS),
-          },
-        }),
-      ]);
+      let room: { id: string } | null = null;
+      try {
+        room = await this.rooms.createRoom(club.ownerId, {
+          animeSlug: club.animeSlug,
+          episodeNumber: club.nextEpisodeNumber,
+          isPublic: true,
+          scheduledAt: scheduledAt.toISOString(),
+        } satisfies CreateRoomDto);
+        const createdRoom = room;
+        await this.prisma.$transaction(async (tx) => {
+          const updated = await tx.animeClub.updateMany({
+            where: {
+              id: club.id,
+              nextEpisodeNumber: club.nextEpisodeNumber,
+              nextMeetingAt: scheduledAt,
+            },
+            data: {
+              nextEpisodeNumber: { increment: 1 },
+              nextMeetingAt: new Date(scheduledAt.getTime() + WEEK_MS),
+            },
+          });
+          if (updated.count === 0) {
+            throw new ConflictException(
+              'Sessão do clube já criada por outra execução.',
+            );
+          }
+          await tx.animeClubSession.create({
+            data: {
+              clubId: club.id,
+              roomId: createdRoom.id,
+              episodeNumber: club.nextEpisodeNumber,
+              scheduledAt,
+            },
+          });
+        });
+        created += 1;
+      } catch (error) {
+        if (room) {
+          await this.prisma.room
+            .delete({ where: { id: room.id } })
+            .catch(() => undefined);
+        }
+        const isRaceConflict =
+          error instanceof ConflictException ||
+          (error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === 'P2002');
+        if (isRaceConflict) {
+          this.logger.warn(
+            `Sessão concorrente ignorada para o clube ${club.id} (ep ${club.nextEpisodeNumber}).`,
+          );
+          continue;
+        }
+        this.logger.error(
+          `Falha ao criar sala agendada para o clube ${club.id} (ep ${club.nextEpisodeNumber}): ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
     }
-    return due.length;
+    return created;
   }
 }

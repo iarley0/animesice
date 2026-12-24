@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "@/runtime/link";
 import { api } from "@/lib/api";
+import { sanitizeCampaignHref } from "@/lib/campaign-href";
 
 export function SeasonalCampaignCard() {
   const [campaign, setCampaign] = useState<Awaited<ReturnType<typeof api.getCurrentSeasonalEvent>>["campaign"] | null>(null);
@@ -15,10 +16,11 @@ export function SeasonalCampaignCard() {
     return () => { active = false; };
   }, []);
 
-  if (!campaign?.enabled || !campaign.href || !campaign.title) return null;
+  const safeHref = sanitizeCampaignHref(campaign?.href);
+  if (!campaign?.enabled || !safeHref || !campaign.title) return null;
   return (
     <Link
-      href={campaign.href}
+      href={safeHref}
       aria-label={`${campaign.title}: ${campaign.ctaLabel}`}
       className="flex min-h-11 items-center justify-between gap-4 border-l-2 border-blood/60 bg-panel/60 px-4 py-4 text-snow transition-colors hover:bg-blood/10 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blood"
     >

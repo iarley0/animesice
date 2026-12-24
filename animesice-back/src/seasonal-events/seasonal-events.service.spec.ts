@@ -1,6 +1,8 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import {
   getSeasonalEventKey,
+  sanitizeCampaignHref,
   SeasonalEventsService,
 } from '@/seasonal-events/seasonal-events.service';
 
@@ -80,5 +82,85 @@ describe('SeasonalEventsService', () => {
       ConflictException,
     );
     expect(prisma.seasonalEventVote.create).not.toHaveBeenCalled();
+  });
+
+  it('resolves all four seasonal event keys', () => {
+    expect(getSeasonalEventKey(new Date('2026-04-01T00:00:00Z'))).toEqual({
+      season: 'outono',
+      eventKey: '2026-outono',
+    });
+    expect(getSeasonalEventKey(new Date('2026-07-01T00:00:00Z'))).toEqual({
+      season: 'inverno',
+      eventKey: '2026-inverno',
+    });
+    expect(getSeasonalEventKey(new Date('2026-10-01T00:00:00Z'))).toEqual({
+      season: 'primavera',
+      eventKey: '2026-primavera',
+    });
+  });
+
+  it('validates campaign href strictly', () => {
+    expect(sanitizeCampaignHref('/eventos/verao')).toBe('/eventos/verao');
+    expect(sanitizeCampaignHref('https://animesice.com/evento')).toBe(
+      'https://animesice.com/evento',
+    );
+    expect(sanitizeCampaignHref('//evil.com/phish')).toBe('');
+    expect(sanitizeCampaignHref('/\\evil.com')).toBe('');
+    expect(sanitizeCampaignHref('http://insecure.example')).toBe('');
+    expect(sanitizeCampaignHref('javascript:alert(1)')).toBe('');
+    expect(
+      sanitizeCampaignHref('data:text/html,<script>alert(1)</script>'),
+    ).toBe('');
+    expect(sanitizeCampaignHref('not a valid url')).toBe('');
+    expect(sanitizeCampaignHref('/bad\npath')).toBe('');
+    expect(sanitizeCampaignHref(null)).toBe('');
+  });
+
+  it('sanitizes campaign.href in getCurrent and handles anonymous user and empty config', async () => {
+    prisma.gachaConfig.findUnique.mockResolvedValueOnce({
+      value: {
+        ...config,
+        campaign: {
+          enabled: true,
+          title: 'Campanha',
+          description: 'Desc',
+          ctaLabel: 'Ver',
+          href: 'javascript:alert(1)',
+          animeSlug: 'anime-1',
+        },
+      },
+    });
+    const res = await service.getCurrent();
+    expect(res.campaign.href).toBe('');
+    expect(res.campaign.enabled).toBe(true);
+
+    prisma.gachaConfig.findUnique.mockResolvedValueOnce(null);
+    const empty = await service.getCurrent();
+    expect(empty.featuredLists).toEqual([]);
+    expect(empty.categories).toEqual([]);
+    expect(empty.availableCosmetics).toEqual([]);
+    expect(empty.theme).toBe('torii-night');
+  });
+
+  it('persists vote, unlocks cosmetics, and maps P2002 race conflicts', async () => {
+    prisma.seasonalEventVote.create.mockResolvedValueOnce({});
+    const res = await service.vote('user-1', 'melhor', 'a');
+    expect(prisma.seasonalEventVote.create).toHaveBeenCalled();
+    expect(prisma.seasonalCosmeticUnlock.createMany).toHaveBeenCalled();
+    expect(prisma.user.updateMany).toHaveBeenCalled();
+    expect(res.eventKey).toBeDefined();
+
+    prisma.seasonalEventVote.create.mockRejectedValueOnce(
+      new Prisma.PrismaClientKnownRequestError('dup', {
+        code: 'P2002',
+        clientVersion: 'test',
+      }),
+    );
+    await expect(service.vote('user-1', 'melhor', 'a')).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+
+    prisma.seasonalEventVote.create.mockRejectedValueOnce(new Error('boom'));
+    await expect(service.vote('user-1', 'melhor', 'a')).rejects.toThrow('boom');
   });
 });

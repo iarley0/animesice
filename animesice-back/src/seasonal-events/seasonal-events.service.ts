@@ -16,6 +16,30 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return false;
+}
+
+export function sanitizeCampaignHref(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  const trimmed = value.trim();
+  if (!trimmed || hasControlChar(trimmed)) return '';
+  if (trimmed.startsWith('/')) {
+    if (trimmed.startsWith('//') || trimmed.startsWith('/\\')) return '';
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' ? trimmed : '';
+  } catch {
+    return '';
+  }
+}
+
 export function getSeasonalEventKey(now: Date): {
   season: Season;
   eventKey: string;
@@ -155,8 +179,7 @@ export class SeasonalEventsService {
           typeof seasonCampaign.ctaLabel === 'string'
             ? seasonCampaign.ctaLabel
             : '',
-        href:
-          typeof seasonCampaign.href === 'string' ? seasonCampaign.href : '',
+        href: sanitizeCampaignHref(seasonCampaign.href),
         animeSlug:
           typeof seasonCampaign.animeSlug === 'string'
             ? seasonCampaign.animeSlug
