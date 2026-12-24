@@ -22,7 +22,8 @@ RUN cd animesice && apt-get update && apt-get install -y --no-install-recommends
 FROM node:22-bookworm-slim AS server-builder
 WORKDIR /app/animesice-back
 COPY animesice-back/package.json animesice-back/package-lock.json animesice-back/.npmrc ./
-RUN npm ci --legacy-peer-deps
+COPY animesice-back/vendor/catalog-search-rs/packages/napi ./vendor/catalog-search-rs/packages/napi
+RUN npm ci --ignore-scripts
 COPY animesice-back ./
 COPY src/shared /app/src/shared
 RUN npx prisma generate && npm run build
