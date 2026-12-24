@@ -7,6 +7,10 @@ FROM node:22-slim AS deps
 COPY --from=oven/bun:1.4.5-slim /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
 COPY package.json bun.lock ./
+COPY animesice/package.json ./animesice/package.json
+COPY animesice-back/package.json ./animesice-back/package.json
+COPY animesice-back/vendor/catalog-search-rs/packages/napi ./animesice-back/vendor/catalog-search-rs/packages/napi
+COPY animesice-back/scripts/semantic-release-npm ./animesice-back/scripts/semantic-release-npm
 RUN bun install --frozen-lockfile
 
 ############################
@@ -16,7 +20,9 @@ FROM node:22-slim AS assets
 COPY --from=oven/bun:1.4.5-slim /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+COPY --from=deps /app/animesice/node_modules ./animesice/node_modules
+COPY animesice ./animesice
+COPY src/shared ./src/shared
 
 # Variáveis públicas injetadas no bundle (aceita PUBLIC_* e fallback legado NEXT_PUBLIC_*).
 ARG PUBLIC_API_URL
@@ -42,7 +48,7 @@ ENV INCLUDE_LOCAL_API=${INCLUDE_LOCAL_API:-0}
 ARG EPISODE_FAST_SHELL_ENABLED
 ENV EPISODE_FAST_SHELL_ENABLED=${EPISODE_FAST_SHELL_ENABLED:-false}
 
-RUN bun run typecheck && bun run bundle && bun run check:chunk-recovery
+RUN cd animesice && bun run typecheck && bun run bundle && bun run check:chunk-recovery
 
 ############################
 # builder — compila o binário nativo RustJX
@@ -50,9 +56,11 @@ RUN bun run typecheck && bun run bundle && bun run check:chunk-recovery
 FROM rust:1-bookworm AS builder
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
-COPY server ./server
-COPY --from=assets /app/dist ./dist
-RUN cargo build --release --locked
+COPY animesice/Cargo.toml ./animesice/Cargo.toml
+COPY animesice/server ./animesice/server
+COPY animesice-back/scraper-rust ./animesice-back/scraper-rust
+COPY --from=assets /app/animesice/dist ./animesice/dist
+RUN cargo build --release --locked -p animesice
 
 ############################
 # runner — runtime mínimo sem Node.js, Bun ou Cargo
@@ -71,8 +79,8 @@ ENV PORT=3000
 ENV RUST_LOG=info
 
 COPY --from=builder --chown=animesice:animesice /app/target/release/animesice ./animesice
-COPY --from=assets --chown=animesice:animesice /app/dist/chunks ./dist/chunks
-COPY --from=assets --chown=animesice:animesice /app/public ./public
+COPY --from=assets --chown=animesice:animesice /app/animesice/dist/chunks ./dist/chunks
+COPY --from=assets --chown=animesice:animesice /app/animesice/public ./public
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["./animesice", "--healthcheck"]
 

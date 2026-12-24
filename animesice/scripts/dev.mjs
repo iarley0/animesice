@@ -63,7 +63,7 @@ function buildAndStart() {
       buildAndStart();
       return;
     }
-    const bin = resolve("target/debug/animesice");
+    const bin = resolve("../target/debug/animesice");
     serverProcess = spawn(bin, [], { stdio: "inherit", env });
     serverProcess.on("exit", (code, signal) => {
       if (!shuttingDown && signal !== "SIGTERM" && code !== 0) {

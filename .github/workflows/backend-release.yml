@@ -72,7 +72,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           before="$(git tag --list 'back-v*' | LC_ALL=C sort)"
-          npm run release
+          bun run release
           git fetch --tags
           after="$(git tag --list 'back-v*' | LC_ALL=C sort)"
           tag="$(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | sort -V | tail -n 1)"

@@ -26,14 +26,21 @@ services:
       NODE_ENV: production
       PORT: 3000
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-animesice_test}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?JWT_ACCESS_SECRET must be set}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?JWT_REFRESH_SECRET must be set}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:?TURNSTILE_SECRET must be set}
     ports:
       - "3000:3000"
+    command:
+      - sh
+      - -c
+      - cd /app/animesice-back && ./node_modules/.bin/prisma migrate deploy && exec node dist/animesice-back/src/main.js
 
   web:
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["/app/bin/animesice"]
+      target: web-runtime
     depends_on:
       - api
     environment:

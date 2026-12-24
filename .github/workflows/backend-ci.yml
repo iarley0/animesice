@@ -6,6 +6,12 @@ on:
     branches: [main]
     paths:
       - 'animesice-back/**'
+      - 'animesice/**'
+      - 'src/shared/**'
+      - 'package.json'
+      - 'bun.lock'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - '.github/workflows/backend-ci.yml'
       - '.github/workflows/backend-release.yml'
       - '.github/actions/node-setup/**'
@@ -14,6 +20,12 @@ on:
     branches: [main]
     paths:
       - 'animesice-back/**'
+      - 'animesice/**'
+      - 'src/shared/**'
+      - 'package.json'
+      - 'bun.lock'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
       - '.github/workflows/backend-ci.yml'
       - '.github/workflows/backend-release.yml'
       - '.github/actions/node-setup/**'
@@ -43,11 +55,11 @@ jobs:
         with:
           working-directory: animesice-back
       - name: Lint
-        run: npm run lint
+        run: bun run lint
       - name: Check formatting
-        run: npx prettier --check "src/**/*.ts" "test/**/*.ts"
+        run: bun x prettier --check "src/**/*.ts" "test/**/*.ts"
       - name: Typecheck
-        run: npx tsc --noEmit -p tsconfig.json
+        run: bun run tsc --noEmit -p tsconfig.json
 
   unit-tests:
     name: Unit tests
@@ -65,7 +77,7 @@ jobs:
         with:
           working-directory: animesice-back
       - name: Run unit tests with coverage
-        run: node node_modules/dotenv-cli/cli.js -e .env.test -- npm run test:unit -- --coverage --detectOpenHandles --forceExit
+        run: bun run dotenv run -f .env.test -- bun run test:unit --coverage --detectOpenHandles --forceExit
       - name: Upload coverage artifact
         uses: actions/upload-artifact@v7
         with:
@@ -107,12 +119,12 @@ jobs:
         working-directory: animesice-back/scraper-rust
         run: cargo build --locked --bin anime-reconciler
       - name: Apply migrations to test database
-        run: node node_modules/dotenv-cli/cli.js -e .env.test -- npx prisma migrate deploy
+        run: bun run dotenv run -f .env.test -- bun x prisma migrate deploy
       - name: Run E2E tests
         env:
           NODE_OPTIONS: --experimental-vm-modules
-          WT_RECONCILER_BIN: ${{ github.workspace }}/animesice-back/scraper-rust/target/debug/anime-reconciler
-        run: node node_modules/dotenv-cli/cli.js -e .env.test -- npx jest --config ./test/jest-e2e.json --runInBand --forceExit
+          WT_RECONCILER_BIN: ${{ github.workspace }}/target/debug/anime-reconciler
+        run: bun run dotenv run -f .env.test -- bun x jest --config ./test/jest-e2e.json --runInBand --forceExit
 
   build:
     name: Build (compile)
@@ -130,7 +142,7 @@ jobs:
         with:
           working-directory: animesice-back
       - name: Build
-        run: npm run build
+        run: bun run build
 
   rust-reconciler:
     name: Rust reconciler & binaries

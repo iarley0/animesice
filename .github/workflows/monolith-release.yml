@@ -27,7 +27,7 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Check backend & frontend builds
         run: |
-          cd animesice-back && npx prisma generate && npm run build
+          cd animesice-back && bun x prisma generate && bun run build
           cd ../animesice && bun run typecheck && bun run bundle
 
   docker:

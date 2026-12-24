@@ -5,10 +5,24 @@ on:
     branches: [main]
     paths:
       - 'animesice/**'
+      - 'animesice-back/**'
+      - 'src/shared/**'
+      - 'package.json'
+      - 'bun.lock'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/actions/node-setup/**'
       - '.github/workflows/frontend-ci.yml'
   pull_request:
     paths:
       - 'animesice/**'
+      - 'animesice-back/**'
+      - 'src/shared/**'
+      - 'package.json'
+      - 'bun.lock'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/actions/node-setup/**'
       - '.github/workflows/frontend-ci.yml'
 
 concurrency:
@@ -35,7 +49,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('animesice/bun.lock') }}
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
       - run: bun install --frozen-lockfile
       - run: bun run typecheck
@@ -70,10 +84,11 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('animesice/bun.lock') }}
+          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
           restore-keys: ${{ runner.os }}-bun-
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
+      - run: cargo build --release --locked -p animesice --manifest-path ../Cargo.toml
       - run: bun run test:e2e -- e2e/s5-import-calendar-random.spec.ts
         env:
           CI: "true"
