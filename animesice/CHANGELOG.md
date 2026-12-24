@@ -1,3 +1,15 @@
+# [1.40.0](https://github.com/iarley0/animesice/compare/front-v1.39.0...front-v1.40.0) (2026-12-24)
+
+### Bug Fixes
+
+* **seasons:** align legacy badge contract, home banner contrast and add tests ([e465f57](https://github.com/iarley0/animesice/commit/e465f576a0ad974d47da1054ed8facce2a9b2d41))
+* **seasons:** map actual PR [#20](https://github.com/iarley0/animesice/issues/20) cosmeticFrame and cosmeticStyle keys ([334a105](https://github.com/iarley0/animesice/commit/334a105eb3fb3de1861c8f6ac391d1a5b0afe52f))
+* **seasons:** mount badges on /me, localize XP rules and add banner gutters ([95fcbc9](https://github.com/iarley0/animesice/commit/95fcbc986032a12c1c10a75b7bafc21472e49f32))
+
+### Features
+
+* **seasons:** add seasonal highlight, profile badges and XP rules UI (Sprint 4B) ([26e5dd0](https://github.com/iarley0/animesice/commit/26e5dd0393bb230f36dc4c72c14bd54b56bdfe02))
+
 # [1.39.0](https://github.com/iarley0/animesice/compare/front-v1.38.0...front-v1.39.0) (2026-12-24)
 
 ### Bug Fixes
