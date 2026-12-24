@@ -355,4 +355,241 @@ describe('ImportService', () => {
     expect(result.imported).toBe(1);
     expect(result.items.imported[0]?.animeId).toBe('a-title-fallback');
   });
+
+  it('handles importFromFile for MAL XML, valid/invalid AniList JSON, and missing listSlug', async () => {
+    const prisma = makePrisma();
+    prisma.anime.findMany.mockResolvedValue([]);
+    const svc = new ImportService(prisma as unknown as PrismaService);
+
+    await expect(
+      svc.importFromFile(
+        'u1',
+        'mal',
+        'community-list',
+        undefined,
+        Buffer.from('<anime/>'),
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      svc.importFromFile(
+        'u1',
+        'anilist',
+        'favorites',
+        undefined,
+        Buffer.from('{bad-json'),
+      ),
+    ).rejects.toThrow(BadRequestException);
+
+    const malRes = await svc.importFromFile(
+      'u1',
+      'mal',
+      'favorites',
+      undefined,
+      Buffer.from(
+        '<myanimelist><anime><series_animedb_id>7</series_animedb_id><series_title>Test</series_title></anime></myanimelist>',
+      ),
+    );
+    expect(malRes.notFound).toBe(1);
+
+    const aniRes = await svc.importFromFile(
+      'u1',
+      'anilist',
+      'favorites',
+      undefined,
+      Buffer.from(JSON.stringify([{ media: { id: 42, title: 'Flat Title' } }])),
+    );
+    expect(aniRes.notFound).toBe(1);
+  });
+
+  it('validates missing source inputs and imports into owned/collaborative community-list', async () => {
+    const prisma = makePrisma();
+    const svc = new ImportService(prisma as unknown as PrismaService);
+
+    await expect(
+      svc.importFromRequest('u1', { source: 'mal', destination: 'favorites' }),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(
+      svc.importFromRequest('u1', {
+        source: 'anilist',
+        destination: 'favorites',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    prisma.communityList.findUnique.mockResolvedValue(null);
+    await expect(
+      svc.importFromRequest('u1', {
+        source: 'anilist',
+        destination: 'community-list',
+        listSlug: 'missing',
+        payload: { entries: [] },
+      }),
+    ).rejects.toThrow();
+
+    prisma.communityList.findUnique.mockResolvedValue({
+      id: 'l1',
+      ownerId: 'u1',
+      isCollaborative: false,
+      collaborators: [],
+    });
+    prisma.anime.findMany.mockResolvedValueOnce([
+      {
+        id: 'a1',
+        slug: 'one-piece',
+        title: 'One Piece',
+        malId: 21,
+        anilistId: 21,
+        year: 1999,
+        format: 'TV',
+        episodeCount: 1000,
+        studios: [],
+        alternativeTitles: [],
+        japaneseTitle: null,
+        externalIds: [{ provider: 'ANILIST', externalId: '21' }],
+      },
+      {
+        id: 'a2',
+        slug: 'naruto',
+        title: 'Naruto',
+        malId: 20,
+        anilistId: 20,
+        year: 2002,
+        format: 'TV',
+        episodeCount: 220,
+        studios: [],
+        alternativeTitles: [],
+        japaneseTitle: null,
+        externalIds: [{ provider: 'MAL', externalId: '20' }],
+      },
+    ]);
+    prisma.communityListItem.findMany.mockResolvedValue([{ animeId: 'a2' }]);
+
+    const res = await svc.importFromRequest('u1', {
+      source: 'anilist',
+      destination: 'community-list',
+      listSlug: 'my-list',
+      payload: {
+        entries: [
+          { media: { id: 21, title: { romaji: 'One Piece' } } },
+          { media: { id: 20, title: { romaji: 'Naruto' } } },
+        ],
+      },
+    });
+    expect(res.imported).toBe(1);
+    expect(res.alreadyExisting).toBe(1);
+    expect(prisma.communityListItem.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('covers parser edge cases for malformed MAL XML, AniList JSON, and MAL public JSON', () => {
+    expect(parseMalXml('<empty/>').invalid).toHaveLength(1);
+    expect(parseAnilistJson('not-an-object').invalid).toHaveLength(1);
+    expect(parseAnilistJson(['bad-item']).invalid).toHaveLength(1);
+    expect(parseMalPublicJson({ notList: true }).invalid).toHaveLength(1);
+    expect(
+      parseMalPublicJson(['bad-item', { anime_id: 0, anime_title: '' }])
+        .invalid,
+    ).toHaveLength(2);
+  });
+
+  it('handles public username fetches for AniList and MAL (load.json + API v2)', async () => {
+    const prisma = makePrisma();
+    prisma.anime.findMany.mockResolvedValue([]);
+    const svc = new ImportService(prisma as unknown as PrismaService);
+    const origFetch = global.fetch;
+    const origClientId = process.env.MAL_CLIENT_ID;
+
+    try {
+      // AniList ok
+      global.fetch = jest.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          data: {
+            MediaListCollection: {
+              lists: [
+                { entries: [{ media: { id: 1, title: { romaji: 'A' } } }] },
+              ],
+            },
+          },
+        }),
+      });
+      const aniOk = await svc.importFromRequest('u1', {
+        source: 'anilist',
+        destination: 'favorites',
+        username: 'tester',
+      });
+      expect(aniOk.notFound).toBe(1);
+
+      // AniList fail
+      global.fetch = jest.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+      });
+      await expect(
+        svc.importFromRequest('u1', {
+          source: 'anilist',
+          destination: 'favorites',
+          username: 'tester',
+        }),
+      ).rejects.toThrow(BadRequestException);
+
+      // MAL load.json
+      delete process.env.MAL_CLIENT_ID;
+      global.fetch = jest.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => [
+          {
+            anime_id: 5,
+            anime_title: 'Test Show',
+            anime_media_type_string: 'TV',
+            status: 1,
+          },
+        ],
+      });
+      const malLoad = await svc.importFromRequest('u1', {
+        source: 'mal',
+        destination: 'favorites',
+        username: 'tester',
+      });
+      expect(malLoad.notFound).toBe(1);
+
+      // MAL v2 with paging
+      process.env.MAL_CLIENT_ID = 'client-123';
+      global.fetch = jest
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                node: { id: 1, title: 'One' },
+                list_status: { status: 'watching' },
+              },
+            ],
+            paging: { next: 'https://api.myanimelist.net/v2/next' },
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                node: { id: 2, title: 'Two' },
+                list_status: { status: 'completed' },
+              },
+            ],
+          }),
+        });
+      const malV2 = await svc.importFromRequest('u1', {
+        source: 'mal',
+        destination: 'favorites',
+        username: 'tester',
+      });
+      expect(malV2.notFound).toBe(2);
+    } finally {
+      global.fetch = origFetch;
+      if (origClientId === undefined) delete process.env.MAL_CLIENT_ID;
+      else process.env.MAL_CLIENT_ID = origClientId;
+    }
+  });
 });

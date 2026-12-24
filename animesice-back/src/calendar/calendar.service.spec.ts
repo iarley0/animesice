@@ -110,4 +110,85 @@ describe('CalendarService', () => {
       BadRequestException,
     );
   });
+
+  it('returns empty days when user has no favorites or lists', async () => {
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue(null) },
+      favorite: { findMany: jest.fn().mockResolvedValue([]) },
+      communityListItem: { findMany: jest.fn().mockResolvedValue([]) },
+      animeSchedule: { findMany: jest.fn() },
+    };
+    const svc = new CalendarService(prisma as unknown as PrismaService);
+    const res = await svc.getMyCalendar('u1');
+    expect(res.total).toBe(0);
+    expect(prisma.animeSchedule.findMany).not.toHaveBeenCalled();
+  });
+
+  it('handles null and invalid times in convertWeeklySlot and sorting', async () => {
+    expect(convertWeeklySlot(2, null, 'America/Sao_Paulo', 'UTC')).toEqual({
+      dayOfWeek: 2,
+      time: null,
+    });
+    expect(convertWeeklySlot(2, '99:99', 'America/Sao_Paulo', 'UTC')).toEqual({
+      dayOfWeek: 2,
+      time: '99:99',
+    });
+
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue({ timezone: 'bad/tz' }) },
+      favorite: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { animeId: 'a1' },
+            { animeId: 'a2' },
+            { animeId: 'a3' },
+          ]),
+      },
+      communityListItem: { findMany: jest.fn().mockResolvedValue([]) },
+      animeSchedule: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            animeId: 'a1',
+            dayOfWeek: 0,
+            time: null,
+            anime: {
+              id: 'a1',
+              slug: 's1',
+              title: 'B',
+              coverImage: null,
+              status: 'LANCAMENTO',
+            },
+          },
+          {
+            animeId: 'a2',
+            dayOfWeek: 0,
+            time: null,
+            anime: {
+              id: 'a2',
+              slug: 's2',
+              title: 'A',
+              coverImage: null,
+              status: 'LANCAMENTO',
+            },
+          },
+          {
+            animeId: 'a3',
+            dayOfWeek: 0,
+            time: '12:00',
+            anime: {
+              id: 'a3',
+              slug: 's3',
+              title: 'C',
+              coverImage: null,
+              status: 'LANCAMENTO',
+            },
+          },
+        ]),
+      },
+    };
+    const svc = new CalendarService(prisma as unknown as PrismaService);
+    const res = await svc.getMyCalendar('u1');
+    expect(res.days[0]?.map((i) => i.title)).toEqual(['C', 'A', 'B']);
+  });
 });
