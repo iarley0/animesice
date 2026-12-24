@@ -1,3 +1,33 @@
+# [1.88.0](https://github.com/iarley0/animesice/compare/back-v1.87.0...back-v1.88.0) (2026-12-24)
+
+
+### Bug Fixes
+
+* **api:** close PR [#22](https://github.com/iarley0/animesice/issues/22) QA blockers for title fallback, timezone null, listMode auth, MAL paging host, and calendar DST ([59bb8ff](https://github.com/iarley0/animesice/commit/59bb8ffe920d9ed315b3368056aab0afd7382c83))
+* **api:** resolve strict indexed access, MAL shapes/pagination, reconciler bounds, and list privacy ([3e85702](https://github.com/iarley0/animesice/commit/3e85702f651a7f88f7cd343ba928f93787ef97ff))
+* **api:** strip punctuation in title fallback with deterministic lookup and add Sprint 5A E2E spec ([6c5dd37](https://github.com/iarley0/animesice/commit/6c5dd37aef83d23ed8aad59525fe53145faa38cf))
+* **room:** set startedAt on all LIVE transitions and normalize scheduledAt ([fac1fc6](https://github.com/iarley0/animesice/commit/fac1fc628ff9e71aaf98da710f07d5c439293c04))
+* **seasons:** align legacy badge contract, home banner contrast and add tests ([e465f57](https://github.com/iarley0/animesice/commit/e465f576a0ad974d47da1054ed8facce2a9b2d41))
+* **seasons:** allow User cascade delete with immutable XpLedger trigger ([8c2f36e](https://github.com/iarley0/animesice/commit/8c2f36e1ad37ed02d018768669903a4d57a8dfb7))
+* **seasons:** map actual PR [#20](https://github.com/iarley0/animesice/issues/20) cosmeticFrame and cosmeticStyle keys ([334a105](https://github.com/iarley0/animesice/commit/334a105eb3fb3de1861c8f6ac391d1a5b0afe52f))
+* **seasons:** mount badges on /me, localize XP rules and add banner gutters ([95fcbc9](https://github.com/iarley0/animesice/commit/95fcbc986032a12c1c10a75b7bafc21472e49f32))
+* **seasons:** move W2G XP award to endRoom and fix CI unit gates ([51f89f2](https://github.com/iarley0/animesice/commit/51f89f20998f11f7b6ba89d40ec5014e9ef3b3ca))
+* **seasons:** track Room.startedAt for W2G XP and expand unit coverage ([f16a018](https://github.com/iarley0/animesice/commit/f16a0181d27d81dc2930cd89b06135820f67b0b2))
+* **server,ui:** remove stale /aleatorio redirect test and polish a11y ([b528d92](https://github.com/iarley0/animesice/commit/b528d9289c926ace2dfdf65a51e6462b2073c5eb))
+* **ui,e2e:** stop /aleatorio SSR redirect and fix Sprint 5B Playwright fixtures ([6dd2e4d](https://github.com/iarley0/animesice/commit/6dd2e4d7f33163f752f7c715afdc5458854307c5))
+* **ui:** address PR [#23](https://github.com/iarley0/animesice/issues/23) review blockers and add Sprint 5B e2e spec ([87f3451](https://github.com/iarley0/animesice/commit/87f3451676a453ee97f645641b73826134b8ec5a))
+
+
+### Features
+
+* **api:** add MAL/AniList import, personalized calendar, and random filters (Sprint 5A) ([accd354](https://github.com/iarley0/animesice/commit/accd3547ae8d6e62da4653da3617f6a96d259a34))
+* **seasons:** add seasonal highlight, profile badges and XP rules UI (Sprint 4B) ([26e5dd0](https://github.com/iarley0/animesice/commit/26e5dd0393bb230f36dc4c72c14bd54b56bdfe02))
+* **seasons:** add W2G session XP, ledger immutability, and concurrency locks ([a063acf](https://github.com/iarley0/animesice/commit/a063acf39a820ff1743f3918a379ce5d080f895f))
+* **seasons:** add XP anti-cheat ledger, seasons and legacy badges ([a1da8fc](https://github.com/iarley0/animesice/commit/a1da8fcb968dae1f9276d23476269ab9a471eb8f))
+* **seasons:** wire CommunityList, list likes, and approved request XP ([5f718c9](https://github.com/iarley0/animesice/commit/5f718c9eabb64edcf1e2ad6b4a4746e0161067fb))
+* **seasons:** wire Rating and AnimeRequestVote callers and verify E2E ([a06c652](https://github.com/iarley0/animesice/commit/a06c65281ddc747c924a8682a43e5c577f98d50e))
+* **ui:** add random filters, personal calendar, and MAL/AniList import (Sprint 5B) ([d80da2d](https://github.com/iarley0/animesice/commit/d80da2dd159288e1934df1088c57abfa9099df2b))
+
 # [1.87.0](https://github.com/iarley0/animesice/compare/back-v1.86.0...back-v1.87.0) (2026-12-24)
 
 
