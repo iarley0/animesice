@@ -11,7 +11,8 @@ WORKDIR /app
 COPY --from=web-deps /app/animesice/node_modules ./animesice/node_modules
 COPY animesice ./animesice
 COPY src/shared ./src/shared
-COPY Cargo.toml ./
+COPY Cargo.toml Cargo.lock ./
+COPY animesice-back/scraper-rust ./animesice-back/scraper-rust
 RUN cd animesice && apt-get update && apt-get install -y --no-install-recommends curl unzip && \
     curl -fsSL https://bun.sh/install | bash && \
     export PATH="/root/.bun/bin:$PATH" && \
