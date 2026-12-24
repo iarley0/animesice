@@ -23,10 +23,12 @@ jobs:
           components: rustfmt, clippy
       - name: Check Cargo formatting
         run: cargo fmt --check
+      - name: Install workspace dependencies
+        run: bun install --frozen-lockfile
       - name: Check backend & frontend builds
         run: |
-          cd animesice-back && npm ci && npx prisma generate && npm run build
-          cd ../animesice && bun install --frozen-lockfile && bun run typecheck && bun run bundle
+          cd animesice-back && npx prisma generate && npm run build
+          cd ../animesice && bun run typecheck && bun run bundle
 
   docker:
     needs: verify
