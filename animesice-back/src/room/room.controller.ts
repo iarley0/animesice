@@ -329,12 +329,14 @@ export class RoomController {
     @Req() req: AuthenticatedRequest,
     @Param('slug') slug: string,
     @Body() dto: SaveRoomProgressDto,
+    @Query('invite') invite?: string,
   ) {
     return this.roomService.saveProgress(
       req.user.id,
       slug,
       dto.episodeNumber,
       dto.progressSec,
+      { inviteToken: invite },
     );
   }
 

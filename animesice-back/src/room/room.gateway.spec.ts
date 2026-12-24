@@ -1185,4 +1185,88 @@ describe('RoomGateway', () => {
     await gateway.handleJoinRoom(socket, { slug: 'abc' });
     expect(socket.join).toHaveBeenCalledWith('room:r1');
   });
+
+  it('permite playerSync e episodeEnded de não-host quando controlLocked é false', async () => {
+    const guestSocket = makeSocket({ rooms: new Set(['room:r1']) });
+    (gateway as any).userMap.set(guestSocket.id, 'guest-1');
+    addParticipant(
+      'r1',
+      makeParticipant({
+        socketId: guestSocket.id,
+        userId: 'guest-1',
+        isHost: false,
+      }),
+    );
+    gateway.emitRoomLockChanged({
+      roomId: 'r1',
+      slug: 'abc',
+      controlLocked: false,
+    });
+
+    gateway.handlePlayerSync(guestSocket, {
+      slug: 'abc',
+      currentTime: 30,
+      isPlaying: true,
+      action: 'play',
+    });
+    expect(server.emit).toHaveBeenCalledWith('playerSync', {
+      currentTime: 30,
+      isPlaying: true,
+      origin: 'guest-1',
+    });
+
+    mocks.roomService.advanceQueue.mockResolvedValue({
+      roomId: 'r1',
+      slug: 'abc',
+      animeSlug: 'solo',
+      episodeNumber: 2,
+      queue: [],
+      queueItems: [],
+      advanced: true,
+    });
+    await gateway.handleEpisodeEnded(guestSocket, { slug: 'abc' });
+    expect(mocks.roomService.advanceQueue).toHaveBeenCalledWith(
+      'guest-1',
+      'abc',
+      expect.objectContaining({
+        reason: 'auto-next',
+        allowWhenUnlocked: true,
+      }),
+    );
+  });
+
+  it('hostAction remove fallback filtra apenas itens PENDING', async () => {
+    const hostSocket = makeSocket({ rooms: new Set(['room:r1']) });
+    addParticipant(
+      'r1',
+      makeParticipant({
+        socketId: hostSocket.id,
+        userId: 'host-1',
+        isHost: true,
+      }),
+    );
+    mocks.roomService.getQueueItems.mockResolvedValue([
+      { id: 'q-playing', episodeNumber: 2, status: 'PLAYING' },
+      { id: 'q-pending', episodeNumber: 2, status: 'PENDING' },
+    ]);
+    mocks.roomService.removeQueueItem.mockResolvedValue({
+      roomId: 'r1',
+      slug: 'abc',
+      animeSlug: 'solo',
+      episodeNumber: 2,
+      queue: [],
+      queueItems: [],
+      reason: 'remove',
+    });
+    await gateway.hostAction(hostSocket, {
+      slug: 'abc',
+      action: 'remove',
+      episode: 2,
+    });
+    expect(mocks.roomService.removeQueueItem).toHaveBeenCalledWith(
+      'host-1',
+      'abc',
+      'q-pending',
+    );
+  });
 });

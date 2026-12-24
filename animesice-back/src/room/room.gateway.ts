@@ -9,7 +9,7 @@ import {
   ConnectedSocket,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { RoomStatus } from '@prisma/client';
+import { RoomQueueItemStatus, RoomStatus } from '@prisma/client';
 import { RoomService, getEffectiveHostId } from '@/room/room.service';
 import type {
   HostChangedEvent,
@@ -89,6 +89,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private messageTimestamps = new Map<string, number[]>();
   private lastMessage = new Map<string, { content: string; time: number }>();
   private roomParticipants = new Map<string, Map<string, RoomParticipant>>();
+  private roomControlLocked = new Map<string, boolean>();
   private readonly lastRoomLeave = new WeakMap<Socket, symbol>();
   private playerState = new Map<string, PlayerSyncState>();
 
@@ -192,6 +193,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   emitRoomLockChanged(event: RoomLockChangedEvent) {
+    this.roomControlLocked.set(event.roomId, event.controlLocked);
     this.server?.to(`room:${event.roomId}`).emit('roomLockChanged', event);
   }
 
@@ -349,6 +351,12 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
       });
 
       const queueItems = await this.roomService.getQueueItems(room.id);
+      const controlLocked = room.controlLocked ?? true;
+      this.roomControlLocked.set(room.id, controlLocked);
+      const resumeAtSec =
+        visit && visit.episodeNumber === room.episodeNumber
+          ? visit.progressSec
+          : 0;
 
       client.emit('joinedRoom', {
         roomId: room.id,
@@ -359,9 +367,9 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         hostId: effectiveHostId,
         status: room.status ?? RoomStatus.LIVE,
         scheduledAt: room.scheduledAt ?? null,
-        controlLocked: room.controlLocked ?? true,
+        controlLocked,
         queueItems,
-        resumeAtSec: visit?.progressSec ?? 0,
+        resumeAtSec,
       });
 
       const player = this.playerState.get(room.id);
@@ -480,7 +488,9 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (!membership || !client.rooms.has(`room:${membership.roomId}`)) return;
 
     await this.roomService
-      .saveProgress(userId, data.slug, data.episodeNumber, data.progressSec)
+      .saveProgress(userId, data.slug, data.episodeNumber, data.progressSec, {
+        skipAccessCheck: true,
+      })
       .catch(() => undefined);
   }
 
@@ -492,7 +502,8 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (typeof data?.slug !== 'string') return;
     const member = this.findMembership(client.id, data.slug);
     if (!member || !client.rooms.has(`room:${member.roomId}`)) return;
-    if (!member.participant.isHost) {
+    const isLocked = this.roomControlLocked.get(member.roomId) !== false;
+    if (!member.participant.isHost && isLocked) {
       this.emitPermissionDenied(
         client,
         'episodeEnded',
@@ -505,7 +516,11 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const result = await this.roomService.advanceQueue(
         member.participant.userId,
         data.slug,
-        { reason: 'auto-next', skipped: false },
+        {
+          reason: 'auto-next',
+          skipped: false,
+          allowWhenUnlocked: !member.participant.isHost && !isLocked,
+        },
       );
       if (result.advanced) {
         this.emitQueueUpdated({
@@ -644,7 +659,9 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         if (!targetItemId && typeof data.episode === 'number') {
           const items = await this.roomService.getQueueItems(roomId);
           targetItemId = items.find(
-            (item) => item.episodeNumber === data.episode,
+            (item) =>
+              item.episodeNumber === data.episode &&
+              item.status === RoomQueueItemStatus.PENDING,
           )?.id;
         }
         if (!targetItemId) throw new Error('Item da fila não encontrado.');
@@ -726,7 +743,8 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const channel = `room:${roomId}`;
     if (!client.rooms.has(channel)) return;
 
-    if (!participant.isHost) {
+    const isLocked = this.roomControlLocked.get(roomId) !== false;
+    if (!participant.isHost && isLocked) {
       this.emitPermissionDenied(
         client,
         data.action ?? 'playerSync',

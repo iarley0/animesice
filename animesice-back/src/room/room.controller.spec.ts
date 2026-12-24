@@ -106,6 +106,24 @@ describe('RoomController', () => {
     expect(mockRoomService.getMessages).toHaveBeenCalledWith('r1');
   });
 
+  it('salva progresso passando invite opcional para validação de acesso', async () => {
+    mockRoomService.saveProgress.mockResolvedValue({ progressSec: 42 });
+    const result = await controller.saveProgress(
+      req(),
+      'abc',
+      { episodeNumber: 2, progressSec: 42 },
+      'inv-tok',
+    );
+    expect(result).toEqual({ progressSec: 42 });
+    expect(mockRoomService.saveProgress).toHaveBeenCalledWith(
+      'user-1',
+      'abc',
+      2,
+      42,
+      { inviteToken: 'inv-tok' },
+    );
+  });
+
   it('deleta sala', async () => {
     mockRoomService.getRoomBySlug.mockResolvedValue({ id: 'r1' });
     mockRoomService.deleteRoom.mockResolvedValue({ deleted: true });

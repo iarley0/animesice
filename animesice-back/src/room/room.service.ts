@@ -3,10 +3,11 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  InternalServerErrorException,
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { RoomQueueItemStatus, RoomStatus } from '@prisma/client';
+import { Prisma, RoomQueueItemStatus, RoomStatus } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import {
   DEFAULT_INVITE_TTL_HOURS,
@@ -132,6 +133,25 @@ export class RoomService {
     );
   }
 
+  private requireInviteSecret(): string {
+    const secret = this.getInviteSecret();
+    if (!secret) {
+      throw new InternalServerErrorException(
+        'Segredo de convite não configurado.',
+      );
+    }
+    return secret;
+  }
+
+  private assertNotEnded(room: {
+    status?: RoomStatus;
+    endedAt?: Date | null;
+  }): void {
+    if (room.status === RoomStatus.ENDED || Boolean(room.endedAt)) {
+      throw new BadRequestException('Esta sala já foi encerrada.');
+    }
+  }
+
   private isHostUser(
     room: { creatorId: string; hostId?: string | null },
     userId?: string,
@@ -164,10 +184,7 @@ export class RoomService {
     inviteToken?: string,
   ): { allowed: boolean; reason?: 'missing' | 'invalid' | 'expired' } {
     if (room.isPublic !== false) return { allowed: true };
-    if (
-      userId &&
-      (this.isHostUser(room, userId) || room.creatorId === userId)
-    ) {
+    if (userId && this.isHostUser(room, userId)) {
       return { allowed: true };
     }
     if (!inviteToken) {
@@ -376,6 +393,7 @@ export class RoomService {
 
     const status = scheduledAt ? RoomStatus.SCHEDULED : RoomStatus.LIVE;
     const isPublic = dto.isPublic ?? false;
+    const inviteSecret = isPublic ? null : this.requireInviteSecret();
     const ttlHours = Math.min(
       Math.max(dto.inviteTtlHours ?? DEFAULT_INVITE_TTL_HOURS, 1),
       MAX_INVITE_TTL_HOURS,
@@ -474,9 +492,8 @@ export class RoomService {
       }
     }
 
-    const secret = this.getInviteSecret();
     const inviteToken =
-      !isPublic && inviteExpiresAt && secret
+      !isPublic && inviteExpiresAt && inviteSecret
         ? signInviteToken(
             {
               roomId: created.id,
@@ -484,7 +501,7 @@ export class RoomService {
               ver: created.inviteVersion ?? 1,
               exp: inviteExpiresAt.getTime(),
             },
-            secret,
+            inviteSecret,
           )
         : null;
 
@@ -506,10 +523,6 @@ export class RoomService {
       throw new NotFoundException('Sala não encontrada.');
     }
 
-    const isEnded = room.status === RoomStatus.ENDED || Boolean(room.endedAt);
-    if (!options?.allowEnded && !isEnded && room.expiresAt < new Date()) {
-      throw new NotFoundException('Sala expirada.');
-    }
     if (!options?.allowEnded && room.expiresAt < new Date()) {
       throw new NotFoundException('Sala expirada.');
     }
@@ -547,7 +560,10 @@ export class RoomService {
       resume: visit
         ? {
             episodeNumber: visit.episodeNumber ?? room.episodeNumber,
-            progressSec: visit.progressSec,
+            progressSec:
+              visit.episodeNumber === room.episodeNumber
+                ? visit.progressSec
+                : 0,
             updatedAt: visit.updatedAt,
           }
         : null,
@@ -557,6 +573,8 @@ export class RoomService {
   async generateInvite(userId: string, slug: string, ttlHours?: number) {
     const room = await this.getRoomBySlug(slug);
     this.assertHost(room, userId);
+    this.assertNotEnded(room);
+    const secret = this.requireInviteSecret();
 
     const safeTtl = Math.min(
       Math.max(ttlHours ?? DEFAULT_INVITE_TTL_HOURS, 1),
@@ -582,7 +600,7 @@ export class RoomService {
         ver: nextVersion,
         exp: expiresAt.getTime(),
       },
-      this.getInviteSecret(),
+      secret,
     );
 
     return {
@@ -596,6 +614,7 @@ export class RoomService {
   async revokeInvite(userId: string, slug: string) {
     const room = await this.getRoomBySlug(slug);
     this.assertHost(room, userId);
+    this.assertNotEnded(room);
 
     const nextVersion = (room.inviteVersion ?? 1) + 1;
     const revokedAt = new Date();
@@ -619,6 +638,7 @@ export class RoomService {
   async updateVisibility(userId: string, slug: string, isPublic: boolean) {
     const room = await this.getRoomBySlug(slug);
     this.assertHost(room, userId);
+    this.assertNotEnded(room);
 
     const updated = await this.prisma.room.update({
       where: { id: room.id },
@@ -740,6 +760,7 @@ export class RoomService {
   async toggleLock(userId: string, slug: string, locked: boolean) {
     const room = await this.getRoomBySlug(slug);
     this.assertHost(room, userId);
+    this.assertNotEnded(room);
 
     const updated = await this.prisma.room.update({
       where: { id: room.id },
@@ -753,6 +774,7 @@ export class RoomService {
   async transferHost(userId: string, slug: string, targetUserId: string) {
     const room = await this.getRoomBySlug(slug);
     this.assertHost(room, userId);
+    this.assertNotEnded(room);
 
     if (!targetUserId || targetUserId === userId) {
       throw new BadRequestException(
@@ -783,17 +805,23 @@ export class RoomService {
     };
   }
 
-  async getQueueItems(roomId: string) {
-    if (!this.prisma.roomQueueItem?.findMany) return [];
-    return this.prisma.roomQueueItem.findMany({
+  async getQueueItems(roomId: string, tx?: Prisma.TransactionClient) {
+    const db = tx ?? this.prisma;
+    if (!db.roomQueueItem?.findMany) return [];
+    return db.roomQueueItem.findMany({
       where: { roomId },
       select: QUEUE_ITEM_SELECT,
       orderBy: { position: 'asc' },
     });
   }
 
-  private async syncLegacyQueue(roomId: string, animeSlug: string) {
-    const items = await this.getQueueItems(roomId);
+  private async syncLegacyQueue(
+    roomId: string,
+    animeSlug: string,
+    tx?: Prisma.TransactionClient,
+  ) {
+    const db = tx ?? this.prisma;
+    const items = await this.getQueueItems(roomId, db);
     const pendingSameAnime = items
       .filter(
         (item) =>
@@ -802,7 +830,7 @@ export class RoomService {
       )
       .map((item) => item.episodeNumber);
 
-    await this.prisma.room.update({
+    await db.room.update({
       where: { id: roomId },
       data: { queue: pendingSameAnime, lastActivityAt: new Date() },
     });
@@ -813,6 +841,7 @@ export class RoomService {
   async addQueueItem(userId: string, slug: string, dto: AddQueueItemDto) {
     const room = await this.getRoomBySlug(slug);
     this.assertHost(room, userId);
+    this.assertNotEnded(room);
 
     const targetAnimeSlug = dto.animeSlug?.trim() || room.animeSlug;
     const episode = await this.prisma.episode.findFirst({
@@ -826,47 +855,49 @@ export class RoomService {
       throw new NotFoundException('Episódio não encontrado.');
     }
 
-    const existingItems = await this.getQueueItems(room.id);
-    const pendingCount = existingItems.filter(
-      (i) => i.status === RoomQueueItemStatus.PENDING,
-    ).length;
-    if (pendingCount >= MAX_PENDING_QUEUE_ITEMS) {
-      throw new BadRequestException(
-        `A fila atingiu o limite de ${MAX_PENDING_QUEUE_ITEMS} episódios pendentes.`,
-      );
-    }
+    const { items, legacyQueue } = await this.prisma.$transaction(
+      async (tx) => {
+        const existingItems = await this.getQueueItems(room.id, tx);
+        const pendingCount = existingItems.filter(
+          (i) => i.status === RoomQueueItemStatus.PENDING,
+        ).length;
+        if (pendingCount >= MAX_PENDING_QUEUE_ITEMS) {
+          throw new BadRequestException(
+            `A fila atingiu o limite de ${MAX_PENDING_QUEUE_ITEMS} episódios pendentes.`,
+          );
+        }
 
-    const duplicate = existingItems.some(
-      (i) =>
-        i.animeSlug === targetAnimeSlug &&
-        i.episodeNumber === dto.episodeNumber &&
-        (i.status === RoomQueueItemStatus.PENDING ||
-          i.status === RoomQueueItemStatus.PLAYING),
-    );
-    if (duplicate) {
-      throw new BadRequestException('Este episódio já está na fila.');
-    }
+        const duplicate = existingItems.some(
+          (i) =>
+            i.animeSlug === targetAnimeSlug &&
+            i.episodeNumber === dto.episodeNumber &&
+            (i.status === RoomQueueItemStatus.PENDING ||
+              i.status === RoomQueueItemStatus.PLAYING),
+        );
+        if (duplicate) {
+          throw new BadRequestException('Este episódio já está na fila.');
+        }
 
-    const nextPosition =
-      existingItems.length > 0
-        ? Math.max(...existingItems.map((i) => i.position)) + 1
-        : 0;
+        const nextPosition =
+          existingItems.length > 0
+            ? Math.max(...existingItems.map((i) => i.position)) + 1
+            : 0;
 
-    await this.prisma.roomQueueItem.create({
-      data: {
-        roomId: room.id,
-        animeSlug: targetAnimeSlug,
-        episodeNumber: dto.episodeNumber,
-        position: nextPosition,
-        status: RoomQueueItemStatus.PENDING,
-        addedById: userId,
+        await tx.roomQueueItem.create({
+          data: {
+            roomId: room.id,
+            animeSlug: targetAnimeSlug,
+            episodeNumber: dto.episodeNumber,
+            position: nextPosition,
+            status: RoomQueueItemStatus.PENDING,
+            addedById: userId,
+          },
+        });
+
+        return this.syncLegacyQueue(room.id, room.animeSlug, tx);
       },
-    });
-
-    const { items, legacyQueue } = await this.syncLegacyQueue(
-      room.id,
-      room.animeSlug,
     );
+
     return {
       roomId: room.id,
       slug: room.slug,
@@ -881,6 +912,7 @@ export class RoomService {
   async reorderQueue(userId: string, slug: string, orderedIds: string[]) {
     const room = await this.getRoomBySlug(slug);
     this.assertHost(room, userId);
+    this.assertNotEnded(room);
 
     const existingItems = await this.getQueueItems(room.id);
     const existingIds = new Set(existingItems.map((i) => i.id));
@@ -895,26 +927,25 @@ export class RoomService {
       );
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      // Shift to negative offsets first to avoid unique (roomId, position) collisions.
-      for (let i = 0; i < uniqueOrderedIds.length; i++) {
-        await tx.roomQueueItem.update({
-          where: { id: uniqueOrderedIds[i] },
-          data: { position: -(i + 1) },
-        });
-      }
-      for (let i = 0; i < uniqueOrderedIds.length; i++) {
-        await tx.roomQueueItem.update({
-          where: { id: uniqueOrderedIds[i] },
-          data: { position: i },
-        });
-      }
-    });
-
-    const { items, legacyQueue } = await this.syncLegacyQueue(
-      room.id,
-      room.animeSlug,
+    const { items, legacyQueue } = await this.prisma.$transaction(
+      async (tx) => {
+        // Shift to negative offsets first to avoid unique (roomId, position) collisions.
+        for (let i = 0; i < uniqueOrderedIds.length; i++) {
+          await tx.roomQueueItem.update({
+            where: { id: uniqueOrderedIds[i] },
+            data: { position: -(i + 1) },
+          });
+        }
+        for (let i = 0; i < uniqueOrderedIds.length; i++) {
+          await tx.roomQueueItem.update({
+            where: { id: uniqueOrderedIds[i] },
+            data: { position: i },
+          });
+        }
+        return this.syncLegacyQueue(room.id, room.animeSlug, tx);
+      },
     );
+
     return {
       roomId: room.id,
       slug: room.slug,
@@ -929,19 +960,26 @@ export class RoomService {
   async removeQueueItem(userId: string, slug: string, itemId: string) {
     const room = await this.getRoomBySlug(slug);
     this.assertHost(room, userId);
+    this.assertNotEnded(room);
 
-    const item = await this.prisma.roomQueueItem.findUnique({
-      where: { id: itemId },
-      select: { id: true, roomId: true, status: true },
-    });
-    if (!item || item.roomId !== room.id) {
-      throw new NotFoundException('Item da fila não encontrado.');
-    }
+    const { items, legacyQueue } = await this.prisma.$transaction(
+      async (tx) => {
+        const item = await tx.roomQueueItem.findUnique({
+          where: { id: itemId },
+          select: { id: true, roomId: true, status: true },
+        });
+        if (!item || item.roomId !== room.id) {
+          throw new NotFoundException('Item da fila não encontrado.');
+        }
+        if (item.status === RoomQueueItemStatus.PLAYING) {
+          throw new BadRequestException(
+            'Não é possível remover o episódio em reprodução.',
+          );
+        }
 
-    await this.prisma.roomQueueItem.delete({ where: { id: item.id } });
-    const { items, legacyQueue } = await this.syncLegacyQueue(
-      room.id,
-      room.animeSlug,
+        await tx.roomQueueItem.delete({ where: { id: item.id } });
+        return this.syncLegacyQueue(room.id, room.animeSlug, tx);
+      },
     );
 
     return {
@@ -958,10 +996,17 @@ export class RoomService {
   async advanceQueue(
     userId: string,
     slug: string,
-    options?: { skipped?: boolean; reason?: 'next' | 'auto-next' },
+    options?: {
+      skipped?: boolean;
+      reason?: 'next' | 'auto-next';
+      allowWhenUnlocked?: boolean;
+    },
   ) {
     const room = await this.getRoomBySlug(slug);
-    this.assertHost(room, userId);
+    if (!options?.allowWhenUnlocked || room.controlLocked !== false) {
+      this.assertHost(room, userId);
+    }
+    this.assertNotEnded(room);
 
     const items = await this.getQueueItems(room.id);
     const currentPlaying = items.find(
@@ -988,30 +1033,28 @@ export class RoomService {
       ? RoomQueueItemStatus.SKIPPED
       : RoomQueueItemStatus.WATCHED;
 
-    await this.prisma.$transaction(async (tx) => {
-      if (currentPlaying) {
+    const { items: updatedItems, legacyQueue } = await this.prisma.$transaction(
+      async (tx) => {
+        if (currentPlaying) {
+          await tx.roomQueueItem.update({
+            where: { id: currentPlaying.id },
+            data: { status: doneStatus },
+          });
+        }
         await tx.roomQueueItem.update({
-          where: { id: currentPlaying.id },
-          data: { status: doneStatus },
+          where: { id: nextPending.id },
+          data: { status: RoomQueueItemStatus.PLAYING },
         });
-      }
-      await tx.roomQueueItem.update({
-        where: { id: nextPending.id },
-        data: { status: RoomQueueItemStatus.PLAYING },
-      });
-      await tx.room.update({
-        where: { id: room.id },
-        data: {
-          animeSlug: nextPending.animeSlug,
-          episodeNumber: nextPending.episodeNumber,
-          lastActivityAt: new Date(),
-        },
-      });
-    });
-
-    const { items: updatedItems, legacyQueue } = await this.syncLegacyQueue(
-      room.id,
-      nextPending.animeSlug,
+        await tx.room.update({
+          where: { id: room.id },
+          data: {
+            animeSlug: nextPending.animeSlug,
+            episodeNumber: nextPending.episodeNumber,
+            lastActivityAt: new Date(),
+          },
+        });
+        return this.syncLegacyQueue(room.id, nextPending.animeSlug, tx);
+      },
     );
 
     return {
@@ -1031,8 +1074,12 @@ export class RoomService {
     slug: string,
     episodeNumber: number,
     progressSec: number,
+    options?: { inviteToken?: string; skipAccessCheck?: boolean },
   ) {
     const room = await this.getRoomBySlug(slug, { allowEnded: true });
+    if (!options?.skipAccessCheck) {
+      this.assertCanAccessRoom(room, userId, options?.inviteToken);
+    }
     const safeProgress = Math.max(0, Math.floor(progressSec));
     const safeEpisode = Math.max(1, Math.floor(episodeNumber));
 
@@ -1156,11 +1203,7 @@ export class RoomService {
       throw new NotFoundException('Sala não encontrada.');
     }
 
-    if (room.creatorId !== userId && room.hostId !== userId) {
-      throw new ForbiddenException(
-        'Apenas o criador ou host pode deletar a sala.',
-      );
-    }
+    this.assertHost(room, userId);
 
     return this.prisma.room.delete({
       where: { id: roomId },

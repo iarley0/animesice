@@ -2,30 +2,54 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  InternalServerErrorException,
 } from '@nestjs/common';
+import { RoomQueueItemStatus, RoomStatus } from '@prisma/client';
 import { RoomService } from './room.service';
 import { signInviteToken } from './room.utils';
 
 function makePrisma() {
-  return {
+  const prisma: any = {
     anime: {
       findUnique: jest.fn(),
     },
     episode: {
       findFirst: jest.fn(),
+      findMany: jest.fn(),
+    },
+    user: {
+      findUnique: jest.fn(),
     },
     room: {
       create: jest.fn(),
+      findMany: jest.fn(),
       findUnique: jest.fn(),
+      update: jest.fn(),
       updateMany: jest.fn(),
       delete: jest.fn(),
       deleteMany: jest.fn(),
+    },
+    roomVisit: {
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+      upsert: jest.fn(),
+    },
+    roomQueueItem: {
+      findMany: jest.fn(),
+      findUnique: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
     },
     roomMessage: {
       findMany: jest.fn(),
       create: jest.fn(),
     },
   };
+  prisma.$transaction = jest.fn((fn: (tx: any) => Promise<unknown>) =>
+    fn(prisma),
+  );
+  return prisma;
 }
 
 describe('RoomService', () => {
@@ -34,7 +58,7 @@ describe('RoomService', () => {
 
   beforeEach(() => {
     prisma = makePrisma();
-    service = new RoomService(prisma as any);
+    service = new RoomService(prisma);
     jest.clearAllMocks();
   });
 
@@ -42,6 +66,7 @@ describe('RoomService', () => {
     const dto = { animeSlug: 'solo', episodeNumber: 1 };
 
     it('cria sala com sucesso', async () => {
+      process.env.ROOM_INVITE_SECRET = 'unit-test-invite-secret-32-chars!!';
       prisma.anime.findUnique.mockResolvedValue({
         id: 'a1',
         slug: 'solo',
@@ -63,6 +88,29 @@ describe('RoomService', () => {
       const result = await service.createRoom('user-1', dto);
       expect(result.id).toBe('r1');
       expect(prisma.room.create).toHaveBeenCalled();
+    });
+
+    it('falha explicitamente quando segredo de convite ausente em sala privada', async () => {
+      const prevInvite = process.env.ROOM_INVITE_SECRET;
+      const prevJwt = process.env.JWT_ACCESS_SECRET;
+      delete process.env.ROOM_INVITE_SECRET;
+      delete process.env.JWT_ACCESS_SECRET;
+      try {
+        prisma.anime.findUnique.mockResolvedValue({
+          id: 'a1',
+          slug: 'solo',
+          title: 'Solo',
+        });
+        prisma.episode.findFirst.mockResolvedValue({ id: 'e1' });
+        await expect(
+          service.createRoom('user-1', { ...dto, isPublic: false }),
+        ).rejects.toThrow(InternalServerErrorException);
+        expect(prisma.room.create).not.toHaveBeenCalled();
+      } finally {
+        if (prevInvite !== undefined)
+          process.env.ROOM_INVITE_SECRET = prevInvite;
+        if (prevJwt !== undefined) process.env.JWT_ACCESS_SECRET = prevJwt;
+      }
     });
 
     it('rejeita agendamento no passado', async () => {
@@ -198,6 +246,259 @@ describe('RoomService', () => {
       await expect(service.getRoomBySlug('abc')).rejects.toThrow(
         NotFoundException,
       );
+    });
+
+    it('retorna sala expirada quando allowEnded é true', async () => {
+      prisma.room.findUnique.mockResolvedValue({
+        id: 'r1',
+        slug: 'abc',
+        status: RoomStatus.ENDED,
+        endedAt: new Date(Date.now() - 3600000),
+        expiresAt: new Date(Date.now() - 3600000),
+        lastActivityAt: new Date(),
+        creatorId: 'u1',
+      });
+      const result = await service.getRoomBySlug('abc', { allowEnded: true });
+      expect(result.id).toBe('r1');
+    });
+  });
+
+  describe('PR #17 review regressions', () => {
+    const secret = 'unit-test-invite-secret-32-chars!!';
+    const makeRoom = (overrides: Record<string, unknown> = {}) => ({
+      id: 'r1',
+      slug: 'room-1',
+      creatorId: 'creator-1',
+      hostId: 'creator-1',
+      animeSlug: 'solo',
+      episodeNumber: 2,
+      status: RoomStatus.LIVE,
+      isPublic: false,
+      controlLocked: true,
+      inviteVersion: 1,
+      inviteExpiresAt: new Date(Date.now() + 3600_000),
+      inviteRevokedAt: null,
+      queue: [3],
+      expiresAt: new Date(Date.now() + 3600_000),
+      endedAt: null,
+      scheduledAt: null,
+      lastActivityAt: new Date(),
+      ...overrides,
+    });
+
+    beforeEach(() => {
+      process.env.ROOM_INVITE_SECRET = secret;
+    });
+
+    it('generateInvite falha explicitamente sem segredo de convite', async () => {
+      const prevInvite = process.env.ROOM_INVITE_SECRET;
+      const prevJwt = process.env.JWT_ACCESS_SECRET;
+      delete process.env.ROOM_INVITE_SECRET;
+      delete process.env.JWT_ACCESS_SECRET;
+      try {
+        prisma.room.findUnique.mockResolvedValue(makeRoom());
+        await expect(
+          service.generateInvite('creator-1', 'room-1', 12),
+        ).rejects.toThrow(InternalServerErrorException);
+        expect(prisma.room.update).not.toHaveBeenCalled();
+      } finally {
+        if (prevInvite !== undefined)
+          process.env.ROOM_INVITE_SECRET = prevInvite;
+        if (prevJwt !== undefined) process.env.JWT_ACCESS_SECRET = prevJwt;
+      }
+    });
+
+    it('saveProgress bloqueia não convidado em sala privada (403) e permite com convite válido ou host', async () => {
+      const room = makeRoom();
+      prisma.room.findUnique.mockResolvedValue(room);
+      await expect(
+        service.saveProgress('guest-1', 'room-1', 2, 42),
+      ).rejects.toThrow(ForbiddenException);
+
+      const token = signInviteToken(
+        {
+          roomId: room.id,
+          slug: room.slug,
+          ver: room.inviteVersion,
+          exp: Date.now() + 60_000,
+        },
+        secret,
+      );
+      prisma.roomVisit.upsert.mockResolvedValue({ progressSec: 42 });
+      await service.saveProgress('guest-1', 'room-1', 2, 42, {
+        inviteToken: token,
+      });
+      await service.saveProgress('creator-1', 'room-1', 2, 55);
+      expect(prisma.roomVisit.upsert).toHaveBeenCalledTimes(2);
+    });
+
+    it('getRoomDetails só retoma progressSec quando RoomVisit.episodeNumber corresponde ao episódio atual', async () => {
+      const room = makeRoom({ isPublic: true, episodeNumber: 3 });
+      prisma.room.findUnique.mockResolvedValue(room);
+      prisma.roomQueueItem.findMany.mockResolvedValue([]);
+      prisma.roomVisit.findUnique.mockResolvedValueOnce({
+        episodeNumber: 2,
+        progressSec: 120,
+        updatedAt: new Date(),
+      });
+      const mismatch = await service.getRoomDetails('room-1', 'u1');
+      expect(mismatch.resume?.progressSec).toBe(0);
+
+      prisma.roomVisit.findUnique.mockResolvedValueOnce({
+        episodeNumber: 3,
+        progressSec: 120,
+        updatedAt: new Date(),
+      });
+      const match = await service.getRoomDetails('room-1', 'u1');
+      expect(match.resume?.progressSec).toBe(120);
+    });
+
+    it('aplica autoridade de host após transferHost para acesso privado e delete', () => {
+      const transferred = makeRoom({
+        creatorId: 'old-creator',
+        hostId: 'new-host',
+      });
+      expect(service.validateInviteAccess(transferred, 'old-creator')).toEqual({
+        allowed: false,
+        reason: 'missing',
+      });
+      expect(service.validateInviteAccess(transferred, 'new-host')).toEqual({
+        allowed: true,
+      });
+    });
+
+    it('deleteRoom nega creator anterior após transferHost e permite novo host', async () => {
+      prisma.room.findUnique.mockResolvedValue({
+        id: 'r1',
+        creatorId: 'old-creator',
+        hostId: 'new-host',
+      });
+      await expect(service.deleteRoom('old-creator', 'r1')).rejects.toThrow(
+        ForbiddenException,
+      );
+      prisma.room.delete.mockResolvedValue({ id: 'r1' });
+      await expect(service.deleteRoom('new-host', 'r1')).resolves.toEqual({
+        id: 'r1',
+      });
+    });
+
+    it('bloqueia mutações operacionais em sala ENDED', async () => {
+      prisma.room.findUnique.mockResolvedValue(
+        makeRoom({ status: RoomStatus.ENDED, endedAt: new Date() }),
+      );
+      await expect(
+        service.generateInvite('creator-1', 'room-1'),
+      ).rejects.toThrow(BadRequestException);
+      await expect(service.revokeInvite('creator-1', 'room-1')).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(
+        service.updateVisibility('creator-1', 'room-1', true),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.toggleLock('creator-1', 'room-1', false),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.transferHost('creator-1', 'room-1', 'u2'),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.addQueueItem('creator-1', 'room-1', { episodeNumber: 4 }),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.reorderQueue('creator-1', 'room-1', ['q1']),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.removeQueueItem('creator-1', 'room-1', 'q1'),
+      ).rejects.toThrow(BadRequestException);
+      await expect(service.advanceQueue('creator-1', 'room-1')).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('removeQueueItem bloqueia remoção de item PLAYING', async () => {
+      prisma.room.findUnique.mockResolvedValue(makeRoom());
+      prisma.roomQueueItem.findUnique.mockResolvedValue({
+        id: 'q-playing',
+        roomId: 'r1',
+        status: RoomQueueItemStatus.PLAYING,
+      });
+      await expect(
+        service.removeQueueItem('creator-1', 'room-1', 'q-playing'),
+      ).rejects.toThrow(BadRequestException);
+      expect(prisma.roomQueueItem.delete).not.toHaveBeenCalled();
+    });
+
+    it('addQueueItem, reorderQueue e advanceQueue executam em transação e sincronizam Room.queue', async () => {
+      prisma.room.findUnique.mockResolvedValue(makeRoom());
+      prisma.episode.findFirst.mockResolvedValue({ id: 'ep4' });
+      prisma.roomQueueItem.findMany
+        .mockResolvedValueOnce([
+          {
+            id: 'q0',
+            roomId: 'r1',
+            animeSlug: 'solo',
+            episodeNumber: 2,
+            position: 0,
+            status: RoomQueueItemStatus.PLAYING,
+          },
+        ])
+        .mockResolvedValueOnce([
+          {
+            id: 'q0',
+            roomId: 'r1',
+            animeSlug: 'solo',
+            episodeNumber: 2,
+            position: 0,
+            status: RoomQueueItemStatus.PLAYING,
+          },
+          {
+            id: 'q1',
+            roomId: 'r1',
+            animeSlug: 'solo',
+            episodeNumber: 4,
+            position: 1,
+            status: RoomQueueItemStatus.PENDING,
+          },
+        ]);
+      prisma.roomQueueItem.create.mockResolvedValue({ id: 'q1' });
+      prisma.room.update.mockResolvedValue({});
+
+      const added = await service.addQueueItem('creator-1', 'room-1', {
+        episodeNumber: 4,
+      });
+      expect(prisma.$transaction).toHaveBeenCalled();
+      expect(added.queue).toEqual([4]);
+
+      prisma.roomQueueItem.findMany.mockResolvedValue([
+        {
+          id: 'q0',
+          roomId: 'r1',
+          animeSlug: 'solo',
+          episodeNumber: 2,
+          position: 0,
+          status: RoomQueueItemStatus.PLAYING,
+        },
+        {
+          id: 'q1',
+          roomId: 'r1',
+          animeSlug: 'solo',
+          episodeNumber: 4,
+          position: 1,
+          status: RoomQueueItemStatus.PENDING,
+        },
+      ]);
+      await service.reorderQueue('creator-1', 'room-1', ['q1', 'q0']);
+      expect(prisma.roomQueueItem.update).toHaveBeenCalled();
+
+      prisma.room.findUnique.mockResolvedValue(
+        makeRoom({ controlLocked: false }),
+      );
+      const advanced = await service.advanceQueue('guest-1', 'room-1', {
+        allowWhenUnlocked: true,
+        reason: 'auto-next',
+      });
+      expect(advanced.advanced).toBe(true);
+      expect(advanced.episodeNumber).toBe(4);
     });
   });
 
