@@ -49,4 +49,4 @@ COPY --from=web-builder /app/animesice/public ./web/public
 COPY --from=scraper-builder /app/animesice-back/scraper-rust/target/release/watchtower-worker ./bin/watchtower-worker
 COPY --from=scraper-builder /app/animesice-back/scraper-rust/target/release/anime-reconciler ./bin/anime-reconciler
 EXPOSE 3000 3001
-CMD ["node", "server/dist/main.js"]
+CMD ["node", "server/dist/animesice-back/src/main.js"]
