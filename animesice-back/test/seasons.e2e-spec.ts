@@ -229,12 +229,13 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
     expect(approvedEntries[0]?.points).toBe(15);
   });
 
-  it('awards Watch2Gether XP only on host close after >=10 minutes, once per room/user', async () => {
+  it('awards Watch2Gether XP only on host endRoom after >=10 minutes, never on deleteRoom', async () => {
     const shortRoom = await prisma.room.create({
       data: {
         slug: 'e2e-w2g-short',
         animeSlug,
         episodeNumber: 1,
+        status: 'LIVE',
         expiresAt: new Date(Date.now() + 60 * 60 * 1000),
         creatorId: userId,
         hostId: userId,
@@ -244,22 +245,47 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
     await prisma.roomVisit.create({
       data: { roomId: shortRoom.id, userId },
     });
-    // Non-host close must fail without awarding XP
+    // Non-host endRoom must fail without awarding XP
     await expect(
-      roomService.deleteRoom(otherUserId, shortRoom.id),
+      roomService.endRoom(otherUserId, shortRoom.slug),
     ).rejects.toThrow();
-    // Host close <10m must not award XP
-    await roomService.deleteRoom(userId, shortRoom.id);
+    // Host endRoom <10m must not award XP
+    await roomService.endRoom(userId, shortRoom.slug);
     const shortEntries = await prisma.xpLedger.findMany({
       where: { action: 'Watch2GetherSession', source: shortRoom.id },
     });
     expect(shortEntries).toHaveLength(0);
+    await prisma.room.delete({ where: { id: shortRoom.id } });
+
+    // deleteRoom on >=10m unstarted/scheduled room must NEVER award XP
+    const deletedRoom = await prisma.room.create({
+      data: {
+        slug: 'e2e-w2g-deleted',
+        animeSlug,
+        episodeNumber: 1,
+        status: 'SCHEDULED',
+        scheduledAt: new Date(Date.now() + 60 * 60 * 1000),
+        expiresAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
+        creatorId: userId,
+        hostId: userId,
+        createdAt: new Date(Date.now() - 15 * 60 * 1000),
+      },
+    });
+    await prisma.roomVisit.create({
+      data: { roomId: deletedRoom.id, userId },
+    });
+    await roomService.deleteRoom(userId, deletedRoom.id);
+    const deletedEntries = await prisma.xpLedger.findMany({
+      where: { action: 'Watch2GetherSession', source: deletedRoom.id },
+    });
+    expect(deletedEntries).toHaveLength(0);
 
     const longRoom = await prisma.room.create({
       data: {
         slug: 'e2e-w2g-long',
         animeSlug,
         episodeNumber: 1,
+        status: 'LIVE',
         expiresAt: new Date(Date.now() + 60 * 60 * 1000),
         creatorId: userId,
         hostId: userId,
@@ -272,20 +298,19 @@ describe('Seasons & XP Anti-Cheat (e2e)', () => {
         { roomId: longRoom.id, userId: otherUserId },
       ],
     });
-    await roomService.deleteRoom(userId, longRoom.id);
+    await roomService.endRoom(userId, longRoom.slug);
     const longEntries = await prisma.xpLedger.findMany({
       where: { action: 'Watch2GetherSession', source: longRoom.id },
     });
     expect(longEntries).toHaveLength(2);
 
-    // Replay must not duplicate XP
-    const replay = await seasonsService.awardXp({
-      userId,
-      action: 'Watch2GetherSession',
-      source: longRoom.id,
+    // Replay endRoom must not duplicate XP
+    await roomService.endRoom(userId, longRoom.slug);
+    const afterReplay = await prisma.xpLedger.findMany({
+      where: { action: 'Watch2GetherSession', source: longRoom.id },
     });
-    expect(replay.awarded).toBe(false);
-    expect(replay.reason).toBe('DUPLICATE_SOURCE');
+    expect(afterReplay).toHaveLength(2);
+    await prisma.room.delete({ where: { id: longRoom.id } });
   });
 
   it('enforces XpLedger immutability trigger at DB level', async () => {

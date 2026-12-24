@@ -754,6 +754,29 @@ export class RoomService {
       },
     });
 
+    const elapsedMs = room.createdAt
+      ? now.getTime() - room.createdAt.getTime()
+      : 0;
+    if (
+      previousStatus === RoomStatus.LIVE &&
+      elapsedMs >= WATCH2GETHER_MIN_SESSION_MS
+    ) {
+      const participants = await this.prisma.roomVisit.findMany({
+        where: { roomId: room.id },
+        distinct: ['userId'],
+        select: { userId: true },
+      });
+      for (const participant of participants) {
+        await this.seasons
+          ?.awardXp({
+            userId: participant.userId,
+            action: 'Watch2GetherSession',
+            source: room.id,
+          })
+          .catch(() => undefined);
+      }
+    }
+
     return {
       ...updated,
       previousStatus,
@@ -1239,7 +1262,7 @@ export class RoomService {
   async deleteRoom(userId: string, roomId: string) {
     const room = await this.prisma.room.findUnique({
       where: { id: roomId },
-      select: { id: true, creatorId: true, hostId: true, createdAt: true },
+      select: { id: true, creatorId: true, hostId: true },
     });
 
     if (!room) {
@@ -1248,33 +1271,9 @@ export class RoomService {
 
     this.assertHost(room, userId);
 
-    const sessionDurationMs = room.createdAt
-      ? Date.now() - room.createdAt.getTime()
-      : 0;
-    const participants =
-      sessionDurationMs >= WATCH2GETHER_MIN_SESSION_MS
-        ? await this.prisma.roomVisit.findMany({
-            where: { roomId: room.id },
-            distinct: ['userId'],
-            select: { userId: true },
-          })
-        : [];
-
-    const deleted = await this.prisma.room.delete({
+    return this.prisma.room.delete({
       where: { id: room.id },
     });
-
-    for (const participant of participants) {
-      await this.seasons
-        ?.awardXp({
-          userId: participant.userId,
-          action: 'Watch2GetherSession',
-          source: room.id,
-        })
-        .catch(() => undefined);
-    }
-
-    return deleted;
   }
 
   async cleanupExpiredRooms() {

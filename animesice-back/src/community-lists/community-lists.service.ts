@@ -145,7 +145,7 @@ export class CommunityListsService {
       },
       select: LIST_PUBLIC_SELECT,
     });
-    if (created.isPublic) {
+    if (created?.isPublic) {
       await this.seasons
         ?.awardXp({
           userId: ownerId,
@@ -182,7 +182,7 @@ export class CommunityListsService {
       data,
       select: LIST_PUBLIC_SELECT,
     });
-    if (!list.isPublic && updated.isPublic) {
+    if (!list.isPublic && updated?.isPublic) {
       await this.seasons
         ?.awardXp({
           userId: list.ownerId,
