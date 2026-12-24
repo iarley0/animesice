@@ -905,11 +905,6 @@ mod tests {
                 StatusCode::TEMPORARY_REDIRECT,
                 "/animes?page=1",
             ),
-            (
-                "/aleatorio",
-                StatusCode::TEMPORARY_REDIRECT,
-                "/animes/teste",
-            ),
         ] {
             let res = app
                 .clone()

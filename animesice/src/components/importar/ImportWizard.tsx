@@ -247,6 +247,7 @@ export function ImportWizard() {
             <div
               className="h-2 w-full overflow-hidden rounded bg-hairline"
               role="progressbar"
+              aria-label="Progresso da importação"
               aria-valuenow={progress}
               aria-valuemin={0}
               aria-valuemax={100}
@@ -305,7 +306,7 @@ export function ImportWizard() {
             </p>
           )}
 
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             <div className="rounded border border-hairline bg-ink p-3">
               <dt className="text-caption text-mist">Total</dt>
               <dd className="font-mono text-xl font-semibold text-ice">
@@ -328,6 +329,12 @@ export function ImportWizard() {
               <dt className="text-caption text-mist">Não encontrados</dt>
               <dd className="font-mono text-xl font-semibold text-signal">
                 {result.notFound}
+              </dd>
+            </div>
+            <div className="rounded border border-hairline bg-ink p-3">
+              <dt className="text-caption text-mist">Inválidos</dt>
+              <dd className="font-mono text-xl font-semibold text-signal">
+                {result.invalid}
               </dd>
             </div>
           </dl>

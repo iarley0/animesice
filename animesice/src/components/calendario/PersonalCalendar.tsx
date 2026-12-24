@@ -160,10 +160,18 @@ export function PersonalCalendar() {
 
   function handleCopyRoomLink(slug: string, roomSlug: string) {
     const link = `${window.location.origin}/sala/${roomSlug}`;
-    navigator.clipboard.writeText(link).then(() => {
-      setCopiedSlug(slug);
-      setTimeout(() => setCopiedSlug(null), 2000);
-    });
+    navigator.clipboard
+      ?.writeText(link)
+      .then(() => {
+        setCopiedSlug(slug);
+        setTimeout(() => setCopiedSlug(null), 2000);
+      })
+      .catch(() => {
+        setRoomError({
+          slug,
+          message: "Não foi possível copiar o link automaticamente.",
+        });
+      });
   }
 
   if (!user) {
@@ -362,7 +370,7 @@ export function PersonalCalendar() {
                                     onChange={(e) =>
                                       setEpisodeInput(e.target.value)
                                     }
-                                    className="field mt-1 block w-full py-1 text-caption"
+                                    className="field mt-1 block min-h-11 w-full py-1 text-caption"
                                     aria-label={`Episódio para ${item.title}`}
                                     required
                                   />
@@ -375,15 +383,15 @@ export function PersonalCalendar() {
                                     onChange={(e) =>
                                       setScheduledAtInput(e.target.value)
                                     }
-                                    className="field mt-1 block w-full py-1 text-caption"
+                                    className="field mt-1 block min-h-11 w-full py-1 text-caption"
                                     aria-label={`Data e hora para ${item.title}`}
                                   />
                                 </label>
                               </div>
-                              <label className="flex items-center gap-2 text-caption text-mist">
+                              <label className="flex min-h-11 items-center gap-2 text-caption text-mist">
                                 <input
                                   type="checkbox"
-                                  className="size-3.5 accent-ice"
+                                  className="size-4 accent-ice"
                                   checked={isPublicInput}
                                   onChange={(e) =>
                                     setIsPublicInput(e.target.checked)
