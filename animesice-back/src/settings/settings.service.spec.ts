@@ -158,6 +158,43 @@ describe('SettingsService.getPrivacySettings', () => {
       select: expect.any(Object),
     });
   });
+
+  it('expõe showDiscord com padrão false na criação e persiste via updatePrivacySettings', async () => {
+    const { prisma, svc } = makeMocks();
+    prisma.privacySettings.upsert
+      .mockResolvedValueOnce({
+        profilePublic: true,
+        showActivity: true,
+        showFavorites: true,
+        showRatings: true,
+        showDiscord: false,
+      })
+      .mockResolvedValueOnce({ showDiscord: true })
+      .mockResolvedValueOnce({
+        profilePublic: true,
+        showActivity: true,
+        showFavorites: true,
+        showRatings: true,
+        showDiscord: true,
+      });
+    prisma.userAnimeList.count.mockResolvedValue(0);
+
+    const initial = await svc.getPrivacySettings('u1');
+    expect(initial.showDiscord).toBe(false);
+
+    const updated = await svc.updatePrivacySettings('u1', {
+      showDiscord: true,
+    });
+    expect(prisma.privacySettings.upsert).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: { userId: 'u1' },
+        update: { showDiscord: true },
+        create: { userId: 'u1', showDiscord: true },
+      }),
+    );
+    expect(updated.showDiscord).toBe(true);
+  });
 });
 
 describe('SettingsService.updatePrivacySettings', () => {

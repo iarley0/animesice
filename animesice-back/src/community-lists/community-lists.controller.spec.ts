@@ -24,10 +24,13 @@ const row = {
 const reaction = () => ({
   findUnique: jest.fn(),
   create: jest.fn(),
+  upsert: jest.fn().mockResolvedValue({}),
   delete: jest.fn(),
+  deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+  count: jest.fn().mockResolvedValue(1),
 });
 function setup() {
-  const db = {
+  const db: Record<string, any> = {
     communityList: {
       ...reaction(),
       findUnique: jest.fn().mockResolvedValue({ ...row }),
@@ -54,7 +57,12 @@ function setup() {
       findFirst: jest.fn().mockResolvedValue({ id: 'u' }),
       findUnique: jest.fn().mockResolvedValue({ id: 'e' }),
     },
-    $transaction: jest.fn((ops: unknown[]) => Promise.all(ops)),
+    $transaction: jest.fn((arg: unknown): unknown => {
+      if (typeof arg === 'function') {
+        return (arg as (tx: Record<string, any>) => unknown)(db);
+      }
+      return Promise.all(arg as Promise<unknown>[]);
+    }),
     $executeRaw: jest.fn(),
   };
   const notifications = { create: jest.fn().mockResolvedValue({}) };
@@ -217,12 +225,26 @@ it('requires owner and explicit collaboration to invite', async () => {
 });
 it('toggles personal reactions without exposing private lists', async () => {
   const { api, db } = setup();
-  expect(await api.toggleLike(editor, 'neve')).toEqual({ liked: true });
-  expect(await api.toggleSave(editor, 'neve')).toEqual({ saved: true });
+  expect(await api.toggleLike(editor, 'neve')).toEqual({
+    liked: true,
+    likesCount: 1,
+  });
+  expect(await api.toggleSave(editor, 'neve')).toEqual({
+    saved: true,
+    savesCount: 1,
+  });
   db.communityListLike.findUnique.mockResolvedValue({ listId: 'l' });
   db.communityListSave.findUnique.mockResolvedValue({ listId: 'l' });
-  expect(await api.toggleLike(editor, 'neve')).toEqual({ liked: false });
-  expect(await api.toggleSave(editor, 'neve')).toEqual({ saved: false });
+  db.communityListLike.count.mockResolvedValue(0);
+  db.communityListSave.count.mockResolvedValue(0);
+  expect(await api.toggleLike(editor, 'neve')).toEqual({
+    liked: false,
+    likesCount: 0,
+  });
+  expect(await api.toggleSave(editor, 'neve')).toEqual({
+    saved: false,
+    savesCount: 0,
+  });
   db.communityList.findUnique.mockResolvedValue({
     ...row,
     isPublic: false,

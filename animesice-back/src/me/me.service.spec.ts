@@ -1,5 +1,8 @@
 import { NotFoundException, ConflictException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { MeService } from '@/me/me.service';
+import { UpdateMeDto } from '@/me/dto/update-me.dto';
 
 function makePrisma() {
   const user = {
@@ -160,6 +163,105 @@ describe('MeService', () => {
       await expect(svc.updateProfile(userId, {})).rejects.toThrow(
         NotFoundException,
       );
+    });
+
+    it('rejeita edição manual de discordUsername quando Discord está vinculado via OAuth', async () => {
+      const { svc, prisma } = build();
+      prisma.user.findUnique.mockResolvedValueOnce({
+        discordUserId: '1234567890',
+        discordLinkedAt: null,
+      });
+      await expect(
+        svc.updateProfile(userId, { discordUsername: 'manual_handle' }),
+      ).rejects.toThrow(ConflictException);
+
+      prisma.user.findUnique.mockResolvedValueOnce({
+        discordUserId: null,
+        discordLinkedAt: new Date(),
+      });
+      await expect(
+        svc.updateProfile(userId, { discordUsername: null }),
+      ).rejects.toThrow(ConflictException);
+    });
+
+    it('permite editar discordUsername manualmente quando não há vínculo OAuth', async () => {
+      const { svc, prisma } = build();
+      prisma.user.findUnique.mockResolvedValueOnce({
+        discordUserId: null,
+        discordLinkedAt: null,
+      });
+      prisma.user.update.mockResolvedValueOnce({
+        id: userId,
+        discordUsername: 'user.name',
+      });
+      const result = await svc.updateProfile(userId, {
+        discordUsername: '  @User.Name  ',
+      });
+      expect(prisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { discordUsername: 'user.name' },
+        }),
+      );
+      expect(result.discordUsername).toBe('user.name');
+    });
+    it('permite limpar discordUsername com string vazia', async () => {
+      const { svc, prisma } = build();
+      prisma.user.findUnique.mockResolvedValueOnce({
+        discordUserId: null,
+        discordLinkedAt: null,
+      });
+      prisma.user.update.mockResolvedValueOnce({
+        id: userId,
+        discordUsername: null,
+      });
+      await svc.updateProfile(userId, { discordUsername: '   ' });
+      expect(prisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { discordUsername: null },
+        }),
+      );
+    });
+
+    it('permite limpar discordUsername com null', async () => {
+      const { svc, prisma } = build();
+      prisma.user.findUnique.mockResolvedValueOnce({
+        discordUserId: null,
+        discordLinkedAt: null,
+      });
+      prisma.user.update.mockResolvedValueOnce({
+        id: userId,
+        discordUsername: null,
+      });
+      await svc.updateProfile(userId, { discordUsername: null });
+      expect(prisma.user.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: { discordUsername: null },
+        }),
+      );
+    });
+  });
+
+  describe('UpdateMeDto discordUsername transform/validation', () => {
+    it.each([
+      ['', null],
+      ['   ', null],
+      ['@User.Name', 'user.name'],
+      ['nome#1234', 'nome#1234'],
+    ])('normaliza %p para %p e passa na validação', async (input, expected) => {
+      const dto = plainToInstance(UpdateMeDto, { discordUsername: input });
+      expect(dto.discordUsername).toBe(expected);
+      expect(await validate(dto)).toHaveLength(0);
+    });
+
+    it.each([
+      'invalid handle!!',
+      'a',
+      'a'.repeat(33),
+      123 as unknown as string,
+    ])('rejeita valor inválido %p', async (input) => {
+      const dto = plainToInstance(UpdateMeDto, { discordUsername: input });
+      const errors = await validate(dto);
+      expect(errors.length).toBeGreaterThan(0);
     });
   });
 

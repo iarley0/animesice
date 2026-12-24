@@ -198,7 +198,7 @@ export class UsersService {
           select: { key: true, name: true, imageUrl: true, vipOnly: true },
         },
         bio: true,
-        discordUsername: true,
+        ...(privacy.showDiscord ? { discordUsername: true } : {}),
         supporterVipUntil: true,
         ...PUBLIC_VIP_USER_SELECT,
         myAnimeList: true,
@@ -248,7 +248,6 @@ export class UsersService {
         : publicUser.profileBackground;
     return {
       ...publicUser,
-      discordUsername: privacy.showDiscord ? publicUser.discordUsername : null,
       profileBackground,
       isSupporterVip: entitlement.isSupporterVip,
       ...vipFields,

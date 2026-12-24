@@ -1,16 +1,19 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { JwtService } from '@nestjs/jwt';
+import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { AppModule } from '@/app.module';
 import { PrismaService } from '@/prisma/prisma.service';
-import { AuthService } from '@/auth/auth.service';
 import { ThrottlerBehindProxyGuard } from '@/common/guards/throttler-behind-proxy.guard';
 import { HttpExceptionFilter } from '@/common/filters/http-exception.filter';
 
 describe('S2 CommunityList & Social Profile (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
-  let auth: AuthService;
+  let jwtService: JwtService;
+  let configService: ConfigService;
   let ownerId: string;
   let visitorId: string;
   let ownerToken: string;
@@ -40,7 +43,8 @@ describe('S2 CommunityList & Social Profile (e2e)', () => {
     await app.init();
 
     prisma = app.get(PrismaService);
-    auth = app.get(AuthService);
+    jwtService = app.get(JwtService);
+    configService = app.get(ConfigService);
 
     const owner = await prisma.user.create({
       data: {
@@ -62,8 +66,26 @@ describe('S2 CommunityList & Social Profile (e2e)', () => {
     });
     ownerId = owner.id;
     visitorId = visitor.id;
-    ownerToken = (await auth.issueTokens(owner)).accessToken;
-    visitorToken = (await auth.issueTokens(visitor)).accessToken;
+    const issueAccessToken = (user: {
+      id: string;
+      email: string;
+      role: string;
+    }) =>
+      jwtService.signAsync(
+        {
+          sub: user.id,
+          email: user.email,
+          role: user.role,
+          sid: randomUUID(),
+          jti: randomUUID(),
+        },
+        {
+          secret: configService.get<string>('JWT_ACCESS_SECRET'),
+          expiresIn: '15m',
+        },
+      );
+    ownerToken = await issueAccessToken(owner);
+    visitorToken = await issueAccessToken(visitor);
 
     const createdAnimes = await Promise.all(
       [1, 2, 3, 4, 5].map((i) =>
@@ -231,7 +253,7 @@ describe('S2 CommunityList & Social Profile (e2e)', () => {
     const hidden = await request(app.getHttpServer())
       .get(`/api/users/s2owner${suffix}`)
       .expect(200);
-    expect(hidden.body.discordUsername).toBeNull();
+    expect(hidden.body).not.toHaveProperty('discordUsername');
 
     await request(app.getHttpServer())
       .patch('/api/settings/privacy')

@@ -13,7 +13,7 @@ const list = {
   isCollaborative: true,
   collaborators: [{ userId: 'editor' }],
 };
-const prisma = {
+const prisma: Record<string, any> = {
   communityList: {
     findUnique: jest.fn().mockResolvedValue(list),
     findMany: jest.fn().mockResolvedValue([]),
@@ -40,9 +40,9 @@ const prisma = {
     deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
     count: jest.fn().mockResolvedValue(0),
   },
-  $transaction: jest.fn((arg: unknown) => {
+  $transaction: jest.fn((arg: unknown): unknown => {
     if (typeof arg === 'function') {
-      return (arg as (tx: typeof prisma) => unknown)(prisma);
+      return (arg as (tx: Record<string, any>) => unknown)(prisma);
     }
     return Promise.all(arg as Promise<unknown>[]);
   }),
@@ -144,7 +144,7 @@ it('filters discovery by author, maps sort aliases, and returns up to 4 mosaicCo
       orderBy: [{ likes: { _count: 'desc' } }, { id: 'asc' }],
     }),
   );
-  expect(res.data[0].mosaicCovers).toEqual([
+  expect(res.data[0]?.mosaicCovers).toEqual([
     'c1.jpg',
     'c2.jpg',
     'c3.jpg',
@@ -195,4 +195,122 @@ it('supports idempotent saveList/unsaveList with transaction count', async () =>
     saved: false,
     savesCount: 3,
   });
+});
+
+it('strips leading @ from author filter and maps recentes / mais_salvas sorts', async () => {
+  prisma.communityList.findMany.mockResolvedValue([]);
+  prisma.communityList.count.mockResolvedValue(0);
+
+  await service.listPublic({ author: '  @@Alice  ', sort: 'mais_salvas' });
+  expect(prisma.communityList.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({
+        owner: { is: { OR: [{ userName: 'alice' }, { id: 'Alice' }] } },
+      }),
+      orderBy: [{ saves: { _count: 'desc' } }, { id: 'asc' }],
+    }),
+  );
+
+  await service.listPublic({ sort: 'recentes', type: 'ANIME' });
+  expect(prisma.communityList.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({
+        items: { some: { anime: { format: { not: 'MOVIE' } } } },
+      }),
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+    }),
+  );
+
+  await service.listPublic({ sort: 'views', type: 'MOVIE' });
+  expect(prisma.communityList.findMany).toHaveBeenCalledWith(
+    expect.objectContaining({
+      where: expect.objectContaining({
+        items: { some: { anime: { format: 'MOVIE' } } },
+      }),
+      orderBy: [{ views: 'desc' }, { id: 'asc' }],
+    }),
+  );
+});
+
+it('toggles like and save using deleteMany and returns counts', async () => {
+  prisma.communityList.findUnique.mockResolvedValue({
+    ...list,
+    isPublic: true,
+  });
+  prisma.communityListLike.findUnique.mockResolvedValueOnce(null);
+  prisma.communityListLike.count.mockResolvedValueOnce(1);
+  await expect(service.toggleLike('visitor', 'test')).resolves.toEqual({
+    liked: true,
+    likesCount: 1,
+  });
+
+  prisma.communityListLike.findUnique.mockResolvedValueOnce({ listId: '1' });
+  prisma.communityListLike.count.mockResolvedValueOnce(0);
+  await expect(service.toggleLike('visitor', 'test')).resolves.toEqual({
+    liked: false,
+    likesCount: 0,
+  });
+  expect(prisma.communityListLike.deleteMany).toHaveBeenCalledWith({
+    where: { listId: '1', userId: 'visitor' },
+  });
+
+  prisma.communityListSave.findUnique.mockResolvedValueOnce(null);
+  prisma.communityListSave.count.mockResolvedValueOnce(1);
+  await expect(service.toggleSave('visitor', 'test')).resolves.toEqual({
+    saved: true,
+    savesCount: 1,
+  });
+
+  prisma.communityListSave.findUnique.mockResolvedValueOnce({ listId: '1' });
+  prisma.communityListSave.count.mockResolvedValueOnce(0);
+  await expect(service.toggleSave('visitor', 'test')).resolves.toEqual({
+    saved: false,
+    savesCount: 0,
+  });
+  expect(prisma.communityListSave.deleteMany).toHaveBeenCalledWith({
+    where: { listId: '1', userId: 'visitor' },
+  });
+});
+
+it('rejects like/unlike/save/unsave on private lists for non-editors', async () => {
+  prisma.communityList.findUnique.mockResolvedValue({
+    ...list,
+    isPublic: false,
+    isCollaborative: false,
+  });
+  await expect(service.likeList('visitor', 'test')).rejects.toThrow(
+    NotFoundException,
+  );
+  await expect(service.unlikeList('visitor', 'test')).rejects.toThrow(
+    NotFoundException,
+  );
+  await expect(service.saveList('visitor', 'test')).rejects.toThrow(
+    NotFoundException,
+  );
+  await expect(service.unsaveList('visitor', 'test')).rejects.toThrow(
+    NotFoundException,
+  );
+});
+
+it('rejects updateItem, removeItem, and addItem for non-editors and maps duplicate addItem', async () => {
+  prisma.communityList.findUnique.mockResolvedValue({ ...list });
+  await expect(
+    service.updateItem('stranger', 'test', 'item-1', { note: 'x' }),
+  ).rejects.toThrow(ForbiddenException);
+  await expect(
+    service.removeItem('stranger', 'test', 'item-1'),
+  ).rejects.toThrow(ForbiddenException);
+  await expect(
+    service.addItem('stranger', 'test', { animeId: 'a1' }),
+  ).rejects.toThrow(ForbiddenException);
+
+  prisma.anime = { findUnique: jest.fn().mockResolvedValue({ id: 'a1' }) };
+  prisma.communityListItem.aggregate = jest
+    .fn()
+    .mockResolvedValue({ _max: { order: 0 } });
+  prisma.communityListItem.create = jest.fn();
+  prisma.$transaction.mockRejectedValueOnce(new Error('db down'));
+  await expect(
+    service.addItem('editor', 'test', { animeId: 'a1' }),
+  ).rejects.toThrow('db down');
 });

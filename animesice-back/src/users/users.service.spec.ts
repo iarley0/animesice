@@ -108,6 +108,73 @@ describe('UsersService', () => {
       expect(result).not.toHaveProperty('discordUsername');
     });
 
+    it('seleciona e retorna discordUsername quando showDiscord é true', async () => {
+      const { svc, prisma } = build();
+      prisma.user.findFirst.mockResolvedValue({ id: userId });
+      prisma.privacySettings.findUnique.mockResolvedValue({
+        profilePublic: true,
+        showActivity: true,
+        showFavorites: true,
+        showRatings: true,
+        showDiscord: true,
+      });
+      prisma.user.findUnique.mockResolvedValue({
+        ...userRow,
+        discordUsername: 'john.doe',
+        _count: {
+          comments: 0,
+          ratings: 0,
+          favorites: 0,
+          watchHistories: 0,
+          followers: 0,
+          following: 0,
+        },
+      });
+      const result = await svc.getPublicProfile(userId);
+      const select = prisma.user.findUnique.mock.calls[0][0].select;
+      expect(select).toHaveProperty('discordUsername', true);
+      expect(result).toHaveProperty('discordUsername', 'john.doe');
+    });
+
+    it('omite discordUsername quando showDiscord é false', async () => {
+      const { svc, prisma } = build();
+      prisma.user.findFirst.mockResolvedValue({ id: userId });
+      prisma.privacySettings.findUnique.mockResolvedValue({
+        profilePublic: true,
+        showActivity: true,
+        showFavorites: true,
+        showRatings: true,
+        showDiscord: false,
+      });
+      prisma.user.findUnique.mockResolvedValue({
+        ...userRow,
+        _count: {
+          comments: 0,
+          ratings: 0,
+          favorites: 0,
+          watchHistories: 0,
+          followers: 0,
+          following: 0,
+        },
+      });
+      const result = await svc.getPublicProfile(userId);
+      const select = prisma.user.findUnique.mock.calls[0][0].select;
+      expect(select).not.toHaveProperty('discordUsername');
+      expect(result).not.toHaveProperty('discordUsername');
+    });
+
+    it('lança NotFoundException quando profilePublic é false', async () => {
+      const { svc, prisma } = build();
+      prisma.user.findFirst.mockResolvedValue({ id: userId });
+      prisma.privacySettings.findUnique.mockResolvedValue({
+        profilePublic: false,
+        showDiscord: true,
+      });
+      await expect(svc.getPublicProfile(userId)).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
     it('mantém fundo vipOnly e estilos quando VIP está ativo', async () => {
       const { svc, prisma } = build();
       const bg = {

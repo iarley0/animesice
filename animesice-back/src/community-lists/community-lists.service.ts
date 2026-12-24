@@ -214,12 +214,14 @@ export class CommunityListsService {
     }
     if (query.tag?.trim()) where.tags = { has: query.tag.trim().toLowerCase() };
     if (query.author?.trim()) {
-      const author = query.author.trim();
-      where.owner = {
-        is: {
-          OR: [{ userName: author.toLowerCase() }, { id: author }],
-        },
-      };
+      const author = query.author.trim().replace(/^@+/, '');
+      if (author) {
+        where.owner = {
+          is: {
+            OR: [{ userName: author.toLowerCase() }, { id: author }],
+          },
+        };
+      }
     }
     if (query.type === 'ANIME' || query.type === 'MOVIE') {
       where.items = {
@@ -580,7 +582,9 @@ export class CommunityListsService {
         select: { listId: true },
       });
       if (existing) {
-        await tx.communityListLike.delete({ where: key });
+        await tx.communityListLike.deleteMany({
+          where: { listId: list.id, userId },
+        });
       } else {
         await tx.communityListLike.upsert({
           where: key,
@@ -639,7 +643,9 @@ export class CommunityListsService {
         select: { listId: true },
       });
       if (existing) {
-        await tx.communityListSave.delete({ where: key });
+        await tx.communityListSave.deleteMany({
+          where: { listId: list.id, userId },
+        });
       } else {
         await tx.communityListSave.upsert({
           where: key,
