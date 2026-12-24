@@ -112,3 +112,36 @@ export function stripResumeQueryParam(url: string): string {
   const nextUrl = nextQuery ? `${base}?${nextQuery}` : base;
   return hash !== undefined ? `${nextUrl}#${hash}` : nextUrl;
 }
+
+export function shouldApplyJoinedResume(params: {
+  joinedEpisodeNumber?: number;
+  joinedResumeEpisodeNumber?: number;
+  joinedResumeAtSec?: number;
+  currentEpisodeNumber?: number | null;
+  initialResumeEpisodeNumber?: number | null;
+  episodeAdvanced: boolean;
+}): boolean {
+  if (
+    typeof params.joinedResumeAtSec !== "number" ||
+    !Number.isFinite(params.joinedResumeAtSec) ||
+    params.joinedResumeAtSec <= 0
+  ) {
+    return false;
+  }
+  if (params.episodeAdvanced) return false;
+  const currentEp = params.currentEpisodeNumber;
+  if (typeof currentEp !== "number") return false;
+  if (typeof params.joinedResumeEpisodeNumber === "number") {
+    return params.joinedResumeEpisodeNumber === currentEp;
+  }
+  if (
+    typeof params.initialResumeEpisodeNumber === "number" &&
+    params.initialResumeEpisodeNumber !== currentEp
+  ) {
+    return false;
+  }
+  if (typeof params.joinedEpisodeNumber === "number") {
+    return params.joinedEpisodeNumber === currentEp;
+  }
+  return true;
+}

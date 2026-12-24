@@ -8,6 +8,7 @@ import {
   reorderQueueIds,
   resolveRoomResumeAtSec,
   roomStatusLabel,
+  shouldApplyJoinedResume,
   stripResumeQueryParam,
 } from "../src/lib/watch2gether.ts";
 
@@ -81,6 +82,48 @@ assert.equal(
 assert.equal(
   stripResumeQueryParam("https://animesice.com/sala/abc?invite=tok"),
   "https://animesice.com/sala/abc?invite=tok",
+);
+
+assert.equal(
+  shouldApplyJoinedResume({
+    joinedEpisodeNumber: 2,
+    joinedResumeAtSec: 300,
+    currentEpisodeNumber: 2,
+    initialResumeEpisodeNumber: 1,
+    episodeAdvanced: false,
+  }),
+  false,
+);
+assert.equal(
+  shouldApplyJoinedResume({
+    joinedEpisodeNumber: 2,
+    joinedResumeEpisodeNumber: 2,
+    joinedResumeAtSec: 45,
+    currentEpisodeNumber: 2,
+    initialResumeEpisodeNumber: 1,
+    episodeAdvanced: false,
+  }),
+  true,
+);
+assert.equal(
+  shouldApplyJoinedResume({
+    joinedEpisodeNumber: 2,
+    joinedResumeAtSec: 45,
+    currentEpisodeNumber: 2,
+    initialResumeEpisodeNumber: 2,
+    episodeAdvanced: false,
+  }),
+  true,
+);
+assert.equal(
+  shouldApplyJoinedResume({
+    joinedEpisodeNumber: 2,
+    joinedResumeAtSec: 45,
+    currentEpisodeNumber: 2,
+    initialResumeEpisodeNumber: 2,
+    episodeAdvanced: true,
+  }),
+  false,
 );
 
 console.log("watch2gether logic checks passed");

@@ -30,6 +30,7 @@ import {
   reorderQueueIds,
   resolveRoomResumeAtSec,
   roomStatusLabel,
+  shouldApplyJoinedResume,
   stripResumeQueryParam,
 } from "@/lib/watch2gether";
 import { io, Socket } from "socket.io-client";
@@ -114,6 +115,7 @@ export default function RoomPage({
   const shouldStickToBottomRef = useRef(true);
   const inviteTokenRef = useRef<string | null>(null);
   const episodeAdvancedRef = useRef(false);
+  const initialResumeEpisodeRef = useRef<number | null>(null);
   const currentEpisodeRef = useRef<{ animeSlug: string; episodeNumber: number } | null>(
     null,
   );
@@ -167,6 +169,7 @@ export default function RoomPage({
     setError(null);
     setRealtimeError(null);
     episodeAdvancedRef.current = false;
+    initialResumeEpisodeRef.current = null;
     let cancelled = false;
 
     api
@@ -183,6 +186,7 @@ export default function RoomPage({
           animeSlug: r.animeSlug,
           episodeNumber: r.episodeNumber,
         };
+        initialResumeEpisodeRef.current = r.resume?.episodeNumber ?? null;
         setResumeAtSec(
           resolveRoomResumeAtSec({
             urlResumeSec: urlResume,
@@ -331,6 +335,7 @@ export default function RoomPage({
         controlLocked?: boolean;
         queueItems?: RoomQueueItem[];
         episodeNumber?: number;
+        resumeEpisodeNumber?: number;
         resumeAtSec?: number;
       }) => {
         setIsHost(data.isHost);
@@ -339,14 +344,15 @@ export default function RoomPage({
           setControlLocked(data.controlLocked);
         }
         if (Array.isArray(data.queueItems)) setQueueItems(data.queueItems);
-        const matchesCurrentEpisode =
-          typeof data.episodeNumber === "number"
-            ? data.episodeNumber === currentEpisodeRef.current?.episodeNumber
-            : !episodeAdvancedRef.current;
         if (
-          matchesCurrentEpisode &&
-          typeof data.resumeAtSec === "number" &&
-          data.resumeAtSec > 0
+          shouldApplyJoinedResume({
+            joinedEpisodeNumber: data.episodeNumber,
+            joinedResumeEpisodeNumber: data.resumeEpisodeNumber,
+            joinedResumeAtSec: data.resumeAtSec,
+            currentEpisodeNumber: currentEpisodeRef.current?.episodeNumber,
+            initialResumeEpisodeNumber: initialResumeEpisodeRef.current,
+            episodeAdvanced: episodeAdvancedRef.current,
+          })
         ) {
           setResumeAtSec((prev) => (prev > 0 ? prev : data.resumeAtSec!));
         }
