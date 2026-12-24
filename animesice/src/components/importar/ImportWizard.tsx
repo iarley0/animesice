@@ -365,14 +365,21 @@ export function ImportWizard() {
               <ul className="max-h-48 divide-y divide-hairline overflow-y-auto rounded border border-hairline bg-ink">
                 {result.items.invalid.map((item, idx) => (
                   <li
-                    key={`${idx}-${item.reason}`}
-                    className="px-3 py-2 text-body-sm text-mist"
+                    key={`${item.externalId ?? item.rawTitle ?? "invalid"}-${idx}-${item.reason}`}
+                    className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2 text-body-sm text-mist"
                   >
-                    <span className="font-medium text-ice">
-                      {item.title || `Entrada #${idx + 1}`}
-                    </span>
-                    {" — "}
-                    {item.reason}
+                    <div className="min-w-0">
+                      <span className="font-medium text-ice">
+                        {item.rawTitle || "Título ausente"}
+                      </span>
+                      {" — "}
+                      {item.reason}
+                    </div>
+                    {item.externalId && (
+                      <span className="shrink-0 font-mono text-caption text-mist">
+                        ID {item.externalId}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

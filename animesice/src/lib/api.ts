@@ -3184,8 +3184,9 @@ export interface ImportNotFoundItem {
 }
 
 export interface InvalidImportEntry {
-  title?: string;
   reason: string;
+  rawTitle?: string;
+  externalId?: string | null;
 }
 
 export interface ImportResult {

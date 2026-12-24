@@ -55,6 +55,10 @@ export function PersonalCalendar() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [schedulingSlug, setSchedulingSlug] = useState<string | null>(null);
+  const [formSlug, setFormSlug] = useState<string | null>(null);
+  const [episodeInput, setEpisodeInput] = useState("1");
+  const [scheduledAtInput, setScheduledAtInput] = useState("");
+  const [isPublicInput, setIsPublicInput] = useState(true);
   const [roomError, setRoomError] = useState<{
     slug: string;
     message: string;
@@ -99,22 +103,55 @@ export function PersonalCalendar() {
     ? getTodayInTimezone(calendar.timezone)
     : new Date().getDay();
 
+  function openScheduleForm(item: CalendarScheduleItem) {
+    setFormSlug(item.slug);
+    setEpisodeInput("1");
+    setScheduledAtInput("");
+    setIsPublicInput(true);
+    setRoomError(null);
+  }
+
   async function handleScheduleRoom(item: CalendarScheduleItem) {
+    const ep = Number.parseInt(episodeInput, 10);
+    if (!Number.isFinite(ep) || ep < 1) {
+      setRoomError({
+        slug: item.slug,
+        message: "Informe um número de episódio válido (>= 1).",
+      });
+      return;
+    }
+
+    let scheduledAt: string | undefined;
+    if (scheduledAtInput.trim()) {
+      const parsed = new Date(scheduledAtInput);
+      if (Number.isNaN(parsed.getTime())) {
+        setRoomError({
+          slug: item.slug,
+          message: "Data/hora de agendamento inválida.",
+        });
+        return;
+      }
+      scheduledAt = parsed.toISOString();
+    }
+
     setSchedulingSlug(item.slug);
     setRoomError(null);
     try {
       const room = await api.createRoom({
         animeSlug: item.slug,
-        episodeNumber: 1,
+        episodeNumber: ep,
+        isPublic: isPublicInput,
+        ...(scheduledAt ? { scheduledAt } : {}),
       });
       setCreatedRooms((prev) => ({ ...prev, [item.slug]: room }));
+      setFormSlug(null);
     } catch (e) {
       setRoomError({
         slug: item.slug,
         message:
           e instanceof ApiError
             ? e.message
-            : "Não foi possível criar a sala agora.",
+            : "Episódio indisponível ou erro ao criar a sala.",
       });
     } finally {
       setSchedulingSlug(null);
@@ -307,18 +344,85 @@ export function PersonalCalendar() {
                                   : "Copiar link"}
                               </button>
                             </div>
+                          ) : formSlug === item.slug ? (
+                            <form
+                              className="space-y-2 rounded border border-hairline bg-ink p-2.5"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void handleScheduleRoom(item);
+                              }}
+                            >
+                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                <label className="text-caption text-mist">
+                                  Episódio
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    value={episodeInput}
+                                    onChange={(e) =>
+                                      setEpisodeInput(e.target.value)
+                                    }
+                                    className="field mt-1 block w-full py-1 text-caption"
+                                    aria-label={`Episódio para ${item.title}`}
+                                    required
+                                  />
+                                </label>
+                                <label className="text-caption text-mist">
+                                  Horário (opcional)
+                                  <input
+                                    type="datetime-local"
+                                    value={scheduledAtInput}
+                                    onChange={(e) =>
+                                      setScheduledAtInput(e.target.value)
+                                    }
+                                    className="field mt-1 block w-full py-1 text-caption"
+                                    aria-label={`Data e hora para ${item.title}`}
+                                  />
+                                </label>
+                              </div>
+                              <label className="flex items-center gap-2 text-caption text-mist">
+                                <input
+                                  type="checkbox"
+                                  className="size-3.5 accent-ice"
+                                  checked={isPublicInput}
+                                  onChange={(e) =>
+                                    setIsPublicInput(e.target.checked)
+                                  }
+                                />
+                                Sala pública
+                              </label>
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  type="submit"
+                                  className="btn-ice px-2.5 py-1 text-caption"
+                                  disabled={isScheduling}
+                                  aria-busy={isScheduling}
+                                >
+                                  {isScheduling
+                                    ? "Criando sala…"
+                                    : "Criar sala"}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-ghost px-2.5 py-1 text-caption"
+                                  onClick={() => {
+                                    setFormSlug(null);
+                                    setRoomError(null);
+                                  }}
+                                >
+                                  Cancelar
+                                </button>
+                              </div>
+                            </form>
                           ) : (
                             <button
                               type="button"
                               className="btn-ghost px-2.5 py-1 text-caption"
                               disabled={isScheduling}
-                              aria-busy={isScheduling}
                               aria-label={`Agendar sala para ${item.title}`}
-                              onClick={() => handleScheduleRoom(item)}
+                              onClick={() => openScheduleForm(item)}
                             >
-                              {isScheduling
-                                ? "Criando sala…"
-                                : "Agendar sala"}
+                              Agendar sala
                             </button>
                           )}
                           {itemError && (

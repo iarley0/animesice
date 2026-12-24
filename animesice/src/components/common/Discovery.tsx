@@ -45,14 +45,25 @@ export function Discovery({ random = false }: { random?: boolean }) {
   useEffect(() => {
     let live = true;
     const q = new URLSearchParams(query);
+    if (!user?.id) {
+      q.delete("listMode");
+      q.delete("excludeWatched");
+      q.delete("excludeInLists");
+    }
     if (!random) q.set("window", period);
     if (random && recent.length) q.set("excludeIds", recent.join(","));
     const job = random
       ? api.getRandomAnime(q).then((a) => {
-          if (live) setAnime(a);
+          if (live) {
+            setAnime(a);
+            setError("");
+          }
         })
       : request<Result>("/anime/tendencias?" + q).then((v) => {
-          if (live) setResults(v);
+          if (live) {
+            setResults(v);
+            setError("");
+          }
         });
     job
       .catch(() => {
