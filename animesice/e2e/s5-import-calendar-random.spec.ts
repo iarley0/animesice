@@ -1,13 +1,23 @@
 import { expect, test } from "@playwright/test";
+import { loginAs } from "./helpers";
 
-const MOCK_USER = {
-  id: "u-s5",
-  name: "Iarley",
-  email: "iarley@example.com",
-  role: "USER",
-  avatar: null,
-  timezone: "America/Sao_Paulo",
+const WEEKDAY_IDX: Record<string, number> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
 };
+
+function getTodayInTimeZone(timeZone: string): number {
+  const short = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "short",
+  }).format(new Date());
+  return WEEKDAY_IDX[short] ?? new Date().getDay();
+}
 
 test.beforeEach(async ({ page }) => {
   await page.route("https://al5sm.com/**", (route) =>
@@ -38,6 +48,7 @@ test("/aleatorio envia filtros de mood, tag e episódios e remove params privado
         id: "a1",
         slug: "frieren",
         title: "Frieren",
+        status: "AIRING",
         format: "TV",
         audio: "LEGENDADO",
         rating: 9.2,
@@ -72,10 +83,8 @@ test("/calendario exibe fuso, Hoje, e abre formulário pré-preenchido ao agenda
   page,
 }) => {
   const payloads: Array<Record<string, unknown>> = [];
-  const todayDay = new Date().getDay();
-  await page.route("**/api/user/me", (route) =>
-    route.fulfill({ json: MOCK_USER }),
-  );
+  const todayDay = getTodayInTimeZone("America/Sao_Paulo");
+  await loginAs(page);
   await page.route("**/api/calendar/me**", (route) =>
     route.fulfill({
       json: {
@@ -145,9 +154,7 @@ test("/calendario exibe fuso, Hoje, e abre formulário pré-preenchido ao agenda
 test("/calendario trata estado vazio e erro da agenda personalizada", async ({
   page,
 }) => {
-  await page.route("**/api/user/me", (route) =>
-    route.fulfill({ json: MOCK_USER }),
-  );
+  await loginAs(page);
   await page.route("**/api/calendar/me**", (route) =>
     route.fulfill({
       json: {
@@ -174,9 +181,7 @@ test("/calendario trata estado vazio e erro da agenda personalizada", async ({
 test("/importar exibe rawTitle e externalId nas entradas inválidas", async ({
   page,
 }) => {
-  await page.route("**/api/user/me", (route) =>
-    route.fulfill({ json: MOCK_USER }),
-  );
+  await loginAs(page);
   await page.route("**/api/import", async (route) => {
     const body = route.request().postDataJSON() as Record<string, unknown>;
     expect(body.source).toBe("anilist");

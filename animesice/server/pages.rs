@@ -507,11 +507,6 @@ pub async fn render(
             json!({ "animes": array_or_empty(res) })
         }
         "/aleatorio" => {
-            if let Some(anime) = backend.get("/anime/random", 0).await
-                && let Some(slug) = anime["slug"].as_str().and_then(safe_segment)
-            {
-                return temp_redirect(&format!("/animes/{}", encode_segment(slug)));
-            }
             json!({ "anime": Value::Null })
         }
         "/perfil/{id}" => {
