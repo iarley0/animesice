@@ -88,6 +88,7 @@ jobs:
           restore-keys: ${{ runner.os }}-bun-
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps chromium
+      - run: bun run bundle
       - run: cargo build --release --locked -p animesice --manifest-path ../Cargo.toml
       - run: bun run test:e2e -- e2e/s5-import-calendar-random.spec.ts
         env:
