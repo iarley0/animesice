@@ -74,3 +74,41 @@ export function buildRoomShareUrl(
   if (!inviteToken) return base;
   return `${base}?invite=${encodeURIComponent(inviteToken)}`;
 }
+
+export function resolveRoomResumeAtSec(params: {
+  urlResumeSec?: number;
+  roomEpisodeNumber: number;
+  resume?: { episodeNumber?: number | null; progressSec?: number | null } | null;
+}): number {
+  if (
+    typeof params.urlResumeSec === "number" &&
+    Number.isFinite(params.urlResumeSec) &&
+    params.urlResumeSec > 0
+  ) {
+    return Math.floor(params.urlResumeSec);
+  }
+  const resume = params.resume;
+  if (
+    resume &&
+    typeof resume.progressSec === "number" &&
+    Number.isFinite(resume.progressSec) &&
+    resume.progressSec > 0 &&
+    resume.episodeNumber === params.roomEpisodeNumber
+  ) {
+    return Math.floor(resume.progressSec);
+  }
+  return 0;
+}
+
+export function stripResumeQueryParam(url: string): string {
+  const [withoutHash, hash] = url.split("#", 2);
+  const queryIndex = withoutHash.indexOf("?");
+  if (queryIndex === -1) return url;
+  const base = withoutHash.slice(0, queryIndex);
+  const params = new URLSearchParams(withoutHash.slice(queryIndex + 1));
+  if (!params.has("t")) return url;
+  params.delete("t");
+  const nextQuery = params.toString();
+  const nextUrl = nextQuery ? `${base}?${nextQuery}` : base;
+  return hash !== undefined ? `${nextUrl}#${hash}` : nextUrl;
+}

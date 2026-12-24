@@ -28,7 +28,9 @@ import {
   formatPlaybackTime,
   normalizeRoomStatus,
   reorderQueueIds,
+  resolveRoomResumeAtSec,
   roomStatusLabel,
+  stripResumeQueryParam,
 } from "@/lib/watch2gether";
 import { io, Socket } from "socket.io-client";
 
@@ -103,13 +105,19 @@ export default function RoomPage({
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [unreadMessages, setUnreadMessages] = useState(0);
-  const [reloadEpisodeKey, setReloadEpisodeKey] = useState(0);
+  const [episodeTarget, setEpisodeTarget] = useState<{
+    animeSlug: string;
+    episodeNumber: number;
+  } | null>(null);
   const socketRef = useRef<Socket | null>(null);
   const messagesRef = useRef<HTMLDivElement | null>(null);
   const shouldStickToBottomRef = useRef(true);
+  const inviteTokenRef = useRef<string | null>(null);
+  const episodeAdvancedRef = useRef(false);
   const currentEpisodeRef = useRef<{ animeSlug: string; episodeNumber: number } | null>(
     null,
   );
+  const roomLoaded = Boolean(room);
 
   const scrollChatToBottom = useCallback(
     (behavior: ScrollBehavior = "smooth") => {
@@ -122,10 +130,17 @@ export default function RoomPage({
   );
 
   useEffect(() => {
+    inviteTokenRef.current = inviteToken;
+  }, [inviteToken]);
+
+  useEffect(() => {
     if (typeof window === "undefined") return;
     const sp = new URLSearchParams(window.location.search);
     const inv = sp.get("invite");
-    if (inv) setInviteToken(inv);
+    if (inv) {
+      inviteTokenRef.current = inv;
+      setInviteToken(inv);
+    }
     const t = Number(sp.get("t"));
     if (Number.isFinite(t) && t > 0) setResumeAtSec(Math.floor(t));
   }, [slug]);
@@ -141,6 +156,7 @@ export default function RoomPage({
 
     setLoading(true);
     setRoom(null);
+    setEpisodeTarget(null);
     setEpisode(null);
     setSource(null);
     setSourceError(null);
@@ -150,15 +166,13 @@ export default function RoomPage({
     setConnected(false);
     setError(null);
     setRealtimeError(null);
-    let gotRoom = false;
+    episodeAdvancedRef.current = false;
     let cancelled = false;
-    const ac = new AbortController();
 
     api
       .getRoom(slug, urlInvite)
-      .then(async (r) => {
+      .then((r) => {
         if (cancelled) return;
-        gotRoom = true;
         setRoom(r);
         setRoomStatus(normalizeRoomStatus(r.status));
         setControlLocked(r.controlLocked ?? true);
@@ -169,31 +183,66 @@ export default function RoomPage({
           animeSlug: r.animeSlug,
           episodeNumber: r.episodeNumber,
         };
-        if (!(Number.isFinite(urlResume) && urlResume > 0) && r.resume?.progressSec) {
-          setResumeAtSec(r.resume.progressSec);
+        setResumeAtSec(
+          resolveRoomResumeAtSec({
+            urlResumeSec: urlResume,
+            roomEpisodeNumber: r.episodeNumber,
+            resume: r.resume,
+          }),
+        );
+        setEpisodeTarget({
+          animeSlug: r.animeSlug,
+          episodeNumber: r.episodeNumber,
+        });
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        const msg =
+          e instanceof ApiError ? e.message : "Sala não encontrada ou expirada.";
+        setError(msg);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
         }
-        setLoadingSource(true);
+      });
 
-        const [ep, srcRes] = await Promise.all([
-          api.getEpisode(r.animeSlug, r.episodeNumber),
-          api.streamSourceAsync(r.animeSlug, r.episodeNumber).catch(() => null),
-        ]);
+    return () => {
+      cancelled = true;
+    };
+  }, [slug]);
 
+  useEffect(() => {
+    if (!episodeTarget) return;
+    const { animeSlug, episodeNumber } = episodeTarget;
+    let cancelled = false;
+    const ac = new AbortController();
+
+    setEpisode(null);
+    setSource(null);
+    setSourceError(null);
+    setLoadingSource(true);
+
+    Promise.all([
+      api.getEpisode(animeSlug, episodeNumber),
+      api.streamSourceAsync(animeSlug, episodeNumber).catch(() => null),
+    ])
+      .then(async ([ep, srcRes]) => {
         if (cancelled) return;
         setEpisode(ep);
 
         if (srcRes && "src" in srcRes) {
           const src = srcRes as StreamSource;
           setSource(src);
-          api._sourceCache.set(r.animeSlug, r.episodeNumber, src);
+          api._sourceCache.set(animeSlug, episodeNumber, src);
           return;
         }
 
         if (srcRes && "jobId" in srcRes) {
           const jobId = (srcRes as { jobId: string }).jobId;
           const result = await resolveAsyncSource(
-            r.animeSlug,
-            r.episodeNumber,
+            animeSlug,
+            episodeNumber,
             jobId,
             ac.signal,
           );
@@ -202,15 +251,15 @@ export default function RoomPage({
 
           if (result.type === "source") {
             setSource(result.source);
-            api._sourceCache.set(r.animeSlug, r.episodeNumber, result.source);
+            api._sourceCache.set(animeSlug, episodeNumber, result.source);
           } else if (result.type === "failed") {
             setSourceError(result.error);
           } else {
             try {
-              const src = await api.streamSource(r.animeSlug, r.episodeNumber);
+              const src = await api.streamSource(animeSlug, episodeNumber);
               if (!cancelled) {
                 setSource(src);
-                api._sourceCache.set(r.animeSlug, r.episodeNumber, src);
+                api._sourceCache.set(animeSlug, episodeNumber, src);
               }
             } catch {
               if (!cancelled) setSourceError("Não foi possível obter o vídeo.");
@@ -221,16 +270,11 @@ export default function RoomPage({
       .catch((e) => {
         if (cancelled) return;
         const msg =
-          e instanceof ApiError ? e.message : "Sala não encontrada ou expirada.";
-        if (gotRoom) {
-          setSourceError(msg);
-        } else {
-          setError(msg);
-        }
+          e instanceof ApiError ? e.message : "Não foi possível obter o vídeo.";
+        setSourceError(msg);
       })
       .finally(() => {
         if (!cancelled) {
-          setLoading(false);
           setLoadingSource(false);
         }
       });
@@ -239,10 +283,10 @@ export default function RoomPage({
       cancelled = true;
       ac.abort();
     };
-  }, [slug, reloadEpisodeKey]);
+  }, [episodeTarget]);
 
   useEffect(() => {
-    if (!slug || !user || !room) return;
+    if (!slug || !user || !roomLoaded) return;
 
     const apiUrl = process.env.PUBLIC_API_URL || "http://localhost:3001";
     const origin = apiUrl.replace(/\/api\/?$/, "");
@@ -259,9 +303,10 @@ export default function RoomPage({
     nextSocket.on("connect", () => {
       setConnected(true);
       setRealtimeError(null);
+      const token = inviteTokenRef.current;
       nextSocket.emit("joinRoom", {
         slug,
-        ...(inviteToken ? { inviteToken } : {}),
+        ...(token ? { inviteToken: token } : {}),
       });
     });
 
@@ -285,6 +330,7 @@ export default function RoomPage({
         status?: RoomStatus;
         controlLocked?: boolean;
         queueItems?: RoomQueueItem[];
+        episodeNumber?: number;
         resumeAtSec?: number;
       }) => {
         setIsHost(data.isHost);
@@ -293,7 +339,15 @@ export default function RoomPage({
           setControlLocked(data.controlLocked);
         }
         if (Array.isArray(data.queueItems)) setQueueItems(data.queueItems);
-        if (typeof data.resumeAtSec === "number" && data.resumeAtSec > 0) {
+        const matchesCurrentEpisode =
+          typeof data.episodeNumber === "number"
+            ? data.episodeNumber === currentEpisodeRef.current?.episodeNumber
+            : !episodeAdvancedRef.current;
+        if (
+          matchesCurrentEpisode &&
+          typeof data.resumeAtSec === "number" &&
+          data.resumeAtSec > 0
+        ) {
           setResumeAtSec((prev) => (prev > 0 ? prev : data.resumeAtSec!));
         }
         setJoined(true);
@@ -375,6 +429,22 @@ export default function RoomPage({
       );
     });
 
+    const advanceToEpisode = (animeSlug: string, episodeNumber: number) => {
+      currentEpisodeRef.current = { animeSlug, episodeNumber };
+      episodeAdvancedRef.current = true;
+      setRoom((prev) =>
+        prev ? { ...prev, animeSlug, episodeNumber } : prev,
+      );
+      setResumeAtSec(0);
+      if (typeof window !== "undefined") {
+        const nextUrl = stripResumeQueryParam(window.location.href);
+        if (nextUrl !== window.location.href) {
+          window.history.replaceState(null, "", nextUrl);
+        }
+      }
+      setEpisodeTarget({ animeSlug, episodeNumber });
+    };
+
     nextSocket.on(
       "queueUpdated",
       (event: {
@@ -390,17 +460,12 @@ export default function RoomPage({
           (prevEp.animeSlug !== event.animeSlug ||
             prevEp.episodeNumber !== event.episodeNumber)
         ) {
-          currentEpisodeRef.current = {
-            animeSlug: event.animeSlug,
-            episodeNumber: event.episodeNumber,
-          };
           setNotice(
             event.reason === "auto-next"
               ? `Avançando automaticamente para o episódio ${event.episodeNumber}.`
               : `Reproduzindo episódio ${event.episodeNumber}.`,
           );
-          setResumeAtSec(0);
-          setReloadEpisodeKey((k) => k + 1);
+          advanceToEpisode(event.animeSlug, event.episodeNumber);
         }
       },
     );
@@ -410,12 +475,7 @@ export default function RoomPage({
       (v: { queue: number[]; episodeNumber: number; animeSlug?: string }) => {
         const prevEp = currentEpisodeRef.current;
         if (prevEp && prevEp.episodeNumber !== v.episodeNumber) {
-          currentEpisodeRef.current = {
-            animeSlug: v.animeSlug ?? prevEp.animeSlug,
-            episodeNumber: v.episodeNumber,
-          };
-          setResumeAtSec(0);
-          setReloadEpisodeKey((k) => k + 1);
+          advanceToEpisode(v.animeSlug ?? prevEp.animeSlug, v.episodeNumber);
         }
       },
     );
@@ -427,7 +487,7 @@ export default function RoomPage({
     const fallbackTimer = setTimeout(() => {
       if (!historyReceived) {
         api
-          .getRoomMessages(slug, inviteToken ?? undefined)
+          .getRoomMessages(slug, inviteTokenRef.current ?? undefined)
           .then((msgs) => setMessages((prev) => mergeMessages(prev, msgs)))
           .catch(() => {});
       }
@@ -458,7 +518,7 @@ export default function RoomPage({
       socketRef.current = null;
       setSocket(null);
     };
-  }, [slug, user, room, inviteToken]);
+  }, [slug, user, roomLoaded]);
 
   useEffect(() => {
     if (shouldStickToBottomRef.current) {

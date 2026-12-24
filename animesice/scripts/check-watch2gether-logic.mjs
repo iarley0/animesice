@@ -6,7 +6,9 @@ import {
   normalizeRoomStatus,
   parseInitialQueue,
   reorderQueueIds,
+  resolveRoomResumeAtSec,
   roomStatusLabel,
+  stripResumeQueryParam,
 } from "../src/lib/watch2gether.ts";
 
 assert.equal(formatPlaybackTime(0), "00:00");
@@ -41,6 +43,44 @@ assert.equal(
 assert.equal(
   buildRoomShareUrl("https://animesice.com", "abc"),
   "https://animesice.com/sala/abc",
+);
+
+assert.equal(
+  resolveRoomResumeAtSec({
+    urlResumeSec: 95.8,
+    roomEpisodeNumber: 2,
+    resume: { episodeNumber: 1, progressSec: 300 },
+  }),
+  95,
+);
+assert.equal(
+  resolveRoomResumeAtSec({
+    urlResumeSec: Number.NaN,
+    roomEpisodeNumber: 2,
+    resume: { episodeNumber: 2, progressSec: 120.4 },
+  }),
+  120,
+);
+assert.equal(
+  resolveRoomResumeAtSec({
+    urlResumeSec: 0,
+    roomEpisodeNumber: 2,
+    resume: { episodeNumber: 1, progressSec: 300 },
+  }),
+  0,
+);
+
+assert.equal(
+  stripResumeQueryParam("https://animesice.com/sala/abc?invite=tok&t=120#chat"),
+  "https://animesice.com/sala/abc?invite=tok#chat",
+);
+assert.equal(
+  stripResumeQueryParam("https://animesice.com/sala/abc?t=120"),
+  "https://animesice.com/sala/abc",
+);
+assert.equal(
+  stripResumeQueryParam("https://animesice.com/sala/abc?invite=tok"),
+  "https://animesice.com/sala/abc?invite=tok",
 );
 
 console.log("watch2gether logic checks passed");
