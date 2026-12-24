@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const SHARED = join(root, "..", "src", "shared", "gacha-foils.ts");
 const BACKEND = join(root, "..", "animesice-back", "src", "gacha", "gacha.constants.ts");
 const FRONTEND = join(root, "src", "components", "gacha", "GachaCard.tsx");
 
