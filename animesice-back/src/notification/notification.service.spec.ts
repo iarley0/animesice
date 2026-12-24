@@ -8,6 +8,7 @@ function makePrisma() {
     findMany: jest.fn(async () => []) as jest.Mock,
     count: jest.fn(async () => 0) as jest.Mock,
     findUnique: jest.fn(async () => null) as jest.Mock,
+    groupBy: jest.fn(async () => []) as jest.Mock,
     update: jest.fn(async () => ({})) as jest.Mock,
     updateMany: jest.fn(async () => ({})) as jest.Mock,
     create: jest.fn(async () => ({})) as jest.Mock,
@@ -48,13 +49,41 @@ describe('NotificationService', () => {
   const userId = 'user-1';
 
   describe('list', () => {
-    it('deve listar notificações com meta e unreadCount', async () => {
+    it('deve listar notificações com meta, groups, targetUrl e unreadCount', async () => {
       const { svc, prisma } = build();
-      prisma.notification.findMany.mockResolvedValue([{ id: 'n1' }]);
+      prisma.notification.findMany.mockResolvedValue([
+        {
+          id: 'n1',
+          type: 'NEW_EPISODE',
+          linkUrl: '/animes/frieren/1',
+          read: false,
+        },
+      ]);
       prisma.notification.count.mockResolvedValue(10);
       prisma.notificationPreference.count.mockResolvedValue(1);
+      prisma.notification.groupBy.mockResolvedValue([
+        { type: 'NEW_EPISODE', _count: { _all: 10 } },
+      ]);
       const result = await svc.list(userId, 1, 20, false);
-      expect(result.data).toEqual([{ id: 'n1' }]);
+      expect(result.data).toEqual([
+        {
+          id: 'n1',
+          type: 'NEW_EPISODE',
+          linkUrl: '/animes/frieren/1',
+          read: false,
+          groupKey: 'NEW_EPISODE',
+          targetUrl: '/animes/frieren/1',
+          deepLink: '/animes/frieren/1',
+        },
+      ]);
+      expect(result.groups).toEqual([
+        expect.objectContaining({
+          type: 'NEW_EPISODE',
+          groupKey: 'NEW_EPISODE',
+          count: 1,
+          unreadCount: 10,
+        }),
+      ]);
       expect(result.unreadCount).toBe(10);
       expect(result.meta.total).toBe(10);
       expect(prisma.notificationPreference.createMany).not.toHaveBeenCalled();
@@ -90,6 +119,7 @@ describe('NotificationService', () => {
 
       await expect(svc.list(userId, 2, 10)).resolves.toEqual({
         data: [],
+        groups: [],
         unreadCount: 0,
         meta: { total: 0, page: 2, limit: 10, totalPages: 0 },
       });
@@ -235,6 +265,34 @@ describe('NotificationService', () => {
         'u3',
       ]);
       expect(arg.data[0].linkUrl).toBe('/animes/slug/1');
+    });
+
+    it('deduplica notificação por userId + episodeId quando episódio já foi notificado', async () => {
+      const { svc, prisma } = build();
+      prisma.favorite.findMany.mockResolvedValue([
+        { userId: 'u1', user: { notificationPreferences: [] } },
+        { userId: 'u2', user: { notificationPreferences: [] } },
+      ]);
+      prisma.notification.findMany.mockResolvedValue([{ userId: 'u1' }]);
+      prisma.notification.createMany.mockResolvedValue({ count: 1 });
+
+      const result = await svc.notifyNewEpisode(
+        'a1',
+        'Frieren',
+        5,
+        'frieren',
+        'ep-5',
+      );
+      expect(result).toEqual({ count: 1 });
+      expect(prisma.notification.createMany).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            userId: 'u2',
+            targetId: 'ep-5',
+            linkUrl: '/animes/frieren/5',
+          }),
+        ],
+      });
     });
   });
 

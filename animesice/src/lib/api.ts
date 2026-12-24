@@ -1132,11 +1132,20 @@ export const api = {
     limit = 20,
     unread = false,
     signal?: AbortSignal,
-  ) =>
-    request<NotificationListResponse>(
-      `/notification?page=${page}&limit=${limit}${unread ? "&unread=true" : ""}`,
+    options?: { type?: string; groupBy?: "type" },
+  ) => {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+    });
+    if (unread) params.set("unread", "true");
+    if (options?.type) params.set("type", options.type);
+    if (options?.groupBy) params.set("groupBy", options.groupBy);
+    return request<NotificationListResponse>(
+      `/notification?${params.toString()}`,
       signal ? { signal } : undefined,
-    ),
+    );
+  },
 
   markNotificationRead: (id: string) =>
     request<NotificationItem>(`/notification/${id}/read`, {

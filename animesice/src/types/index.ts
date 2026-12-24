@@ -189,6 +189,8 @@ export interface WatchHistoryItem {
 
 export interface NotificationItem {
   deepLink?: string | null;
+  targetUrl?: string | null;
+  groupKey?: string;
   id: string;
   userId: string;
   type: string;
@@ -196,14 +198,24 @@ export interface NotificationItem {
   body: string | null;
   linkUrl: string | null;
   actorId?: string | null;
+  targetId?: string | null;
   read: boolean;
   createdAt: string;
   /** Presente quando a notificação veio de um comunicado administrativo. */
   adminCategory?: AdminNotificationCategory | null;
 }
 
+export interface NotificationGroupSummary {
+  type: string;
+  groupKey: string;
+  count: number;
+  unreadCount: number;
+  items: NotificationItem[];
+}
+
 export interface NotificationListResponse {
   data: NotificationItem[];
+  groups?: NotificationGroupSummary[];
   unreadCount: number;
   meta: {
     total: number;

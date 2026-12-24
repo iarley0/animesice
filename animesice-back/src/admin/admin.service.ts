@@ -552,7 +552,13 @@ export class AdminService {
     });
 
     void this.notificationService
-      .notifyNewEpisode(anime.id, anime.title, episode.number, anime.slug)
+      .notifyNewEpisode(
+        anime.id,
+        anime.title,
+        episode.number,
+        anime.slug,
+        episode.id,
+      )
       .catch(() => undefined);
 
     return episode;

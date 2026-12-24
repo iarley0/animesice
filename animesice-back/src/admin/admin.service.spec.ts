@@ -344,6 +344,7 @@ describe('AdminService', () => {
         'Naruto',
         1,
         'naruto',
+        'e1',
       );
     });
 
