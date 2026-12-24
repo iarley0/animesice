@@ -6,6 +6,7 @@ import {
   fetchActiveSeason,
   fetchMyLegacy,
   fetchUserLegacy,
+  getSeasonLevelFromXp,
   getTierBadgeClass,
   getXpProgressPercent,
   type ActiveSeasonResponse,
@@ -24,6 +25,8 @@ export function ProfileSeasonBadges({
 
   useEffect(() => {
     let mounted = true;
+    setActive(null);
+    setLegacy(null);
 
     if (isOwnProfile) {
       fetchActiveSeason()
@@ -109,17 +112,22 @@ export function ProfileSeasonBadges({
           aria-label="Badges de legado"
           className="flex flex-wrap items-center gap-2"
         >
-          {badges.slice(0, 6).map((badge) => (
-            <li key={badge.id}>
-              <span
-                title={`${badge.season.name} (${badge.season.code}) · Nível ${badge.level} · ${badge.xp} XP`}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider ${getTierBadgeClass(badge.tier)}`}
-              >
-                <span aria-hidden="true">◆</span>
-                {badge.label || `${badge.tier} ${badge.season.code}`}
-              </span>
-            </li>
-          ))}
+          {badges.slice(0, 6).map((badge) => {
+            const derivedLevel = getSeasonLevelFromXp(badge.xpEarned);
+            const rankText =
+              badge.rankPosition !== null ? ` · #${badge.rankPosition}` : "";
+            return (
+              <li key={badge.id}>
+                <span
+                  title={`${badge.season.name} (${badge.season.code}) · Nível ${derivedLevel} · ${badge.xpEarned} XP${rankText}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[11px] uppercase tracking-wider ${getTierBadgeClass(badge.tier)}`}
+                >
+                  <span aria-hidden="true">◆</span>
+                  {badge.badgeName || `${badge.tier} ${badge.season.code}`}
+                </span>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

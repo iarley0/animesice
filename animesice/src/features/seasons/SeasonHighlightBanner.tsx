@@ -43,7 +43,7 @@ export function SeasonHighlightBanner() {
   return (
     <aside
       aria-labelledby="temporada-destaque-titulo"
-      className="mt-10 border-t border-hairline pt-6 text-snow"
+      className="mx-auto mt-10 max-w-4xl rounded-lg border border-hairline bg-ink px-5 py-5 text-left text-snow shadow-lg sm:px-6"
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 space-y-1">

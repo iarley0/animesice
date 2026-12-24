@@ -71,11 +71,13 @@ export interface LegacyBadge {
   id: string;
   userId: string;
   seasonId: string;
+  badgeCode: string;
+  badgeName: string;
   tier: SeasonTier | string;
-  level: number;
-  xp: number;
   rankPosition: number | null;
-  label: string;
+  xpEarned: number;
+  cosmeticStyle: string | null;
+  cosmeticFrame: string | null;
   awardedAt: string;
   season: {
     id: string;
@@ -89,7 +91,6 @@ export interface LegacyBadge {
 }
 
 export interface LegacySeasonSnapshot {
-  id: string;
   seasonId: string;
   userId: string;
   xp: number;
@@ -97,6 +98,7 @@ export interface LegacySeasonSnapshot {
   tier: SeasonTier | string;
   rankPosition: number | null;
   actionsCount: number;
+  updatedAt: string;
   season: {
     id: string;
     code: string;
@@ -130,6 +132,11 @@ export function fetchUserLegacy(userId: string): Promise<UserLegacyResponse> {
   return request<UserLegacyResponse>(
     `/users/${encodeURIComponent(userId)}/legacy`,
   );
+}
+
+export function getSeasonLevelFromXp(xp: number): number {
+  const safeXp = Number.isFinite(xp) ? Math.max(0, xp) : 0;
+  return 1 + Math.floor(safeXp / 100);
 }
 
 export function getXpProgressPercent(xp: number): number {
