@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -44,10 +45,12 @@ describe('Sprint 5A: Import, Calendar, Random Filters (E2E)', () => {
       },
     });
     userId = user.id;
-    const session = await prisma.refreshToken.create({
+    const sessionFamily = randomUUID();
+    await prisma.refreshToken.create({
       data: {
         userId: user.id,
         token: `rt-${suffix}`,
+        family: sessionFamily,
         expiresAt: new Date(Date.now() + 86_400_000),
       },
     });
@@ -55,7 +58,7 @@ describe('Sprint 5A: Import, Calendar, Random Filters (E2E)', () => {
       sub: user.id,
       email: user.email,
       role: user.role,
-      sid: session.id,
+      sid: sessionFamily,
     });
     authHeader = `Bearer ${token}`;
 
