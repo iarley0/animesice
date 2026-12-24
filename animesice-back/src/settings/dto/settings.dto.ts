@@ -46,6 +46,12 @@ export class UpdatePrivacyDto {
   @Type(() => Object)
   @IsBoolean()
   showGacha?: boolean;
+
+  @ApiProperty({ required: false })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @Type(() => Object)
+  @IsBoolean()
+  showDiscord?: boolean;
 }
 
 export class UpdateNotificationPrefDto {

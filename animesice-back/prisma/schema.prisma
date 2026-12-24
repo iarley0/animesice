@@ -465,6 +465,7 @@ model PrivacySettings {
   showFavorites Boolean @default(true)
   showRatings   Boolean @default(true)
   showGacha     Boolean @default(true)
+  showDiscord   Boolean @default(false)
 }
 
 model EmailVerificationCode {

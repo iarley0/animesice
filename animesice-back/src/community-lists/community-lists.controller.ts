@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
   UseGuards,
@@ -38,8 +39,9 @@ export class CommunityListsController {
     @Query('q') q?: string,
     @Query('tag') tag?: string,
     @Query('type') type?: string,
+    @Query('author') author?: string,
   ) {
-    return this.service.listPublic({ page, limit, sort, q, tag, type });
+    return this.service.listPublic({ page, limit, sort, q, tag, type, author });
   }
 
   @Get('me')
@@ -209,5 +211,37 @@ export class CommunityListsController {
   @ApiOperation({ summary: 'Salvar/remover lista' })
   toggleSave(@Req() req: AuthenticatedRequest, @Param('slug') slug: string) {
     return this.service.toggleSave(req.user.id, slug);
+  }
+
+  @Put(':slug/like')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Curtir lista (idempotente)' })
+  likeList(@Req() req: AuthenticatedRequest, @Param('slug') slug: string) {
+    return this.service.likeList(req.user.id, slug);
+  }
+
+  @Delete(':slug/like')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Descurtir lista (idempotente)' })
+  unlikeList(@Req() req: AuthenticatedRequest, @Param('slug') slug: string) {
+    return this.service.unlikeList(req.user.id, slug);
+  }
+
+  @Put(':slug/save')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Salvar lista (idempotente)' })
+  saveList(@Req() req: AuthenticatedRequest, @Param('slug') slug: string) {
+    return this.service.saveList(req.user.id, slug);
+  }
+
+  @Delete(':slug/save')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth('JWT-auth')
+  @ApiOperation({ summary: 'Remover lista dos salvos (idempotente)' })
+  unsaveList(@Req() req: AuthenticatedRequest, @Param('slug') slug: string) {
+    return this.service.unsaveList(req.user.id, slug);
   }
 }

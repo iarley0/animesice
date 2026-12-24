@@ -54,6 +54,26 @@ export class MeService {
 
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.bio !== undefined) data.bio = dto.bio;
+    if (dto.discordUsername !== undefined) {
+      const current = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { discordUserId: true, discordLinkedAt: true },
+      });
+      if (current?.discordUserId || current?.discordLinkedAt) {
+        throw new ConflictException(
+          'O Discord está vinculado via OAuth e não pode ser editado manualmente.',
+        );
+      }
+      if (dto.discordUsername === null) {
+        data.discordUsername = null;
+      } else {
+        const cleaned = dto.discordUsername
+          .trim()
+          .replace(/^@+/, '')
+          .toLowerCase();
+        data.discordUsername = cleaned === '' ? null : cleaned;
+      }
+    }
 
     if (dto.userName !== undefined && dto.userName !== null) {
       const normalized = dto.userName.trim().toLowerCase();

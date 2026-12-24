@@ -179,6 +179,19 @@ export class CommunityListsService {
     return { ok: true };
   }
 
+  private extractMosaicCovers(
+    items?: Array<{ anime?: { coverImage?: string | null } | null }>,
+  ): string[] {
+    if (!items?.length) return [];
+    const covers: string[] = [];
+    for (const item of items) {
+      const cover = item.anime?.coverImage;
+      if (cover) covers.push(cover);
+      if (covers.length >= 4) break;
+    }
+    return covers;
+  }
+
   async listPublic(query: {
     page?: string;
     limit?: string;
@@ -186,6 +199,7 @@ export class CommunityListsService {
     q?: string;
     tag?: string;
     type?: string;
+    author?: string;
     userId?: string;
   }) {
     const page = parsePageParam(query.page, DEFAULT_PAGE);
@@ -199,6 +213,16 @@ export class CommunityListsService {
       ];
     }
     if (query.tag?.trim()) where.tags = { has: query.tag.trim().toLowerCase() };
+    if (query.author?.trim()) {
+      const author = query.author.trim().replace(/^@+/, '');
+      if (author) {
+        where.owner = {
+          is: {
+            OR: [{ userName: author.toLowerCase() }, { id: author }],
+          },
+        };
+      }
+    }
     if (query.type === 'ANIME' || query.type === 'MOVIE') {
       where.items = {
         some: {
@@ -211,12 +235,12 @@ export class CommunityListsService {
     const sort =
       query.sort === 'views'
         ? { views: 'desc' as const }
-        : query.sort === 'saved'
+        : query.sort === 'saved' || query.sort === 'mais_salvas'
           ? { saves: { _count: 'desc' as const } }
-          : query.sort === 'liked'
+          : query.sort === 'liked' || query.sort === 'populares'
             ? { likes: { _count: 'desc' as const } }
             : { updatedAt: 'desc' as const };
-    const [data, total] = await this.prisma.$transaction([
+    const [rawData, total] = await this.prisma.$transaction([
       this.prisma.communityList.findMany({
         where,
         orderBy: [sort, { id: 'asc' }],
@@ -226,6 +250,10 @@ export class CommunityListsService {
       }),
       this.prisma.communityList.count({ where }),
     ]);
+    const data = rawData.map((list) => ({
+      ...list,
+      mosaicCovers: this.extractMosaicCovers(list.items),
+    }));
     return {
       data,
       meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
@@ -362,6 +390,7 @@ export class CommunityListsService {
             item.anime._count?.episodes ?? item.anime.episodes?.length ?? 0,
         },
       })),
+      mosaicCovers: this.extractMosaicCovers(list.items),
       collaborators,
       liked,
       saved,
@@ -547,18 +576,60 @@ export class CommunityListsService {
     if (!list.isPublic && !this.canEdit(list, userId))
       throw new NotFoundException('Lista não encontrada.');
     const key = { listId_userId: { listId: list.id, userId } };
-    const existing = await this.prisma.communityListLike.findUnique({
-      where: key,
-      select: { listId: true },
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.communityListLike.findUnique({
+        where: key,
+        select: { listId: true },
+      });
+      if (existing) {
+        await tx.communityListLike.deleteMany({
+          where: { listId: list.id, userId },
+        });
+      } else {
+        await tx.communityListLike.upsert({
+          where: key,
+          create: { listId: list.id, userId },
+          update: {},
+        });
+      }
+      const likesCount = await tx.communityListLike.count({
+        where: { listId: list.id },
+      });
+      return { liked: !existing, likesCount };
     });
-    if (existing) {
-      await this.prisma.communityListLike.delete({ where: key });
-      return { liked: false };
-    }
-    await this.prisma.communityListLike.create({
-      data: { listId: list.id, userId },
+  }
+
+  async likeList(userId: string, slug: string) {
+    const list = await this.getListOrThrow(slug);
+    if (!list.isPublic && !this.canEdit(list, userId))
+      throw new NotFoundException('Lista não encontrada.');
+    const key = { listId_userId: { listId: list.id, userId } };
+    return this.prisma.$transaction(async (tx) => {
+      await tx.communityListLike.upsert({
+        where: key,
+        create: { listId: list.id, userId },
+        update: {},
+      });
+      const likesCount = await tx.communityListLike.count({
+        where: { listId: list.id },
+      });
+      return { liked: true, likesCount };
     });
-    return { liked: true };
+  }
+
+  async unlikeList(userId: string, slug: string) {
+    const list = await this.getListOrThrow(slug);
+    if (!list.isPublic && !this.canEdit(list, userId))
+      throw new NotFoundException('Lista não encontrada.');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.communityListLike.deleteMany({
+        where: { listId: list.id, userId },
+      });
+      const likesCount = await tx.communityListLike.count({
+        where: { listId: list.id },
+      });
+      return { liked: false, likesCount };
+    });
   }
 
   async toggleSave(userId: string, slug: string) {
@@ -566,18 +637,60 @@ export class CommunityListsService {
     if (!list.isPublic && !this.canEdit(list, userId))
       throw new NotFoundException('Lista não encontrada.');
     const key = { listId_userId: { listId: list.id, userId } };
-    const existing = await this.prisma.communityListSave.findUnique({
-      where: key,
-      select: { listId: true },
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.communityListSave.findUnique({
+        where: key,
+        select: { listId: true },
+      });
+      if (existing) {
+        await tx.communityListSave.deleteMany({
+          where: { listId: list.id, userId },
+        });
+      } else {
+        await tx.communityListSave.upsert({
+          where: key,
+          create: { listId: list.id, userId },
+          update: {},
+        });
+      }
+      const savesCount = await tx.communityListSave.count({
+        where: { listId: list.id },
+      });
+      return { saved: !existing, savesCount };
     });
-    if (existing) {
-      await this.prisma.communityListSave.delete({ where: key });
-      return { saved: false };
-    }
-    await this.prisma.communityListSave.create({
-      data: { listId: list.id, userId },
+  }
+
+  async saveList(userId: string, slug: string) {
+    const list = await this.getListOrThrow(slug);
+    if (!list.isPublic && !this.canEdit(list, userId))
+      throw new NotFoundException('Lista não encontrada.');
+    const key = { listId_userId: { listId: list.id, userId } };
+    return this.prisma.$transaction(async (tx) => {
+      await tx.communityListSave.upsert({
+        where: key,
+        create: { listId: list.id, userId },
+        update: {},
+      });
+      const savesCount = await tx.communityListSave.count({
+        where: { listId: list.id },
+      });
+      return { saved: true, savesCount };
     });
-    return { saved: true };
+  }
+
+  async unsaveList(userId: string, slug: string) {
+    const list = await this.getListOrThrow(slug);
+    if (!list.isPublic && !this.canEdit(list, userId))
+      throw new NotFoundException('Lista não encontrada.');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.communityListSave.deleteMany({
+        where: { listId: list.id, userId },
+      });
+      const savesCount = await tx.communityListSave.count({
+        where: { listId: list.id },
+      });
+      return { saved: false, savesCount };
+    });
   }
 
   async myLists(userId: string, page = 1, limit = 20) {

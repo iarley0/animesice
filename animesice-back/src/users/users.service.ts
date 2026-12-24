@@ -90,6 +90,7 @@ export class UsersService {
       showFavorites: p?.showFavorites ?? true,
       showRatings: p?.showRatings ?? true,
       showGacha: p?.showGacha ?? true,
+      showDiscord: p?.showDiscord ?? false,
     };
   }
 
@@ -197,6 +198,7 @@ export class UsersService {
           select: { key: true, name: true, imageUrl: true, vipOnly: true },
         },
         bio: true,
+        ...(privacy.showDiscord ? { discordUsername: true } : {}),
         supporterVipUntil: true,
         ...PUBLIC_VIP_USER_SELECT,
         myAnimeList: true,
