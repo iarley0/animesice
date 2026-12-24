@@ -661,6 +661,7 @@ export class EpisodeResolution {
             anime.title,
             input.episodeNumber,
             anime.slug,
+            episode.id,
           )
           .catch(() => undefined);
       }

@@ -147,7 +147,10 @@ export function NotificationBell() {
                 return (
                 <Link
                   key={n.id}
-                  href={n.deepLink ?? n.linkUrl ?? "#"}
+                  href={(() => {
+                    const candidate = n.targetUrl ?? n.deepLink ?? n.linkUrl ?? "";
+                    return /^\/(?!\/)[^\s\\]*$/.test(candidate) ? candidate : "/notificacoes";
+                  })()}
                   onClick={() => {
                     if (!n.read) void markRead(n.id);
                     setOpen(false);

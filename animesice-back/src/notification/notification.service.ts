@@ -1,21 +1,39 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
 import { NotificationType, NotificationChannel } from '@prisma/client';
+import {
+  buildNotificationGroupKey,
+  resolveNotificationTargetUrl,
+  sanitizeInternalTargetUrl,
+} from '@/notification/notification.utils';
 
 const DEDUPE_WINDOW_MS = 60_000;
+
+export interface ListNotificationsOptions {
+  type?: string;
+  groupBy?: 'type';
+}
 
 @Injectable()
 export class NotificationService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(userId: string, page = 1, limit = 20, unreadOnly = false) {
+  async list(
+    userId: string,
+    page = 1,
+    limit = 20,
+    unreadOnly = false,
+    options?: ListNotificationsOptions,
+  ) {
     const safeLimit = Math.min(Math.max(limit, 1), 100);
     const safePage = Math.max(page, 1);
     const skip = (safePage - 1) * safeLimit;
+    const typeFilter = options?.type?.trim().toUpperCase() || undefined;
 
     const where = {
       userId,
       ...(unreadOnly ? { read: false } : {}),
+      ...(typeFilter ? { type: typeFilter } : {}),
     };
 
     try {
@@ -38,14 +56,67 @@ export class NotificationService {
         void this.seedDefaultPreferences(userId).catch(() => undefined);
       }
 
-      return {
-        data: notifications.map((n) => ({
+      const data = notifications.map((n) => {
+        const groupKey = buildNotificationGroupKey(n.type);
+        const targetUrl = resolveNotificationTargetUrl(n);
+        return {
           ...n,
-          deepLink:
-            n.type === 'NEW_FOLLOW' && n.actorId
-              ? '/usuarios/' + n.actorId
-              : n.linkUrl,
-        })),
+          groupKey,
+          targetUrl,
+          deepLink: targetUrl,
+        };
+      });
+
+      const unreadByType = await this.countUnreadByType(userId);
+      const groupMap = new Map<
+        string,
+        {
+          type: string;
+          groupKey: string;
+          count: number;
+          unreadCount: number;
+          items: typeof data;
+        }
+      >();
+
+      for (const item of data) {
+        const existing = groupMap.get(item.groupKey);
+        if (existing) {
+          existing.count += 1;
+          existing.items.push(item);
+        } else {
+          groupMap.set(item.groupKey, {
+            type: item.type,
+            groupKey: item.groupKey,
+            count: 1,
+            unreadCount: unreadByType.get(item.groupKey) ?? 0,
+            items: [item],
+          });
+        }
+      }
+
+      for (const [groupKey, count] of unreadByType.entries()) {
+        if (!groupMap.has(groupKey)) {
+          groupMap.set(groupKey, {
+            type: groupKey,
+            groupKey,
+            count: 0,
+            unreadCount: count,
+            items: [],
+          });
+        }
+      }
+
+      // When unreadByType wasn't returned by a DB groupBy mock, derive from loaded items.
+      if (unreadByType.size === 0) {
+        for (const group of groupMap.values()) {
+          group.unreadCount = group.items.filter((i) => !i.read).length;
+        }
+      }
+
+      return {
+        data,
+        groups: Array.from(groupMap.values()),
         unreadCount,
         meta: {
           total,
@@ -58,6 +129,7 @@ export class NotificationService {
       console.error('[NotificationService] list failed:', error);
       return {
         data: [],
+        groups: [],
         unreadCount: 0,
         meta: {
           total: 0,
@@ -67,6 +139,24 @@ export class NotificationService {
         },
       };
     }
+  }
+
+  private async countUnreadByType(
+    userId: string,
+  ): Promise<Map<string, number>> {
+    const map = new Map<string, number>();
+    if (typeof this.prisma.notification.groupBy !== 'function') {
+      return map;
+    }
+    const grouped = await this.prisma.notification.groupBy({
+      by: ['type'],
+      where: { userId, read: false },
+      _count: { _all: true },
+    });
+    for (const row of grouped) {
+      map.set(buildNotificationGroupKey(row.type), row._count._all);
+    }
+    return map;
   }
 
   async markAsRead(userId: string, notificationId: string) {
@@ -120,6 +210,9 @@ export class NotificationService {
     targetId?: string;
   }) {
     const typeId = data.type as NotificationType;
+    const safeLinkUrl = data.linkUrl
+      ? sanitizeInternalTargetUrl(data.linkUrl, '/')
+      : undefined;
 
     // Dedupe best-effort por (userId, type, actor, target) em janela curta:
     // bloqueia amplificação de ciclos like/unlike e refollow (F3/F4).
@@ -146,7 +239,7 @@ export class NotificationService {
         type: data.type,
         title: data.title,
         body: data.body,
-        linkUrl: data.linkUrl,
+        linkUrl: safeLinkUrl,
         actorId: data.actorId,
         targetId: data.targetId,
       },
@@ -158,6 +251,7 @@ export class NotificationService {
     animeTitle: string,
     episodeNumber: number,
     animeSlug: string,
+    episodeId?: string,
   ) {
     const select = {
       userId: true,
@@ -180,22 +274,63 @@ export class NotificationService {
       }),
       this.prisma.favorite.findMany({ where: { animeId }, select }),
     ]);
-    const enabledWatchers = [
+
+    const candidateUsers = [
       ...new Map(
         [...watchers, ...favorites]
           .filter((w) => w.user.notificationPreferences[0]?.enabled !== false)
           .map((w) => [w.userId, w]),
       ).values(),
     ];
-    if (enabledWatchers.length === 0) return { count: 0 };
+
+    if (candidateUsers.length === 0) return { count: 0 };
+
+    const targetUrl = sanitizeInternalTargetUrl(
+      `/animes/${animeSlug}/${episodeNumber}`,
+      '/lancamentos',
+    );
+
+    // Deduplicação transacional por (userId + episodeId) com advisory lock
+    // para serializar syncs concorrentes do mesmo episódio sem alterar dados existentes.
+    if (episodeId) {
+      return this.prisma.$transaction(async (tx) => {
+        if (typeof tx.$executeRaw === 'function') {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`notify_new_episode:${episodeId}`}))`;
+        }
+        const existing = await tx.notification.findMany({
+          where: {
+            type: NotificationType.NEW_EPISODE,
+            targetId: episodeId,
+            userId: { in: candidateUsers.map((w) => w.userId) },
+          },
+          select: { userId: true },
+        });
+        const alreadyNotified = new Set(existing.map((row) => row.userId));
+        const pendingUsers = candidateUsers.filter(
+          (w) => !alreadyNotified.has(w.userId),
+        );
+        if (pendingUsers.length === 0) return { count: 0 };
+
+        return tx.notification.createMany({
+          data: pendingUsers.map(({ userId }) => ({
+            userId,
+            type: NotificationType.NEW_EPISODE,
+            title: `Novo episódio: ${animeTitle} #${episodeNumber}`,
+            body: `O episódio ${episodeNumber} de ${animeTitle} está disponível!`,
+            linkUrl: targetUrl,
+            targetId: episodeId,
+          })),
+        });
+      });
+    }
 
     return this.prisma.notification.createMany({
-      data: enabledWatchers.map(({ userId }) => ({
+      data: candidateUsers.map(({ userId }) => ({
         userId,
         type: NotificationType.NEW_EPISODE,
         title: `Novo episódio: ${animeTitle} #${episodeNumber}`,
         body: `O episódio ${episodeNumber} de ${animeTitle} está disponível!`,
-        linkUrl: `/animes/${animeSlug}/${episodeNumber}`,
+        linkUrl: targetUrl,
       })),
     });
   }
@@ -277,6 +412,7 @@ export class NotificationService {
       ),
     );
   }
+
   async notifyCommentLike(
     commentId: string,
     likerName: string,

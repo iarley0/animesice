@@ -35,7 +35,25 @@ export class NotificationController {
     @Query('page') page: string,
     @Query('limit') limit: string,
     @Query('unread') unread: string,
+    @Query('type') type?: string,
+    @Query('groupBy') groupBy?: string,
   ) {
+    const options =
+      type || groupBy === 'type'
+        ? {
+            ...(type ? { type } : {}),
+            ...(groupBy === 'type' ? { groupBy: 'type' as const } : {}),
+          }
+        : undefined;
+    if (options) {
+      return this.notificationService.list(
+        req.user.id,
+        parseInt(page ?? '1', 10) || DEFAULT_PAGE,
+        parseInt(limit ?? '20', 10) || 20,
+        unread === 'true',
+        options,
+      );
+    }
     return this.notificationService.list(
       req.user.id,
       parseInt(page ?? '1', 10) || DEFAULT_PAGE,
