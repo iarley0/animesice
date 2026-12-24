@@ -4,6 +4,7 @@ import Link from "@/runtime/link";
 import { api, request } from "@/lib/api";
 import type { Anime, Genre } from "@/types";
 import { useAuth } from "@/lib/auth-context";
+import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
 import { PageTitle } from "@/components/ui/PageTitle";
 import { AnimeCard } from "./AnimeCard";
 import { AddToListButton } from "@/features/community-lists/AddToListButton";
@@ -25,6 +26,7 @@ const periods = [
 ];
 export function Discovery({ random = false }: { random?: boolean }) {
   const { user } = useAuth();
+  const reduceMotion = usePrefersReducedMotion();
   const [genres, setGenres] = useState<Genre[]>([]);
   const [period, select] = useState("24h");
   const [query, filter] = useState("");
@@ -43,14 +45,25 @@ export function Discovery({ random = false }: { random?: boolean }) {
   useEffect(() => {
     let live = true;
     const q = new URLSearchParams(query);
+    if (!user?.id) {
+      q.delete("listMode");
+      q.delete("excludeWatched");
+      q.delete("excludeInLists");
+    }
     if (!random) q.set("window", period);
     if (random && recent.length) q.set("excludeIds", recent.join(","));
     const job = random
       ? api.getRandomAnime(q).then((a) => {
-          if (live) setAnime(a);
+          if (live) {
+            setAnime(a);
+            setError("");
+          }
         })
       : request<Result>("/anime/tendencias?" + q).then((v) => {
-          if (live) setResults(v);
+          if (live) {
+            setResults(v);
+            setError("");
+          }
         });
     job
       .catch(() => {
@@ -148,8 +161,59 @@ export function Discovery({ random = false }: { random?: boolean }) {
                 className="field block min-h-11 sm:w-28"
               />
             </label>
+            <label>
+              Mood / clima
+              <input
+                name="mood"
+                type="text"
+                maxLength={80}
+                placeholder="ex.: intenso, leve"
+                className="field block min-h-11 sm:w-36"
+              />
+            </label>
+            <label>
+              Tag
+              <input
+                name="tag"
+                type="text"
+                maxLength={80}
+                placeholder="ex.: isekai"
+                className="field block min-h-11 sm:w-32"
+              />
+            </label>
+            <label>
+              Ep. mín.
+              <input
+                name="minEpisodes"
+                type="number"
+                min={1}
+                max={5000}
+                className="field block min-h-11 sm:w-24"
+              />
+            </label>
+            <label>
+              Ep. máx.
+              <input
+                name="maxEpisodes"
+                type="number"
+                min={1}
+                max={5000}
+                className="field block min-h-11 sm:w-24"
+              />
+            </label>
             {user && (
               <>
+                <label>
+                  Baseado nas minhas Listas
+                  <select name="listMode" className="field block min-h-11">
+                    <option value="">Todo o catálogo</option>
+                    <option value="all">Todas as minhas listas</option>
+                    <option value="favorites">Meus favoritos</option>
+                    <option value="saved">Listas salvas</option>
+                    <option value="owned">Listas criadas</option>
+                    <option value="watchlist">Watchlist</option>
+                  </select>
+                </label>
                 <label className="flex min-h-11 items-center gap-2">
                   <input className="size-4 shrink-0 accent-ice" type="checkbox" name="excludeWatched" value="true" />{" "}
                   Não visto
@@ -172,7 +236,12 @@ export function Discovery({ random = false }: { random?: boolean }) {
         <p role="alert">{error}</p>
       ) : random ? (
         anime ? (
-          <article key={anime.id} className="grid gap-6 rounded-lg border border-ice/20 bg-linear-to-br from-ice/10 to-panel p-4 sm:p-6 md:grid-cols-[15rem_minmax(0,1fr)]">
+          <article
+            key={anime.id}
+            className={`grid gap-6 rounded-lg border border-ice/20 bg-linear-to-br from-ice/10 to-panel p-4 sm:p-6 md:grid-cols-[15rem_minmax(0,1fr)] ${
+              reduceMotion ? "" : "transition-opacity duration-300"
+            }`}
+          >
             <div className="mx-auto w-full max-w-60">
               <AnimeCard anime={anime} showListAction={false} />
             </div>
