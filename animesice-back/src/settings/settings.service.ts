@@ -85,6 +85,7 @@ export class SettingsService {
           showFavorites: true,
           showRatings: true,
           showGacha: true,
+          showDiscord: true,
         },
       }),
       this.prisma.userAnimeList.count({
@@ -115,6 +116,9 @@ export class SettingsService {
           ? { showRatings: dto.showRatings }
           : {}),
         ...(dto.showGacha !== undefined ? { showGacha: dto.showGacha } : {}),
+        ...(dto.showDiscord !== undefined
+          ? { showDiscord: dto.showDiscord }
+          : {}),
       },
       create: {
         userId,
@@ -131,6 +135,9 @@ export class SettingsService {
           ? { showRatings: dto.showRatings }
           : {}),
         ...(dto.showGacha !== undefined ? { showGacha: dto.showGacha } : {}),
+        ...(dto.showDiscord !== undefined
+          ? { showDiscord: dto.showDiscord }
+          : {}),
       },
     });
 

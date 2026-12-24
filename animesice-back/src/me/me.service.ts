@@ -54,6 +54,17 @@ export class MeService {
 
     if (dto.name !== undefined) data.name = dto.name;
     if (dto.bio !== undefined) data.bio = dto.bio;
+    if (dto.discordUsername !== undefined) {
+      if (dto.discordUsername === null) {
+        data.discordUsername = null;
+      } else {
+        const cleaned = dto.discordUsername
+          .trim()
+          .replace(/^@+/, '')
+          .toLowerCase();
+        data.discordUsername = cleaned === '' ? null : cleaned;
+      }
+    }
 
     if (dto.userName !== undefined && dto.userName !== null) {
       const normalized = dto.userName.trim().toLowerCase();
