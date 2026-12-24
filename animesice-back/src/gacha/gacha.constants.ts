@@ -1,16 +1,11 @@
-export const GACHA_TIERS = [
-  'COMUM',
-  'INCOMUM',
-  'RARA',
-  'EPICA',
-  'LENDARIA',
-  'MITICA',
-  'GALACTICA',
-] as const;
-export type GachaTier = (typeof GACHA_TIERS)[number];
+import {
+  GACHA_TIERS,
+  GACHA_FOILS,
+  type GachaTier,
+  type GachaFoil,
+} from '../../../src/shared/gacha-foils';
 
-export const GACHA_FOILS = ['NORMAL', 'HOLO', 'GOLD', 'INK', 'PRISM'] as const;
-export type GachaFoil = (typeof GACHA_FOILS)[number];
+export { GACHA_TIERS, GACHA_FOILS, type GachaTier, type GachaFoil };
 
 export const BURN_CONDITION_FRAGMENTS = {
   POOR: 1,
