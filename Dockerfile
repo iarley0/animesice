@@ -21,8 +21,8 @@ RUN cd animesice && apt-get update && apt-get install -y --no-install-recommends
 # --- Stage 2: Backend (NestJS + Prisma + Express) ---
 FROM node:22-bookworm-slim AS server-builder
 WORKDIR /app/animesice-back
-COPY animesice-back/package.json animesice-back/package-lock.json ./
-RUN npm ci
+COPY animesice-back/package.json animesice-back/package-lock.json animesice-back/.npmrc ./
+RUN npm ci --legacy-peer-deps
 COPY animesice-back ./
 COPY src/shared /app/src/shared
 RUN npx prisma generate && npm run build
