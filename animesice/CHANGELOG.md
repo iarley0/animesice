@@ -1,3 +1,15 @@
+# [1.36.0](https://github.com/iarley0/animesice/compare/front-v1.35.0...front-v1.36.0) (2026-12-24)
+
+### Bug Fixes
+
+* **community-lists:** address round 1 QA and review findings ([0dda43e](https://github.com/iarley0/animesice/commit/0dda43eb6ad63e4e24967360b198bfad1e8a4416))
+* **community-lists:** resolve PR [#14](https://github.com/iarley0/animesice/issues/14) review findings and polish social UI ([b44f52b](https://github.com/iarley0/animesice/commit/b44f52bfa14eac5ab7f49e5512f6b83f465fb1b8))
+
+### Features
+
+* add new anime scraping sources and watchtower improvements ([a4239c3](https://github.com/iarley0/animesice/commit/a4239c331c41915c1884b8086248c71526e70662))
+* **community-lists:** polish discovery, reorder controls, and profile Discord link ([aad9d5e](https://github.com/iarley0/animesice/commit/aad9d5ef6808afc223cc2bc33b4690d4a8404df4))
+
 # [1.35.0](https://github.com/iarley0/animesice/compare/front-v1.34.0...front-v1.35.0) (2026-12-23)
 
 ### Features
