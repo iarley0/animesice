@@ -328,6 +328,11 @@ export class StreamingService implements OnModuleDestroy {
       availableSources = [],
       selectedSourceId = null,
     } = params;
+    const resolvedSourceId =
+      selectedSourceId ??
+      (episodeEmbedUrl
+        ? (this.scrapeService.detectSourceId?.(episodeEmbedUrl) ?? null)
+        : null);
     const base = apiOriginBackend.replace(/\/$/, '');
     const apiPrefix = process.env.API_PREFIX || 'api';
 
@@ -346,7 +351,7 @@ export class StreamingService implements OnModuleDestroy {
         reextracted,
         thumbnailUrl,
         availableSources,
-        selectedSourceId,
+        selectedSourceId: resolvedSourceId,
       };
     }
 
@@ -360,7 +365,7 @@ export class StreamingService implements OnModuleDestroy {
       reextracted,
       thumbnailUrl,
       availableSources,
-      selectedSourceId,
+      selectedSourceId: resolvedSourceId,
     };
   }
 
