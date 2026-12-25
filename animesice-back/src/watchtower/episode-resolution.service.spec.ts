@@ -365,6 +365,50 @@ describe('EpisodeResolution', () => {
       expect(probeSpy).toHaveBeenCalledWith(currentUrl, true);
     });
 
+    it('resolveAndPublish em repair preserva episódio saudável em inconclusivo e lança erro retryable se já broken', async () => {
+      const m = makeMocks();
+      const currentUrl = 'https://cdn.test/temp-503.mp4';
+      m.prisma.episode.upsert.mockResolvedValue({ id: 'ep-inc' });
+      m.prisma.anime.findUnique.mockResolvedValue({
+        id: 'a1',
+        slug: 'show',
+        coverImage: null,
+        audio: 'LEGENDADO',
+      });
+      jest
+        .spyOn(mediaProbe, 'probeMediaUrlOutcome')
+        .mockResolvedValue('inconclusive');
+
+      // Caso 1: não broken -> retorna sem marcar broken nem despublicar
+      m.prisma.episode.findUnique.mockResolvedValue({
+        id: 'ep-inc',
+        videoUrl: currentUrl,
+        videoBroken: false,
+      });
+      await m.resolution.resolveAndPublish({
+        animeId: 'a1',
+        episodeNumber: 1,
+        season: 1,
+        mode: 'repair',
+      });
+      expect(m.prisma.episode.update).not.toHaveBeenCalled();
+
+      // Caso 2: já broken -> lança erro para o job reagendar retry (não DONE)
+      m.prisma.episode.findUnique.mockResolvedValue({
+        id: 'ep-inc',
+        videoUrl: currentUrl,
+        videoBroken: true,
+      });
+      await expect(
+        m.resolution.resolveAndPublish({
+          animeId: 'a1',
+          episodeNumber: 1,
+          season: 1,
+          mode: 'repair',
+        }),
+      ).rejects.toThrow(/Repair: probe inconclusiva/);
+    });
+
     it('pickValidSources força probe de rede e ignora candidata futura inválida', async () => {
       const m = makeMocks();
       const badUrl = 'https://rr1.googlevideo.com/videoplayback?expire=9999999999';

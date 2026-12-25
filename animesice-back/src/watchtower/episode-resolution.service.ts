@@ -137,7 +137,7 @@ export class EpisodeResolution {
 
       const current = await this.prisma.episode.findUnique({
         where: { id: episode.id },
-        select: { videoUrl: true },
+        select: { videoUrl: true, videoBroken: true },
       });
       if (current?.videoUrl) {
         const outcome = await probeMediaUrlOutcome(current.videoUrl, true);
@@ -149,6 +149,11 @@ export class EpisodeResolution {
           return;
         }
         if (outcome === 'inconclusive') {
+          if (current.videoBroken) {
+            throw new Error(
+              `Repair: probe inconclusiva para episódio ${anime.slug} s${season} ep${input.episodeNumber}`,
+            );
+          }
           return;
         }
       }
