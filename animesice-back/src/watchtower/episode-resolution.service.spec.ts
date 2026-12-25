@@ -385,7 +385,7 @@ describe('EpisodeResolution', () => {
       expect(probeSpy).toHaveBeenCalledWith(badUrl, true);
       expect(probeSpy).toHaveBeenCalledWith(goodUrl, true);
       expect(valid).toHaveLength(1);
-      expect(valid[0].videoUrl).toBe(goodUrl);
+      expect(valid[0]!.videoUrl).toBe(goodUrl);
     });
 
     it('candidates prioriza episodeUrl explícito e descarta se retornar 404', async () => {
