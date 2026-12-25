@@ -147,7 +147,7 @@ export class AnimyScrapeSource implements ScrapeSource {
     const allowedSlugs = new Set(
       this.slugVariants(animeSlug).map((s) => s.toLowerCase()),
     );
-    const hrefRe = /href=["'](https?:\/\/[^"']+)["']/gi;
+    const hrefRe = /href=["']((?:https?:\/\/|\/)[^"']+)["']/gi;
     for (const slug of this.slugVariants(animeSlug)) {
       let html: string;
       try {
@@ -156,7 +156,13 @@ export class AnimyScrapeSource implements ScrapeSource {
         continue;
       }
       for (const match of html.matchAll(hrefRe)) {
-        const candidateUrl = match[1]!;
+        const rawHref = match[1]!;
+        let candidateUrl: string;
+        try {
+          candidateUrl = new URL(rawHref, ANIMY_HOST).href;
+        } catch {
+          continue;
+        }
         const parsed = this.parseEpisodeUrl(candidateUrl);
         if (!parsed) continue;
         if (
@@ -319,10 +325,9 @@ export class AnimyScrapeSource implements ScrapeSource {
       .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase();
     const isDub = /\b(dublado|dub|pt[-_ ]?br|portugues)\b/.test(normalized);
-    const isSub =
-      /\b(legendado|leg|sub(?:title|titles)?|original|ja[-_ ]?jp|jp)\b/.test(
-        normalized,
-      );
+    const isSub = /\b(legendado|leg|sub(?:title|titles)?|ja[-_ ]?jp|jp)\b/.test(
+      normalized,
+    );
     if (audio === 'DUBLADO') return isDub && !isSub;
     return isSub && !isDub;
   }

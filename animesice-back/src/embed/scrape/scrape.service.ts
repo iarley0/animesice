@@ -180,9 +180,7 @@ export class ScrapeService implements OnModuleInit {
       meusanimes,
       animesonline,
       ...(animesdigital ? [animesdigital] : []),
-      ...(topanimes ? [topanimes] : []),
       ...(animesorion ? [animesorion] : []),
-      ...(animy ? [animy] : []),
     ];
     const ttl = Number(process.env.SCRAPE_CACHE_TTL_MS ?? 10 * 60_000);
     const stale = Number(process.env.SCRAPE_CACHE_STALE_MS ?? 60 * 60_000);

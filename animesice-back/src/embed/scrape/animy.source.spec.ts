@@ -359,4 +359,42 @@ describe('AnimyScrapeSource', () => {
       'https://animy.net/anime/sasaki-to-pii-chan/temporada-2/episodio/12/',
     ]);
   });
+
+  it('resolves relative catalog links against animy.net preserving slug, season, and episode', async () => {
+    const htmlWithRelativeLinks = `
+      <a href="/anime/other-anime/temporada-2/episodio/12/">Outro</a>
+      <a href="/anime/sasaki-to-pii-chan/temporada-2/episodio/12/">Ep 12</a>
+    `;
+    mockFetchSafeRaw
+      .mockResolvedValueOnce(makeResponse(404))
+      .mockResolvedValueOnce(makeResponse(200, htmlWithRelativeLinks));
+
+    const urls = await source.resolveEpisodeUrls({
+      animeSlug: 'sasaki-to-pii-chan',
+      episodeNumber: 12,
+      season: 2,
+    });
+    expect(urls).toEqual([
+      'https://animy.net/anime/sasaki-to-pii-chan/temporada-2/episodio/12/',
+    ]);
+  });
+
+  it('does not treat generic word "original" in title as LEGENDADO audio metadata', async () => {
+    const html = `
+      <html><head><title>Anime Original Episódio 1 | animy</title></head>
+      <body>
+        <script>
+          window.__DATA__ = {"streams":[{"url":"https://feralstream.animy.net/files/AAA/UNK/index.m3u8"}]};
+        </script>
+      </body></html>
+    `;
+    mockFetchSafeRaw.mockResolvedValueOnce(makeResponse(200, html));
+    await expect(
+      source.extractHttp({
+        episodeUrl: 'https://animy.net/anime/anime-original/episodio/1/',
+        ua: 'test-ua',
+        audio: 'LEGENDADO',
+      }),
+    ).rejects.toThrow(/compatível/i);
+  });
 });
