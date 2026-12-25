@@ -1,3 +1,20 @@
+# [1.42.0](https://github.com/iarley0/animesice/compare/front-v1.41.0...front-v1.42.0) (2026-12-25)
+
+### Bug Fixes
+
+* **community:** harden club room scheduler, campaign href and coverage ([eeb5097](https://github.com/iarley0/animesice/commit/eeb5097f0ac836351c13ac441889cdd54d485a66))
+* **manga:** harden Archive.org admin validation and tests ([c3ed4a9](https://github.com/iarley0/animesice/commit/c3ed4a9f1243a0655acf7a30da60afe82bc6a3ff))
+* **monolith:** align workspace paths and Docker runtime ([a45f29a](https://github.com/iarley0/animesice/commit/a45f29a21d74b356003503e4a3d7bf34fb7b93d9))
+* **monolith:** update binary and dist/main.js paths for root workspaces ([86d64d9](https://github.com/iarley0/animesice/commit/86d64d98f2498ce50e2e31ac20f47c527f0a8379))
+
+### Features
+
+* **admin:** show seasonal event readiness ([c597206](https://github.com/iarley0/animesice/commit/c597206b0abf9ede6ba41e698e9268273c910f77))
+* **community:** add seasonal events and anime clubs ([d8f8b4c](https://github.com/iarley0/animesice/commit/d8f8b4c769a6a333153bb8faebd534452a411c12))
+* **gacha:** add exclusive seasonal card backs ([ca31c9f](https://github.com/iarley0/animesice/commit/ca31c9fa57ea4d4e154e000a0e08c7726ac6089c))
+* **manga:** add admin CRUD for Archive.org comics ([71038ca](https://github.com/iarley0/animesice/commit/71038caeadfc10dfc13c7776e120fb07f4150ec2))
+* **manga:** integrate archive.org comic via official viewer ([b78fe1b](https://github.com/iarley0/animesice/commit/b78fe1ba7f8c9415ed25f0926ac0f1090ad2acca))
+
 # [1.41.0](https://github.com/iarley0/animesice/compare/front-v1.40.0...front-v1.41.0) (2026-12-24)
 
 ### Bug Fixes
