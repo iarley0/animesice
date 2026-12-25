@@ -169,11 +169,11 @@ describe('EpisodeResolution', () => {
     it('candidates usa resolveCandidateUrlsForSource do ScrapeService quando disponível', async () => {
       m.scrape.resolveCandidateUrlsForSource.mockImplementation(
         async (sourceId: string) =>
-          sourceId === 'topanimes'
-            ? ['https://topanimes.net/episodio/listagem-real-episodio-4/']
+          sourceId === 'animesorion'
+            ? ['https://animesorion.cc/episodios/listagem-real-1x4/']
             : [],
       );
-      m.health.rankedSources.mockResolvedValue(['topanimes']);
+      m.health.rankedSources.mockResolvedValue(['animesorion']);
       global.fetch = jest.fn(async () => ({
         status: 200,
         body: { cancel: jest.fn() },
@@ -182,8 +182,8 @@ describe('EpisodeResolution', () => {
       const result = await m.resolution.candidates('slug-qualquer', 4);
       expect(result).toEqual([
         {
-          sourceId: 'topanimes',
-          url: 'https://topanimes.net/episodio/listagem-real-episodio-4/',
+          sourceId: 'animesorion',
+          url: 'https://animesorion.cc/episodios/listagem-real-1x4/',
         },
       ]);
     });
@@ -230,10 +230,10 @@ describe('EpisodeResolution', () => {
     });
 
     it('candidates valida marcador de temporada contra slug local, não contra payload season', async () => {
-      m.health.rankedSources.mockResolvedValue(['topanimes']);
+      m.health.rankedSources.mockResolvedValue(['animesorion']);
       m.scrape.resolveCandidateUrlsForSource.mockResolvedValue([
-        'https://topanimes.net/anilist-alias-2nd-season-episodio-10/',
-        'https://topanimes.net/anilist-alias-3rd-season-episodio-10/',
+        'https://animesorion.cc/episodios/anilist-alias-2nd-season-episodio-10/',
+        'https://animesorion.cc/episodios/anilist-alias-3rd-season-episodio-10/',
       ]);
       global.fetch = jest.fn(async () => ({ status: 200 }) as any);
 
@@ -245,8 +245,8 @@ describe('EpisodeResolution', () => {
 
       expect(result).toEqual([
         {
-          sourceId: 'topanimes',
-          url: 'https://topanimes.net/anilist-alias-3rd-season-episodio-10/',
+          sourceId: 'animesorion',
+          url: 'https://animesorion.cc/episodios/anilist-alias-3rd-season-episodio-10/',
         },
       ]);
       expect(global.fetch).toHaveBeenCalledTimes(1);
@@ -268,10 +268,10 @@ describe('EpisodeResolution', () => {
     });
 
     it('candidates valida season > 1 quando animeSlug não tem sufixo de temporada', async () => {
-      m.health.rankedSources.mockResolvedValue(['topanimes']);
+      m.health.rankedSources.mockResolvedValue(['animesorion']);
       m.scrape.resolveCandidateUrlsForSource.mockResolvedValue([
-        'https://topanimes.net/episodio/show-1-episodio-10/',
-        'https://topanimes.net/episodio/show-2nd-season-episodio-10/',
+        'https://animesorion.cc/episodios/show-1-episodio-10/',
+        'https://animesorion.cc/episodios/show-2nd-season-episodio-10/',
       ]);
       global.fetch = jest.fn(async () => ({ status: 200 }) as any);
 
@@ -279,11 +279,30 @@ describe('EpisodeResolution', () => {
 
       expect(result).toEqual([
         {
-          sourceId: 'topanimes',
-          url: 'https://topanimes.net/episodio/show-2nd-season-episodio-10/',
+          sourceId: 'animesorion',
+          url: 'https://animesorion.cc/episodios/show-2nd-season-episodio-10/',
         },
       ]);
       expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('candidates ignora fontes aposentadas antes de probeExists mesmo se retornadas por rankedSources ou episodeUrl', async () => {
+      m.health.rankedSources.mockResolvedValue([
+        'topanimes',
+        'animy',
+        'neotoons',
+      ]);
+      global.fetch = jest.fn() as any;
+
+      const result = await m.resolution.candidates(
+        'naruto',
+        1,
+        1,
+        'https://topanimes.net/episodio/naruto-episodio-1/',
+      );
+
+      expect(result).toEqual([]);
+      expect(global.fetch).not.toHaveBeenCalled();
     });
 
     it('resolveAndPublish em repair ignora rustFallbackUrl conflitante e faz extract normal', async () => {

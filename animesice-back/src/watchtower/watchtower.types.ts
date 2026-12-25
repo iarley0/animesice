@@ -147,7 +147,26 @@ export const OPTIONAL_SOURCE_IDS = [
   'animesdigital',
   'topanimes',
   'animesorion',
+  'animy',
+  'neotoons',
+  'animesbrasil',
 ] as const;
+
+/** Fontes mantidas apenas para reconhecimento histórico (nunca selecionadas automaticamente). */
+export const RETIRED_SOURCE_IDS = new Set<string>([
+  'topanimes',
+  'animy',
+  'neotoons',
+]);
+
+/** Política comum de seleção ativa para Watchtower e ScrapeService. */
+export function getActiveSourceIds(): string[] {
+  return [...SOURCE_IDS, ...OPTIONAL_SOURCE_IDS].filter(
+    (id) =>
+      !RETIRED_SOURCE_IDS.has(id) &&
+      (id !== 'animesdigital' || process.env.ANIMESDIGITAL_ENABLED === 'true'),
+  );
+}
 
 export function extractJobKey(
   animeId: string,
@@ -160,13 +179,36 @@ export function extractJobKey(
 /** Mapeia URL de episódio para o sourceId canônico (ou null se desconhecido). */
 export function sourceIdFromEpisodeUrl(episodeUrl: string): string | null {
   const lower = episodeUrl.toLowerCase();
-  if (/meusanimes\.blog|meusdoramas\.club/i.test(lower)) return 'meusanimes';
-  if (/animefire\.io/i.test(lower)) return 'animefire';
-  if (/animesonlinecc\.to|animesonline\.cloud/i.test(lower))
+  if (
+    /^https?:\/\/(?:[^/?#]+\.)?(?:meusanimes\.blog|meusdoramas\.club)(?:[/?#]|$)/i.test(
+      lower,
+    )
+  )
+    return 'meusanimes';
+  if (/^https?:\/\/(?:[^/?#]+\.)?animefire\.io(?:[/?#]|$)/i.test(lower))
+    return 'animefire';
+  if (
+    /^https?:\/\/(?:[^/?#]+\.)?(?:animesonlinecc\.to|animesonline\.cloud)(?:[/?#]|$)/i.test(
+      lower,
+    )
+  )
     return 'animesonline';
-  if (/animesdigital\.org/i.test(lower)) return 'animesdigital';
-  if (/topanimes\.net/i.test(lower)) return 'topanimes';
-  if (/animesorion\.cc|animexhd\.xyz/i.test(lower)) return 'animesorion';
+  if (/^https?:\/\/(?:[^/?#]+\.)?animesdigital\.org(?:[/?#]|$)/i.test(lower))
+    return 'animesdigital';
+  if (/^https?:\/\/(?:[^/?#]+\.)?topanimes\.net(?:[/?#]|$)/i.test(lower))
+    return 'topanimes';
+  if (
+    /^https?:\/\/(?:[^/?#]+\.)?(?:animesorion\.cc|animexhd\.xyz)(?:[/?#]|$)/i.test(
+      lower,
+    )
+  )
+    return 'animesorion';
+  if (/^https?:\/\/(?:[^/?#]+\.)?animy\.net(?:[/?#]|$)/i.test(lower))
+    return 'animy';
+  if (/^https?:\/\/(?:[^/?#]+\.)?neotoons\.com\.br(?:[/?#]|$)/i.test(lower))
+    return 'neotoons';
+  if (/^https?:\/\/(?:[^/?#]+\.)?animesbrasil\.me(?:[/?#]|$)/i.test(lower))
+    return 'animesbrasil';
   return null;
 }
 
@@ -234,6 +276,14 @@ const SOURCE_URL_TEMPLATES: Record<
     `https://animesorion.cc/episodios/${slug}-${season}x${ep}/`,
   animexhd: (slug, ep, season) =>
     `https://animexhd.xyz/episodios/${slug}-${season}x${ep}/`,
+  animy: (slug, ep, season) =>
+    season > 1
+      ? `https://animy.net/anime/${slug}/temporada-${season}/episodio/${ep}/`
+      : `https://animy.net/anime/${slug}/episodio/${ep}/`,
+  neotoons: (slug, ep, season) =>
+    `https://neotoons.com.br/animes/${slug}/assistir?ep=${ep}&temporada=${season}`,
+  animesbrasil: (slug, ep) =>
+    `https://animesbrasil.me/episodio/${slug}-episodio-${ep}`,
 };
 
 /** Helper: backoff p/ próxima tentativa. */

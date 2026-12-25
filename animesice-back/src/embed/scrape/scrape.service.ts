@@ -21,6 +21,9 @@ import { MeusanimesScrapeSource } from './meusanimes.source';
 import { AnimesonlineScrapeSource } from './animesonline.source';
 import { TopanimesScrapeSource } from './topanimes.source';
 import { AnimesorionScrapeSource } from './animesorion.source';
+import { AnimyScrapeSource } from './animy.source';
+import { NeotoonsScrapeSource } from './neotoons.source';
+import { AnimesbrasilScrapeSource } from './animesbrasil.source';
 import { AnimesdigitalScrapeSource } from './animesdigital.source';
 import { youtubeEmbedUrl } from './extract';
 import {
@@ -35,7 +38,12 @@ import {
   SourceFailureKind,
 } from '@/watchtower/health-monitor.service';
 import { MetricsService } from '@/metrics/metrics.service';
-import { OPTIONAL_SOURCE_IDS, SOURCE_IDS } from '@/watchtower/watchtower.types';
+import {
+  OPTIONAL_SOURCE_IDS,
+  RETIRED_SOURCE_IDS,
+  SOURCE_IDS,
+  getActiveSourceIds,
+} from '@/watchtower/watchtower.types';
 const TRACKED_SOURCE_IDS = [...SOURCE_IDS, ...OPTIONAL_SOURCE_IDS] as const;
 import { ensureXvfb } from './xvfb.helper';
 import { refererForMediaUrlWithFallback } from '@/common/url-utils';
@@ -173,13 +181,17 @@ export class ScrapeService implements OnModuleInit {
     @Optional() private readonly animesdigital?: AnimesdigitalScrapeSource,
     @Optional() private readonly topanimes?: TopanimesScrapeSource,
     @Optional() private readonly animesorion?: AnimesorionScrapeSource,
+    @Optional() private readonly animy?: AnimyScrapeSource,
+    @Optional() private readonly neotoons?: NeotoonsScrapeSource,
+    @Optional() private readonly animesbrasil?: AnimesbrasilScrapeSource,
   ) {
     this.sources = [
       meusanimes,
       animesonline,
       ...(animesdigital ? [animesdigital] : []),
-      ...(topanimes ? [topanimes] : []),
       ...(animesorion ? [animesorion] : []),
+      ...(neotoons ? [neotoons] : []),
+      ...(animesbrasil ? [animesbrasil] : []),
     ];
     const ttl = Number(process.env.SCRAPE_CACHE_TTL_MS ?? 10 * 60_000);
     const stale = Number(process.env.SCRAPE_CACHE_STALE_MS ?? 60 * 60_000);
@@ -749,6 +761,12 @@ export class ScrapeService implements OnModuleInit {
     if (/^https?:\/\/(?:[^/?#]+\.)?animefire\.io(?:[/?#]|$)/i.test(url)) {
       throw new ServiceUnavailableException('AnimeFire não tem scraper ativo.');
     }
+    const detected = this.detectSourceId(url);
+    if (detected && RETIRED_SOURCE_IDS.has(detected)) {
+      throw new ServiceUnavailableException(
+        `A fonte ${detected} está desativada.`,
+      );
+    }
     const fallback = ordered[0];
     if (fallback) return fallback;
     throw new ServiceUnavailableException('Nenhum scraper está ativo.');
@@ -765,7 +783,8 @@ export class ScrapeService implements OnModuleInit {
       dbg(
         `[SCRAPE] rankedSources falhou, usando ordem base: ${err instanceof Error ? err.message : String(err)}`,
       );
-      return this.sources;
+      const allowed = new Set(getActiveSourceIds());
+      return this.sources.filter((s) => allowed.has(s.id));
     }
   }
 
@@ -776,13 +795,36 @@ export class ScrapeService implements OnModuleInit {
     const matched = this.sources.find((s) => s.supports(episodeUrl));
     if (matched) return matched.id;
     const lower = episodeUrl.toLowerCase();
-    if (/meusanimes\.blog|meusdoramas\.club/i.test(lower)) return 'meusanimes';
-    if (/animesonlinecc\.to|animesonline\.cloud/i.test(lower))
+    if (
+      /^https?:\/\/(?:[^/?#]+\.)?(?:meusanimes\.blog|meusdoramas\.club)(?:[/?#]|$)/i.test(
+        lower,
+      )
+    )
+      return 'meusanimes';
+    if (
+      /^https?:\/\/(?:[^/?#]+\.)?(?:animesonlinecc\.to|animesonline\.cloud)(?:[/?#]|$)/i.test(
+        lower,
+      )
+    )
       return 'animesonline';
-    if (/animesdigital\.org/i.test(lower)) return 'animesdigital';
-    if (/topanimes\.net/i.test(lower)) return 'topanimes';
-    if (/animesorion\.cc|animexhd\.xyz/i.test(lower)) return 'animesorion';
-    if (/animefire\.io/i.test(lower)) return 'animefire';
+    if (/^https?:\/\/(?:[^/?#]+\.)?animesdigital\.org(?:[/?#]|$)/i.test(lower))
+      return 'animesdigital';
+    if (/^https?:\/\/(?:[^/?#]+\.)?topanimes\.net(?:[/?#]|$)/i.test(lower))
+      return 'topanimes';
+    if (
+      /^https?:\/\/(?:[^/?#]+\.)?(?:animesorion\.cc|animexhd\.xyz)(?:[/?#]|$)/i.test(
+        lower,
+      )
+    )
+      return 'animesorion';
+    if (/^https?:\/\/(?:[^/?#]+\.)?animy\.net(?:[/?#]|$)/i.test(lower))
+      return 'animy';
+    if (/^https?:\/\/(?:[^/?#]+\.)?neotoons\.com\.br(?:[/?#]|$)/i.test(lower))
+      return 'neotoons';
+    if (/^https?:\/\/(?:[^/?#]+\.)?animesbrasil\.me(?:[/?#]|$)/i.test(lower))
+      return 'animesbrasil';
+    if (/^https?:\/\/(?:[^/?#]+\.)?animefire\.io(?:[/?#]|$)/i.test(lower))
+      return 'animefire';
     return null;
   }
 

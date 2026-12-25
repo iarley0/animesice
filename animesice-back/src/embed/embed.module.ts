@@ -8,6 +8,9 @@ import { AnimesonlineScrapeSource } from '@/embed/scrape/animesonline.source';
 import { AnimesdigitalScrapeSource } from '@/embed/scrape/animesdigital.source';
 import { TopanimesScrapeSource } from '@/embed/scrape/topanimes.source';
 import { AnimesorionScrapeSource } from '@/embed/scrape/animesorion.source';
+import { AnimyScrapeSource } from '@/embed/scrape/animy.source';
+import { NeotoonsScrapeSource } from '@/embed/scrape/neotoons.source';
+import { AnimesbrasilScrapeSource } from '@/embed/scrape/animesbrasil.source';
 import { PrismaModule } from '@/prisma/prisma.module';
 import { WatchtowerModule } from '@/watchtower/watchtower.module';
 import { MetricsService } from '@/metrics/metrics.service';
@@ -30,6 +33,9 @@ import { MetricsService } from '@/metrics/metrics.service';
     AnimesdigitalScrapeSource,
     TopanimesScrapeSource,
     AnimesorionScrapeSource,
+    AnimyScrapeSource,
+    NeotoonsScrapeSource,
+    AnimesbrasilScrapeSource,
     ScrapeService,
     MetricsService,
   ],

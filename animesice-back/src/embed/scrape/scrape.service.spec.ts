@@ -1615,8 +1615,8 @@ describe('ScrapeService (cobertura de recuperação)', () => {
       return { svc, top, orion, health };
     }
 
-    it('scrapeEpisodeFromRankedSources resolve via topanimes quando ranqueada em primeiro', async () => {
-      const { svc, top } = buildWithNewSources();
+    it('scrapeEpisodeFromRankedSources ignora topanimes aposentado e resolve via animesorion', async () => {
+      const { svc, top, orion } = buildWithNewSources();
       jest.spyOn(svc, 'scrapeEpisodeVideo').mockResolvedValue({
         videos: ['https://cdn.test/top.m3u8'],
         iframes: [],
@@ -1627,10 +1627,12 @@ describe('ScrapeService (cobertura de recuperação)', () => {
         svc.scrapeEpisodeFromRankedSources('foo', 1),
       ).resolves.toEqual({
         videoUrl: 'https://cdn.test/top.m3u8',
-        sourceId: 'topanimes',
-        pageUrl: 'https://topanimes.net/x/',
+        sourceId: 'animesorion',
+        pageUrl: 'https://animesorion.cc/x/',
+        playerTokens: undefined,
       });
-      expect(top.resolveEpisodeUrls).toHaveBeenCalledWith(
+      expect(top.resolveEpisodeUrls).not.toHaveBeenCalled();
+      expect(orion.resolveEpisodeUrls).toHaveBeenCalledWith(
         expect.objectContaining({
           animeSlug: 'foo',
           episodeNumber: 1,
@@ -1697,7 +1699,8 @@ describe('ScrapeService (cobertura de recuperação)', () => {
       expect(resolved).toEqual({
         videoUrl: 'https://cdn.test/alive.mp4',
         sourceId: 'animesorion',
-        pageUrl: 'https://animesorion.cc/x/',
+        pageUrl: 'https://animexhd.xyz/y/',
+        playerTokens: undefined,
       });
     });
   });
@@ -1907,5 +1910,63 @@ describe('ScrapeService (cobertura de recuperação)', () => {
     );
     expect(videos).toEqual([]);
     expect(frame.$).toHaveBeenCalled();
+  });
+
+  it('detectSourceId aplica fronteira estrita de hostname e reconhece links históricos', () => {
+    const { svc } = build();
+    expect(svc.detectSourceId('https://meusanimes.blog/e/x-episodio-1/')).toBe(
+      'meusanimes',
+    );
+    expect(
+      svc.detectSourceId('https://animesonlinecc.to/episodio/x-episodio-1/'),
+    ).toBe('animesonline');
+    expect(svc.detectSourceId('https://animesorion.cc/episodios/x-1x1/')).toBe(
+      'animesorion',
+    );
+    expect(svc.detectSourceId('https://topanimes.net/episodio/x-1/')).toBe(
+      'topanimes',
+    );
+    expect(svc.detectSourceId('https://animy.net/anime/x/episodio/1/')).toBe(
+      'animy',
+    );
+    expect(
+      svc.detectSourceId('https://evil.com/?next=topanimes.net'),
+    ).toBeNull();
+    expect(
+      svc.detectSourceId('https://animy.net.evil.com/anime/x/episodio/1/'),
+    ).toBeNull();
+  });
+
+  it('healthOrderedSources fallback exclui fontes retiradas e animesdigital desligado quando rankedSources falha', async () => {
+    const prev = process.env.ANIMESDIGITAL_ENABLED;
+    try {
+      delete process.env.ANIMESDIGITAL_ENABLED;
+      const { svc, health } = build();
+      health.rankedSources.mockRejectedValueOnce(new Error('db down'));
+      const ordered = await (svc as any).healthOrderedSources();
+      const ids = ordered.map((s: { id: string }) => s.id);
+      expect(ids).not.toContain('topanimes');
+      expect(ids).not.toContain('animy');
+      expect(ids).not.toContain('animesdigital');
+    } finally {
+      if (prev === undefined) {
+        delete process.env.ANIMESDIGITAL_ENABLED;
+      } else {
+        process.env.ANIMESDIGITAL_ENABLED = prev;
+      }
+    }
+  });
+
+  it('scrapeEpisodeVideo rejeita URLs históricas retiradas (topanimes/animy) sem cair em meusanimes', async () => {
+    const { svc, af } = build();
+    await expect(
+      svc.scrapeEpisodeVideo(
+        'https://topanimes.net/episodio/naruto-episodio-1/',
+      ),
+    ).rejects.toThrow(/desativada/i);
+    await expect(
+      svc.scrapeEpisodeVideo('https://animy.net/anime/naruto/episodio/1/'),
+    ).rejects.toThrow(/desativada/i);
+    expect(af.extractHttp).not.toHaveBeenCalled();
   });
 });
