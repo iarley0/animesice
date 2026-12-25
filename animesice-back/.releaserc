@@ -11,7 +11,7 @@
       }
     ],
     [
-      "@semantic-release/npm",
+      "./scripts/semantic-release-npm/index.js",
       {
         "npmPublish": false
       }
