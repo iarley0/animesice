@@ -1,3 +1,23 @@
+# [1.90.0](https://github.com/iarley0/animesice/compare/back-v1.89.1...back-v1.90.0) (2026-12-25)
+
+
+### Bug Fixes
+
+* **scrape,watchtower:** fail closed on animesbrasil season/audio and skip retired sources in EpisodeResolution ([0ae1487](https://github.com/iarley0/animesice/commit/0ae14878abc63f138ec7354051934fdeba438132))
+* **scrape:** enforce season, audio, redirect, and host boundary checks for animy ([5438aa5](https://github.com/iarley0/animesice/commit/5438aa52a5708482088eaedaef52bcfbb871902e))
+* **scrape:** enforce strict hostname boundaries across all sources ([faed4d5](https://github.com/iarley0/animesice/commit/faed4d5a47b4073c97281f42490704aa25696239))
+* **scrape:** reject retired urls in resolveSource and tighten meusanimes supports ([8052de5](https://github.com/iarley0/animesice/commit/8052de53e134a66f1d72d190a4ffc675c4a60e18))
+* **scrape:** remove topanimes/animy from active rotation and fix animy relative links ([c46ca9f](https://github.com/iarley0/animesice/commit/c46ca9f65ed3b17ff42674af7092758ac683301f))
+* **scrape:** update retired topanimes test and pause neotoons active selection ([769f66f](https://github.com/iarley0/animesice/commit/769f66f21c685b69dbe896ad2f2957c88a9b5a51))
+* **scrape:** validate episode identity, final url, and balanced json parsing for animy ([df84d61](https://github.com/iarley0/animesice/commit/df84d615186a301ec74efe407edaaa73e1da0bb6))
+* **watchtower:** unify active source selection policy and exclude retired sources ([52b774e](https://github.com/iarley0/animesice/commit/52b774e2f4a0d04bc2bc52439630293c2fb1084f))
+
+
+### Features
+
+* **scrape:** add animy HTTP HLS scrape source adapter ([587233f](https://github.com/iarley0/animesice/commit/587233f27c80b523d8cf011f8236e2fe351f45e0))
+* **scrape:** add neotoons and animesbrasil scrape source adapters ([cea12f3](https://github.com/iarley0/animesice/commit/cea12f3df08b8cb43a6785f83bb725e9ffa361b1))
+
 ## [1.89.1](https://github.com/iarley0/animesice/compare/back-v1.89.0...back-v1.89.1) (2026-12-25)
 
 
