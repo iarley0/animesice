@@ -275,9 +275,15 @@ export class EpisodeResolution {
       );
     }
 
-    const validSources = await this.pickValidSources(candidates, anime.id);
+    const { valid: validSources, sawInconclusive } =
+      await this.pickValidSourcesDetailed(candidates, anime.id);
     const valid = validSources[0];
     if (!valid) {
+      if (sawInconclusive) {
+        throw new Error(
+          `Validação inconclusiva p/ ${anime.slug}/s${season}/${input.episodeNumber} (retry pendente)`,
+        );
+      }
       for (const c of candidates) {
         await this.health.recordFailure(c.sourceId, {
           kind: 'VALIDATION',
@@ -541,18 +547,23 @@ export class EpisodeResolution {
     return (await this.pickValidSources(candidates, animeId, 1))[0] ?? null;
   }
 
-  async pickValidSources(
+  async pickValidSourcesDetailed(
     candidates: EpisodeCandidate[],
     animeId: string,
     limit = 2,
-  ): Promise<EpisodeCandidate[]> {
+  ): Promise<{ valid: EpisodeCandidate[]; sawInconclusive: boolean }> {
     let animeCover: string | null = null;
     const valid: EpisodeCandidate[] = [];
     const seenSources = new Set<string>();
+    let sawInconclusive = false;
 
     for (const c of candidates) {
       if (!c.videoUrl || seenSources.has(c.sourceId)) continue;
       const outcome = await probeMediaUrlOutcome(c.videoUrl, true);
+      if (outcome === 'inconclusive') {
+        sawInconclusive = true;
+        continue;
+      }
       if (outcome !== 'alive') continue;
       seenSources.add(c.sourceId);
       if (!c.thumbnailUrl) {
@@ -568,7 +579,16 @@ export class EpisodeResolution {
       valid.push(c);
       if (valid.length >= limit) break;
     }
-    return valid;
+    return { valid, sawInconclusive };
+  }
+
+  async pickValidSources(
+    candidates: EpisodeCandidate[],
+    animeId: string,
+    limit = 2,
+  ): Promise<EpisodeCandidate[]> {
+    return (await this.pickValidSourcesDetailed(candidates, animeId, limit))
+      .valid;
   }
 
   async publish(input: PublishInput): Promise<void> {
