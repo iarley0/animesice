@@ -1,6 +1,7 @@
 import {
   OPTIONAL_SOURCE_IDS,
   SOURCE_IDS,
+  getActiveSourceIds,
   sourceIdFromEpisodeUrl,
 } from './watchtower.types';
 
@@ -34,5 +35,31 @@ describe('sourceIdFromEpisodeUrl hostname boundaries', () => {
   it('keeps animy optional and outside default SOURCE_IDS', () => {
     expect(SOURCE_IDS).not.toContain('animy');
     expect(OPTIONAL_SOURCE_IDS).toContain('animy');
+  });
+
+  it('enforces unified active source selection policy (excludes topanimes/animy and gates animesdigital)', () => {
+    const prev = process.env.ANIMESDIGITAL_ENABLED;
+    try {
+      delete process.env.ANIMESDIGITAL_ENABLED;
+      expect(getActiveSourceIds()).toEqual([
+        'meusanimes',
+        'animesonline',
+        'animesorion',
+      ]);
+
+      process.env.ANIMESDIGITAL_ENABLED = 'true';
+      expect(getActiveSourceIds()).toEqual([
+        'meusanimes',
+        'animesonline',
+        'animesdigital',
+        'animesorion',
+      ]);
+    } finally {
+      if (prev === undefined) {
+        delete process.env.ANIMESDIGITAL_ENABLED;
+      } else {
+        process.env.ANIMESDIGITAL_ENABLED = prev;
+      }
+    }
   });
 });

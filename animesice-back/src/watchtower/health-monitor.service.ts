@@ -13,7 +13,7 @@
  */
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
-import { OPTIONAL_SOURCE_IDS, SOURCE_IDS } from './watchtower.types';
+import { getActiveSourceIds } from './watchtower.types';
 
 const DISABLE_THRESHOLD = 5;
 
@@ -38,7 +38,6 @@ const SOURCE_LIVENESS_URLS: Record<string, string> = {
   animesonline: 'https://animesonline.cloud/',
   animesonlinecc: 'https://animesonlinecc.to/',
   animefire: 'https://animefire.io/',
-  topanimes: 'https://topanimes.net/',
   animesorion: 'https://animesorion.cc/',
   animesdigital: 'https://animesdigital.org/',
   tioanime: 'https://tioanime.com/',
@@ -271,10 +270,7 @@ export class HealthMonitor {
     }
     const map = new Map(rows.map((r) => [r.sourceId, r]));
 
-    const enabledIds = [...SOURCE_IDS, ...OPTIONAL_SOURCE_IDS].filter(
-      (id) =>
-        id !== 'animesdigital' || process.env.ANIMESDIGITAL_ENABLED === 'true',
-    );
+    const enabledIds = getActiveSourceIds();
     const scored: SourceScore[] = enabledIds.map((id) => {
       const row = map.get(id);
       if (row?.disabled) return { sourceId: id, score: -1, disabled: true };

@@ -36,7 +36,11 @@ import {
   SourceFailureKind,
 } from '@/watchtower/health-monitor.service';
 import { MetricsService } from '@/metrics/metrics.service';
-import { OPTIONAL_SOURCE_IDS, SOURCE_IDS } from '@/watchtower/watchtower.types';
+import {
+  OPTIONAL_SOURCE_IDS,
+  SOURCE_IDS,
+  getActiveSourceIds,
+} from '@/watchtower/watchtower.types';
 const TRACKED_SOURCE_IDS = [...SOURCE_IDS, ...OPTIONAL_SOURCE_IDS] as const;
 import { ensureXvfb } from './xvfb.helper';
 import { refererForMediaUrlWithFallback } from '@/common/url-utils';
@@ -766,7 +770,8 @@ export class ScrapeService implements OnModuleInit {
       dbg(
         `[SCRAPE] rankedSources falhou, usando ordem base: ${err instanceof Error ? err.message : String(err)}`,
       );
-      return this.sources;
+      const allowed = new Set(getActiveSourceIds());
+      return this.sources.filter((s) => allowed.has(s.id));
     }
   }
 

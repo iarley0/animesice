@@ -150,6 +150,18 @@ export const OPTIONAL_SOURCE_IDS = [
   'animy',
 ] as const;
 
+/** Fontes mantidas apenas para reconhecimento histórico (nunca selecionadas automaticamente). */
+export const RETIRED_SOURCE_IDS = new Set<string>(['topanimes', 'animy']);
+
+/** Política comum de seleção ativa para Watchtower e ScrapeService. */
+export function getActiveSourceIds(): string[] {
+  return [...SOURCE_IDS, ...OPTIONAL_SOURCE_IDS].filter(
+    (id) =>
+      !RETIRED_SOURCE_IDS.has(id) &&
+      (id !== 'animesdigital' || process.env.ANIMESDIGITAL_ENABLED === 'true'),
+  );
+}
+
 export function extractJobKey(
   animeId: string,
   season: number,
