@@ -598,7 +598,9 @@ export class StreamingService implements OnModuleDestroy {
     ) {
       const outcome = await probeMediaUrlOutcome(rawVideoUrl, true);
       const dead = outcome === 'dead';
-      dbg(`[STREAM] probe videoUrl=${rawVideoUrl.slice(0, 80)} outcome=${outcome}`);
+      dbg(
+        `[STREAM] probe videoUrl=${rawVideoUrl.slice(0, 80)} outcome=${outcome}`,
+      );
       if (dead) {
         lastKnownDead = true;
         dbg(

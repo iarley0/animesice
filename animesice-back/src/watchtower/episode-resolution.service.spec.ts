@@ -409,9 +409,49 @@ describe('EpisodeResolution', () => {
       ).rejects.toThrow(/Repair: probe inconclusiva/);
     });
 
+    it('resolveAndPublish em repair preserva publicação quando todas candidatas são inconclusivas', async () => {
+      const m = makeMocks();
+      m.prisma.episode.upsert.mockResolvedValue({ id: 'ep-r-inc' });
+      m.prisma.episode.findUnique.mockResolvedValue({
+        id: 'ep-r-inc',
+        videoUrl: null,
+        videoBroken: false,
+      });
+      m.prisma.anime.findUnique.mockResolvedValue({
+        id: 'a1',
+        slug: 'show',
+        coverImage: null,
+        audio: 'LEGENDADO',
+      });
+      jest.spyOn(m.resolution, 'extract').mockResolvedValue({
+        candidates: [
+          {
+            sourceId: 's1',
+            videoUrl: 'https://cdn.test/inc1.mp4',
+            embedUrl: 'https://s1.test/ep1',
+          },
+        ],
+        triedSources: ['s1'],
+      });
+      jest
+        .spyOn(mediaProbe, 'probeMediaUrlOutcome')
+        .mockResolvedValue('inconclusive');
+
+      await expect(
+        m.resolution.resolveAndPublish({
+          animeId: 'a1',
+          episodeNumber: 1,
+          season: 1,
+          mode: 'repair',
+        }),
+      ).rejects.toThrow(/Repair: validação inconclusiva/);
+      expect(m.prisma.anime.update).not.toHaveBeenCalled();
+    });
+
     it('pickValidSources força probe de rede e ignora candidata futura inválida', async () => {
       const m = makeMocks();
-      const badUrl = 'https://rr1.googlevideo.com/videoplayback?expire=9999999999';
+      const badUrl =
+        'https://rr1.googlevideo.com/videoplayback?expire=9999999999';
       const goodUrl = 'https://cdn.test/good.mp4';
       const probeSpy = jest
         .spyOn(mediaProbe, 'probeMediaUrlOutcome')
@@ -420,7 +460,11 @@ describe('EpisodeResolution', () => {
       const valid = await m.resolution.pickValidSources(
         [
           { sourceId: 's1', videoUrl: badUrl, embedUrl: 'https://s1.test/ep1' },
-          { sourceId: 's2', videoUrl: goodUrl, embedUrl: 'https://s2.test/ep1' },
+          {
+            sourceId: 's2',
+            videoUrl: goodUrl,
+            embedUrl: 'https://s2.test/ep1',
+          },
         ],
         'a1',
         2,

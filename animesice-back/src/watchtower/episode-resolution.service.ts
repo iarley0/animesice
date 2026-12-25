@@ -11,10 +11,7 @@
 import { Injectable } from '@nestjs/common';
 import type { AudioType } from '@prisma/client';
 import { episodeUrlIdentityConflict } from '@/common/episode-identity';
-import {
-  probeMediaUrlDead,
-  probeMediaUrlOutcome,
-} from '@/common/media-probe';
+import { probeMediaUrlOutcome } from '@/common/media-probe';
 import { ScrapeService } from '@/embed/scrape/scrape.service';
 import { NotificationService } from '@/notification/notification.service';
 import { PrismaService } from '@/prisma/prisma.service';

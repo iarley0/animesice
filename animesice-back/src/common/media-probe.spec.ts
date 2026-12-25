@@ -49,30 +49,44 @@ describe('probeMediaUrlDead', () => {
       headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
       body: { cancel: async () => undefined },
     })) as any;
-    expect(await probeMediaUrlDead('https://cdn.test/html.mp4', true)).toBe(true);
+    expect(await probeMediaUrlDead('https://cdn.test/html.mp4', true)).toBe(
+      true,
+    );
 
     global.fetch = jest.fn(async () => ({
       status: 200,
       headers: new Headers({ 'content-type': 'application/json' }),
       body: { cancel: async () => undefined },
     })) as any;
-    expect(await probeMediaUrlDead('https://cdn.test/json.mp4', true)).toBe(true);
+    expect(await probeMediaUrlDead('https://cdn.test/json.mp4', true)).toBe(
+      true,
+    );
   });
 
   it('rejeita 200 com content-length 0 e 206 com content-range total 0', async () => {
     global.fetch = jest.fn(async () => ({
       status: 200,
-      headers: new Headers({ 'content-type': 'video/mp4', 'content-length': '0' }),
+      headers: new Headers({
+        'content-type': 'video/mp4',
+        'content-length': '0',
+      }),
       body: { cancel: async () => undefined },
     })) as any;
-    expect(await probeMediaUrlDead('https://cdn.test/empty.mp4', true)).toBe(true);
+    expect(await probeMediaUrlDead('https://cdn.test/empty.mp4', true)).toBe(
+      true,
+    );
 
     global.fetch = jest.fn(async () => ({
       status: 206,
-      headers: new Headers({ 'content-type': 'video/mp4', 'content-range': 'bytes */0' }),
+      headers: new Headers({
+        'content-type': 'video/mp4',
+        'content-range': 'bytes */0',
+      }),
       body: { cancel: async () => undefined },
     })) as any;
-    expect(await probeMediaUrlDead('https://cdn.test/empty206.mp4', true)).toBe(true);
+    expect(await probeMediaUrlDead('https://cdn.test/empty206.mp4', true)).toBe(
+      true,
+    );
   });
   beforeEach(() => clearLivenessCache());
 

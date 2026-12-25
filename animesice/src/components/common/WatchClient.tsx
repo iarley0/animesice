@@ -224,7 +224,13 @@ export function WatchClient({
       setSelectedSourceId(fallback.id);
       void loadSourceAsync(false, fallback.id);
     },
-    [availableSources, loadSourceAsync, loadingSource, selectedSourceId, source],
+    [
+      availableSources,
+      loadSourceAsync,
+      loadingSource,
+      selectedSourceId,
+      source,
+    ],
   );
 
   useEffect(() => {
