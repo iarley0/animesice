@@ -5,17 +5,12 @@ import { useAuth } from "@/lib/auth-context";
 import { api, ApiError, type AdminProfileBackground } from "@/lib/api";
 import { isPrivileged } from "@/lib/role";
 import { SearchField } from "@/components/ui/SearchField";
+import {
+  validateProfileBackgroundForm,
+  type ProfileBackgroundFormState,
+} from "./validation";
 
-const KEY_PATTERN = /^[a-z0-9_-]+$/;
-
-interface FormState {
-  key: string;
-  name: string;
-  imageUrl: string;
-  vipOnly: boolean;
-  enabled: boolean;
-  sort: string;
-}
+type FormState = ProfileBackgroundFormState;
 
 const EMPTY_FORM: FormState = {
   key: "",
@@ -80,30 +75,9 @@ export default function AdminFundosPerfilPage() {
     setError(null);
   }
 
-  function validateForm(): string | null {
-    const trimmedKey = form.key.trim();
-    const trimmedName = form.name.trim();
-    const trimmedUrl = form.imageUrl.trim();
-    const parsedSort = Number(form.sort);
-
-    if (!editingId) {
-      if (!trimmedKey) return "Key é obrigatória.";
-      if (trimmedKey.length > 60) return "Key deve ter no máximo 60 caracteres.";
-      if (!KEY_PATTERN.test(trimmedKey)) {
-        return "key deve usar apenas minúsculas, números, _ ou -.";
-      }
-    }
-    if (!trimmedName) return "Nome é obrigatório.";
-    if (trimmedName.length > 80) return "Nome deve ter no máximo 80 caracteres.";
-    if (!trimmedUrl) return "URL da imagem é obrigatória.";
-    if (trimmedUrl.length > 500) return "URL da imagem deve ter no máximo 500 caracteres.";
-    if (!Number.isInteger(parsedSort)) return "Ordem deve ser um número inteiro.";
-    return null;
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const validationError = validateForm();
+    const validationError = validateProfileBackgroundForm(form, Boolean(editingId));
     if (validationError) {
       setError(validationError);
       setSuccess(null);
@@ -114,7 +88,7 @@ export default function AdminFundosPerfilPage() {
     setError(null);
     setSuccess(null);
 
-    const parsedSort = Number(form.sort);
+    const parsedSort = Number(form.sort.trim());
     try {
       if (editingId) {
         const updated = await api.adminUpdateProfileBackground(editingId, {
@@ -171,6 +145,9 @@ export default function AdminFundosPerfilPage() {
         setItems((prev) =>
           prev.map((row) => (row.id === item.id ? { ...row, enabled: false } : row)),
         );
+        if (editingId === item.id) {
+          setForm((prev) => ({ ...prev, enabled: false }));
+        }
         setSuccess(
           result.message ?? "Fundo em uso por perfis: desabilitado em vez de excluído.",
         );
