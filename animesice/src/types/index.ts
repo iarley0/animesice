@@ -842,6 +842,7 @@ export interface GachaShopItem {
   description: string;
   price: number;
   owned: boolean;
+  seasonalExclusive?: boolean;
   svg?: string;
   previewUrl?: string;
 }

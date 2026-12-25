@@ -1601,6 +1601,26 @@ export const api = {
       body: JSON.stringify(body),
     }),
 
+  getCurrentSeasonalEvent: () => request<SeasonalEventResponse>("/seasonal-events/current"),
+  voteSeasonalEvent: (category: string, optionKey: string) =>
+    request<SeasonalEventResponse>("/seasonal-events/vote", {
+      method: "POST",
+      body: JSON.stringify({ category, optionKey }),
+    }),
+
+  // --- Clubes de Anime ---
+  listAnimeClubs: () => request<AnimeClubSummary[]>("/anime-clubs"),
+  getAnimeClub: (slug: string) => request<AnimeClubSummary>(`/anime-clubs/${encodeURIComponent(slug)}`),
+  createAnimeClub: (body: { listSlug: string; animeSlug: string; firstMeetingAt: string }) =>
+    request<AnimeClubSummary>("/anime-clubs", { method: "POST", body: JSON.stringify(body) }),
+  getClubDiscussion: (slug: string, episode: number) =>
+    request<ClubDiscussionMessage[]>(`/anime-clubs/${encodeURIComponent(slug)}/episodes/${episode}/discussion`),
+  postClubDiscussion: (slug: string, episode: number, content: string) =>
+    request<ClubDiscussionMessage>(`/anime-clubs/${encodeURIComponent(slug)}/episodes/${episode}/discussion`, {
+      method: "POST",
+      body: JSON.stringify({ content }),
+    }),
+
   // --- Rooms (watch party) ---
   getRoomLobby: () => request<RoomLobbyResponse>(`/room`),
 
@@ -2883,6 +2903,36 @@ export interface RoomInviteResponse {
   inviteUrl: string;
   expiresAt: string;
   version: number;
+}
+
+export interface SeasonalEventResponse {
+  eventKey: string;
+  season: string;
+  title: string;
+  theme: string;
+  featuredLists: Array<{ slug: string; title: string; description: string | null; owner: { userName: string }; _count: { items: number } }>;
+  categories: Array<{ key: string; label: string; votes: Array<{ key: string; label: string; count: number }>; myVote: string | null }>;
+  availableCosmetics: Array<{ key: string; name: string; type: string; previewUrl: string | null }>;
+  unlockedCosmetics: string[];
+  campaign: { enabled: boolean; title: string; description: string; ctaLabel: string; href: string; animeSlug: string };
+}
+
+export interface AnimeClubSummary {
+  id: string;
+  slug: string;
+  animeSlug: string;
+  nextEpisodeNumber: number;
+  nextMeetingAt: string;
+  list: { slug: string; title: string; description: string | null; _count: { items: number } };
+  sessions: Array<{ episodeNumber: number; scheduledAt: string; room: { slug: string; status: string } }>;
+}
+
+export interface ClubDiscussionMessage {
+  id: string;
+  episodeNumber: number;
+  content: string;
+  createdAt: string;
+  user: { id: string; name: string; userName: string; avatar: string | null };
 }
 
 export interface RoomSummary {

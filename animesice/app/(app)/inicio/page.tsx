@@ -6,7 +6,7 @@ import { CatalogSections, LatestSection, RecentSection, TrendingHeroSection, Tre
 import { LatestChaptersSection } from "@/features/manga/LatestChaptersSection";
 import { MangaHero } from "@/features/manga/MangaHero";
 import { MangaTrendingRail } from "@/features/manga/MangaTrendingRail";
-import { isBloodWarActive } from "@/lib/event-theme";
+import { SeasonalCampaignCard } from "@/components/common/SeasonalCampaignCard";
 import type { PageProps } from "@/runtime/page";
 import type { Anime, Episode } from "@/types";
 import type { LatestChapter, Manga } from "@/features/manga/types";
@@ -58,18 +58,7 @@ export default function HomePage({ data }: PageProps<HomeData>) {
       <MangaTrendingRail mangas={data.popularMangas} />
       <LatestChaptersSection items={data.latestChapters} />
       <div className="mb-10 grid gap-3 md:grid-cols-2">
-        {isBloodWarActive() && (
-          <Link
-            href="/buscar?q=bleach"
-            className="flex min-h-11 items-center justify-between gap-4 border-l-2 border-blood/60 bg-panel/60 px-4 py-4 text-snow transition-colors hover:bg-blood/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blood"
-          >
-            <span>
-              <span className="block font-mono text-caption font-medium uppercase tracking-wider text-blood">Guerra Sangrenta</span>
-              <span className="mt-1 block text-body-sm">Entre no universo de Bleach.</span>
-            </span>
-            <span className="shrink-0 font-mono text-caption text-blood">VER AGORA</span>
-          </Link>
-        )}
+        <SeasonalCampaignCard />
         <Link
           href="/gacha"
           className="flex min-h-32 items-center justify-between gap-4 overflow-hidden border border-hairline bg-panel/60 px-4 py-5 text-snow transition-colors hover:border-ice/40 hover:bg-ice/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice"

@@ -149,6 +149,10 @@ model User {
   communityCollaborations   CommunityListCollaborator[]
   communityLikes            CommunityListLike[]
   communitySaves            CommunityListSave[]
+  seasonalEventVotes        SeasonalEventVote[]
+  seasonalCosmeticUnlocks   SeasonalCosmeticUnlock[]
+  animeClubs                AnimeClub[]
+  clubDiscussionMessages    AnimeClubDiscussionMessage[]
   supporterVipUntil         DateTime?                   @db.Timestamptz(6)
   vipTier                   String?
   vipExpiresAt              DateTime?                   @db.Timestamptz(6)
@@ -892,6 +896,7 @@ model Room {
   bans       RoomBan[]
   messages   RoomMessage[]
   queueItems RoomQueueItem[]
+  clubSession AnimeClubSession?
 
   @@index([creatorId])
   @@index([hostId])
@@ -1582,6 +1587,7 @@ model GachaCardBack {
   rarity      String              @default("COMMON")
   version     Int                 @default(1)
   status      GachaCosmeticStatus @default(DRAFT)
+  isSeasonalExclusive Boolean @default(false)
   createdById String?
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
@@ -2318,6 +2324,7 @@ model CommunityList {
   collaborators   CommunityListCollaborator[]
   likes           CommunityListLike[]
   saves           CommunityListSave[]
+  animeClub       AnimeClub?
 
   @@index([ownerId, updatedAt])
   @@index([isPublic, updatedAt])
@@ -2374,6 +2381,75 @@ model CommunityListSave {
 
   @@id([listId, userId])
   @@index([userId])
+}
+
+model SeasonalEventVote {
+  id        String   @id @default(uuid())
+  eventKey  String
+  category  String
+  optionKey String
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([eventKey, category, userId])
+  @@index([eventKey, category, optionKey])
+}
+
+model SeasonalCosmeticUnlock {
+  id          String   @id @default(uuid())
+  eventKey    String
+  cosmeticKey String
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+
+  @@unique([eventKey, cosmeticKey, userId])
+}
+
+model AnimeClub {
+  id                String   @id @default(uuid())
+  slug              String   @unique
+  listId            String   @unique
+  list              CommunityList @relation(fields: [listId], references: [id], onDelete: Cascade)
+  ownerId           String
+  owner             User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  animeSlug         String
+  nextEpisodeNumber Int      @default(1)
+  nextMeetingAt     DateTime @db.Timestamptz(6)
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  sessions          AnimeClubSession[]
+  messages          AnimeClubDiscussionMessage[]
+
+  @@index([active, nextMeetingAt])
+}
+
+model AnimeClubSession {
+  id            String    @id @default(uuid())
+  clubId        String
+  club          AnimeClub @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  roomId        String    @unique
+  room          Room      @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  episodeNumber Int
+  scheduledAt   DateTime  @db.Timestamptz(6)
+  createdAt     DateTime  @default(now())
+
+  @@unique([clubId, episodeNumber])
+  @@index([clubId, scheduledAt])
+}
+
+model AnimeClubDiscussionMessage {
+  id            String    @id @default(uuid())
+  clubId        String
+  club          AnimeClub @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  episodeNumber Int
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content       String    @db.VarChar(500)
+  createdAt     DateTime  @default(now())
+
+  @@index([clubId, episodeNumber, createdAt])
 }
 
 model CommunityXpRule {

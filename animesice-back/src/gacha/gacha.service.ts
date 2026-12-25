@@ -1653,6 +1653,7 @@ export class GachaService {
         name: true,
         description: true,
         price: true,
+        isSeasonalExclusive: true,
         svg: true,
         previewUrl: true,
       },
@@ -1667,6 +1668,7 @@ export class GachaService {
         description: item.description ?? '',
         price: item.price,
         owned: user.gachaCosmetics.includes(item.key),
+        seasonalExclusive: item.isSeasonalExclusive,
         svg: item.svg,
         previewUrl: item.previewUrl,
       })),
@@ -2129,7 +2131,7 @@ export class GachaService {
 
   async buyCosmetic(userId: string, key: string) {
     const item = await this.prisma.gachaCardBack.findFirst({
-      where: { key, status: 'PUBLISHED' },
+      where: { key, status: 'PUBLISHED', isSeasonalExclusive: false },
       select: { key: true, name: true, description: true, price: true },
     });
     if (!item) {

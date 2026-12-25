@@ -187,19 +187,23 @@ export function GachaCosmeticShop({
                   </span>
                 }
                 captionAside={
-                  item.owned ? <GachaBadge tone="owned">SEU</GachaBadge> : null
+                  item.owned ? <GachaBadge tone="owned">SEU</GachaBadge> : item.seasonalExclusive ? <GachaBadge>EVENTO</GachaBadge> : null
                 }
                 title={item.label}
                 description={item.description}
                 price={
-                  !item.owned ? (
+                  !item.owned && !item.seasonalExclusive ? (
                     <GachaPriceTag
                       amount={item.price.toLocaleString("pt-BR")}
                     />
                   ) : null
                 }
                 notes={
-                  item.owned ? (
+                  item.seasonalExclusive && !item.owned ? (
+                    <Link href="/evento" className="mt-2 inline-block text-caption text-ice hover:underline">
+                      Desbloqueie no evento sazonal
+                    </Link>
+                  ) : item.owned ? (
                     isBack ? (
                       <p
                         className="mt-2 text-caption text-mist"
@@ -232,7 +236,7 @@ export function GachaCosmeticShop({
                             : "Usar capa"}
                       </button>
                     ) : null
-                  ) : (
+                  ) : item.seasonalExclusive ? null : (
                     <button
                       type="button"
                       onClick={() => void buy(item.key)}
