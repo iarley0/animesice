@@ -100,4 +100,59 @@ describe('AnimesbrasilScrapeSource', () => {
       }),
     ).rejects.toThrow(/sem token Blogger/i);
   });
+
+  it('fails closed on season > 1 since route does not encode season', async () => {
+    expect(
+      source.templateUrls({
+        animeSlug: 'toaru-anbu-no-item',
+        episodeNumber: 11,
+        season: 2,
+      }),
+    ).toEqual([]);
+    await expect(
+      source.resolveEpisodeUrls({
+        animeSlug: 'toaru-anbu-no-item',
+        episodeNumber: 11,
+        season: 2,
+      }),
+    ).resolves.toEqual([]);
+  });
+
+  it('enforces explicit audio metadata when ctx.audio is requested', async () => {
+    const dubHtml = `
+      <html><head><title>Toaru Dublado Episódio 11</title></head>
+      <body><iframe src="https://www.blogger.com/video.g?token=TOKEN_DUB"></iframe></body></html>
+    `;
+    mockFetchSafeRaw.mockResolvedValueOnce(
+      makeResponse(
+        200,
+        dubHtml,
+        'https://animesbrasil.me/episodio/toaru-episodio-11',
+      ),
+    );
+    await expect(
+      source.extractHttp({
+        episodeUrl: 'https://animesbrasil.me/episodio/toaru-episodio-11',
+        ua: 'test-ua',
+        audio: 'DUBLADO',
+      }),
+    ).resolves.toMatchObject({
+      playerTokens: ['https://www.blogger.com/video.g?token=TOKEN_DUB'],
+    });
+
+    mockFetchSafeRaw.mockResolvedValueOnce(
+      makeResponse(
+        200,
+        dubHtml,
+        'https://animesbrasil.me/episodio/toaru-episodio-11',
+      ),
+    );
+    await expect(
+      source.extractHttp({
+        episodeUrl: 'https://animesbrasil.me/episodio/toaru-episodio-11',
+        ua: 'test-ua',
+        audio: 'LEGENDADO',
+      }),
+    ).rejects.toThrow(/áudio incompatível/i);
+  });
 });

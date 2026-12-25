@@ -17,6 +17,7 @@ import { NotificationService } from '@/notification/notification.service';
 import { PrismaService } from '@/prisma/prisma.service';
 import { HealthMonitor } from './health-monitor.service';
 import {
+  RETIRED_SOURCE_IDS,
   SOURCE_IDS,
   sourceEpisodeUrlVariants,
   sourceIdFromEpisodeUrl,
@@ -344,6 +345,7 @@ export class EpisodeResolution {
       }
       if (
         explicit &&
+        !RETIRED_SOURCE_IDS.has(explicit.sourceId) &&
         !explicitConflict &&
         !(await this.health.isDisabled(explicit.sourceId))
       ) {
@@ -356,6 +358,7 @@ export class EpisodeResolution {
     const onlyExplicit = episodeUrl ? usedSources : new Set<string>();
 
     for (const sourceId of order) {
+      if (RETIRED_SOURCE_IDS.has(sourceId)) continue;
       if (onlyExplicit.has(sourceId)) continue;
       let urls =
         typeof this.scrape.resolveCandidateUrlsForSource === 'function'

@@ -49,12 +49,14 @@ export class AnimesbrasilScrapeSource implements ScrapeSource {
   }
 
   templateUrls(query: EpisodeUrlQuery): string[] {
+    if ((query.season ?? 1) > 1) return [];
     return this.slugVariants(query.animeSlug).map((slug) =>
       this.episodeUrl(slug, query.episodeNumber),
     );
   }
 
   async resolveEpisodeUrls(query: EpisodeUrlQuery): Promise<string[]> {
+    if ((query.season ?? 1) > 1) return [];
     for (const slug of this.slugVariants(query.animeSlug)) {
       const candidate = this.episodeUrl(slug, query.episodeNumber);
       if (await this.exists(candidate, slug, query.episodeNumber)) {
@@ -96,6 +98,22 @@ export class AnimesbrasilScrapeSource implements ScrapeSource {
       throw new Error(
         `animesbrasil: ${ctx.episodeUrl} sem token Blogger válido`,
       );
+    }
+
+    if (ctx.audio) {
+      const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+      const hint = `${finalUrl} ${titleMatch?.[1] ?? ''}`
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+      const isDub = /\b(dublado|dub|pt[-_ ]?br|portugues)\b/.test(hint);
+      const isSub = /\b(legendado|leg|sub(?:title|titles)?)\b/.test(hint);
+      const ok = ctx.audio === 'DUBLADO' ? isDub && !isSub : isSub && !isDub;
+      if (!ok) {
+        throw new Error(
+          `animesbrasil: ${ctx.episodeUrl} áudio incompatível ou não comprovado para ${ctx.audio}`,
+        );
+      }
     }
 
     return {
