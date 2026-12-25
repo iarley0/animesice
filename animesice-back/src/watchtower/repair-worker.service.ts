@@ -64,7 +64,6 @@ export function hasEligibleRustSource(
 
 @Injectable()
 export class RepairWorker {
-  private inconclusiveCooldowns = new Map<string, number>();
   constructor(
     private readonly prisma: PrismaService,
     private readonly jobs: JobsService,
@@ -204,7 +203,10 @@ export class RepairWorker {
         anime,
       },
       take: Math.max(0, cap - alreadyEnqueued),
-      orderBy: [{ videoCheckedAt: { sort: 'asc', nulls: 'first' } }],
+      orderBy: [
+        { videoCheckedAt: { sort: 'asc', nulls: 'first' } },
+        { repairQueuedAt: { sort: 'asc', nulls: 'first' } },
+      ],
       select: {
         id: true,
         animeId: true,
@@ -217,28 +219,17 @@ export class RepairWorker {
     });
     const deadIds: string[] = [];
     const checkedIds: string[] = [];
+    const inconclusiveIds: string[] = [];
     const sampleInputs: typeof enqueueInputs = [];
     const maxNetworkProbes = Math.max(
       1,
       Number(process.env.WT_SWEEP_PROBE_LIMIT) || 50,
     );
-    const nowMs = Date.now();
-    const cooldownMs = Math.max(
-      1_000,
-      Number(process.env.WT_INCONCLUSIVE_COOLDOWN_MS) || 5 * 60_000,
-    );
-    this.inconclusiveCooldowns ??= new Map<string, number>();
-    for (const [id, until] of this.inconclusiveCooldowns) {
-      if (until <= nowMs) this.inconclusiveCooldowns.delete(id);
-    }
     let networkProbes = 0;
     for (const ep of sample) {
       if (alreadyEnqueued + sampleInputs.length >= cap) break;
       if (!ep.videoUrl) {
         checkedIds.push(ep.id);
-        continue;
-      }
-      if ((this.inconclusiveCooldowns.get(ep.id) ?? 0) > nowMs) {
         continue;
       }
       // Assinatura já vencida dispensa rede. Caso contrário (futura ou sem
@@ -254,9 +245,8 @@ export class RepairWorker {
         outcome = await probeMediaUrlOutcome(ep.videoUrl, true);
       }
       if (outcome === 'inconclusive') {
-        this.inconclusiveCooldowns.set(ep.id, nowMs + cooldownMs);
+        inconclusiveIds.push(ep.id);
       } else {
-        this.inconclusiveCooldowns.delete(ep.id);
         checkedIds.push(ep.id);
       }
       if (outcome === 'dead') {
@@ -289,6 +279,12 @@ export class RepairWorker {
       await this.prisma.episode.updateMany({
         where: { id: { in: checkedIds } },
         data: { videoCheckedAt: new Date() },
+      });
+    }
+    if (inconclusiveIds.length > 0) {
+      await this.prisma.episode.updateMany({
+        where: { id: { in: inconclusiveIds } },
+        data: { repairQueuedAt: new Date() },
       });
     }
     if (deadIds.length > 0) {
