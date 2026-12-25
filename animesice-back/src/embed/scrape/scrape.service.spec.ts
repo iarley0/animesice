@@ -1908,4 +1908,49 @@ describe('ScrapeService (cobertura de recuperação)', () => {
     expect(videos).toEqual([]);
     expect(frame.$).toHaveBeenCalled();
   });
+
+  it('detectSourceId aplica fronteira estrita de hostname e reconhece links históricos', () => {
+    const { svc } = build();
+    expect(svc.detectSourceId('https://meusanimes.blog/e/x-episodio-1/')).toBe(
+      'meusanimes',
+    );
+    expect(
+      svc.detectSourceId('https://animesonlinecc.to/episodio/x-episodio-1/'),
+    ).toBe('animesonline');
+    expect(svc.detectSourceId('https://animesorion.cc/episodios/x-1x1/')).toBe(
+      'animesorion',
+    );
+    expect(svc.detectSourceId('https://topanimes.net/episodio/x-1/')).toBe(
+      'topanimes',
+    );
+    expect(svc.detectSourceId('https://animy.net/anime/x/episodio/1/')).toBe(
+      'animy',
+    );
+    expect(
+      svc.detectSourceId('https://evil.com/?next=topanimes.net'),
+    ).toBeNull();
+    expect(
+      svc.detectSourceId('https://animy.net.evil.com/anime/x/episodio/1/'),
+    ).toBeNull();
+  });
+
+  it('healthOrderedSources fallback exclui fontes retiradas e animesdigital desligado quando rankedSources falha', async () => {
+    const prev = process.env.ANIMESDIGITAL_ENABLED;
+    try {
+      delete process.env.ANIMESDIGITAL_ENABLED;
+      const { svc, health } = build();
+      health.rankedSources.mockRejectedValueOnce(new Error('db down'));
+      const ordered = await (svc as any).healthOrderedSources();
+      const ids = ordered.map((s: { id: string }) => s.id);
+      expect(ids).not.toContain('topanimes');
+      expect(ids).not.toContain('animy');
+      expect(ids).not.toContain('animesdigital');
+    } finally {
+      if (prev === undefined) {
+        delete process.env.ANIMESDIGITAL_ENABLED;
+      } else {
+        process.env.ANIMESDIGITAL_ENABLED = prev;
+      }
+    }
+  });
 });

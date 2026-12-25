@@ -1,11 +1,16 @@
 import { HealthMonitor } from '@/watchtower/health-monitor.service';
-import { OPTIONAL_SOURCE_IDS, SOURCE_IDS } from '@/watchtower/watchtower.types';
+import {
+  OPTIONAL_SOURCE_IDS,
+  RETIRED_SOURCE_IDS,
+  SOURCE_IDS,
+} from '@/watchtower/watchtower.types';
 
-/** Mesma regra do rankedSources: opcionais entram conforme o env. */
+/** Mesma regra do rankedSources: opcionais entram conforme o env, sem retiradas. */
 function enabledOptionalSources(): readonly string[] {
   return OPTIONAL_SOURCE_IDS.filter(
     (id) =>
-      id !== 'animesdigital' || process.env.ANIMESDIGITAL_ENABLED === 'true',
+      !RETIRED_SOURCE_IDS.has(id) &&
+      (id !== 'animesdigital' || process.env.ANIMESDIGITAL_ENABLED === 'true'),
   );
 }
 
@@ -318,5 +323,44 @@ describe('HealthMonitor', () => {
   it('reviveOne retorna null quando não há fontes disabled', async () => {
     const result = await health.reviveOne();
     expect(result).toBeNull();
+  });
+
+  it('rankedSources exclui topanimes e animy mesmo com registros saudáveis no banco', async () => {
+    mock.store.set('topanimes', {
+      sourceId: 'topanimes',
+      successCount: 100,
+      failureCount: 0,
+      consecutiveFailures: 0,
+      avgLatencyMs: 50,
+      disabled: false,
+    });
+    mock.store.set('animy', {
+      sourceId: 'animy',
+      successCount: 100,
+      failureCount: 0,
+      consecutiveFailures: 0,
+      avgLatencyMs: 50,
+      disabled: false,
+    });
+    const result = await health.rankedSources();
+    expect(result).not.toContain('topanimes');
+    expect(result).not.toContain('animy');
+  });
+
+  it('rankedSources condiciona animesdigital a ANIMESDIGITAL_ENABLED=true', async () => {
+    const prev = process.env.ANIMESDIGITAL_ENABLED;
+    try {
+      delete process.env.ANIMESDIGITAL_ENABLED;
+      expect(await health.rankedSources()).not.toContain('animesdigital');
+
+      process.env.ANIMESDIGITAL_ENABLED = 'true';
+      expect(await health.rankedSources()).toContain('animesdigital');
+    } finally {
+      if (prev === undefined) {
+        delete process.env.ANIMESDIGITAL_ENABLED;
+      } else {
+        process.env.ANIMESDIGITAL_ENABLED = prev;
+      }
+    }
   });
 });
