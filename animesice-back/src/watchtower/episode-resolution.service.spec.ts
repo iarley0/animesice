@@ -445,6 +445,7 @@ describe('EpisodeResolution', () => {
           mode: 'repair',
         }),
       ).rejects.toThrow(/Repair: validação inconclusiva/);
+      expect(m.prisma.episode.update).not.toHaveBeenCalled();
       expect(m.prisma.anime.update).not.toHaveBeenCalled();
     });
 

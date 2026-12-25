@@ -155,14 +155,6 @@ export class EpisodeResolution {
         }
       }
 
-      await this.prisma.episode
-        .update({
-          where: { id: episode.id },
-          data: { videoBroken: true },
-        })
-        .catch(() => undefined);
-      await this.unpublishIfFullyBroken(anime.id);
-
       const rustFallbackConflict =
         input.rustFallbackUrl && input.rustFallbackSourceId
           ? episodeUrlIdentityConflict(
@@ -198,6 +190,12 @@ export class EpisodeResolution {
               ...(input.signal ? [input.signal] : []),
             );
       if (candidates.length === 0) {
+        await this.prisma.episode
+          .update({
+            where: { id: episode.id },
+            data: { videoBroken: true },
+          })
+          .catch(() => undefined);
         await this.unpublishIfFullyBroken(anime.id);
         throw new Error(
           `Repair: sem fonte p/ ${anime.slug}/${input.episodeNumber}`,
@@ -219,6 +217,12 @@ export class EpisodeResolution {
             error: 'URL de mídia rejeitada pela validação',
           });
         }
+        await this.prisma.episode
+          .update({
+            where: { id: episode.id },
+            data: { videoBroken: true },
+          })
+          .catch(() => undefined);
         await this.unpublishIfFullyBroken(anime.id);
         throw new Error(
           `Repair: validação falhou ${anime.slug}/${input.episodeNumber}`,
