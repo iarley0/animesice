@@ -266,31 +266,21 @@ test.describe("Homepage & Shelf Navigation", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Animes" })).toBeVisible();
   });
 
-  test("previews card finishes with the keyboard", async ({ page }) => {
-    await page.goto("/#colecionaveis");
-    const finishes = page.getByRole("group", { name: "Experimente um acabamento" });
-    const card = page.locator(".landing-specimen");
-    await card.hover();
-    await expect(card.locator(".landing-reflection")).toHaveCount(0);
-    await finishes.getByRole("radio", { name: "Holo" }).focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(finishes.getByRole("radio", { name: "Gold" })).toBeChecked();
-    await expect(card).toHaveAttribute("data-foil", "GOLD");
-    await expect(card.locator(".gold-foil-overlay")).toBeVisible();
-    await expect(card.locator(".landing-finish-sweep")).toHaveCSS("animation-name", "none");
-    await expect(card.locator("canvas")).toHaveCount(0);
+  test("search input is keyboard-accessible and navigates to /buscar", async ({ page }) => {
+    await page.goto("/");
+    const input = page.getByRole("searchbox", { name: "Buscar anime por título" });
+    await input.focus();
+    await page.keyboard.type("naruto");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/buscar\?q=naruto/);
   });
 
-  test("animates the foil only after a finish is selected", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.goto("/#colecionaveis");
-    const sweep = page.locator(".landing-finish-sweep");
-    await expect(sweep).toHaveCount(0);
-    await page.getByRole("radio", { name: "Gold" }).check();
-    await expect(sweep).toHaveCSS("animation-name", "landing-finish-sweep");
-    await page.getByRole("radio", { name: "Ink" }).check();
-    await expect(page.locator(".landing-specimen")).toHaveAttribute("data-foil", "INK");
-    await expect(sweep).toHaveCSS("animation-name", "landing-finish-sweep");
+  test("skip link focuses main content with the keyboard", async ({ page }) => {
+    await page.goto("/");
+    const skip = page.getByRole("link", { name: "Pular para o conteúdo" });
+    await skip.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#conteudo")).toBeFocused();
   });
 
   test("landing remains usable at mobile widths with reduced motion", async ({ page }) => {
@@ -306,35 +296,27 @@ test.describe("Homepage & Shelf Navigation", () => {
     }
   });
 
-  test("landing keeps both actions available during the station entrance", async ({ page }) => {
+  test("landing keeps header navigation and search controls visible", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/", { waitUntil: "domcontentloaded" });
-    const hero = page.locator(".landing-hero");
-    await expect(hero.locator(".landing-station")).toHaveCSS("animation-name", "landing-arrival");
-    await expect(hero.getByRole("heading")).toBeInViewport();
-    await expect(hero.getByRole("link", { name: "Explorar animes" })).toBeInViewport();
-    await expect(hero.getByRole("link", { name: "Calendário" })).toBeInViewport();
-    await expect(hero.getByRole("button")).toHaveCount(0);
+    const header = page.locator("header");
+    await expect(header.getByRole("link", { name: "Catálogo" })).toBeVisible();
+    await expect(header.getByRole("link", { name: "Lançamentos" })).toBeVisible();
+    await expect(header.getByRole("link", { name: "Calendário" })).toBeVisible();
+    await expect(header.getByRole("link", { name: "Entrar" })).toBeVisible();
+    await expect(page.locator('form[role="search"]')).toBeVisible();
   });
 
-  test("desktop collection follows scroll without hiding the controls", async ({ page, isMobile }) => {
-    test.skip(isMobile, "Scroll depth is reserved for desktop");
+  test("desktop directory remains usable after scrolling down", async ({ page, isMobile }) => {
+    test.skip(isMobile, "Scroll layout check is reserved for desktop");
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/");
-    const deck = page.locator(".landing-deck-stack");
-    await expect(deck).toHaveCSS("animation-name", "landing-present");
-
-    const stage = page.locator(".landing-preview__stage");
-    await stage.evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      window.scrollTo(0, scrollY + rect.top - innerHeight + rect.height * 0.1);
-    });
-    await expect.poll(() => deck.evaluate((element) => element.getAnimations()[0]?.currentTime?.toString())).toMatch(/%/);
-    const initial = await deck.evaluate((element) => getComputedStyle(element).transform);
-    await stage.scrollIntoViewIfNeeded();
-    await expect.poll(() => deck.evaluate((element) => getComputedStyle(element).transform)).not.toBe(initial);
-    await expect(page.getByRole("group", { name: "Experimente um acabamento" })).toBeVisible();
+    const cta = page.getByRole("link", { name: /Ver todos os animes/ });
+    await cta.scrollIntoViewIfNeeded();
+    await expect(page.getByRole("heading", { name: "Hora do play." })).toBeVisible();
+    await expect(cta).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sobre" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Privacidade" })).toBeVisible();
   });
 });
 
