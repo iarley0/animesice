@@ -51,24 +51,48 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HUSKY: 0
+          WORKFLOW_RUN_HEAD_SHA: ${{ github.event.workflow_run.head_sha || '' }}
         run: |
           head_sha="$(git rev-parse HEAD)"
-          relevant_sha="$(git -C "$GITHUB_WORKSPACE" log --first-parent -n 1 --format=%H -- animesice-back .github/workflows/backend-ci.yml .github/actions/node-setup .gitmodules)"
+          relevant_sha="$(git -C "$GITHUB_WORKSPACE" log --first-parent -n 1 --format=%H -- animesice-back .github/workflows/backend-ci.yml .github/workflows/backend-release.yml .github/actions/node-setup .gitmodules)"
           if [ -z "$relevant_sha" ]; then
             echo "::notice::No backend-relevant commit found at ${head_sha}; skipping release."
             echo "tag=" >> "$GITHUB_OUTPUT"
             printf '{"tag":""}\n' > /tmp/release-info.json
             exit 0
           fi
-          ci_ok="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-ci.yml/runs?branch=main&event=push&head_sha=${relevant_sha}&status=completed&per_page=20" \
-            --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
-          if [ "${ci_ok:-0}" -lt 1 ]; then
-            echo "::notice::No successful CI (backend) push run found for latest backend commit ${relevant_sha} (HEAD=${head_sha}); skipping release."
+          if ! git merge-base --is-ancestor "$relevant_sha" "$head_sha"; then
+            echo "::notice::Latest backend-relevant commit ${relevant_sha} is not an ancestor of HEAD ${head_sha}; skipping release."
             echo "tag=" >> "$GITHUB_OUTPUT"
             printf '{"tag":""}\n' > /tmp/release-info.json
             exit 0
           fi
-          echo "Verified CI (backend) success for ${relevant_sha} (HEAD=${head_sha})."
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ]; then
+            ci_sha="${WORKFLOW_RUN_HEAD_SHA:-$head_sha}"
+            if [ -z "$ci_sha" ]; then
+              echo "::notice::Missing workflow_run head SHA; skipping release."
+              echo "tag=" >> "$GITHUB_OUTPUT"
+              printf '{"tag":""}\n' > /tmp/release-info.json
+              exit 0
+            fi
+            if ! git merge-base --is-ancestor "$relevant_sha" "$ci_sha"; then
+              echo "::notice::CI-proven SHA ${ci_sha} does not include latest backend-relevant commit ${relevant_sha}; skipping release."
+              echo "tag=" >> "$GITHUB_OUTPUT"
+              printf '{"tag":""}\n' > /tmp/release-info.json
+              exit 0
+            fi
+            echo "Verified CI (backend) via triggering workflow_run for ${ci_sha} (relevant=${relevant_sha}, HEAD=${head_sha})."
+          else
+            ci_ok="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backend-ci.yml/runs?branch=main&event=push&head_sha=${head_sha}&status=completed&per_page=20" \
+              --jq '[.workflow_runs[] | select(.conclusion == "success")] | length')"
+            if [ "${ci_ok:-0}" -lt 1 ]; then
+              echo "::notice::No successful CI (backend) push run found for HEAD ${head_sha} (relevant=${relevant_sha}); skipping release."
+              echo "tag=" >> "$GITHUB_OUTPUT"
+              printf '{"tag":""}\n' > /tmp/release-info.json
+              exit 0
+            fi
+            echo "Verified CI (backend) success for HEAD ${head_sha} (relevant=${relevant_sha})."
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
