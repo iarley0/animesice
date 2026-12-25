@@ -37,6 +37,7 @@ const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
     label: "Comunidade",
     items: [
       { href: "/admin/usuarios", label: "Usuários" },
+      { href: "/admin/fundos-perfil", label: "Fundos de perfil" },
       { href: "/admin/moderacao", label: "Moderação" },
       { href: "/admin/pedidos", label: "Pedidos" },
       { href: "/admin/vip", label: "VIP" },
