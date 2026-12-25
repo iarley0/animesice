@@ -247,6 +247,7 @@ test.describe("Homepage & Shelf Navigation", () => {
     await expect(page.getByRole("heading", { name: "Hora do play." })).toBeVisible();
     await expect(page.getByRole("link", { name: /Ver todos os animes/ })).toHaveAttribute("href", "/animes");
     await expect(page.locator("html")).not.toHaveAttribute("data-intro-pending");
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /AnimesIce/);
     await expect(page.locator('meta[property="og:image"]')).toHaveCount(1);
   });
 
@@ -299,9 +300,8 @@ test.describe("Homepage & Shelf Navigation", () => {
       await page.goto("/");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       await expect(page.getByRole("heading", { level: 2, name: /O que assistir hoje\?/ })).toBeVisible();
-      const loginLink = await page.locator('header a[href="/entrar"]').boundingBox();
-      expect(loginLink?.height).toBeGreaterThanOrEqual(40);
       const cta = await page.getByRole("link", { name: /Ver todos os animes/ }).boundingBox();
+      expect(cta?.height).toBeGreaterThanOrEqual(44);
       expect(cta!.x + cta!.width).toBeLessThanOrEqual(width);
     }
   });
@@ -343,6 +343,7 @@ test.describe("landing without JavaScript", () => {
 
   test("shows discovery and catalog links without hydration", async ({ page }) => {
     await page.goto("/");
+    await expect(page.locator("[data-route-loading]")).toBeHidden();
     await expect(page.locator("#conteudo")).toBeVisible();
     await expect(page.locator("#descobrir")).toBeVisible();
     await expect(page.locator('form[role="search"]')).toBeVisible();
