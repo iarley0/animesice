@@ -1,3 +1,31 @@
+# [1.89.0](https://github.com/iarley0/animesice/compare/back-v1.88.0...back-v1.89.0) (2026-12-25)
+
+
+### Bug Fixes
+
+* **audit:** fallback resourceId to req.params.identifier ([b3e1f86](https://github.com/iarley0/animesice/commit/b3e1f861193f0690378b972dc18a792da2598594))
+* **ci:** build unified root Dockerfile ([931ca03](https://github.com/iarley0/animesice/commit/931ca0355154a31d24dd0bc16d92e10ead6ce3e0))
+* **ci:** bundle frontend before E2E binary build ([715f84e](https://github.com/iarley0/animesice/commit/715f84e21ca66efeb10447473d23143c8aa67c92))
+* **community:** harden club room scheduler, campaign href and coverage ([eeb5097](https://github.com/iarley0/animesice/commit/eeb5097f0ac836351c13ac441889cdd54d485a66))
+* **docker:** copy animesice binary from root workspace target/release ([bddf1f8](https://github.com/iarley0/animesice/commit/bddf1f89146fda853cc7def66b21f2834442150b))
+* **docker:** copy root Cargo.lock and scraper-rust workspace member in web-builder ([701c82d](https://github.com/iarley0/animesice/commit/701c82d3fa170ca0a4de5f1d89a97514f663c27c))
+* **manga:** harden Archive.org admin validation and tests ([c3ed4a9](https://github.com/iarley0/animesice/commit/c3ed4a9f1243a0655acf7a30da60afe82bc6a3ff))
+* **manga:** reset empty subtitle/sourceLabel on ArchiveComic PATCH ([162ef47](https://github.com/iarley0/animesice/commit/162ef474582977a1b7bf29c888d791c91caca922))
+* **monolith:** align workspace paths and Docker runtime ([a45f29a](https://github.com/iarley0/animesice/commit/a45f29a21d74b356003503e4a3d7bf34fb7b93d9))
+* **monolith:** update binary and dist/main.js paths for root workspaces ([86d64d9](https://github.com/iarley0/animesice/commit/86d64d98f2498ce50e2e31ac20f47c527f0a8379))
+* **release:** use local semantic-release npm plugin ([c98ebd1](https://github.com/iarley0/animesice/commit/c98ebd11cae21d7b17dd0ff61a2a9b2cad862587))
+* **scraper-rust:** use non-deprecated rustls aws_lc_rs provider ([7d420dd](https://github.com/iarley0/animesice/commit/7d420dd25ee7a28e5f8abcd98869efb4e5571407))
+
+
+### Features
+
+* **admin:** show seasonal event readiness ([c597206](https://github.com/iarley0/animesice/commit/c597206b0abf9ede6ba41e698e9268273c910f77))
+* **community:** add seasonal events and anime clubs ([d8f8b4c](https://github.com/iarley0/animesice/commit/d8f8b4c769a6a333153bb8faebd534452a411c12))
+* **config:** seed seasonal event defaults ([5ec1736](https://github.com/iarley0/animesice/commit/5ec17369b22676704481c4270dff773d1db2ea35))
+* **gacha:** add exclusive seasonal card backs ([ca31c9f](https://github.com/iarley0/animesice/commit/ca31c9fa57ea4d4e154e000a0e08c7726ac6089c))
+* **manga:** add admin CRUD for Archive.org comics ([71038ca](https://github.com/iarley0/animesice/commit/71038caeadfc10dfc13c7776e120fb07f4150ec2))
+* **manga:** integrate archive.org comic via official viewer ([b78fe1b](https://github.com/iarley0/animesice/commit/b78fe1ba7f8c9415ed25f0926ac0f1090ad2acca))
+
 # [1.88.0](https://github.com/iarley0/animesice/compare/back-v1.87.0...back-v1.88.0) (2026-12-24)
 
 
