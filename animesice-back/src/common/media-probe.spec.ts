@@ -126,7 +126,7 @@ describe('probeMediaUrlDead', () => {
     }
   });
 
-  it('rejeita 500 da CDN e refaz o probe forçado após sucesso em cache', async () => {
+  it('rejeita 500 da CDN no probe forçado sem sobrescrever cache saudável não-forçado', async () => {
     global.fetch = jest
       .fn()
       .mockResolvedValueOnce({
@@ -138,7 +138,7 @@ describe('probeMediaUrlDead', () => {
     const url = 'https://vidcache.net:8161/token/video.mp4';
     expect(await probeMediaUrlDead(url, true)).toBe(false);
     expect(await probeMediaUrlDead(url, true)).toBe(true);
-    expect(await probeMediaUrlDead(url)).toBe(true);
+    expect(await probeMediaUrlDead(url)).toBe(false);
   });
 
   it('considera 200/206 como viva', async () => {
