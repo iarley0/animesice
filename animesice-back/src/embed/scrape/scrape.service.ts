@@ -779,15 +779,32 @@ export class ScrapeService implements OnModuleInit {
     const matched = this.sources.find((s) => s.supports(episodeUrl));
     if (matched) return matched.id;
     const lower = episodeUrl.toLowerCase();
-    if (/meusanimes\.blog|meusdoramas\.club/i.test(lower)) return 'meusanimes';
-    if (/animesonlinecc\.to|animesonline\.cloud/i.test(lower))
+    if (
+      /^https?:\/\/(?:[^/?#]+\.)?(?:meusanimes\.blog|meusdoramas\.club)(?:[/?#]|$)/i.test(
+        lower,
+      )
+    )
+      return 'meusanimes';
+    if (
+      /^https?:\/\/(?:[^/?#]+\.)?(?:animesonlinecc\.to|animesonline\.cloud)(?:[/?#]|$)/i.test(
+        lower,
+      )
+    )
       return 'animesonline';
-    if (/animesdigital\.org/i.test(lower)) return 'animesdigital';
-    if (/topanimes\.net/i.test(lower)) return 'topanimes';
-    if (/animesorion\.cc|animexhd\.xyz/i.test(lower)) return 'animesorion';
+    if (/^https?:\/\/(?:[^/?#]+\.)?animesdigital\.org(?:[/?#]|$)/i.test(lower))
+      return 'animesdigital';
+    if (/^https?:\/\/(?:[^/?#]+\.)?topanimes\.net(?:[/?#]|$)/i.test(lower))
+      return 'topanimes';
+    if (
+      /^https?:\/\/(?:[^/?#]+\.)?(?:animesorion\.cc|animexhd\.xyz)(?:[/?#]|$)/i.test(
+        lower,
+      )
+    )
+      return 'animesorion';
     if (/^https?:\/\/(?:[^/?#]+\.)?animy\.net(?:[/?#]|$)/i.test(lower))
       return 'animy';
-    if (/animefire\.io/i.test(lower)) return 'animefire';
+    if (/^https?:\/\/(?:[^/?#]+\.)?animefire\.io(?:[/?#]|$)/i.test(lower))
+      return 'animefire';
     return null;
   }
 
