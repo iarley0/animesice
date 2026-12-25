@@ -1,3 +1,27 @@
+## [1.90.1](https://github.com/iarley0/animesice/compare/back-v1.90.0...back-v1.90.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **playback:** exclude failed source on null selectedSourceId, probe async=1, remove unused probe helper ([5c27790](https://github.com/iarley0/animesice/commit/5c277904023b5d2437d721e5febbfbb4c54545d0))
+* **player:** recover playback via alternate availableSource without refresh=1 ([991950d](https://github.com/iarley0/animesice/commit/991950deaad84194889cd3bc3eabe79d80caee67))
+* **player:** remove anonymous refresh=1 on manual retry and stop guessing availableSources[0] ([af639a8](https://github.com/iarley0/animesice/commit/af639a8731379783ef7c40edafef9eccc26f6c4d))
+* **pwa:** harden explicit home reset, last-route timestamps, and monetag cooldown ([0e1c725](https://github.com/iarley0/animesice/commit/0e1c725034aa41a695fae974c0f7044db5f41303))
+* **pwa:** harden mobile navigation, chunk recovery, and monetag cooldown ([a1df3d2](https://github.com/iarley0/animesice/commit/a1df3d2b86aa31735d1e18ae962eda13f0cba750))
+* **streaming:** probe stored videoUrl with forceNetwork outcome before serving ([9685eaf](https://github.com/iarley0/animesice/commit/9685eafda84f7d78fdb36b0edb44e66a509a368b))
+* **streaming:** propagate detected sourceId in stream source response ([be8f0ef](https://github.com/iarley0/animesice/commit/be8f0efa7741df2b5022018bb14c834580579304))
+* **streaming:** stop skipping liveness probe on async cached source path ([b712fb0](https://github.com/iarley0/animesice/commit/b712fb075c4bf75b6ca4ecf617c4d93f2d8941fa))
+* **watchtower:** add inconclusive cooldown to prevent sweep starvation and preserve probe outcome ([03e3e53](https://github.com/iarley0/animesice/commit/03e3e5321c3e3d3aab4b11f1f4557237893102c3))
+* **watchtower:** bound sweep network probes and dedupe probe outcome ([d5c12b0](https://github.com/iarley0/animesice/commit/d5c12b07fbabe53069d8202942406eabe11c2ea2))
+* **watchtower:** defer videoBroken and unpublish until repair probes are conclusive ([ff96726](https://github.com/iarley0/animesice/commit/ff96726c2c58116f74f7fb935592f0b24cbf74cc))
+* **watchtower:** force network liveness probe before marking episode ok or skipping repair ([f05ad82](https://github.com/iarley0/animesice/commit/f05ad821cb98ca9a9ea8a2c19b5e7dc14c258c91))
+* **watchtower:** order sweep sample by repairQueuedAt first to prevent starvation ([bf48f5c](https://github.com/iarley0/animesice/commit/bf48f5cc5cecf76f87b3fc401a2f475044637a41))
+* **watchtower:** persist inconclusive sweep rotation via repairQueuedAt ([7e3c94b](https://github.com/iarley0/animesice/commit/7e3c94ba22a01ccddf27c51973c5ab4551698029))
+* **watchtower:** preserve episode and retry on all-inconclusive extract ([cec678f](https://github.com/iarley0/animesice/commit/cec678f8d25d7762708daff8b1f3532c06c58f24))
+* **watchtower:** preserve publication and retry on all-inconclusive repair ([98856b5](https://github.com/iarley0/animesice/commit/98856b5c41563731caa6c0b8e213d31b53ad4993))
+* **watchtower:** retry repair job on inconclusive probe for broken episode ([b79e053](https://github.com/iarley0/animesice/commit/b79e053c9b96e743b29ff6a2c60b56dc99a45e4c))
+* **watchtower:** validate media payload and keep inconclusive probes non-fatal ([dc90cf8](https://github.com/iarley0/animesice/commit/dc90cf82550923e3a1d70b462b6329818a34b933))
+
 # [1.90.0](https://github.com/iarley0/animesice/compare/back-v1.89.1...back-v1.90.0) (2026-12-25)
 
 
