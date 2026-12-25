@@ -168,7 +168,8 @@ export function sourceIdFromEpisodeUrl(episodeUrl: string): string | null {
   if (/animesdigital\.org/i.test(lower)) return 'animesdigital';
   if (/topanimes\.net/i.test(lower)) return 'topanimes';
   if (/animesorion\.cc|animexhd\.xyz/i.test(lower)) return 'animesorion';
-  if (/animy\.net/i.test(lower)) return 'animy';
+  if (/^https?:\/\/(?:[^/?#]+\.)?animy\.net(?:[/?#]|$)/i.test(lower))
+    return 'animy';
   return null;
 }
 

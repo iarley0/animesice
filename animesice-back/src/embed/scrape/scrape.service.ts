@@ -785,7 +785,8 @@ export class ScrapeService implements OnModuleInit {
     if (/animesdigital\.org/i.test(lower)) return 'animesdigital';
     if (/topanimes\.net/i.test(lower)) return 'topanimes';
     if (/animesorion\.cc|animexhd\.xyz/i.test(lower)) return 'animesorion';
-    if (/animy\.net/i.test(lower)) return 'animy';
+    if (/^https?:\/\/(?:[^/?#]+\.)?animy\.net(?:[/?#]|$)/i.test(lower))
+      return 'animy';
     if (/animefire\.io/i.test(lower)) return 'animefire';
     return null;
   }

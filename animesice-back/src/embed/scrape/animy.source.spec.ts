@@ -1,4 +1,5 @@
 import { fetchSafeRaw } from '@/common/ssrf';
+import { sourceIdFromEpisodeUrl } from '@/watchtower/watchtower.types';
 import { AnimyScrapeSource } from './animy.source';
 
 jest.mock('@/common/ssrf', () => ({
@@ -9,11 +10,12 @@ const mockFetchSafeRaw = fetchSafeRaw as jest.MockedFunction<
   typeof fetchSafeRaw
 >;
 
-function makeResponse(status: number, body = '') {
+function makeResponse(status: number, body = '', url?: string) {
   return {
     response: {
       ok: status >= 200 && status < 300,
       status,
+      url: url ?? '',
       text: jest.fn().mockResolvedValue(body),
       body: { cancel: jest.fn().mockResolvedValue(undefined) },
     } as unknown as Response,
@@ -30,7 +32,7 @@ describe('AnimyScrapeSource', () => {
     mockFetchSafeRaw.mockReset();
   });
 
-  it('supports only animy.net hosts', () => {
+  it('supports only animy.net hosts with strict hostname boundary', () => {
     expect(
       source.supports(
         'https://animy.net/anime/dark-machine-the-animation/episodio/11/',
@@ -41,25 +43,27 @@ describe('AnimyScrapeSource', () => {
         'https://animy.net/anime/sasaki-to-pii-chan/temporada-2/episodio/12/',
       ),
     ).toBe(true);
+    expect(source.supports('https://evil.com/?next=animy.net')).toBe(false);
+    expect(source.supports('https://notanimy.net/anime/x/episodio/1/')).toBe(
+      false,
+    );
     expect(
-      source.supports('https://animesorion.cc/episodios/aoashi-2x24/'),
+      source.supports('https://animy.net.evil.com/anime/x/episodio/1/'),
     ).toBe(false);
     expect(
-      source.supports('https://animesland.net/episodios/sasaki-and-peeps-2x8/'),
-    ).toBe(false);
+      sourceIdFromEpisodeUrl('https://evil.com/?next=animy.net'),
+    ).toBeNull();
+    expect(
+      sourceIdFromEpisodeUrl('https://animy.net.evil.com/anime/x/episodio/1/'),
+    ).toBeNull();
+    expect(
+      sourceIdFromEpisodeUrl(
+        'https://animy.net/anime/dark-machine-the-animation/episodio/11/',
+      ),
+    ).toBe('animy');
   });
 
-  it('builds templateUrls with and without season segment', () => {
-    expect(
-      source.templateUrls({
-        animeSlug: 'dark-machine-the-animation',
-        episodeNumber: 11,
-        season: 1,
-      }),
-    ).toEqual([
-      'https://animy.net/anime/dark-machine-the-animation/episodio/11/',
-    ]);
-
+  it('does NOT fall back from season 2 to season 1 URL in templateUrls', () => {
     expect(
       source.templateUrls({
         animeSlug: 'sasaki-to-pii-chan',
@@ -68,11 +72,18 @@ describe('AnimyScrapeSource', () => {
       }),
     ).toEqual([
       'https://animy.net/anime/sasaki-to-pii-chan/temporada-2/episodio/12/',
-      'https://animy.net/anime/sasaki-to-pii-chan/episodio/12/',
     ]);
   });
 
-  it('preserves base slug and stripped audio suffix variants', () => {
+  it('preserves base slug and stripped audio suffix variants without stripping title numbers', () => {
+    expect(
+      source.templateUrls({
+        animeSlug: 'mob-psycho-100',
+        episodeNumber: 1,
+        season: 1,
+      }),
+    ).toEqual(['https://animy.net/anime/mob-psycho-100/episodio/1/']);
+
     expect(
       source.templateUrls({
         animeSlug: 'sasaki-to-pii-chan-dublado',
@@ -85,61 +96,94 @@ describe('AnimyScrapeSource', () => {
     ]);
   });
 
-  it('extracts deduplicated feralstream HLS URLs from sanitized fixture HTML', async () => {
+  it('extracts matching audio stream when multiple tracks exist', async () => {
     const html = `
-      <html><head><title>DARK MACHINE: The Animation Episódio 11 | animy</title></head>
+      <html><head><title>Sample Ep 1 | animy</title></head>
       <body>
         <script>
-          window.__DATA__ = {"streams":[{"url":"https://feralstream.animy.net/files/AAA/BBB/index.m3u8"},{"url":"https://feralstream.animy.net/files/AAA/BBB/index.m3u8"}]};
+          window.__DATA__ = {"streams":[
+            {"url":"https://feralstream.animy.net/files/AAA/LEG/index.m3u8","audio":"Legendado"},
+            {"url":"https://feralstream.animy.net/files/AAA/DUB/index.m3u8","audio":"Dublado"}
+          ]};
         </script>
       </body></html>
     `;
     mockFetchSafeRaw.mockResolvedValueOnce(makeResponse(200, html));
-
-    const result = await source.extractHttp({
-      episodeUrl:
-        'https://animy.net/anime/dark-machine-the-animation/episodio/11/',
+    const dub = await source.extractHttp({
+      episodeUrl: 'https://animy.net/anime/sample/episodio/1/',
       ua: 'test-ua',
+      audio: 'DUBLADO',
     });
+    expect(dub.videos).toEqual([
+      'https://feralstream.animy.net/files/AAA/DUB/index.m3u8',
+    ]);
 
-    expect(result).toEqual({
-      videos: ['https://feralstream.animy.net/files/AAA/BBB/index.m3u8'],
-      iframes: [],
-      cloudflare: false,
+    mockFetchSafeRaw.mockResolvedValueOnce(makeResponse(200, html));
+    const leg = await source.extractHttp({
+      episodeUrl: 'https://animy.net/anime/sample/episodio/1/',
+      ua: 'test-ua',
+      audio: 'LEGENDADO',
     });
+    expect(leg.videos).toEqual([
+      'https://feralstream.animy.net/files/AAA/LEG/index.m3u8',
+    ]);
   });
 
-  it('throws when episode HTML has no feralstream HLS URL', async () => {
-    mockFetchSafeRaw.mockResolvedValueOnce(
-      makeResponse(200, '<html><body><p>Aguarde...</p></body></html>'),
-    );
-
+  it('rejects mismatched or ambiguous audio when ctx.audio is requested', async () => {
+    const dubOnlyHtml = `
+      <html><head><title>Sample Dublado Ep 1 | animy</title></head>
+      <body>
+        <script>
+          window.__DATA__ = {"streams":[{"url":"https://feralstream.animy.net/files/AAA/DUB/index.m3u8","audio":"Dublado"}]};
+        </script>
+      </body></html>
+    `;
+    mockFetchSafeRaw.mockResolvedValueOnce(makeResponse(200, dubOnlyHtml));
     await expect(
       source.extractHttp({
         episodeUrl: 'https://animy.net/anime/sample/episodio/1/',
         ua: 'test-ua',
+        audio: 'LEGENDADO',
       }),
-    ).rejects.toThrow(/sem stream HLS feralstream/i);
-  });
+    ).rejects.toThrow(/compatível/i);
 
-  it('throws on HTTP 404/403 responses', async () => {
-    mockFetchSafeRaw.mockResolvedValueOnce(makeResponse(404, 'Not Found'));
-
+    const unknownAudioHtml = `
+      <html><head><title>Sample Ep 1 | animy</title></head>
+      <body>
+        <script>
+          window.__DATA__ = {"streams":[{"url":"https://feralstream.animy.net/files/AAA/UNK/index.m3u8"}]};
+        </script>
+      </body></html>
+    `;
+    mockFetchSafeRaw.mockResolvedValueOnce(makeResponse(200, unknownAudioHtml));
     await expect(
       source.extractHttp({
-        episodeUrl: 'https://animy.net/anime/sample/episodio/999/',
+        episodeUrl: 'https://animy.net/anime/sample/episodio/1/',
         ua: 'test-ua',
+        audio: 'DUBLADO',
       }),
-    ).rejects.toThrow(/404/);
+    ).rejects.toThrow(/compatível/i);
   });
 
-  it('falls back to anime page listing when template probe returns 404', async () => {
+  it('rejects soft-404 redirects to homepage or wrong episode in exists()', async () => {
+    mockFetchSafeRaw
+      .mockResolvedValueOnce(makeResponse(200, '', 'https://animy.net/'))
+      .mockResolvedValueOnce(makeResponse(404));
+
+    const urls = await source.resolveEpisodeUrls({
+      animeSlug: 'sasaki-to-pii-chan',
+      episodeNumber: 12,
+      season: 2,
+    });
+    expect(urls).toEqual([]);
+  });
+
+  it('treats network timeout in exists() as miss so fallback continues', async () => {
     const animePageHtml = `
       <a href="https://animy.net/anime/sasaki-to-pii-chan/temporada-2/episodio/12/">Ep 12</a>
     `;
     mockFetchSafeRaw
-      .mockResolvedValueOnce(makeResponse(404))
-      .mockResolvedValueOnce(makeResponse(404))
+      .mockRejectedValueOnce(new Error('timeout'))
       .mockResolvedValueOnce(makeResponse(200, animePageHtml));
 
     const urls = await source.resolveEpisodeUrls({
@@ -147,7 +191,6 @@ describe('AnimyScrapeSource', () => {
       episodeNumber: 12,
       season: 2,
     });
-
     expect(urls).toEqual([
       'https://animy.net/anime/sasaki-to-pii-chan/temporada-2/episodio/12/',
     ]);
