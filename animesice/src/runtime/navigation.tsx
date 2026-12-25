@@ -78,6 +78,54 @@ export function prefetchPage(link: HTMLAnchorElement) {
   void getPage(new URL(link.href)).then(r => r.arrayBuffer()).catch(() => {});
 }
 
+const lastRouteKey = "animesice:last-route";
+const lastRouteMaxAgeMs = 30 * 60 * 1000;
+const explicitHomeKey = "animesice:explicit-home";
+
+function isStandaloneMode(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    if (window.matchMedia?.("(display-mode: standalone)").matches) return true;
+  } catch {}
+  if ((navigator as { standalone?: boolean }).standalone === true) return true;
+  if (typeof document !== "undefined" && document.referrer.startsWith("android-app://")) return true;
+  return false;
+}
+
+function saveLastRoute() {
+  const path = location.pathname + location.search;
+  if (location.pathname === "/") return;
+  try {
+    localStorage.setItem(lastRouteKey, JSON.stringify({ path, at: Date.now() }));
+  } catch {}
+}
+
+function readRecentLastRoute(): string | null {
+  try {
+    const raw = localStorage.getItem(lastRouteKey);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { path?: unknown; at?: unknown };
+    const now = Date.now();
+    if (
+      typeof saved.path !== "string" ||
+      typeof saved.at !== "number" ||
+      !Number.isFinite(saved.at) ||
+      saved.at > now ||
+      now - saved.at > lastRouteMaxAgeMs
+    ) {
+      localStorage.removeItem(lastRouteKey);
+      return null;
+    }
+    if (!saved.path.startsWith("/") || saved.path.startsWith("//") || saved.path === "/") {
+      localStorage.removeItem(lastRouteKey);
+      return null;
+    }
+    return saved.path;
+  } catch {
+    return null;
+  }
+}
+
 export function startNavigation<P extends Page>(
   initial: P,
   render: (page: P, path: string, signal: AbortSignal) => Promise<void>,
@@ -93,9 +141,10 @@ export function startNavigation<P extends Page>(
     historyPatched = true;
     const wrap = (orig: History["pushState"]): History["pushState"] =>
       function (this: History, state, unused, url) {
+        const prev = location.pathname + location.search;
         orig(state, unused, url);
         const next = location.pathname + location.search;
-        if (next !== displayed) {
+        if (next !== prev && next !== displayed) {
           displayed = next;
           queueMicrotask(() => window.dispatchEvent(new Event(queryChange)));
         }
@@ -104,6 +153,12 @@ export function startNavigation<P extends Page>(
     history.replaceState = wrap(origReplace);
   }
   visit = async (url, mode) => {
+    if (url.pathname === "/" && mode === "push") {
+      try {
+        sessionStorage.setItem(explicitHomeKey, "1");
+        localStorage.removeItem(lastRouteKey);
+      } catch {}
+    }
     pending?.abort();
     const controller = new AbortController();
     const { signal } = controller;
@@ -163,6 +218,13 @@ export function startNavigation<P extends Page>(
     const next = location.pathname + location.search;
     const samePathname = location.pathname === displayed.split("?", 1)[0];
     const isVisitEntry = (event.state as { __rustjx?: string } | null)?.__rustjx === "visit";
+    if (samePathname && !isVisitEntry) {
+      if (next !== displayed) {
+        displayed = next;
+        window.dispatchEvent(new Event(queryChange));
+      }
+      return;
+    }
     if (!samePathname || (isVisitEntry && location.search !== renderedSearch)) {
       navigate(location.href, "pop");
     } else {
@@ -170,11 +232,31 @@ export function startNavigation<P extends Page>(
       window.dispatchEvent(new Event(queryChange));
     }
   });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      saveLastRoute();
+    }
+  });
   window.addEventListener("pagehide", event => {
+    saveLastRoute();
     pending?.abort();
     if (event.persisted) document.documentElement.hidden = true;
   });
   window.addEventListener("pageshow", event => {
-    if (event.persisted) location.reload();
+    if (event.persisted) {
+      document.documentElement.hidden = false;
+      displayed = location.pathname + location.search;
+      renderedSearch = location.search;
+    }
   });
+  if (isStandaloneMode() && location.pathname === "/") {
+    let explicitHome = false;
+    try {
+      explicitHome = sessionStorage.getItem(explicitHomeKey) === "1";
+    } catch {}
+    if (!explicitHome) {
+      const saved = readRecentLastRoute();
+      if (saved) navigate(saved, "replace");
+    }
+  }
 }

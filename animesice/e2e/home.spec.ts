@@ -60,7 +60,7 @@ test.describe("Homepage & Shelf Navigation", () => {
     });
 
     await page.goto("/");
-    await page.getByRole("link", { name: /Explorar catálogo/ }).first().click();
+    await page.getByRole("link", { name: "Catálogo" }).first().click();
     const profileLink = page
       .locator('a[href="/configuracoes"]')
       .filter({ hasText: "Viewer" })
@@ -237,56 +237,28 @@ test.describe("Homepage & Shelf Navigation", () => {
   test("institutional landing links directly to the existing anime catalog", async ({ page }) => {
     await page.goto("/");
 
-    await expect(page.getByRole("heading", { level: 1, name: /O que assistir hoje/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Explorar catálogo/ }).first()).toHaveAttribute("href", "/animes");
-    await expect(page.locator(".landing-hero").getByRole("link", { name: "Calendário" })).toHaveAttribute("href", "/calendario");
-    await expect(page.getByRole("link", { name: "Entrar no gacha" })).toHaveAttribute("href", "/gacha");
-    await expect(page.getByRole("heading", { name: "Qual vai ser o próximo?" })).toBeVisible();
-    await expect(page.locator(".landing-finale .landing-button")).toHaveAttribute("href", "/animes");
-    await expect(page.locator(".landing-finale .landing-text-link")).toHaveAttribute("href", "/calendario");
+    await expect(page.locator("#conteudo")).toBeVisible();
+    await expect(page.locator("#descobrir")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: /O que assistir hoje\?/ })).toBeVisible();
+    await expect(page.locator('form[role="search"]')).toHaveAttribute("action", "/buscar");
+    await expect(page.getByRole("link", { name: "Catálogo" }).first()).toHaveAttribute("href", "/animes");
+    await expect(page.getByRole("link", { name: "Calendário" }).first()).toHaveAttribute("href", "/calendario");
+    await expect(page.getByRole("link", { name: "Lançamentos" }).first()).toHaveAttribute("href", "/lancamentos");
+    await expect(page.getByRole("heading", { name: "Hora do play." })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Ver todos os animes/ })).toHaveAttribute("href", "/animes");
     await expect(page.locator("html")).not.toHaveAttribute("data-intro-pending");
-    await expect(page.locator(".landing-hero canvas")).toHaveCount(0);
-    await expect(page.locator('.landing-showcase img[fetchpriority="high"]')).toHaveCount(0);
-    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /Descubra, assista e colecione/);
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /AnimesIce/);
     await expect(page.locator('meta[property="og:image"]')).toHaveCount(1);
   });
 
-  test("landing pairs the first cover with its actual calendar day", async ({ page }) => {
+  test("landing directory exposes discovery paths", async ({ page }) => {
     await page.goto("/");
-    const preview = page.getByRole("region", { name: "Na programação" });
-    const first = preview.getByRole("listitem").first();
-    await expect(first.locator("img")).toHaveCSS("animation-name", "none");
-    const day = await first.locator("strong").innerText();
-    const title = await first.locator("span").innerText();
-    await preview.getByRole("link").click();
-    const group = page.locator("section").filter({ has: page.getByRole("heading", { name: day }) });
-    await expect(group.getByText(title, { exact: true })).toBeVisible();
-  });
-
-  test("one cover travels to its day and back with scroll", async ({ page, isMobile }) => {
-    test.skip(isMobile, "Mobile shows the static schedule");
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.goto("/");
-    const season = page.locator(".landing-season");
-    const cover = season.locator("li img").first();
-    await expect(cover).toHaveCSS("animation-name", "landing-schedule");
-    const src = await cover.getAttribute("src");
-    const sources = await season.locator("img").evaluateAll(images => images.map(image => image.getAttribute("src")));
-    expect(sources.filter(source => source === src)).toHaveLength(1);
-    const moveTo = (top: number) => season.evaluate((el, y) => {
-      window.scrollBy({ top: el.getBoundingClientRect().top - y, behavior: "instant" });
-    }, top);
-    await moveTo(540);
-    await expect.poll(async () => (await cover.boundingBox())?.width).toBeGreaterThan(180);
-    await moveTo(70);
-    await expect.poll(() => cover.evaluate(img => {
-      const row = img.closest("li")!.getBoundingClientRect();
-      return Math.abs(img.getBoundingClientRect().left - row.left);
-    })).toBeLessThan(1);
-    await moveTo(540);
-    await expect.poll(async () => (await cover.boundingBox())?.width).toBeGreaterThan(180);
-    await expect(cover).toHaveAttribute("src", src!);
+    const directory = page.locator("section").filter({ has: page.getByRole("heading", { name: "Explorar" }) });
+    for (const href of ["/generos", "/lancamentos", "/top", "/calendario", "/biblioteca"]) {
+      await expect(directory.locator(`a[href="${href}"]`)).toBeVisible();
+    }
+    await page.getByRole("link", { name: /Calendário/ }).first().click();
+    await expect(page).toHaveURL(/\/calendario$/);
   });
 
   test("keeps the existing paginated catalog at /animes", async ({ page }) => {
@@ -294,31 +266,21 @@ test.describe("Homepage & Shelf Navigation", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Animes" })).toBeVisible();
   });
 
-  test("previews card finishes with the keyboard", async ({ page }) => {
-    await page.goto("/#colecionaveis");
-    const finishes = page.getByRole("group", { name: "Experimente um acabamento" });
-    const card = page.locator(".landing-specimen");
-    await card.hover();
-    await expect(card.locator(".landing-reflection")).toHaveCount(0);
-    await finishes.getByRole("radio", { name: "Holo" }).focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(finishes.getByRole("radio", { name: "Gold" })).toBeChecked();
-    await expect(card).toHaveAttribute("data-foil", "GOLD");
-    await expect(card.locator(".gold-foil-overlay")).toBeVisible();
-    await expect(card.locator(".landing-finish-sweep")).toHaveCSS("animation-name", "none");
-    await expect(card.locator("canvas")).toHaveCount(0);
+  test("search input is keyboard-accessible and navigates to /buscar", async ({ page }) => {
+    await page.goto("/");
+    const input = page.getByRole("searchbox", { name: "Buscar anime por título" });
+    await input.focus();
+    await page.keyboard.type("naruto");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/buscar\?q=naruto/);
   });
 
-  test("animates the foil only after a finish is selected", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await page.goto("/#colecionaveis");
-    const sweep = page.locator(".landing-finish-sweep");
-    await expect(sweep).toHaveCount(0);
-    await page.getByRole("radio", { name: "Gold" }).check();
-    await expect(sweep).toHaveCSS("animation-name", "landing-finish-sweep");
-    await page.getByRole("radio", { name: "Ink" }).check();
-    await expect(page.locator(".landing-specimen")).toHaveAttribute("data-foil", "INK");
-    await expect(sweep).toHaveCSS("animation-name", "landing-finish-sweep");
+  test("skip link focuses main content with the keyboard", async ({ page }) => {
+    await page.goto("/");
+    const skip = page.getByRole("link", { name: "Pular para o conteúdo" });
+    await skip.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#conteudo")).toBeFocused();
   });
 
   test("landing remains usable at mobile widths with reduced motion", async ({ page }) => {
@@ -327,57 +289,49 @@ test.describe("Homepage & Shelf Navigation", () => {
       await page.setViewportSize({ width, height: 820 });
       await page.goto("/");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await expect(page.getByRole("heading", { level: 1, name: /O que assistir hoje/ })).toBeVisible();
-      const cta = await page.locator(".landing-header__cta").boundingBox();
+      await expect(page.getByRole("heading", { level: 2, name: /O que assistir hoje\?/ })).toBeVisible();
+      const cta = await page.getByRole("link", { name: /Ver todos os animes/ }).boundingBox();
       expect(cta?.height).toBeGreaterThanOrEqual(44);
-      const index = page.locator(".landing-index a").last();
-      const indexBounds = await index.boundingBox();
-      expect(indexBounds!.x + indexBounds!.width).toBeLessThanOrEqual(width);
-      await expect(page.locator(".landing-station")).toHaveCSS("animation-name", "none");
-      await expect(page.locator(".landing-title-line").first()).toHaveCSS("animation-name", "none");
+      expect(cta!.x + cta!.width).toBeLessThanOrEqual(width);
     }
   });
 
-  test("landing keeps both actions available during the station entrance", async ({ page }) => {
+  test("landing keeps header navigation and search controls visible", async ({ page, isMobile }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/", { waitUntil: "domcontentloaded" });
-    const hero = page.locator(".landing-hero");
-    await expect(hero.locator(".landing-station")).toHaveCSS("animation-name", "landing-arrival");
-    await expect(hero.getByRole("heading")).toBeInViewport();
-    await expect(hero.getByRole("link", { name: "Explorar animes" })).toBeInViewport();
-    await expect(hero.getByRole("link", { name: "Calendário" })).toBeInViewport();
-    await expect(hero.getByRole("button")).toHaveCount(0);
+    const header = page.locator("header");
+    for (const name of ["Catálogo", "Lançamentos", "Calendário"]) {
+      const link = header.getByRole("link", { name });
+      if (isMobile) await expect(link).toBeHidden();
+      else await expect(link).toBeVisible();
+    }
+    await expect(header.getByRole("link", { name: "Entrar" })).toBeVisible();
+    await expect(page.locator('form[role="search"]')).toBeVisible();
   });
 
-  test("desktop collection follows scroll without hiding the controls", async ({ page, isMobile }) => {
-    test.skip(isMobile, "Scroll depth is reserved for desktop");
+  test("desktop directory remains usable after scrolling down", async ({ page, isMobile }) => {
+    test.skip(isMobile, "Scroll layout check is reserved for desktop");
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/");
-    const deck = page.locator(".landing-deck-stack");
-    await expect(deck).toHaveCSS("animation-name", "landing-present");
-
-    const stage = page.locator(".landing-preview__stage");
-    await stage.evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      window.scrollTo(0, scrollY + rect.top - innerHeight + rect.height * 0.1);
-    });
-    await expect.poll(() => deck.evaluate((element) => element.getAnimations()[0]?.currentTime?.toString())).toMatch(/%/);
-    const initial = await deck.evaluate((element) => getComputedStyle(element).transform);
-    await stage.scrollIntoViewIfNeeded();
-    await expect.poll(() => deck.evaluate((element) => getComputedStyle(element).transform)).not.toBe(initial);
-    await expect(page.getByRole("group", { name: "Experimente um acabamento" })).toBeVisible();
+    const cta = page.getByRole("link", { name: /Ver todos os animes/ });
+    await cta.scrollIntoViewIfNeeded();
+    await expect(page.getByRole("heading", { name: "Hora do play." })).toBeVisible();
+    await expect(cta).toBeVisible();
+    await expect(page.getByRole("link", { name: "Sobre" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Privacidade" })).toBeVisible();
   });
 });
 
 test.describe("landing without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("shows discovery and schedule without hydration", async ({ page }) => {
+  test("shows discovery and catalog links without hydration", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("[data-route-loading]")).toBeHidden();
-    await expect(page.locator(".landing-hero .landing-button")).toBeVisible();
-    await expect(page.locator(".landing-showcase")).toBeVisible();
-    await expect(page.locator(".landing-season")).toBeVisible();
+    await expect(page.locator("#conteudo")).toBeVisible();
+    await expect(page.locator("#descobrir")).toBeVisible();
+    await expect(page.locator('form[role="search"]')).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Hora do play." })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Ver todos os animes/ })).toBeVisible();
   });
 });
