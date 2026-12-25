@@ -221,12 +221,11 @@ export class RepairWorker {
       if (alreadyEnqueued + sampleInputs.length >= cap) break;
       checkedIds.push(ep.id);
       if (!ep.videoUrl) continue;
-      // Tokens googlevideo/Blogger expiram em ~8h. signedExpiryDead decide
-      // isso localmente (parse do `expire`), sem gastar request de rede;
-      // só URLs sem expiração determinística caem no probe HTTP.
+      // Assinatura já vencida dispensa rede. Caso contrário (futura ou sem
+      // expiração determinística), força probe real para detectar revogação/403.
       const signed = signedExpiryDead(ep.videoUrl);
       const dead =
-        signed === null ? await probeMediaUrlDead(ep.videoUrl) : signed;
+        signed === true ? true : await probeMediaUrlDead(ep.videoUrl, true);
       if (dead) {
         deadIds.push(ep.id);
         sampleInputs.push({

@@ -336,6 +336,35 @@ describe('EpisodeResolution', () => {
       );
     });
 
+    it('valida videoUrl existente na rede (forceNetwork=true) antes de marcar OK', async () => {
+      const m = makeMocks();
+      const currentUrl =
+        'https://rr1.googlevideo.com/videoplayback?expire=9999999999';
+      m.prisma.episode.findUnique.mockResolvedValue({
+        id: 'ep1',
+        videoUrl: currentUrl,
+      });
+      m.prisma.episode.upsert.mockResolvedValue({ id: 'ep1' });
+      m.prisma.anime.findUnique.mockResolvedValue({
+        id: 'a1',
+        slug: 'show',
+        coverImage: null,
+        audio: 'LEGENDADO',
+      });
+      const probeSpy = jest
+        .spyOn(mediaProbe, 'probeMediaUrlDead')
+        .mockResolvedValue(false);
+
+      await m.resolution.resolveAndPublish({
+        animeId: 'a1',
+        episodeNumber: 1,
+        season: 1,
+        mode: 'repair',
+      });
+
+      expect(probeSpy).toHaveBeenCalledWith(currentUrl, true);
+    });
+
     it('candidates prioriza episodeUrl explícito e descarta se retornar 404', async () => {
       const realUrl = 'https://meusanimes.blog/e/kaguya-sama-episodio-3/';
       global.fetch = jest.fn(async () => ({ status: 200 }) as any);

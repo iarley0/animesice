@@ -137,7 +137,7 @@ export class EpisodeResolution {
         select: { videoUrl: true },
       });
       if (current?.videoUrl) {
-        const dead = await probeMediaUrlDead(current.videoUrl);
+        const dead = await probeMediaUrlDead(current.videoUrl, true);
         if (!dead) {
           await this.prisma.episode.update({
             where: { id: episode.id },
