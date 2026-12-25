@@ -352,8 +352,8 @@ describe('EpisodeResolution', () => {
         audio: 'LEGENDADO',
       });
       const probeSpy = jest
-        .spyOn(mediaProbe, 'probeMediaUrlDead')
-        .mockResolvedValue(false);
+        .spyOn(mediaProbe, 'probeMediaUrlOutcome')
+        .mockResolvedValue('alive');
 
       await m.resolution.resolveAndPublish({
         animeId: 'a1',
@@ -617,6 +617,9 @@ describe('EpisodeResolution', () => {
       );
 
       // 2. Episódio existe e vídeo atual está vivo -> apenas limpa videoBroken
+      jest
+        .spyOn(mediaProbe, 'probeMediaUrlOutcome')
+        .mockResolvedValueOnce('alive');
       await m.resolution.resolveAndPublish({
         animeId: 'anime-1',
         episodeNumber: 1,

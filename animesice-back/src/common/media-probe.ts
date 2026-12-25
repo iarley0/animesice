@@ -216,11 +216,23 @@ async function performMediaUrlOutcome(
   }
 }
 
+const outcomeInflight = new Map<string, Promise<MediaProbeOutcome>>();
+
 export function probeMediaUrlOutcome(
   url: string,
   forceNetwork = true,
 ): Promise<MediaProbeOutcome> {
-  return performMediaUrlOutcome(url, forceNetwork);
+  const inflightKey = forceNetwork ? `network:${url}` : url;
+  const existing = outcomeInflight.get(inflightKey);
+  if (existing) return existing;
+
+  const probe = performMediaUrlOutcome(url, forceNetwork).finally(() => {
+    if (outcomeInflight.get(inflightKey) === probe) {
+      outcomeInflight.delete(inflightKey);
+    }
+  });
+  outcomeInflight.set(inflightKey, probe);
+  return probe;
 }
 
 async function performMediaUrlProbe(

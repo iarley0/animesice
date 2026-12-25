@@ -11,7 +11,10 @@
 import { Injectable } from '@nestjs/common';
 import type { AudioType } from '@prisma/client';
 import { episodeUrlIdentityConflict } from '@/common/episode-identity';
-import { probeMediaUrlDead } from '@/common/media-probe';
+import {
+  probeMediaUrlDead,
+  probeMediaUrlOutcome,
+} from '@/common/media-probe';
 import { ScrapeService } from '@/embed/scrape/scrape.service';
 import { NotificationService } from '@/notification/notification.service';
 import { PrismaService } from '@/prisma/prisma.service';
@@ -137,12 +140,15 @@ export class EpisodeResolution {
         select: { videoUrl: true },
       });
       if (current?.videoUrl) {
-        const dead = await probeMediaUrlDead(current.videoUrl, true);
-        if (!dead) {
+        const outcome = await probeMediaUrlOutcome(current.videoUrl, true);
+        if (outcome === 'alive') {
           await this.prisma.episode.update({
             where: { id: episode.id },
             data: { videoBroken: false, videoCheckedAt: new Date() },
           });
+          return;
+        }
+        if (outcome === 'inconclusive') {
           return;
         }
       }

@@ -217,20 +217,33 @@ export class RepairWorker {
     const deadIds: string[] = [];
     const checkedIds: string[] = [];
     const sampleInputs: typeof enqueueInputs = [];
+    const maxNetworkProbes = Math.max(
+      1,
+      Number(process.env.WT_SWEEP_PROBE_LIMIT) || 50,
+    );
+    let networkProbes = 0;
     for (const ep of sample) {
       if (alreadyEnqueued + sampleInputs.length >= cap) break;
-      checkedIds.push(ep.id);
-      if (!ep.videoUrl) continue;
+      if (!ep.videoUrl) {
+        checkedIds.push(ep.id);
+        continue;
+      }
       // Assinatura já vencida dispensa rede. Caso contrário (futura ou sem
-      // expiração determinística), força probe real mas não trata erro
-      // transitório/inconclusivo (timeout/429/5xx) como morte definitiva.
+      // expiração determinística), força probe real mas respeita orçamento de
+      // rede e não trata erro transitório/inconclusivo como morte definitiva.
       const signed = signedExpiryDead(ep.videoUrl);
-      const outcome =
-        signed === true
-          ? 'dead'
-          : await probeMediaUrlOutcome(ep.videoUrl, true);
-      const dead = outcome === 'dead';
-      if (dead) {
+      let outcome: 'alive' | 'dead' | 'inconclusive';
+      if (signed === true) {
+        outcome = 'dead';
+      } else {
+        if (networkProbes >= maxNetworkProbes) break;
+        networkProbes += 1;
+        outcome = await probeMediaUrlOutcome(ep.videoUrl, true);
+      }
+      if (outcome !== 'inconclusive') {
+        checkedIds.push(ep.id);
+      }
+      if (outcome === 'dead') {
         deadIds.push(ep.id);
         sampleInputs.push({
           type: JOB_TYPE.REPAIR_EPISODE,
