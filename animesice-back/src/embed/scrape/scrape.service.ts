@@ -22,6 +22,8 @@ import { AnimesonlineScrapeSource } from './animesonline.source';
 import { TopanimesScrapeSource } from './topanimes.source';
 import { AnimesorionScrapeSource } from './animesorion.source';
 import { AnimyScrapeSource } from './animy.source';
+import { NeotoonsScrapeSource } from './neotoons.source';
+import { AnimesbrasilScrapeSource } from './animesbrasil.source';
 import { AnimesdigitalScrapeSource } from './animesdigital.source';
 import { youtubeEmbedUrl } from './extract';
 import {
@@ -179,12 +181,16 @@ export class ScrapeService implements OnModuleInit {
     @Optional() private readonly topanimes?: TopanimesScrapeSource,
     @Optional() private readonly animesorion?: AnimesorionScrapeSource,
     @Optional() private readonly animy?: AnimyScrapeSource,
+    @Optional() private readonly neotoons?: NeotoonsScrapeSource,
+    @Optional() private readonly animesbrasil?: AnimesbrasilScrapeSource,
   ) {
     this.sources = [
       meusanimes,
       animesonline,
       ...(animesdigital ? [animesdigital] : []),
       ...(animesorion ? [animesorion] : []),
+      ...(neotoons ? [neotoons] : []),
+      ...(animesbrasil ? [animesbrasil] : []),
     ];
     const ttl = Number(process.env.SCRAPE_CACHE_TTL_MS ?? 10 * 60_000);
     const stale = Number(process.env.SCRAPE_CACHE_STALE_MS ?? 60 * 60_000);
@@ -806,6 +812,10 @@ export class ScrapeService implements OnModuleInit {
       return 'animesorion';
     if (/^https?:\/\/(?:[^/?#]+\.)?animy\.net(?:[/?#]|$)/i.test(lower))
       return 'animy';
+    if (/^https?:\/\/(?:[^/?#]+\.)?neotoons\.com\.br(?:[/?#]|$)/i.test(lower))
+      return 'neotoons';
+    if (/^https?:\/\/(?:[^/?#]+\.)?animesbrasil\.me(?:[/?#]|$)/i.test(lower))
+      return 'animesbrasil';
     if (/^https?:\/\/(?:[^/?#]+\.)?animefire\.io(?:[/?#]|$)/i.test(lower))
       return 'animefire';
     return null;

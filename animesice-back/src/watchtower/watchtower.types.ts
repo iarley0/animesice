@@ -148,6 +148,8 @@ export const OPTIONAL_SOURCE_IDS = [
   'topanimes',
   'animesorion',
   'animy',
+  'neotoons',
+  'animesbrasil',
 ] as const;
 
 /** Fontes mantidas apenas para reconhecimento histórico (nunca selecionadas automaticamente). */
@@ -199,6 +201,10 @@ export function sourceIdFromEpisodeUrl(episodeUrl: string): string | null {
     return 'animesorion';
   if (/^https?:\/\/(?:[^/?#]+\.)?animy\.net(?:[/?#]|$)/i.test(lower))
     return 'animy';
+  if (/^https?:\/\/(?:[^/?#]+\.)?neotoons\.com\.br(?:[/?#]|$)/i.test(lower))
+    return 'neotoons';
+  if (/^https?:\/\/(?:[^/?#]+\.)?animesbrasil\.me(?:[/?#]|$)/i.test(lower))
+    return 'animesbrasil';
   return null;
 }
 
@@ -270,6 +276,10 @@ const SOURCE_URL_TEMPLATES: Record<
     season > 1
       ? `https://animy.net/anime/${slug}/temporada-${season}/episodio/${ep}/`
       : `https://animy.net/anime/${slug}/episodio/${ep}/`,
+  neotoons: (slug, ep, season) =>
+    `https://neotoons.com.br/animes/${slug}/assistir?ep=${ep}&temporada=${season}`,
+  animesbrasil: (slug, ep) =>
+    `https://animesbrasil.me/episodio/${slug}-episodio-${ep}`,
 };
 
 /** Helper: backoff p/ próxima tentativa. */
