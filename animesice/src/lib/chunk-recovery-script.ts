@@ -4,10 +4,12 @@
  * verbatim into the document head.
  */
 export const chunkRecoveryScript = `(function(){
-var busy=false,key='animesice:chunk-recovery',max=2,windowMs=30000,healthyMs=10000;
+var busy=false,leaving=false,key='animesice:chunk-recovery',max=2,windowMs=30000,healthyMs=10000;
 var pattern=/loading chunk|loading css chunk|failed to fetch dynamically imported module|importing a module script failed|chunkloaderror|loadingchunkerror/i;
+function isVisible(){return typeof document==='undefined'||!document.visibilityState||document.visibilityState==='visible'}
 function exhausted(){window.__ANIMESICE_CHUNK_RECOVERY_EXHAUSTED__=true;window.dispatchEvent(new Event('animesice:chunk-recovery-exhausted'))}
 function recover(value,asset){
+  if(leaving||!isVisible())return;
   var text=((value&&value.message)||'')+' '+((value&&value.name)||'');
   if(!asset&&!pattern.test(text))return;
   if(busy)return;
@@ -18,11 +20,13 @@ function recover(value,asset){
     if(state.attempts>=max){exhausted();return}
     state.attempts+=1;
     sessionStorage.setItem(key,JSON.stringify(state));
-    var url=state.attempts===max&&location.pathname!=='/'?new URL('/',location.origin):new URL(location.href);
+    var url=new URL(location.href);
     url.searchParams.set('__chunk_retry',String(now));
     location.replace(url.href);
   }catch(error){exhausted()}
 }
+window.addEventListener('pagehide',function(){leaving=true});
+window.addEventListener('pageshow',function(){leaving=false});
 window.addEventListener('error',function(event){
   var target=event.target;
   var source=target&&(target.tagName==='SCRIPT'?target.src:(target.tagName==='LINK'&&target.rel==='stylesheet'?target.href:''));
@@ -32,7 +36,7 @@ window.addEventListener('error',function(event){
 window.addEventListener('unhandledrejection',function(event){recover(event.reason,false)});
 window.addEventListener('animesice:chunk-error',function(){recover({name:'ChunkLoadError'},false)});
 setTimeout(function(){
-  if(busy)return;
+  if(busy||leaving)return;
   try{
     sessionStorage.removeItem(key);
     var clean=new URL(location.href);

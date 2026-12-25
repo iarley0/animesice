@@ -3,27 +3,64 @@ import { ADSENSE_CLIENT } from "@/lib/adsense";
 import { escapeJsonLd } from "@/lib/url";
 import { chunkRecoveryScript } from "@/lib/chunk-recovery-script";
 
+const rawMonetagZone =
+  process.env.PUBLIC_MONETAG_ZONE ||
+  process.env.NEXT_PUBLIC_MONETAG_ZONE ||
+  "12367722";
+const MONETAG_ZONE = /^\d+$/.test(rawMonetagZone) ? rawMonetagZone : "12367722";
+
 // Gate do Monetag: o cookie `animesice_adfree=1` (não-httpOnly, emitido pelo
 // backend) só suprime anúncios próprios no front — nunca autoriza nada nas
-// APIs. Script inline bloqueante (antes da hidratação) em vez de cookies()
-// no layout, que optaria todas as rotas em rendering dinâmico. Sem o cookie,
-// injeta o tag do Monetag com o mesmo src/zone de antes.
+// APIs. Injeta o tag do Monetag após hidratação inicial/primeira navegação,
+// mantendo zone 12367722 e cooldown equilibrado com fallback em memória.
 const monetagBootstrapScript = `(() => {
+  const zone = ${JSON.stringify(MONETAG_ZONE)};
+  const cooldownKey = "animesice:monetag-last-injected";
+  const cooldownMs = 10 * 60 * 1000;
   try {
     const adFree = document.cookie
       .split(";")
       .some((cookie) => cookie.trim() === "animesice_adfree=1");
     if (adFree) return;
   } catch {
-    // Falha ao ler o cookie não pode virar fail-open silencioso/duplicado:
-    // sem conseguir checar o adfree, segue injetando o Monetag e loga.
     console.error("Monetag: falha ao ler o cookie animesice_adfree.");
   }
-  const script = document.createElement("script");
-  script.id = "monetag-loader";
-  script.src = "https://al5sm.com/tag.min.js";
-  script.dataset.zone = "12367722";
-  (document.head || document.documentElement).appendChild(script);
+  const canInject = () => {
+    if (window.__ANIMESICE_MONETAG_LOADED__) return false;
+    try {
+      const last = Number(localStorage.getItem(cooldownKey) || "0");
+      if (last && Date.now() - last < cooldownMs) return false;
+    } catch {
+      // Storage indisponível: usa guarda em memória acima como fallback.
+    }
+    return true;
+  };
+  const inject = () => {
+    if (!canInject()) return;
+    if (document.getElementById("monetag-loader")) return;
+    window.__ANIMESICE_MONETAG_LOADED__ = true;
+    try {
+      localStorage.setItem(cooldownKey, String(Date.now()));
+    } catch {}
+    const script = document.createElement("script");
+    script.id = "monetag-loader";
+    script.src = "https://al5sm.com/tag.min.js";
+    script.dataset.zone = zone;
+    script.async = true;
+    (document.head || document.documentElement).appendChild(script);
+  };
+  const schedule = () => {
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(inject, { timeout: 2500 });
+    } else {
+      window.setTimeout(inject, 1200);
+    }
+  };
+  if (document.readyState === "complete") {
+    schedule();
+  } else {
+    window.addEventListener("load", schedule, { once: true });
+  }
 })();`;
 
 const introBootstrapScript = `(() => {

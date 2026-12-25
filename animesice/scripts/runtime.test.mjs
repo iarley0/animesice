@@ -63,4 +63,15 @@ test("RustJX build emits route manifest, head bootstrap, and ESM chunks", () => 
   assert.equal(headHtml.includes("ANIMESICE_CHUNK_RECOVERY_EXHAUSTED"), true);
   assert.equal(headHtml.includes(`rel="modulepreload" href="/chunks/${entryChunk}"`), true);
   assert.equal(headHtml.includes("application/ld+json"), true);
+  assert.equal(headHtml.includes("animesice:monetag-last-injected"), true);
+  assert.equal(headHtml.includes("animesice_adfree=1"), true);
+  assert.equal(headHtml.includes("12367722"), true);
+  assert.equal(headHtml.includes("https://al5sm.com/tag.min.js"), true);
+});
+
+test("site.webmanifest pins id, start_url, and scope to /", () => {
+  const manifest = JSON.parse(readFileSync("public/icons/site.webmanifest", "utf8"));
+  assert.equal(manifest.id, "/");
+  assert.equal(manifest.start_url, "/");
+  assert.equal(manifest.scope, "/");
 });
