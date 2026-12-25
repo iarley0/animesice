@@ -2,7 +2,6 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { request } from "@/lib/api";
-import { ArchiveComicAdminSection } from "./ArchiveComicAdminSection";
 
 type Chapter = {
   id: string;
@@ -22,6 +21,7 @@ type Manga = {
   genres: string[];
   languages: string[];
   status: "ONGOING" | "COMPLETED" | "HIATUS" | "CANCELLED";
+  coverUrl: string | null;
   enabled: boolean;
   chapters: Chapter[];
 };
@@ -49,6 +49,7 @@ const emptyForm = () => ({
   artist: "",
   genres: "",
   status: "ONGOING",
+  coverUrl: "",
 });
 
 export default function MangaAdmin() {
@@ -179,6 +180,7 @@ export default function MangaAdmin() {
           .split(",")
           .map((x) => x.trim())
           .filter(Boolean),
+        coverUrl: form.coverUrl.trim() || null,
       };
       await request(
         `/admin/mangas${current ? `/${encodeURIComponent(current.slug)}` : ""}`,
@@ -405,6 +407,7 @@ export default function MangaAdmin() {
                   author: m.author || "",
                   artist: m.artist || "",
                   status: m.status,
+                  coverUrl: m.coverUrl || "",
                 });
               } else setForm(emptyForm());
             }}
@@ -435,6 +438,7 @@ export default function MangaAdmin() {
                       author: m.author || "",
                       artist: m.artist || "",
                       status: m.status,
+                      coverUrl: m.coverUrl || "",
                     });
                   }}
                 >
@@ -461,6 +465,7 @@ export default function MangaAdmin() {
                 ["author", "Autor"],
                 ["artist", "Artista"],
                 ["genres", "Gêneros (separados por vírgula)"],
+                ["coverUrl", "URL da capa (opcional)"],
               ] as const
             ).map(([key, label]) => (
               <label key={key} className="text-caption text-mist">
@@ -480,6 +485,7 @@ export default function MangaAdmin() {
                         "artist",
                         "alternativeTitles",
                         "genres",
+                        "coverUrl",
                       ].includes(key)
                     }
                     pattern={
@@ -660,7 +666,6 @@ export default function MangaAdmin() {
         )}
         {message && <p className="p-3 text-body-sm text-ice">{message}</p>}
       </div>
-      <ArchiveComicAdminSection />
     </div>
   );
 }

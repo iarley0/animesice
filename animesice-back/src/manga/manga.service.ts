@@ -17,6 +17,7 @@ export type MangaMetadata = {
   artist?: string;
   genres?: string[];
   languages?: string[];
+  coverUrl?: string | null;
   status: MangaStatus;
 };
 export type ChapterMetadata = {
@@ -62,6 +63,9 @@ export class MangaService {
       languages: (metadata.languages ?? [])
         .map((v) => v.trim())
         .filter(Boolean),
+      ...(metadata.coverUrl !== undefined
+        ? { coverUrl: metadata.coverUrl }
+        : {}),
       status: metadata.status,
     };
   }
@@ -165,7 +169,7 @@ export class MangaService {
   ): Promise<void> {
     const manga = await tx.manga.findUnique({
       where: { id: mangaId },
-      select: { slug: true },
+      select: { slug: true, coverUrl: true },
     });
     if (!manga) return;
     const [chapters, firstPage] = await Promise.all([
@@ -198,9 +202,11 @@ export class MangaService {
       where: { id: mangaId },
       data: {
         languages,
-        coverUrl: firstPage
-          ? `/api/mangas/${manga.slug}/pages/${firstPage.id}`
-          : null,
+        coverUrl:
+          manga.coverUrl ??
+          (firstPage
+            ? `/api/mangas/${manga.slug}/pages/${firstPage.id}`
+            : null),
         updatedAt: new Date(),
       },
     });

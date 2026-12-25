@@ -50,6 +50,11 @@ export class MangaAdminDto {
   @MaxLength(35, { each: true })
   @Matches(/^[a-zA-Z]{2,8}(?:-[a-zA-Z0-9]{1,8})*$/, { each: true })
   languages?: string[];
+  @IsOptional()
+  @IsString()
+  @Matches(/^(\/[^\s]*|https:\/\/[^\s]+)$/)
+  @MaxLength(500)
+  coverUrl?: string | null;
   @IsEnum(MangaStatus) status!: MangaStatus;
 }
 export class MangaPatchDto {
@@ -91,6 +96,11 @@ export class MangaPatchDto {
   @ValidateIf((_, v) => v !== undefined)
   @IsEnum(MangaStatus)
   status?: MangaStatus;
+  @IsOptional()
+  @IsString()
+  @Matches(/^(\/[^\s]*|https:\/\/[^\s]+)$/)
+  @MaxLength(500)
+  coverUrl?: string | null;
 }
 export class AvailabilityDto {
   @IsBoolean() enabled!: boolean;

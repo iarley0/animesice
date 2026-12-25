@@ -139,32 +139,6 @@ describe('AuditInterceptor', () => {
     );
   });
 
-  it('usa req.params.identifier como resourceId quando id não está presente', async () => {
-    reflector.getAllAndOverride.mockReturnValue({
-      action: 'UPDATE',
-      resourceType: 'ArchiveComic',
-    });
-
-    await lastValueFrom(
-      interceptor.intercept(
-        buildContext(
-          { id: 'admin-1' },
-          { identifier: 'ordem-paranormal-parte-1' },
-        ),
-        makeNext({ ok: true }) as any,
-      ),
-    );
-
-    expect(auditService.logRequest).toHaveBeenCalledWith(
-      'admin-1',
-      'UPDATE',
-      'ArchiveComic',
-      expect.anything(),
-      'ordem-paranormal-parte-1',
-      1,
-    );
-  });
-
   it('conta 0 para respostas não-objeto (string/null)', async () => {
     reflector.getAllAndOverride.mockReturnValue(AUDIT_META);
 

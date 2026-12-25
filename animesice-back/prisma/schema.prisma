@@ -329,6 +329,29 @@ enum MangaStatus {
   CANCELLED
 }
 
+model MangaImportSource {
+  id              String    @id @default(uuid())
+  slug            String
+  title           String
+  synopsis        String    @default("")
+  coverUrl        String?
+  sourceLabel     String?
+  pageUrlTemplate String
+  pageStart       Int       @default(1)
+  pageCount       Int
+  zeroPad         Int       @default(0)
+  pagesPerChapter Int       @default(50)
+  chapterTitle    String    @default("Capítulo")
+  language        String    @default("pt-BR")
+  enabled         Boolean   @default(true)
+  lastImportedAt  DateTime?
+  lastError       String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([slug, language])
+}
+
 model MangaChapter {
   id          String          @id
   mangaId     String
@@ -389,21 +412,6 @@ model MangaProgress {
 
   @@id([userId, chapterId])
   @@index([userId, updatedAt])
-}
-
-model ArchiveComic {
-  id          String   @id @default(uuid())
-  identifier  String   @unique
-  title       String
-  subtitle    String   @default("HQ externa via Internet Archive")
-  synopsis    String
-  sourceLabel String   @default("Internet Archive")
-  enabled     Boolean  @default(true)
-  sort        Int      @default(0)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-
-  @@index([enabled, sort, updatedAt])
 }
 
 /// Preset da galeria de fundos de perfil — controlado pelo painel admin.

@@ -26,6 +26,7 @@ const ADMIN_NAV_GROUPS: readonly AdminNavGroup[] = [
       { href: "/admin/catalogo", label: "Catálogo" },
       { href: "/admin/obras-externas", label: "Obra externa" },
       { href: "/admin/mangas", label: "Mangás" },
+      { href: "/admin/importacoes", label: "Importações" },
       { href: "/admin/generos", label: "Gêneros" },
       { href: "/admin/posts", label: "Posts" },
       { href: "/admin/blog", label: "Blog" },
