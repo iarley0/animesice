@@ -20,7 +20,10 @@ import {
   ArchiveComicPatchDto,
 } from './archive-comic.dto';
 import { ArchiveComicService } from './archive-comic.service';
-import { ArchiveComicAdminController } from './archive-comic.controller';
+import {
+  ArchiveComicAdminController,
+  ArchiveComicController,
+} from './archive-comic.controller';
 
 const strictPipe = new ValidationPipe({
   whitelist: true,
@@ -132,6 +135,53 @@ describe('ArchiveComic DTO validation', () => {
   });
 });
 
+describe('ArchiveComicController handlers', () => {
+  it('delegates public and admin requests and disables admin caching', () => {
+    const svc = {
+      listPublic: jest.fn().mockReturnValue('public list'),
+      findPublic: jest.fn().mockReturnValue('public detail'),
+      listAdmin: jest.fn().mockReturnValue('admin list'),
+      create: jest.fn().mockReturnValue('created'),
+      update: jest.fn().mockReturnValue('updated'),
+      setAvailability: jest.fn().mockReturnValue('availability updated'),
+      remove: jest.fn().mockReturnValue('removed'),
+    };
+    const controller = new ArchiveComicController(svc as never);
+    const admin = new ArchiveComicAdminController(svc as never);
+    const response = { setHeader: jest.fn() };
+
+    expect(controller.list({ q: 'ordem' })).toBe('public list');
+    expect(controller.detail('comic-1')).toBe('public detail');
+    expect(admin.list(response as never)).toBe('admin list');
+    expect(
+      admin.create({
+        identifier: 'comic-1',
+        title: 'Comic',
+        synopsis: 'Summary',
+      }),
+    ).toBe('created');
+    expect(admin.patch('comic-1', { title: 'Updated' })).toBe('updated');
+    expect(admin.availability('comic-1', { enabled: false })).toBe(
+      'availability updated',
+    );
+    expect(admin.remove('comic-1')).toBe('removed');
+    expect(response.setHeader).toHaveBeenCalledWith(
+      'Cache-Control',
+      'private, no-store',
+    );
+    expect(svc.listPublic).toHaveBeenCalledWith('ordem');
+    expect(svc.findPublic).toHaveBeenCalledWith('comic-1');
+    expect(svc.create).toHaveBeenCalledWith({
+      identifier: 'comic-1',
+      title: 'Comic',
+      synopsis: 'Summary',
+    });
+    expect(svc.update).toHaveBeenCalledWith('comic-1', { title: 'Updated' });
+    expect(svc.setAvailability).toHaveBeenCalledWith('comic-1', false);
+    expect(svc.remove).toHaveBeenCalledWith('comic-1');
+  });
+});
+
 describe('ArchiveComicAdminController security metadata', () => {
   it('protects admin routes with JwtAuthGuard, RolesGuard and ADMIN/SUPERADMIN', () => {
     const guards = Reflect.getMetadata(
@@ -181,6 +231,20 @@ describe('ArchiveComicService', () => {
       update: jest.fn(),
       deleteMany: jest.fn(),
     },
+  });
+
+  it('includes disabled records in the admin list', async () => {
+    const prisma = makePrisma();
+    const disabledRow = { ...baseRow, enabled: false };
+    prisma.archiveComic.findMany.mockResolvedValue([disabledRow]);
+    const svc = new ArchiveComicService(prisma as never);
+
+    await expect(svc.listAdmin()).resolves.toEqual([
+      serializeArchiveComic(disabledRow),
+    ]);
+    expect(prisma.archiveComic.findMany).toHaveBeenCalledWith({
+      orderBy: [{ sort: 'asc' }, { updatedAt: 'desc' }],
+    });
   });
 
   it('filters public list to enabled records only', async () => {
