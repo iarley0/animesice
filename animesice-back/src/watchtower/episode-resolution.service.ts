@@ -11,7 +11,7 @@
 import { Injectable } from '@nestjs/common';
 import type { AudioType } from '@prisma/client';
 import { episodeUrlIdentityConflict } from '@/common/episode-identity';
-import { probeMediaUrlDead } from '@/common/media-probe';
+import { probeMediaUrlOutcome } from '@/common/media-probe';
 import { ScrapeService } from '@/embed/scrape/scrape.service';
 import { NotificationService } from '@/notification/notification.service';
 import { PrismaService } from '@/prisma/prisma.service';
@@ -135,26 +135,26 @@ export class EpisodeResolution {
 
       const current = await this.prisma.episode.findUnique({
         where: { id: episode.id },
-        select: { videoUrl: true },
+        select: { videoUrl: true, videoBroken: true },
       });
       if (current?.videoUrl) {
-        const dead = await probeMediaUrlDead(current.videoUrl);
-        if (!dead) {
+        const outcome = await probeMediaUrlOutcome(current.videoUrl, true);
+        if (outcome === 'alive') {
           await this.prisma.episode.update({
             where: { id: episode.id },
             data: { videoBroken: false, videoCheckedAt: new Date() },
           });
           return;
         }
+        if (outcome === 'inconclusive') {
+          if (current.videoBroken) {
+            throw new Error(
+              `Repair: probe inconclusiva para episódio ${anime.slug} s${season} ep${input.episodeNumber}`,
+            );
+          }
+          return;
+        }
       }
-
-      await this.prisma.episode
-        .update({
-          where: { id: episode.id },
-          data: { videoBroken: true },
-        })
-        .catch(() => undefined);
-      await this.unpublishIfFullyBroken(anime.id);
 
       const rustFallbackConflict =
         input.rustFallbackUrl && input.rustFallbackSourceId
@@ -191,21 +191,39 @@ export class EpisodeResolution {
               ...(input.signal ? [input.signal] : []),
             );
       if (candidates.length === 0) {
+        await this.prisma.episode
+          .update({
+            where: { id: episode.id },
+            data: { videoBroken: true },
+          })
+          .catch(() => undefined);
         await this.unpublishIfFullyBroken(anime.id);
         throw new Error(
           `Repair: sem fonte p/ ${anime.slug}/${input.episodeNumber}`,
         );
       }
 
-      const validSources = await this.pickValidSources(candidates, anime.id);
+      const { valid: validSources, sawInconclusive } =
+        await this.pickValidSourcesDetailed(candidates, anime.id);
       const valid = validSources[0];
       if (!valid) {
+        if (sawInconclusive) {
+          throw new Error(
+            `Repair: validação inconclusiva ${anime.slug}/${input.episodeNumber} (retry pendente)`,
+          );
+        }
         for (const c of candidates) {
           await this.health.recordFailure(c.sourceId, {
             kind: 'VALIDATION',
             error: 'URL de mídia rejeitada pela validação',
           });
         }
+        await this.prisma.episode
+          .update({
+            where: { id: episode.id },
+            data: { videoBroken: true },
+          })
+          .catch(() => undefined);
         await this.unpublishIfFullyBroken(anime.id);
         throw new Error(
           `Repair: validação falhou ${anime.slug}/${input.episodeNumber}`,
@@ -265,9 +283,15 @@ export class EpisodeResolution {
       );
     }
 
-    const validSources = await this.pickValidSources(candidates, anime.id);
+    const { valid: validSources, sawInconclusive } =
+      await this.pickValidSourcesDetailed(candidates, anime.id);
     const valid = validSources[0];
     if (!valid) {
+      if (sawInconclusive) {
+        throw new Error(
+          `Validação inconclusiva p/ ${anime.slug}/s${season}/${input.episodeNumber} (retry pendente)`,
+        );
+      }
       for (const c of candidates) {
         await this.health.recordFailure(c.sourceId, {
           kind: 'VALIDATION',
@@ -533,19 +557,24 @@ export class EpisodeResolution {
     return (await this.pickValidSources(candidates, animeId, 1))[0] ?? null;
   }
 
-  async pickValidSources(
+  async pickValidSourcesDetailed(
     candidates: EpisodeCandidate[],
     animeId: string,
     limit = 2,
-  ): Promise<EpisodeCandidate[]> {
+  ): Promise<{ valid: EpisodeCandidate[]; sawInconclusive: boolean }> {
     let animeCover: string | null = null;
     const valid: EpisodeCandidate[] = [];
     const seenSources = new Set<string>();
+    let sawInconclusive = false;
 
     for (const c of candidates) {
       if (!c.videoUrl || seenSources.has(c.sourceId)) continue;
-      const dead = await probeMediaUrlDead(c.videoUrl);
-      if (dead) continue;
+      const outcome = await probeMediaUrlOutcome(c.videoUrl, true);
+      if (outcome === 'inconclusive') {
+        sawInconclusive = true;
+        continue;
+      }
+      if (outcome !== 'alive') continue;
       seenSources.add(c.sourceId);
       if (!c.thumbnailUrl) {
         if (animeCover === null) {
@@ -560,7 +589,16 @@ export class EpisodeResolution {
       valid.push(c);
       if (valid.length >= limit) break;
     }
-    return valid;
+    return { valid, sawInconclusive };
+  }
+
+  async pickValidSources(
+    candidates: EpisodeCandidate[],
+    animeId: string,
+    limit = 2,
+  ): Promise<EpisodeCandidate[]> {
+    return (await this.pickValidSourcesDetailed(candidates, animeId, limit))
+      .valid;
   }
 
   async publish(input: PublishInput): Promise<void> {

@@ -157,6 +157,64 @@ describe('RepairWorker', () => {
     delete process.env.WT_REPAIR_DAILY_CAP;
   });
 
+  it('sonda URL assinada com expire futuro na rede e enfileira reparo em 403', async () => {
+    process.env.WT_REPAIR_DAILY_CAP = '10';
+    global.fetch = jest.fn(async () => ({
+      status: 403,
+      headers: new Headers(),
+      body: { cancel: async () => undefined },
+    })) as any;
+    m.sampleEps.push({
+      id: 'ep-future-403',
+      animeId: 'a1',
+      number: 1,
+      season: 1,
+      videoUrl:
+        'https://rr1---sn-x.googlevideo.com/videoplayback?expire=9999999999&ip=1.2.3.4',
+    });
+    const worker = new RepairWorker(
+      m.prisma as any,
+      { enqueue: m.enqueue, enqueueMany: m.enqueueMany } as any,
+    );
+    const enqueued = await worker.sweep();
+    expect(enqueued).toBe(1);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(m.enqueueMany).toHaveBeenCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'REPAIR_EPISODE',
+          dedupeKey: 'repair:a1:1:1',
+        }),
+      ]),
+      expect.any(Number),
+    );
+    delete process.env.WT_REPAIR_DAILY_CAP;
+  });
+
+  it('não enfileira reparo quando probe retorna inconclusivo (timeout/5xx/429)', async () => {
+    process.env.WT_REPAIR_DAILY_CAP = '10';
+    global.fetch = jest.fn(async () => ({
+      status: 503,
+      headers: new Headers(),
+      body: { cancel: async () => undefined },
+    })) as any;
+    m.sampleEps.push({
+      id: 'ep-503',
+      animeId: 'a1',
+      number: 1,
+      season: 1,
+      videoUrl: 'https://cdn.test/temp-503.mp4',
+    });
+    const worker = new RepairWorker(
+      m.prisma as any,
+      { enqueue: m.enqueue, enqueueMany: m.enqueueMany } as any,
+    );
+    const enqueued = await worker.sweep();
+    expect(enqueued).toBe(0);
+    expect(m.enqueueMany).not.toHaveBeenCalled();
+    delete process.env.WT_REPAIR_DAILY_CAP;
+  });
+
   it('filtra o sweep por slug do anime', async () => {
     process.env.WT_REPAIR_DAILY_CAP = '10';
     m.brokenEps.push({ id: 'ep1', animeId: 'a1', number: 1, season: 1 });
@@ -215,6 +273,7 @@ describe('RepairWorker', () => {
       { videoCheckedAt: { lt: expect.any(Date) } },
     ]);
     expect(sampleQuery?.orderBy).toEqual([
+      { repairQueuedAt: { sort: 'asc', nulls: 'first' } },
       { videoCheckedAt: { sort: 'asc', nulls: 'first' } },
     ]);
     delete process.env.WT_REPAIR_DAILY_CAP;

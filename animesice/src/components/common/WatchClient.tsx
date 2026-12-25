@@ -210,11 +210,27 @@ export function WatchClient({
   const recoverPlayback = useCallback(
     (currentTime: number) => {
       if (recoveryAttempts.current >= 1 || loadingSource) return;
+      const failedSourceId =
+        selectedSourceId ?? source?.selectedSourceId ?? null;
+      const fallback = failedSourceId
+        ? availableSources.find((s) => s.id !== failedSourceId)
+        : undefined;
+      if (!fallback) {
+        setSourceError("Não foi possível reproduzir este episódio no momento.");
+        return;
+      }
       recoveryAttempts.current += 1;
       resumeAt.current = currentTime;
-      void loadSourceAsync(true, selectedSourceId);
+      setSelectedSourceId(fallback.id);
+      void loadSourceAsync(false, fallback.id);
     },
-    [loadSourceAsync, loadingSource, selectedSourceId],
+    [
+      availableSources,
+      loadSourceAsync,
+      loadingSource,
+      selectedSourceId,
+      source,
+    ],
   );
 
   useEffect(() => {
@@ -353,7 +369,7 @@ export function WatchClient({
             <button
               type="button"
               className="rounded-md border border-ice/40 px-4 py-2 font-mono text-caption text-ice transition-colors hover:bg-ice/10"
-              onClick={() => void loadSourceAsync(true, selectedSourceId)}
+              onClick={() => void loadSourceAsync(false, selectedSourceId)}
             >
               Tentar novamente
             </button>

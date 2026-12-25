@@ -12,6 +12,7 @@ import { ScrapeService } from '@/embed/scrape/scrape.service';
 import { isNoVideoUrl, youtubeEmbedUrl } from '@/embed/scrape/extract';
 import {
   probeMediaUrlDead,
+  probeMediaUrlOutcome,
   purgeExpiredLivenessCache,
   signedExpiryDead,
   shouldReextractMedia,
@@ -327,6 +328,11 @@ export class StreamingService implements OnModuleDestroy {
       availableSources = [],
       selectedSourceId = null,
     } = params;
+    const resolvedSourceId =
+      selectedSourceId ??
+      (episodeEmbedUrl
+        ? (this.scrapeService.detectSourceId?.(episodeEmbedUrl) ?? null)
+        : null);
     const base = apiOriginBackend.replace(/\/$/, '');
     const apiPrefix = process.env.API_PREFIX || 'api';
 
@@ -345,7 +351,7 @@ export class StreamingService implements OnModuleDestroy {
         reextracted,
         thumbnailUrl,
         availableSources,
-        selectedSourceId,
+        selectedSourceId: resolvedSourceId,
       };
     }
 
@@ -359,7 +365,7 @@ export class StreamingService implements OnModuleDestroy {
       reextracted,
       thumbnailUrl,
       availableSources,
-      selectedSourceId,
+      selectedSourceId: resolvedSourceId,
     };
   }
 
@@ -590,8 +596,11 @@ export class StreamingService implements OnModuleDestroy {
       rawVideoUrl &&
       /^https?:\/\//i.test(rawVideoUrl)
     ) {
-      const dead = await probeMediaUrlDead(rawVideoUrl, isCatalogUnpublished);
-      dbg(`[STREAM] probe videoUrl=${rawVideoUrl.slice(0, 80)} dead=${dead}`);
+      const outcome = await probeMediaUrlOutcome(rawVideoUrl, true);
+      const dead = outcome === 'dead';
+      dbg(
+        `[STREAM] probe videoUrl=${rawVideoUrl.slice(0, 80)} outcome=${outcome}`,
+      );
       if (dead) {
         lastKnownDead = true;
         dbg(

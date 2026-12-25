@@ -43,6 +43,51 @@ describe('signedExpiryDead', () => {
 });
 
 describe('probeMediaUrlDead', () => {
+  it('rejeita 200 com content-type text/html ou application/json', async () => {
+    global.fetch = jest.fn(async () => ({
+      status: 200,
+      headers: new Headers({ 'content-type': 'text/html; charset=utf-8' }),
+      body: { cancel: async () => undefined },
+    })) as any;
+    expect(await probeMediaUrlDead('https://cdn.test/html.mp4', true)).toBe(
+      true,
+    );
+
+    global.fetch = jest.fn(async () => ({
+      status: 200,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      body: { cancel: async () => undefined },
+    })) as any;
+    expect(await probeMediaUrlDead('https://cdn.test/json.mp4', true)).toBe(
+      true,
+    );
+  });
+
+  it('rejeita 200 com content-length 0 e 206 com content-range total 0', async () => {
+    global.fetch = jest.fn(async () => ({
+      status: 200,
+      headers: new Headers({
+        'content-type': 'video/mp4',
+        'content-length': '0',
+      }),
+      body: { cancel: async () => undefined },
+    })) as any;
+    expect(await probeMediaUrlDead('https://cdn.test/empty.mp4', true)).toBe(
+      true,
+    );
+
+    global.fetch = jest.fn(async () => ({
+      status: 206,
+      headers: new Headers({
+        'content-type': 'video/mp4',
+        'content-range': 'bytes */0',
+      }),
+      body: { cancel: async () => undefined },
+    })) as any;
+    expect(await probeMediaUrlDead('https://cdn.test/empty206.mp4', true)).toBe(
+      true,
+    );
+  });
   beforeEach(() => clearLivenessCache());
 
   it('retorna true para URL S3 expirada sem depender da rede', async () => {
@@ -95,7 +140,7 @@ describe('probeMediaUrlDead', () => {
     }
   });
 
-  it('rejeita 500 da CDN e refaz o probe forçado após sucesso em cache', async () => {
+  it('rejeita 500 da CDN no probe forçado sem sobrescrever cache saudável não-forçado', async () => {
     global.fetch = jest
       .fn()
       .mockResolvedValueOnce({
@@ -107,7 +152,7 @@ describe('probeMediaUrlDead', () => {
     const url = 'https://vidcache.net:8161/token/video.mp4';
     expect(await probeMediaUrlDead(url, true)).toBe(false);
     expect(await probeMediaUrlDead(url, true)).toBe(true);
-    expect(await probeMediaUrlDead(url)).toBe(true);
+    expect(await probeMediaUrlDead(url)).toBe(false);
   });
 
   it('considera 200/206 como viva', async () => {

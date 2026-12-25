@@ -12,7 +12,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
 import { episodeUrlIdentityConflict } from '@/common/episode-identity';
-import { probeMediaUrlDead, signedExpiryDead } from '@/common/media-probe';
+import { probeMediaUrlOutcome, signedExpiryDead } from '@/common/media-probe';
 import { EpisodeResolution } from './episode-resolution.service';
 import { JobsService } from './jobs.service';
 import { extractJobKey, JOB_TYPE, PRIORITY } from './watchtower.types';
@@ -203,7 +203,10 @@ export class RepairWorker {
         anime,
       },
       take: Math.max(0, cap - alreadyEnqueued),
-      orderBy: [{ videoCheckedAt: { sort: 'asc', nulls: 'first' } }],
+      orderBy: [
+        { repairQueuedAt: { sort: 'asc', nulls: 'first' } },
+        { videoCheckedAt: { sort: 'asc', nulls: 'first' } },
+      ],
       select: {
         id: true,
         animeId: true,
@@ -216,18 +219,37 @@ export class RepairWorker {
     });
     const deadIds: string[] = [];
     const checkedIds: string[] = [];
+    const inconclusiveIds: string[] = [];
     const sampleInputs: typeof enqueueInputs = [];
+    const maxNetworkProbes = Math.max(
+      1,
+      Number(process.env.WT_SWEEP_PROBE_LIMIT) || 50,
+    );
+    let networkProbes = 0;
     for (const ep of sample) {
       if (alreadyEnqueued + sampleInputs.length >= cap) break;
-      checkedIds.push(ep.id);
-      if (!ep.videoUrl) continue;
-      // Tokens googlevideo/Blogger expiram em ~8h. signedExpiryDead decide
-      // isso localmente (parse do `expire`), sem gastar request de rede;
-      // só URLs sem expiração determinística caem no probe HTTP.
+      if (!ep.videoUrl) {
+        checkedIds.push(ep.id);
+        continue;
+      }
+      // Assinatura já vencida dispensa rede. Caso contrário (futura ou sem
+      // expiração determinística), força probe real mas respeita orçamento de
+      // rede e não trata erro transitório/inconclusivo como morte definitiva.
       const signed = signedExpiryDead(ep.videoUrl);
-      const dead =
-        signed === null ? await probeMediaUrlDead(ep.videoUrl) : signed;
-      if (dead) {
+      let outcome: 'alive' | 'dead' | 'inconclusive';
+      if (signed === true) {
+        outcome = 'dead';
+      } else {
+        if (networkProbes >= maxNetworkProbes) break;
+        networkProbes += 1;
+        outcome = await probeMediaUrlOutcome(ep.videoUrl, true);
+      }
+      if (outcome === 'inconclusive') {
+        inconclusiveIds.push(ep.id);
+      } else {
+        checkedIds.push(ep.id);
+      }
+      if (outcome === 'dead') {
         deadIds.push(ep.id);
         sampleInputs.push({
           type: JOB_TYPE.REPAIR_EPISODE,
@@ -257,6 +279,12 @@ export class RepairWorker {
       await this.prisma.episode.updateMany({
         where: { id: { in: checkedIds } },
         data: { videoCheckedAt: new Date() },
+      });
+    }
+    if (inconclusiveIds.length > 0) {
+      await this.prisma.episode.updateMany({
+        where: { id: { in: inconclusiveIds } },
+        data: { repairQueuedAt: new Date() },
       });
     }
     if (deadIds.length > 0) {

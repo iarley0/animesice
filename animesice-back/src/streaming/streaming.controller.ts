@@ -184,7 +184,7 @@ export class StreamingController {
         backendOrigin(req, this.trustProxy, this.configService),
         1,
         false,
-        true,
+        false,
       );
       res.json(source);
       return;
@@ -273,7 +273,7 @@ export class StreamingController {
       backendOrigin(req, this.trustProxy, this.configService),
       1,
       false,
-      true,
+      false,
     );
     res.json(source);
   }

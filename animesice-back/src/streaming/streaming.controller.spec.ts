@@ -653,7 +653,7 @@ describe('StreamingController', () => {
         'https://api.animesice.com',
         1,
         false,
-        true,
+        false,
       );
       expect(res.status).not.toHaveBeenCalled();
       expect(res.json).toHaveBeenCalledWith(
