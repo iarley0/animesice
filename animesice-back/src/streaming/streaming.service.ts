@@ -12,6 +12,7 @@ import { ScrapeService } from '@/embed/scrape/scrape.service';
 import { isNoVideoUrl, youtubeEmbedUrl } from '@/embed/scrape/extract';
 import {
   probeMediaUrlDead,
+  probeMediaUrlOutcome,
   purgeExpiredLivenessCache,
   signedExpiryDead,
   shouldReextractMedia,
@@ -590,8 +591,9 @@ export class StreamingService implements OnModuleDestroy {
       rawVideoUrl &&
       /^https?:\/\//i.test(rawVideoUrl)
     ) {
-      const dead = await probeMediaUrlDead(rawVideoUrl, isCatalogUnpublished);
-      dbg(`[STREAM] probe videoUrl=${rawVideoUrl.slice(0, 80)} dead=${dead}`);
+      const outcome = await probeMediaUrlOutcome(rawVideoUrl, true);
+      const dead = outcome === 'dead';
+      dbg(`[STREAM] probe videoUrl=${rawVideoUrl.slice(0, 80)} outcome=${outcome}`);
       if (dead) {
         lastKnownDead = true;
         dbg(

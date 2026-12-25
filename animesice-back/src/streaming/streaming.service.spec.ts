@@ -908,7 +908,9 @@ describe('StreamingService.getSource', () => {
       playerTokens: [],
     });
     prisma.episode.update.mockResolvedValue({});
-    probeSpy.mockResolvedValueOnce(true);
+    jest
+      .spyOn(mediaProbe, 'probeMediaUrlOutcome')
+      .mockResolvedValueOnce('dead');
 
     const result = await svc.getSource(
       'anime-dead',
