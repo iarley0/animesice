@@ -207,9 +207,15 @@ export class EpisodeResolution {
         );
       }
 
-      const validSources = await this.pickValidSources(candidates, anime.id);
+      const { valid: validSources, sawInconclusive } =
+        await this.pickValidSourcesDetailed(candidates, anime.id);
       const valid = validSources[0];
       if (!valid) {
+        if (sawInconclusive) {
+          throw new Error(
+            `Repair: validação inconclusiva ${anime.slug}/${input.episodeNumber} (retry pendente)`,
+          );
+        }
         for (const c of candidates) {
           await this.health.recordFailure(c.sourceId, {
             kind: 'VALIDATION',
