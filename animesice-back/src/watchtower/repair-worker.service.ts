@@ -204,8 +204,8 @@ export class RepairWorker {
       },
       take: Math.max(0, cap - alreadyEnqueued),
       orderBy: [
-        { videoCheckedAt: { sort: 'asc', nulls: 'first' } },
         { repairQueuedAt: { sort: 'asc', nulls: 'first' } },
+        { videoCheckedAt: { sort: 'asc', nulls: 'first' } },
       ],
       select: {
         id: true,

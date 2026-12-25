@@ -273,8 +273,8 @@ describe('RepairWorker', () => {
       { videoCheckedAt: { lt: expect.any(Date) } },
     ]);
     expect(sampleQuery?.orderBy).toEqual([
-      { videoCheckedAt: { sort: 'asc', nulls: 'first' } },
       { repairQueuedAt: { sort: 'asc', nulls: 'first' } },
+      { videoCheckedAt: { sort: 'asc', nulls: 'first' } },
     ]);
     delete process.env.WT_REPAIR_DAILY_CAP;
   });
