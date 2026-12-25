@@ -105,9 +105,21 @@ function readRecentLastRoute(): string | null {
     const raw = localStorage.getItem(lastRouteKey);
     if (!raw) return null;
     const saved = JSON.parse(raw) as { path?: unknown; at?: unknown };
-    if (typeof saved.path !== "string" || typeof saved.at !== "number") return null;
-    if (Date.now() - saved.at > lastRouteMaxAgeMs) return null;
-    if (!saved.path.startsWith("/") || saved.path.startsWith("//") || saved.path === "/") return null;
+    const now = Date.now();
+    if (
+      typeof saved.path !== "string" ||
+      typeof saved.at !== "number" ||
+      !Number.isFinite(saved.at) ||
+      saved.at > now ||
+      now - saved.at > lastRouteMaxAgeMs
+    ) {
+      localStorage.removeItem(lastRouteKey);
+      return null;
+    }
+    if (!saved.path.startsWith("/") || saved.path.startsWith("//") || saved.path === "/") {
+      localStorage.removeItem(lastRouteKey);
+      return null;
+    }
     return saved.path;
   } catch {
     return null;
@@ -144,6 +156,7 @@ export function startNavigation<P extends Page>(
     if (url.pathname === "/" && mode === "push") {
       try {
         sessionStorage.setItem(explicitHomeKey, "1");
+        localStorage.removeItem(lastRouteKey);
       } catch {}
     }
     pending?.abort();

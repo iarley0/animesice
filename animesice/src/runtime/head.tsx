@@ -28,8 +28,16 @@ const monetagBootstrapScript = `(() => {
   const canInject = () => {
     if (window.__ANIMESICE_MONETAG_LOADED__) return false;
     try {
-      const last = Number(localStorage.getItem(cooldownKey) || "0");
-      if (last && Date.now() - last < cooldownMs) return false;
+      const raw = localStorage.getItem(cooldownKey);
+      if (raw !== null) {
+        const last = Number(raw);
+        const now = Date.now();
+        if (!Number.isFinite(last) || last <= 0 || last > now) {
+          localStorage.setItem(cooldownKey, String(now));
+          return false;
+        }
+        if (now - last < cooldownMs) return false;
+      }
     } catch {
       // Storage indisponível: usa guarda em memória acima como fallback.
     }
