@@ -183,6 +183,34 @@ export interface ProfileBackgroundOption {
   vipOnly?: boolean;
 }
 
+export interface AdminProfileBackground {
+  id: string;
+  key: string;
+  name: string;
+  imageUrl: string;
+  vipOnly: boolean;
+  enabled: boolean;
+  sort: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateProfileBackgroundInput {
+  key: string;
+  name: string;
+  imageUrl: string;
+  vipOnly?: boolean;
+  sort?: number;
+}
+
+export interface UpdateProfileBackgroundInput {
+  name?: string;
+  imageUrl?: string;
+  vipOnly?: boolean;
+  enabled?: boolean;
+  sort?: number;
+}
+
 export type VipOrderStatus = "PENDING" | "PAID" | "EXPIRED" | "CANCELLED" | "REVERSED";
 export type DiscordRoleSyncStatus = "UNLINKED" | "IDLE" | "PENDING" | "SYNCED" | "NOT_IN_GUILD" | "FAILED";
 export type AdblockMode = "off" | "soft" | "hard";
@@ -1864,6 +1892,31 @@ export const api = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+
+  // --- Admin: profile backgrounds ---
+  adminListProfileBackgrounds: () =>
+    request<AdminProfileBackground[]>(`/admin/profile-backgrounds`),
+  adminCreateProfileBackground: (body: CreateProfileBackgroundInput) =>
+    request<AdminProfileBackground>(`/admin/profile-backgrounds`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+  adminUpdateProfileBackground: (
+    id: string,
+    body: UpdateProfileBackgroundInput,
+  ) =>
+    request<AdminProfileBackground>(
+      `/admin/profile-backgrounds/${encodeURIComponent(id)}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(body),
+      },
+    ),
+  adminDeleteProfileBackground: (id: string) =>
+    request<{ deleted?: boolean; disabled?: boolean; message?: string }>(
+      `/admin/profile-backgrounds/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    ),
 
   adminListGachaCards: (
     page = 1,
