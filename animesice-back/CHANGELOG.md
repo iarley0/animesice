@@ -1,3 +1,10 @@
+## [1.89.1](https://github.com/iarley0/animesice/compare/back-v1.89.0...back-v1.89.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **backend:** restore local GACHA_FOILS to unblock image build ([2a614cd](https://github.com/iarley0/animesice/commit/2a614cd9ccc3905f378e8ffa149d32c2deec2d90))
+
 # [1.89.0](https://github.com/iarley0/animesice/compare/back-v1.88.0...back-v1.89.0) (2026-12-25)
 
 
