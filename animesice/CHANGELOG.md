@@ -1,3 +1,13 @@
+## [1.42.3](https://github.com/iarley0/animesice/compare/front-v1.42.2...front-v1.42.3) (2026-12-25)
+
+### Bug Fixes
+
+* **playback:** exclude failed source on null selectedSourceId, probe async=1, remove unused probe helper ([5c27790](https://github.com/iarley0/animesice/commit/5c277904023b5d2437d721e5febbfbb4c54545d0))
+* **player:** recover playback via alternate availableSource without refresh=1 ([991950d](https://github.com/iarley0/animesice/commit/991950deaad84194889cd3bc3eabe79d80caee67))
+* **player:** remove anonymous refresh=1 on manual retry and stop guessing availableSources[0] ([af639a8](https://github.com/iarley0/animesice/commit/af639a8731379783ef7c40edafef9eccc26f6c4d))
+* **pwa:** harden explicit home reset, last-route timestamps, and monetag cooldown ([0e1c725](https://github.com/iarley0/animesice/commit/0e1c725034aa41a695fae974c0f7044db5f41303))
+* **pwa:** harden mobile navigation, chunk recovery, and monetag cooldown ([a1df3d2](https://github.com/iarley0/animesice/commit/a1df3d2b86aa31735d1e18ae962eda13f0cba750))
+
 ## [1.42.2](https://github.com/iarley0/animesice/compare/front-v1.42.1...front-v1.42.2) (2026-12-25)
 
 ## [1.42.1](https://github.com/iarley0/animesice/compare/front-v1.42.0...front-v1.42.1) (2026-12-25)
