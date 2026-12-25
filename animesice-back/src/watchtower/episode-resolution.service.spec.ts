@@ -365,6 +365,29 @@ describe('EpisodeResolution', () => {
       expect(probeSpy).toHaveBeenCalledWith(currentUrl, true);
     });
 
+    it('pickValidSources força probe de rede e ignora candidata futura inválida', async () => {
+      const m = makeMocks();
+      const badUrl = 'https://rr1.googlevideo.com/videoplayback?expire=9999999999';
+      const goodUrl = 'https://cdn.test/good.mp4';
+      const probeSpy = jest
+        .spyOn(mediaProbe, 'probeMediaUrlDead')
+        .mockImplementation(async (url) => url === badUrl);
+
+      const valid = await m.resolution.pickValidSources(
+        [
+          { sourceId: 's1', videoUrl: badUrl, embedUrl: 'https://s1.test/ep1' },
+          { sourceId: 's2', videoUrl: goodUrl, embedUrl: 'https://s2.test/ep1' },
+        ],
+        'a1',
+        2,
+      );
+
+      expect(probeSpy).toHaveBeenCalledWith(badUrl, true);
+      expect(probeSpy).toHaveBeenCalledWith(goodUrl, true);
+      expect(valid).toHaveLength(1);
+      expect(valid[0].videoUrl).toBe(goodUrl);
+    });
+
     it('candidates prioriza episodeUrl explícito e descarta se retornar 404', async () => {
       const realUrl = 'https://meusanimes.blog/e/kaguya-sama-episodio-3/';
       global.fetch = jest.fn(async () => ({ status: 200 }) as any);
@@ -413,6 +436,11 @@ describe('EpisodeResolution', () => {
 
     it('pickValidSources retém fontes distintas com mídia viva e faz fallback p/ capa do anime', async () => {
       m.animeStore.set('anime-1', { coverImage: 'https://img.test/cover.jpg' });
+      global.fetch = jest.fn(async () => ({
+        status: 200,
+        headers: new Headers({ 'content-type': 'video/mp4' }),
+        body: { cancel: async () => undefined },
+      })) as any;
       const future = Math.floor(Date.now() / 1000) + 7200;
       const result = await m.resolution.pickValidSources(
         [

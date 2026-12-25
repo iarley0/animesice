@@ -123,15 +123,35 @@ function unixExpiry(url: URL): number | null {
   return Number.isSafeInteger(value) && value > 0 ? value : null;
 }
 
+export type MediaProbeOutcome = 'alive' | 'dead' | 'inconclusive';
+
+function isInvalidMediaPayload(headers: Headers): boolean {
+  const ct = (headers.get('content-type') ?? '').trim().toLowerCase();
+  if (ct.startsWith('text/html') || ct.startsWith('application/json')) {
+    return true;
+  }
+  const cl = headers.get('content-length')?.trim();
+  if (cl === '0') {
+    return true;
+  }
+  const cr = (headers.get('content-range') ?? '').trim();
+  if (/\/0$/.test(cr)) {
+    return true;
+  }
+  return false;
+}
+
 /** true = URL morta (precisa re-extração); false = viva ou inconclusivo. */
-async function performMediaUrlProbe(
+async function performMediaUrlOutcome(
   url: string,
   forceNetwork = false,
-): Promise<boolean> {
+): Promise<MediaProbeOutcome> {
   // Assinaturas temporárias podem ser decididas sem rede: true = vencida,
   // false = ainda válida. Só null (sem expiração conhecida) exige probe.
   const signedDead = signedExpiryDead(url);
-  if (!forceNetwork && signedDead !== null) return signedDead;
+  if (!forceNetwork && signedDead !== null) {
+    return signedDead ? 'dead' : 'alive';
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
@@ -171,22 +191,45 @@ async function performMediaUrlProbe(
           current = new URL(location, current).toString();
           continue;
         } catch {
-          return true;
+          return 'dead';
         }
       }
 
       await res.body?.cancel();
       await dispatcher.close();
-      return forceNetwork
-        ? res.status !== 200 && res.status !== 206
-        : shouldReextractMedia(res.status);
+      if (res.status === 200 || res.status === 206) {
+        return isInvalidMediaPayload(res.headers) ? 'dead' : 'alive';
+      }
+      if ([401, 403, 404, 410].includes(res.status)) {
+        return 'dead';
+      }
+      if (res.status === 429 || res.status >= 500) {
+        return 'inconclusive';
+      }
+      return forceNetwork ? 'dead' : 'alive';
     }
-    return true;
+    return 'dead';
   } catch {
-    return forceNetwork;
+    return 'inconclusive';
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function probeMediaUrlOutcome(
+  url: string,
+  forceNetwork = true,
+): Promise<MediaProbeOutcome> {
+  return performMediaUrlOutcome(url, forceNetwork);
+}
+
+async function performMediaUrlProbe(
+  url: string,
+  forceNetwork = false,
+): Promise<boolean> {
+  const outcome = await performMediaUrlOutcome(url, forceNetwork);
+  if (outcome === 'inconclusive') return forceNetwork;
+  return outcome === 'dead';
 }
 
 /**

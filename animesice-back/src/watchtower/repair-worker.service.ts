@@ -12,7 +12,7 @@
 import { Injectable, Optional } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
 import { episodeUrlIdentityConflict } from '@/common/episode-identity';
-import { probeMediaUrlDead, signedExpiryDead } from '@/common/media-probe';
+import { probeMediaUrlOutcome, signedExpiryDead } from '@/common/media-probe';
 import { EpisodeResolution } from './episode-resolution.service';
 import { JobsService } from './jobs.service';
 import { extractJobKey, JOB_TYPE, PRIORITY } from './watchtower.types';
@@ -222,10 +222,14 @@ export class RepairWorker {
       checkedIds.push(ep.id);
       if (!ep.videoUrl) continue;
       // Assinatura já vencida dispensa rede. Caso contrário (futura ou sem
-      // expiração determinística), força probe real para detectar revogação/403.
+      // expiração determinística), força probe real mas não trata erro
+      // transitório/inconclusivo (timeout/429/5xx) como morte definitiva.
       const signed = signedExpiryDead(ep.videoUrl);
-      const dead =
-        signed === true ? true : await probeMediaUrlDead(ep.videoUrl, true);
+      const outcome =
+        signed === true
+          ? 'dead'
+          : await probeMediaUrlOutcome(ep.videoUrl, true);
+      const dead = outcome === 'dead';
       if (dead) {
         deadIds.push(ep.id);
         sampleInputs.push({
