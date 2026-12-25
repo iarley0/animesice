@@ -69,6 +69,7 @@ export function purgeExpiredLivenessCache(now = Date.now()): number {
 export function clearLivenessCache(): void {
   livenessCache.clear();
   livenessInflight.clear();
+  outcomeInflight.clear();
 }
 
 /**
@@ -263,8 +264,10 @@ export function probeMediaUrlDead(
   const existing = livenessInflight.get(cacheKey);
   if (existing) return existing;
 
-  const probe = performMediaUrlProbe(url, forceNetwork)
-    .then((dead) => {
+  const probe = probeMediaUrlOutcome(url, forceNetwork)
+    .then((outcome) => {
+      const dead =
+        outcome === 'inconclusive' ? forceNetwork : outcome === 'dead';
       const entry = {
         dead,
         expiresAt: Date.now() + (dead ? 15_000 : LIVENESS_CACHE_TTL_MS),

@@ -315,7 +315,7 @@ describe('EpisodeResolution', () => {
         ],
         triedSources: ['topanimes'],
       });
-      jest.spyOn(mediaProbe, 'probeMediaUrlDead').mockResolvedValue(false);
+      jest.spyOn(mediaProbe, 'probeMediaUrlOutcome').mockResolvedValue('alive');
 
       await m.resolution.resolveAndPublish({
         animeId: 'a1',
@@ -370,8 +370,8 @@ describe('EpisodeResolution', () => {
       const badUrl = 'https://rr1.googlevideo.com/videoplayback?expire=9999999999';
       const goodUrl = 'https://cdn.test/good.mp4';
       const probeSpy = jest
-        .spyOn(mediaProbe, 'probeMediaUrlDead')
-        .mockImplementation(async (url) => url === badUrl);
+        .spyOn(mediaProbe, 'probeMediaUrlOutcome')
+        .mockImplementation(async (url) => (url === badUrl ? 'dead' : 'alive'));
 
       const valid = await m.resolution.pickValidSources(
         [
@@ -520,7 +520,7 @@ describe('EpisodeResolution', () => {
     });
 
     it('resolveAndPublish executa fluxo completo de extract e de repair', async () => {
-      jest.spyOn(mediaProbe, 'probeMediaUrlDead').mockResolvedValue(false);
+      jest.spyOn(mediaProbe, 'probeMediaUrlOutcome').mockResolvedValue('alive');
       global.fetch = jest.fn(async () => ({ status: 200 }) as any);
       m.animeStore.set('anime-1', {
         id: 'anime-1',
@@ -577,7 +577,7 @@ describe('EpisodeResolution', () => {
 
       global.fetch = jest.fn(async () => ({ status: 200 }) as any);
       m.scrapeResults.set('meusanimes', ['https://cdn.test/dead.mp4']);
-      jest.spyOn(mediaProbe, 'probeMediaUrlDead').mockResolvedValue(true);
+      jest.spyOn(mediaProbe, 'probeMediaUrlOutcome').mockResolvedValue('dead');
 
       await expect(
         m.resolution.resolveAndPublish({
@@ -603,7 +603,7 @@ describe('EpisodeResolution', () => {
         published: true,
       });
       global.fetch = jest.fn(async () => ({ status: 200 }) as any);
-      jest.spyOn(mediaProbe, 'probeMediaUrlDead').mockResolvedValue(false);
+      jest.spyOn(mediaProbe, 'probeMediaUrlOutcome').mockResolvedValue('alive');
       m.scrapeResults.set('meusanimes', ['https://cdn.test/v1.mp4']);
 
       // 1. Episódio ainda não existe -> delega para extract
@@ -673,7 +673,7 @@ describe('EpisodeResolution', () => {
       // 5. Repair falha quando validação rejeita todos os vídeos
       global.fetch = jest.fn(async () => ({ status: 200 }) as any);
       m.scrapeResults.set('meusanimes', ['https://cdn.test/dead-repair.mp4']);
-      jest.spyOn(mediaProbe, 'probeMediaUrlDead').mockResolvedValue(true);
+      jest.spyOn(mediaProbe, 'probeMediaUrlOutcome').mockResolvedValue('dead');
       await expect(
         m.resolution.resolveAndPublish({
           animeId: 'anime-1',
@@ -703,7 +703,7 @@ describe('EpisodeResolution', () => {
         m.resolution.markEpisodeBrokenIfAny('anime-1', 1, 1),
       ).resolves.toBeUndefined();
 
-      jest.spyOn(mediaProbe, 'probeMediaUrlDead').mockResolvedValue(false);
+      jest.spyOn(mediaProbe, 'probeMediaUrlOutcome').mockResolvedValue('alive');
       await expect(
         m.resolution.pickValid(
           [{ videoUrl: 'https://cdn.test/v.mp4', sourceId: 'meusanimes' }],

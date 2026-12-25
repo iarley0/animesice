@@ -64,6 +64,7 @@ export function hasEligibleRustSource(
 
 @Injectable()
 export class RepairWorker {
+  private inconclusiveCooldowns = new Map<string, number>();
   constructor(
     private readonly prisma: PrismaService,
     private readonly jobs: JobsService,
@@ -221,11 +222,23 @@ export class RepairWorker {
       1,
       Number(process.env.WT_SWEEP_PROBE_LIMIT) || 50,
     );
+    const nowMs = Date.now();
+    const cooldownMs = Math.max(
+      1_000,
+      Number(process.env.WT_INCONCLUSIVE_COOLDOWN_MS) || 5 * 60_000,
+    );
+    this.inconclusiveCooldowns ??= new Map<string, number>();
+    for (const [id, until] of this.inconclusiveCooldowns) {
+      if (until <= nowMs) this.inconclusiveCooldowns.delete(id);
+    }
     let networkProbes = 0;
     for (const ep of sample) {
       if (alreadyEnqueued + sampleInputs.length >= cap) break;
       if (!ep.videoUrl) {
         checkedIds.push(ep.id);
+        continue;
+      }
+      if ((this.inconclusiveCooldowns.get(ep.id) ?? 0) > nowMs) {
         continue;
       }
       // Assinatura já vencida dispensa rede. Caso contrário (futura ou sem
@@ -240,7 +253,10 @@ export class RepairWorker {
         networkProbes += 1;
         outcome = await probeMediaUrlOutcome(ep.videoUrl, true);
       }
-      if (outcome !== 'inconclusive') {
+      if (outcome === 'inconclusive') {
+        this.inconclusiveCooldowns.set(ep.id, nowMs + cooldownMs);
+      } else {
+        this.inconclusiveCooldowns.delete(ep.id);
         checkedIds.push(ep.id);
       }
       if (outcome === 'dead') {

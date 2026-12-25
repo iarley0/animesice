@@ -547,8 +547,8 @@ export class EpisodeResolution {
 
     for (const c of candidates) {
       if (!c.videoUrl || seenSources.has(c.sourceId)) continue;
-      const dead = await probeMediaUrlDead(c.videoUrl, true);
-      if (dead) continue;
+      const outcome = await probeMediaUrlOutcome(c.videoUrl, true);
+      if (outcome !== 'alive') continue;
       seenSources.add(c.sourceId);
       if (!c.thumbnailUrl) {
         if (animeCover === null) {
