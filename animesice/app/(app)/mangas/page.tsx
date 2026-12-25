@@ -7,7 +7,6 @@ import type {
 import { MangaCard } from "@/features/manga/MangaCard";
 import { ContinueReadingRail } from "@/features/manga/ContinueReadingRail";
 import { LatestChaptersSection } from "@/features/manga/LatestChaptersSection";
-import { ArchiveComicSection } from "@/features/manga/ArchiveComicSection";
 import { PageTitle } from "@/components/ui/PageTitle";
 import { Pagination } from "@/components/ui/Pagination";
 import { SearchField } from "@/components/ui/SearchField";
@@ -217,9 +216,6 @@ export default function MangasPage({
         </section>
       )}
       <Pagination page={page} totalPages={totalPages} hrefFor={hrefForPage} />
-      {(showLatestChapters || Boolean(filters.q && safePage === 1)) && (
-        <ArchiveComicSection query={filters.q} className="mt-8" />
-      )}
       <div className="mt-8">
         <ContinueReadingRail />
       </div>

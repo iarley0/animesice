@@ -9,34 +9,30 @@ import { MangaSeedService } from './manga-seed.service';
 import { MangaSyncController } from './manga-sync.controller';
 import { MangaSyncService } from './manga-sync.service';
 import { MangaAutoIngestService } from './auto-ingest/auto-ingest.service';
-import {
-  ArchiveComicController,
-  ArchiveComicAdminController,
-} from './archive-comic.controller';
-import { ArchiveComicService } from './archive-comic.service';
+import { MangaImportController } from './manga-import.controller';
+import { MangaImportService } from './manga-import.service';
 
 @Module({
   controllers: [
-    ArchiveComicController,
-    ArchiveComicAdminController,
     MangaController,
     MangaLibraryController,
     MangaAdminController,
     MangaSyncController,
+    MangaImportController,
   ],
   providers: [
     MangaService,
     MangaSeedService,
     MangaSyncService,
     MangaAutoIngestService,
-    ArchiveComicService,
+    MangaImportService,
   ],
   exports: [
     MangaService,
     MangaSeedService,
     MangaSyncService,
     MangaAutoIngestService,
-    ArchiveComicService,
+    MangaImportService,
   ],
 })
 export class MangaModule {}
