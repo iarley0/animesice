@@ -52,7 +52,7 @@ SELECT
   "identifier",
   "title",
   "synopsis",
-  'https://ia800807.us.archive.org/BookReader/BookReaderImages.php?zip=/14/items/ordem-paranormal-o-segredo-na-floresta-parte-1/Ordem-Paranormal-O-Segredo-Na-Floresta-Parte-1_jp2.zip&file=Ordem-Paranormal-O-Segredo-Na-Floresta-Parte-1_jp2/Ordem-Paranormal-O-Segredo-Na-Floresta-Parte-1_{{page}}.jp2&id=ordem-paranormal-o-segredo-na-floresta-parte-1&scale=1&rotate=0',
+  'https://ia800807.us.archive.org/BookReader/BookReaderImages.php?zip=/14/items/ordem-paranormal-o-segredo-na-floresta-parte-1/Ordem-Paranormal-O-Segredo-Na-Floresta-Parte-1_jp2.zip&file=Ordem-Paranormal-O-Segredo-Na-Floresta-Parte-1_jp2/Ordem-Paranormal-O-Segredo-Na-Floresta-Parte-1_0000.jp2&id=ordem-paranormal-o-segredo-na-floresta-parte-1&scale=1&rotate=0',
   "sourceLabel",
   'https://ia800807.us.archive.org/BookReader/BookReaderImages.php?zip=/14/items/ordem-paranormal-o-segredo-na-floresta-parte-1/Ordem-Paranormal-O-Segredo-Na-Floresta-Parte-1_jp2.zip&file=Ordem-Paranormal-O-Segredo-Na-Floresta-Parte-1_jp2/Ordem-Paranormal-O-Segredo-Na-Floresta-Parte-1_{{page}}.jp2&id=ordem-paranormal-o-segredo-na-floresta-parte-1&scale=1&rotate=0',
   0,

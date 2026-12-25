@@ -96,7 +96,9 @@ export function MangaImportAdminSection() {
     setMessage("");
     try {
       const payload = {
-        ...(current ? {} : { slug: form.slug.trim() }),
+        ...(current
+          ? {}
+          : { slug: form.slug.trim(), language: form.language.trim() }),
         title: form.title.trim(),
         synopsis: form.synopsis.trim(),
         coverUrl: form.coverUrl.trim() || null,
@@ -107,7 +109,6 @@ export function MangaImportAdminSection() {
         zeroPad: Number(form.zeroPad),
         pagesPerChapter: Number(form.pagesPerChapter),
         chapterTitle: form.chapterTitle.trim(),
-        language: form.language.trim(),
       };
       const saved = await request<ImportSource>(
         `/admin/mangas/imports${current ? `/${encodeURIComponent(current.id)}` : ""}`,
@@ -336,7 +337,7 @@ export function MangaImportAdminSection() {
                 required={!["coverUrl", "sourceLabel"].includes(key)}
                 className={input}
                 value={form[key]}
-                disabled={key === "slug" && !!current}
+                disabled={(key === "slug" || key === "language") && !!current}
                 onChange={(e) =>
                   setForm((old) => ({ ...old, [key]: e.target.value }))
                 }
