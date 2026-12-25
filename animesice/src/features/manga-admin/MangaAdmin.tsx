@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { request } from "@/lib/api";
+import { ArchiveComicAdminSection } from "./ArchiveComicAdminSection";
 
 type Chapter = {
   id: string;
@@ -659,6 +660,7 @@ export default function MangaAdmin() {
         )}
         {message && <p className="p-3 text-body-sm text-ice">{message}</p>}
       </div>
+      <ArchiveComicAdminSection />
     </div>
   );
 }

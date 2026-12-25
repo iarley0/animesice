@@ -1,40 +1,26 @@
+import { request } from "@/lib/api";
+
 export type ArchiveComic = {
+  id: string;
   identifier: string;
   title: string;
   subtitle: string;
   synopsis: string;
   sourceLabel: string;
+  enabled: boolean;
+  sort: number;
   detailsUrl: string;
   embedUrl: string;
 };
 
-export const ARCHIVE_COMICS: readonly ArchiveComic[] = [
-  {
-    identifier: "ordem-paranormal-o-segredo-na-floresta-parte-1",
-    title: "Ordem Paranormal: O Segredo na Floresta — Parte 1",
-    subtitle: "HQ externa via Internet Archive",
-    synopsis:
-      "Leitura integrada pelo visualizador oficial do Internet Archive, sem cópia ou hospedagem local do material.",
-    sourceLabel: "Internet Archive",
-    detailsUrl:
-      "https://archive.org/details/ordem-paranormal-o-segredo-na-floresta-parte-1/page/n1/mode/2up",
-    embedUrl:
-      "https://archive.org/embed/ordem-paranormal-o-segredo-na-floresta-parte-1#page/n1/mode/2up",
-  },
-];
-
-export function findArchiveComic(
-  identifier: string,
-): ArchiveComic | undefined {
-  return ARCHIVE_COMICS.find((comic) => comic.identifier === identifier);
+export function fetchArchiveComics(query?: string): Promise<ArchiveComic[]> {
+  const q = query?.trim();
+  const suffix = q ? `?q=${encodeURIComponent(q)}` : "";
+  return request<ArchiveComic[]>(`/mangas/archive${suffix}`);
 }
 
-export function filterArchiveComics(query?: string): readonly ArchiveComic[] {
-  const normalized = query?.trim().toLowerCase();
-  if (!normalized) return ARCHIVE_COMICS;
-  return ARCHIVE_COMICS.filter((comic) =>
-    `${comic.title} ${comic.subtitle} ${comic.sourceLabel} ${comic.identifier}`
-      .toLowerCase()
-      .includes(normalized),
+export function fetchArchiveComic(identifier: string): Promise<ArchiveComic> {
+  return request<ArchiveComic>(
+    `/mangas/archive/${encodeURIComponent(identifier)}`,
   );
 }

@@ -1,5 +1,11 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "@/runtime/link";
-import { findArchiveComic } from "@/features/manga/archive-org";
+import {
+  fetchArchiveComic,
+  type ArchiveComic,
+} from "@/features/manga/archive-org";
 import { PageTitle } from "@/components/ui/PageTitle";
 import { EmptyState } from "@/components/ui/EmptyState";
 
@@ -8,7 +14,40 @@ export default function ArchiveMangaReaderPage({
 }: {
   params: { identifier: string };
 }) {
-  const comic = findArchiveComic(params.identifier);
+  const [comic, setComic] = useState<ArchiveComic | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetchArchiveComic(params.identifier)
+      .then((item) => {
+        if (active) setComic(item);
+      })
+      .catch(() => {
+        if (active) setComic(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [params.identifier]);
+
+  if (loading) {
+    return (
+      <div className="mx-auto max-w-shelf px-4 py-8">
+        <nav aria-label="Breadcrumb" className="mb-5 text-caption text-mist">
+          <Link href="/inicio">Início</Link> /{" "}
+          <Link href="/mangas">Mangás</Link> / Leitura externa
+        </nav>
+        <p className="font-sans text-body-sm text-mist">
+          Carregando leitor oficial...
+        </p>
+      </div>
+    );
+  }
 
   if (!comic) {
     return (

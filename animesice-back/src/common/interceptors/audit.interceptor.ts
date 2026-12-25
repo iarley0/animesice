@@ -41,7 +41,11 @@ export class AuditInterceptor implements NestInterceptor {
 
     const { action, resourceType } = auditMetadata;
     const resourceId =
-      typeof req.params?.id === 'string' ? req.params.id : undefined;
+      typeof req.params?.id === 'string'
+        ? req.params.id
+        : typeof req.params?.identifier === 'string'
+          ? req.params.identifier
+          : undefined;
     let dataAccessed = 0;
 
     return next.handle().pipe(
