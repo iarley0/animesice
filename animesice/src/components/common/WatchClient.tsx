@@ -211,10 +211,7 @@ export function WatchClient({
     (currentTime: number) => {
       if (recoveryAttempts.current >= 1 || loadingSource) return;
       const failedSourceId =
-        selectedSourceId ??
-        source?.selectedSourceId ??
-        availableSources[0]?.id ??
-        null;
+        selectedSourceId ?? source?.selectedSourceId ?? null;
       const fallback = failedSourceId
         ? availableSources.find((s) => s.id !== failedSourceId)
         : undefined;
@@ -366,7 +363,7 @@ export function WatchClient({
             <button
               type="button"
               className="rounded-md border border-ice/40 px-4 py-2 font-mono text-caption text-ice transition-colors hover:bg-ice/10"
-              onClick={() => void loadSourceAsync(true, selectedSourceId)}
+              onClick={() => void loadSourceAsync(false, selectedSourceId)}
             >
               Tentar novamente
             </button>
