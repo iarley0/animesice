@@ -1,3 +1,5 @@
+## [1.42.2](https://github.com/iarley0/animesice/compare/front-v1.42.1...front-v1.42.2) (2026-12-25)
+
 ## [1.42.1](https://github.com/iarley0/animesice/compare/front-v1.42.0...front-v1.42.1) (2026-12-25)
 
 # [1.42.0](https://github.com/iarley0/animesice/compare/front-v1.41.0...front-v1.42.0) (2026-12-25)
