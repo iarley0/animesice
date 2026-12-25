@@ -153,7 +153,11 @@ export const OPTIONAL_SOURCE_IDS = [
 ] as const;
 
 /** Fontes mantidas apenas para reconhecimento histórico (nunca selecionadas automaticamente). */
-export const RETIRED_SOURCE_IDS = new Set<string>(['topanimes', 'animy']);
+export const RETIRED_SOURCE_IDS = new Set<string>([
+  'topanimes',
+  'animy',
+  'neotoons',
+]);
 
 /** Política comum de seleção ativa para Watchtower e ScrapeService. */
 export function getActiveSourceIds(): string[] {

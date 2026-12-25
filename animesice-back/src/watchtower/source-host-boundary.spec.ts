@@ -45,7 +45,6 @@ describe('sourceIdFromEpisodeUrl hostname boundaries', () => {
         'meusanimes',
         'animesonline',
         'animesorion',
-        'neotoons',
         'animesbrasil',
       ]);
 
@@ -55,7 +54,6 @@ describe('sourceIdFromEpisodeUrl hostname boundaries', () => {
         'animesonline',
         'animesdigital',
         'animesorion',
-        'neotoons',
         'animesbrasil',
       ]);
     } finally {

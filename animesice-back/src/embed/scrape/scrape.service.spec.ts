@@ -1615,8 +1615,8 @@ describe('ScrapeService (cobertura de recuperação)', () => {
       return { svc, top, orion, health };
     }
 
-    it('scrapeEpisodeFromRankedSources resolve via topanimes quando ranqueada em primeiro', async () => {
-      const { svc, top } = buildWithNewSources();
+    it('scrapeEpisodeFromRankedSources ignora topanimes aposentado e resolve via animesorion', async () => {
+      const { svc, top, orion } = buildWithNewSources();
       jest.spyOn(svc, 'scrapeEpisodeVideo').mockResolvedValue({
         videos: ['https://cdn.test/top.m3u8'],
         iframes: [],
@@ -1631,7 +1631,8 @@ describe('ScrapeService (cobertura de recuperação)', () => {
         pageUrl: 'https://animesorion.cc/x/',
         playerTokens: undefined,
       });
-      expect(top.resolveEpisodeUrls).toHaveBeenCalledWith(
+      expect(top.resolveEpisodeUrls).not.toHaveBeenCalled();
+      expect(orion.resolveEpisodeUrls).toHaveBeenCalledWith(
         expect.objectContaining({
           animeSlug: 'foo',
           episodeNumber: 1,
