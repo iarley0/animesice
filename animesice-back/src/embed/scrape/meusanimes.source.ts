@@ -70,7 +70,9 @@ export class MeusanimesScrapeSource implements ScrapeSource {
     /location\.href='(iframe\.php\?[abc]=\d+\/\d+\/\d+\/?)'/gi;
 
   supports(url: string): boolean {
-    return /meusanimes\.blog|meusdoramas\.club/i.test(url);
+    return /^https?:\/\/(?:[^/?#]+\.)?(?:meusanimes\.blog|meusdoramas\.club)(?:[/?#]|$)/i.test(
+      url,
+    );
   }
 
   slugVariants(animeSlug: string): string[] {

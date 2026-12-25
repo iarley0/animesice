@@ -45,6 +45,8 @@ describe('sourceIdFromEpisodeUrl hostname boundaries', () => {
         'meusanimes',
         'animesonline',
         'animesorion',
+        'neotoons',
+        'animesbrasil',
       ]);
 
       process.env.ANIMESDIGITAL_ENABLED = 'true';
@@ -53,6 +55,8 @@ describe('sourceIdFromEpisodeUrl hostname boundaries', () => {
         'animesonline',
         'animesdigital',
         'animesorion',
+        'neotoons',
+        'animesbrasil',
       ]);
     } finally {
       if (prev === undefined) {

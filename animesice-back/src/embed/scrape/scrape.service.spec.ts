@@ -1627,8 +1627,9 @@ describe('ScrapeService (cobertura de recuperação)', () => {
         svc.scrapeEpisodeFromRankedSources('foo', 1),
       ).resolves.toEqual({
         videoUrl: 'https://cdn.test/top.m3u8',
-        sourceId: 'topanimes',
-        pageUrl: 'https://topanimes.net/x/',
+        sourceId: 'animesorion',
+        pageUrl: 'https://animesorion.cc/x/',
+        playerTokens: undefined,
       });
       expect(top.resolveEpisodeUrls).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1697,7 +1698,8 @@ describe('ScrapeService (cobertura de recuperação)', () => {
       expect(resolved).toEqual({
         videoUrl: 'https://cdn.test/alive.mp4',
         sourceId: 'animesorion',
-        pageUrl: 'https://animesorion.cc/x/',
+        pageUrl: 'https://animexhd.xyz/y/',
+        playerTokens: undefined,
       });
     });
   });
@@ -1952,5 +1954,18 @@ describe('ScrapeService (cobertura de recuperação)', () => {
         process.env.ANIMESDIGITAL_ENABLED = prev;
       }
     }
+  });
+
+  it('scrapeEpisodeVideo rejeita URLs históricas retiradas (topanimes/animy) sem cair em meusanimes', async () => {
+    const { svc, af } = build();
+    await expect(
+      svc.scrapeEpisodeVideo(
+        'https://topanimes.net/episodio/naruto-episodio-1/',
+      ),
+    ).rejects.toThrow(/desativada/i);
+    await expect(
+      svc.scrapeEpisodeVideo('https://animy.net/anime/naruto/episodio/1/'),
+    ).rejects.toThrow(/desativada/i);
+    expect(af.extractHttp).not.toHaveBeenCalled();
   });
 });

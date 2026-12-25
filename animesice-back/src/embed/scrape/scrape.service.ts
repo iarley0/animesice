@@ -40,6 +40,7 @@ import {
 import { MetricsService } from '@/metrics/metrics.service';
 import {
   OPTIONAL_SOURCE_IDS,
+  RETIRED_SOURCE_IDS,
   SOURCE_IDS,
   getActiveSourceIds,
 } from '@/watchtower/watchtower.types';
@@ -759,6 +760,12 @@ export class ScrapeService implements OnModuleInit {
     }
     if (/^https?:\/\/(?:[^/?#]+\.)?animefire\.io(?:[/?#]|$)/i.test(url)) {
       throw new ServiceUnavailableException('AnimeFire não tem scraper ativo.');
+    }
+    const detected = this.detectSourceId(url);
+    if (detected && RETIRED_SOURCE_IDS.has(detected)) {
+      throw new ServiceUnavailableException(
+        `A fonte ${detected} está desativada.`,
+      );
     }
     const fallback = ordered[0];
     if (fallback) return fallback;
