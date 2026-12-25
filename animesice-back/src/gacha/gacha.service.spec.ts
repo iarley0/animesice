@@ -3371,7 +3371,7 @@ describe('GachaService', () => {
       );
     });
 
-    it('equipa capa personalizada comprada sem depender do prefixo da chave', async () => {
+    it('mantém capa sazonal exclusiva visível e equipável após desbloqueio', async () => {
       const key = 'mark-of-sacrifice';
       mockPrisma.user.findUnique.mockResolvedValue({
         crystalBalance: 1000,
@@ -3379,12 +3379,25 @@ describe('GachaService', () => {
         gachaCardBack: null,
       });
       mockPrisma.gachaCardBack.findMany.mockResolvedValue([
-        { key, name: 'Mark of sacrifice', type: 'BACK', price: 500 },
+        {
+          key,
+          name: 'Mark of sacrifice',
+          type: 'BACK',
+          price: 0,
+          isSeasonalExclusive: true,
+        },
       ]);
       mockPrisma.gachaCardBack.findFirst.mockResolvedValue({ type: 'BACK' });
       mockPrisma.user.update.mockResolvedValue({ gachaCardBack: key });
       const shop = await service.shop('u1');
+      expect(mockPrisma.gachaCardBack.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { status: 'PUBLISHED' },
+          select: expect.objectContaining({ isSeasonalExclusive: true }),
+        }),
+      );
       expect(shop.cosmetics[0]?.owned).toBe(true);
+      expect(shop.cosmetics[0]?.seasonalExclusive).toBe(true);
       await expect(service.setCardBack('u1', key)).resolves.toEqual({
         gachaCardBack: key,
       });
@@ -3511,6 +3524,15 @@ describe('GachaService', () => {
       await expect(
         service.buyCosmetic('u1', 'NAO_EXISTE'),
       ).rejects.toBeInstanceOf(BadRequestException);
+      expect(mockPrisma.gachaCardBack.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            key: 'NAO_EXISTE',
+            status: 'PUBLISHED',
+            isSeasonalExclusive: false,
+          },
+        }),
+      );
 
       mockPrisma.gachaCardBack.findFirst.mockResolvedValue({
         key: 'FRAME_AURORA',

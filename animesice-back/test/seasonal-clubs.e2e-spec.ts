@@ -62,6 +62,37 @@ describe('Seasonal events & anime clubs (e2e)', () => {
     await prisma.user.deleteMany({ where: { id: userId } });
   });
 
+  it('registers seasonal exclusive card backs and assigns one per station', async () => {
+    const keys = [
+      'BACK_TORII_SOLAR',
+      'BACK_TORII_EMBER',
+      'BACK_TORII_FROST',
+      'BACK_TORII_BLOOM',
+    ];
+    const rewards = await prisma.gachaCardBack.findMany({
+      where: {
+        key: { in: keys },
+        status: 'PUBLISHED',
+        isSeasonalExclusive: true,
+      },
+      select: { key: true, type: true },
+    });
+    expect(rewards).toHaveLength(4);
+    expect(rewards.every((reward) => reward.type === 'BACK')).toBe(true);
+    const config = await prisma.gachaConfig.findUnique({
+      where: { key: configKey },
+      select: { value: true },
+    });
+    expect(config?.value).toMatchObject({
+      seasons: {
+        verao: { rewardCosmeticKeys: ['BACK_TORII_SOLAR'] },
+        outono: { rewardCosmeticKeys: ['BACK_TORII_EMBER'] },
+        inverno: { rewardCosmeticKeys: ['BACK_TORII_FROST'] },
+        primavera: { rewardCosmeticKeys: ['BACK_TORII_BLOOM'] },
+      },
+    });
+  });
+
   it('accepts one vote per category and unlocks configured cosmetics', async () => {
     const seasons: Record<string, unknown> = Object.fromEntries(
       ['verao', 'outono', 'inverno', 'primavera'].map((key) => [

@@ -49,6 +49,7 @@ test.beforeEach(async ({ page }) => {
         cosmetics: [
           cosmetic,
           { ...cosmetic, key: "BACK_FRAME", type: "FRAME", label: "Moldura" },
+          { ...cosmetic, key: "BACK_TORII_SOLAR", label: "Torii Solar", price: 0, owned: false, seasonalExclusive: true },
         ],
       },
     }),
@@ -116,6 +117,14 @@ test("capa personalizada possuída pode ser equipada na loja", async ({
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+});
+
+test("capa sazonal exclusiva aponta para o evento e não oferece compra", async ({ page }) => {
+  await page.goto("/gacha/loja");
+  const item = page.getByRole("listitem").filter({ hasText: "Torii Solar" });
+  await expect(item.getByText("EVENTO", { exact: true })).toBeVisible();
+  await expect(item.getByRole("link", { name: "Desbloqueie no evento sazonal" })).toHaveAttribute("href", "/evento");
+  await expect(item.getByRole("button", { name: "Comprar cosmético" })).toHaveCount(0);
 });
 
 test("capa personalizada aparece no seletor da carta", async ({ page }) => {

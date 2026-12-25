@@ -1587,6 +1587,7 @@ model GachaCardBack {
   rarity      String              @default("COMMON")
   version     Int                 @default(1)
   status      GachaCosmeticStatus @default(DRAFT)
+  isSeasonalExclusive Boolean @default(false)
   createdById String?
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
