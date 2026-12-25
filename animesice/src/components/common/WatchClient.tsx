@@ -210,7 +210,14 @@ export function WatchClient({
   const recoverPlayback = useCallback(
     (currentTime: number) => {
       if (recoveryAttempts.current >= 1 || loadingSource) return;
-      const fallback = availableSources.find((s) => s.id !== selectedSourceId);
+      const failedSourceId =
+        selectedSourceId ??
+        source?.selectedSourceId ??
+        availableSources[0]?.id ??
+        null;
+      const fallback = failedSourceId
+        ? availableSources.find((s) => s.id !== failedSourceId)
+        : undefined;
       if (!fallback) {
         setSourceError("Não foi possível reproduzir este episódio no momento.");
         return;
@@ -220,7 +227,7 @@ export function WatchClient({
       setSelectedSourceId(fallback.id);
       void loadSourceAsync(false, fallback.id);
     },
-    [availableSources, loadSourceAsync, loadingSource, selectedSourceId],
+    [availableSources, loadSourceAsync, loadingSource, selectedSourceId, source],
   );
 
   useEffect(() => {

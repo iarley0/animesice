@@ -236,15 +236,6 @@ export function probeMediaUrlOutcome(
   return probe;
 }
 
-async function performMediaUrlProbe(
-  url: string,
-  forceNetwork = false,
-): Promise<boolean> {
-  const outcome = await performMediaUrlOutcome(url, forceNetwork);
-  if (outcome === 'inconclusive') return forceNetwork;
-  return outcome === 'dead';
-}
-
 /**
  * Probe com cache curto e single-flight por URL. Resoluções que compartilham a
  * mesma URL reutilizam tanto o resultado recente quanto um probe em andamento.
@@ -266,6 +257,9 @@ export function probeMediaUrlDead(
 
   const probe = probeMediaUrlOutcome(url, forceNetwork)
     .then((outcome) => {
+      if (outcome === 'inconclusive' && forceNetwork) {
+        return true;
+      }
       const dead =
         outcome === 'inconclusive' ? forceNetwork : outcome === 'dead';
       const entry = {
