@@ -296,13 +296,15 @@ test.describe("Homepage & Shelf Navigation", () => {
     }
   });
 
-  test("landing keeps header navigation and search controls visible", async ({ page }) => {
+  test("landing keeps header navigation and search controls visible", async ({ page, isMobile }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.goto("/", { waitUntil: "domcontentloaded" });
     const header = page.locator("header");
-    await expect(header.getByRole("link", { name: "Catálogo" })).toBeVisible();
-    await expect(header.getByRole("link", { name: "Lançamentos" })).toBeVisible();
-    await expect(header.getByRole("link", { name: "Calendário" })).toBeVisible();
+    for (const name of ["Catálogo", "Lançamentos", "Calendário"]) {
+      const link = header.getByRole("link", { name });
+      if (isMobile) await expect(link).toBeHidden();
+      else await expect(link).toBeVisible();
+    }
     await expect(header.getByRole("link", { name: "Entrar" })).toBeVisible();
     await expect(page.locator('form[role="search"]')).toBeVisible();
   });
