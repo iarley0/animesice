@@ -1,0 +1,95 @@
+# Dependencies
+node_modules
+.pnp/
+.cargo/
+
+# Next.js build artifacts
+.next/
+out/
+dist/
+
+# Production builds of create-react-app and Remix
+build/
+
+# Miscellaneous
+.DS_Store
+.env*
+!.env.local.example
+
+# IDE / Editor
+.idea/
+/.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+
+# GraalVM / Java
+.target/
+.graalvm/
+target
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+
+# TypeScript build info
+tsconfig.tsbuildinfo
+
+# Runtime
+/media
+
+# Prisma
+prisma/.env
+
+# Docker
+docker-compose.override.yml
+
+# Agent tooling
+graphify-out/
+.agents/
+
+# Bun
+bun.lockb
+
+# Large files / media
+*.mov
+*.mp4
+*.webm
+*.avi
+*.mkv
+
+# Intermediate directories (empty)
+*.frame/
+_grids/
+
+# Vercel
+/.vercel
+
+# Grill / Jev
+/.grill/
+/.jev/
+
+# Opencode skill artifacts
+/.opencode/
+/.morph/
+/.impeccable/
+
+# Skills lockfile
+skills-lock.json
+
+# Next.js caching
+*.cache/
+/.next/cache/
+
+# tailwindcss JIT
+/tailwind/
+
+# Remotion
+remotion/.cache/
+
+# Gacha-specific
+_raw/
+media/
