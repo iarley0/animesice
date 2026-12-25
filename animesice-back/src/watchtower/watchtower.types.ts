@@ -147,6 +147,7 @@ export const OPTIONAL_SOURCE_IDS = [
   'animesdigital',
   'topanimes',
   'animesorion',
+  'animy',
 ] as const;
 
 export function extractJobKey(
@@ -167,6 +168,7 @@ export function sourceIdFromEpisodeUrl(episodeUrl: string): string | null {
   if (/animesdigital\.org/i.test(lower)) return 'animesdigital';
   if (/topanimes\.net/i.test(lower)) return 'topanimes';
   if (/animesorion\.cc|animexhd\.xyz/i.test(lower)) return 'animesorion';
+  if (/animy\.net/i.test(lower)) return 'animy';
   return null;
 }
 
@@ -234,6 +236,10 @@ const SOURCE_URL_TEMPLATES: Record<
     `https://animesorion.cc/episodios/${slug}-${season}x${ep}/`,
   animexhd: (slug, ep, season) =>
     `https://animexhd.xyz/episodios/${slug}-${season}x${ep}/`,
+  animy: (slug, ep, season) =>
+    season > 1
+      ? `https://animy.net/anime/${slug}/temporada-${season}/episodio/${ep}/`
+      : `https://animy.net/anime/${slug}/episodio/${ep}/`,
 };
 
 /** Helper: backoff p/ próxima tentativa. */

@@ -21,6 +21,7 @@ import { MeusanimesScrapeSource } from './meusanimes.source';
 import { AnimesonlineScrapeSource } from './animesonline.source';
 import { TopanimesScrapeSource } from './topanimes.source';
 import { AnimesorionScrapeSource } from './animesorion.source';
+import { AnimyScrapeSource } from './animy.source';
 import { AnimesdigitalScrapeSource } from './animesdigital.source';
 import { youtubeEmbedUrl } from './extract';
 import {
@@ -173,6 +174,7 @@ export class ScrapeService implements OnModuleInit {
     @Optional() private readonly animesdigital?: AnimesdigitalScrapeSource,
     @Optional() private readonly topanimes?: TopanimesScrapeSource,
     @Optional() private readonly animesorion?: AnimesorionScrapeSource,
+    @Optional() private readonly animy?: AnimyScrapeSource,
   ) {
     this.sources = [
       meusanimes,
@@ -180,6 +182,7 @@ export class ScrapeService implements OnModuleInit {
       ...(animesdigital ? [animesdigital] : []),
       ...(topanimes ? [topanimes] : []),
       ...(animesorion ? [animesorion] : []),
+      ...(animy ? [animy] : []),
     ];
     const ttl = Number(process.env.SCRAPE_CACHE_TTL_MS ?? 10 * 60_000);
     const stale = Number(process.env.SCRAPE_CACHE_STALE_MS ?? 60 * 60_000);
@@ -782,6 +785,7 @@ export class ScrapeService implements OnModuleInit {
     if (/animesdigital\.org/i.test(lower)) return 'animesdigital';
     if (/topanimes\.net/i.test(lower)) return 'topanimes';
     if (/animesorion\.cc|animexhd\.xyz/i.test(lower)) return 'animesorion';
+    if (/animy\.net/i.test(lower)) return 'animy';
     if (/animefire\.io/i.test(lower)) return 'animefire';
     return null;
   }
