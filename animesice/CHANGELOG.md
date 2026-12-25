@@ -1,3 +1,9 @@
+## [1.42.4](https://github.com/iarley0/animesice/compare/front-v1.42.3...front-v1.42.4) (2026-12-25)
+
+### Bug Fixes
+
+* **manga:** omit language on import patch and resolve migration coverUrl ([af73442](https://github.com/iarley0/animesice/commit/af7344257cbf46b222e7b8182615d5a1ee756d23))
+
 ## [1.42.3](https://github.com/iarley0/animesice/compare/front-v1.42.2...front-v1.42.3) (2026-12-25)
 
 ### Bug Fixes

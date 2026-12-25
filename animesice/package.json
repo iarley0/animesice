@@ -1,6 +1,6 @@
 {
   "name": "animesice",
-  "version": "1.42.3",
+  "version": "1.42.4",
   "private": true,
   "packageManager": "bun@1.4.5",
   "scripts": {
