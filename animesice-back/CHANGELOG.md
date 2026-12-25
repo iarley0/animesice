@@ -1,3 +1,15 @@
+# [1.91.0](https://github.com/iarley0/animesice/compare/back-v1.90.2...back-v1.91.0) (2026-12-25)
+
+
+### Bug Fixes
+
+* **admin:** validate sort/url, sync disabled edit state, add unit tests ([c720048](https://github.com/iarley0/animesice/commit/c7200488c50a98bc3691889f645ca726620c705f))
+
+
+### Features
+
+* **admin:** add profile backgrounds CRUD page and navigation ([e1201fc](https://github.com/iarley0/animesice/commit/e1201fc873d3e68a7a13cd6235f462acdbb55bdd))
+
 ## [1.90.2](https://github.com/iarley0/animesice/compare/back-v1.90.1...back-v1.90.2) (2026-12-25)
 
 
