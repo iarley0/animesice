@@ -99,6 +99,7 @@ test("monetag bootstrap script enforces adfree, cooldown, malformed storage guar
     const sessionStorageMap = new Map();
     const docListeners = new Map();
     const timeoutDelays = [];
+    const deferredTimeouts = [];
     const clearedTimers = new Set();
     const fetchedUrls = [];
     const abortSignals = [];
@@ -116,6 +117,8 @@ test("monetag bootstrap script enforces adfree, cooldown, malformed storage guar
         // Do not fire the 1500ms fetch AbortController timeout synchronously before fetch runs.
         if (ms !== 1500) {
           fn();
+        } else {
+          deferredTimeouts.push(fn);
         }
         return id;
       },
@@ -169,7 +172,7 @@ test("monetag bootstrap script enforces adfree, cooldown, malformed storage guar
     const emitDoc = (type, event = {}) => {
       for (const fn of [...(docListeners.get(type) ?? [])]) fn(event);
     };
-    return { appended, storageMap, sessionStorageMap, win, doc, emitDoc, timeoutDelays, fetchedUrls, abortSignals, clearedTimers };
+    return { appended, storageMap, sessionStorageMap, win, doc, emitDoc, timeoutDelays, deferredTimeouts, fetchedUrls, abortSignals, clearedTimers };
   };
 
   const flushMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -198,6 +201,14 @@ test("monetag bootstrap script enforces adfree, cooldown, malformed storage guar
   const savedSs = ssFallback.sessionStorageMap.get("animesice:monetag-last-injected");
   assert.ok(Number(savedSs) > 0);
   assert.equal(runBootstrap({ throwLocalStorage: true, sessionStored: savedSs }).appended.length, 0);
+  // Active cooldown in sessionStorage suppresses injection even if localStorage has an expired entry.
+  assert.equal(
+    runBootstrap({
+      stored: String(Date.now() - 125 * 1000),
+      sessionStored: String(Date.now() - 30 * 1000),
+    }).appended.length,
+    0,
+  );
   // Both storages failing still injects once safely via in-memory guard.
   assert.equal(runBootstrap({ throwLocalStorage: true, throwSessionStorage: true }).appended.length, 1);
   // Hidden tab defers injection until visibilitychange becomes visible.
@@ -262,4 +273,22 @@ test("monetag bootstrap script enforces adfree, cooldown, malformed storage guar
   await flushMicrotasks();
   assert.equal(fetchError.appended.length, 1);
   assert.equal(fetchError.appended[0].dataset.zone, "12367722");
+
+  // 1500ms AbortController timeout aborts a hanging fetch and falls back to defaults.
+  let fetchAborted = false;
+  const timedOutFetch = runBootstrap({
+    fetchImpl: (_url, opts) =>
+      new Promise((_resolve, reject) => {
+        opts?.signal?.addEventListener("abort", () => {
+          fetchAborted = true;
+          reject(new Error("aborted"));
+        });
+      }),
+  });
+  assert.equal(timedOutFetch.deferredTimeouts.length, 1);
+  timedOutFetch.deferredTimeouts[0]();
+  await flushMicrotasks();
+  assert.equal(fetchAborted, true);
+  assert.equal(timedOutFetch.appended.length, 1);
+  assert.equal(timedOutFetch.appended[0].dataset.zone, "12367722");
 });

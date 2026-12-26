@@ -16,18 +16,20 @@ export default function AdminConfigPage() {
   const [cooldownInput, setCooldownInput] = useState("120");
   const [delayInput, setDelayInput] = useState("1200");
 
+  const hydrateSettings = (data: SiteSettings): SiteSettings => ({
+    ...data,
+    monetagZone: data.monetagZone ?? "12367722",
+    monetagCooldownSeconds: data.monetagCooldownSeconds ?? 120,
+    monetagDelayMs: data.monetagDelayMs ?? 1200,
+    monetagEnabledInStandalone: data.monetagEnabledInStandalone ?? true,
+  });
+
   useEffect(() => {
     if (!isPrivileged(user)) return;
     api
       .adminGetSiteSettings()
       .then((data) => {
-        const hydrated = {
-          ...data,
-          monetagZone: data.monetagZone ?? "12367722",
-          monetagCooldownSeconds: data.monetagCooldownSeconds ?? 120,
-          monetagDelayMs: data.monetagDelayMs ?? 1200,
-          monetagEnabledInStandalone: data.monetagEnabledInStandalone ?? true,
-        };
+        const hydrated = hydrateSettings(data);
         setSettings(hydrated);
         setCooldownInput(String(hydrated.monetagCooldownSeconds));
         setDelayInput(String(hydrated.monetagDelayMs));
@@ -38,11 +40,11 @@ export default function AdminConfigPage() {
       .finally(() => setLoading(false));
   }, [user]);
 
-  const parseBounded = (raw: string, max: number) => {
+  const parseBounded = (raw: string, max: number, fallback: number) => {
     const trimmed = raw.trim();
-    if (!trimmed) return 0;
+    if (!trimmed) return fallback;
     const n = Number(trimmed);
-    if (!Number.isFinite(n)) return 0;
+    if (!Number.isFinite(n)) return fallback;
     return Math.min(max, Math.max(0, Math.trunc(n)));
   };
 
@@ -55,25 +57,27 @@ export default function AdminConfigPage() {
       setError("Zone ID do Monetag deve conter de 1 a 16 dígitos.");
       return;
     }
-    const safeCooldown = parseBounded(cooldownInput, 3600);
-    const safeDelay = parseBounded(delayInput, 10000);
+    const safeCooldown = parseBounded(cooldownInput, 3600, 120);
+    const safeDelay = parseBounded(delayInput, 10000, 1200);
     setCooldownInput(String(safeCooldown));
     setDelayInput(String(safeDelay));
     setSaving(true);
     try {
-      const updated = await api.adminUpdateSiteSettings({
-        siteName: settings.siteName,
-        siteDescription: settings.siteDescription,
-        registrationOpen: settings.registrationOpen,
-        maintenanceMode: settings.maintenanceMode,
-        monetagZone: trimmedZone,
-        monetagCooldownSeconds: safeCooldown,
-        monetagDelayMs: safeDelay,
-        monetagEnabledInStandalone: settings.monetagEnabledInStandalone,
-      });
+      const updated = hydrateSettings(
+        await api.adminUpdateSiteSettings({
+          siteName: settings.siteName,
+          siteDescription: settings.siteDescription,
+          registrationOpen: settings.registrationOpen,
+          maintenanceMode: settings.maintenanceMode,
+          monetagZone: trimmedZone,
+          monetagCooldownSeconds: safeCooldown,
+          monetagDelayMs: safeDelay,
+          monetagEnabledInStandalone: settings.monetagEnabledInStandalone,
+        }),
+      );
       setSettings(updated);
-      setCooldownInput(String(updated.monetagCooldownSeconds ?? safeCooldown));
-      setDelayInput(String(updated.monetagDelayMs ?? safeDelay));
+      setCooldownInput(String(updated.monetagCooldownSeconds));
+      setDelayInput(String(updated.monetagDelayMs));
       setSaved(true);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Erro ao salvar configurações.");
@@ -210,7 +214,7 @@ export default function AdminConfigPage() {
                 value={cooldownInput}
                 onChange={(e) => setCooldownInput(e.target.value)}
                 onBlur={() => {
-                  const safe = parseBounded(cooldownInput, 3600);
+                  const safe = parseBounded(cooldownInput, 3600, 120);
                   setCooldownInput(String(safe));
                   setSettings({ ...settings, monetagCooldownSeconds: safe });
                 }}
@@ -232,7 +236,7 @@ export default function AdminConfigPage() {
                 value={delayInput}
                 onChange={(e) => setDelayInput(e.target.value)}
                 onBlur={() => {
-                  const safe = parseBounded(delayInput, 10000);
+                  const safe = parseBounded(delayInput, 10000, 1200);
                   setDelayInput(String(safe));
                   setSettings({ ...settings, monetagDelayMs: safe });
                 }}

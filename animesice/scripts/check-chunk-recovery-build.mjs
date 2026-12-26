@@ -146,6 +146,21 @@ for (const path of ["/chunks/test.js", "/assets/rustjx-v1-test.css"]) {
   }
 }
 
+// Resumes after beforeunload when window regains focus.
+{
+  const h = createHarness();
+  h.emit("beforeunload");
+  h.emit("error", { target: { tagName: "SCRIPT", src: h.url.origin + "/chunks/test.js" } });
+  if (h.getRetry() !== null) {
+    throw new Error("Chunk recovery should ignore errors after beforeunload");
+  }
+  h.emit("focus");
+  h.emit("error", { target: { tagName: "SCRIPT", src: h.url.origin + "/chunks/test.js" } });
+  if (!h.getRetry()?.startsWith(h.url.href + "?__chunk_retry=")) {
+    throw new Error("Chunk recovery should resume after focus");
+  }
+}
+
 // Ignores unhandledrejection while hidden or after pagehide.
 {
   const hidden = createHarness({ visibilityState: "hidden" });

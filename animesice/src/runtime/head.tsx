@@ -51,13 +51,24 @@ const monetagBootstrapScript = `(() => {
     return stores;
   };
   const readCooldown = () => {
+    const now = Date.now();
+    let newest = null;
+    let malformed = null;
     for (const store of getStores()) {
       try {
         const raw = store.getItem(cooldownKey);
-        if (raw !== null) return { store, raw };
+        if (raw === null) continue;
+        const last = Number(raw);
+        if (!Number.isFinite(last) || last <= 0 || last > now) {
+          if (!malformed) malformed = { store, raw };
+          continue;
+        }
+        if (!newest || last > newest.last) {
+          newest = { store, raw, last };
+        }
       } catch {}
     }
-    return null;
+    return newest || malformed;
   };
   const writeCooldown = (value) => {
     const serialized = String(value);

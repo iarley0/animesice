@@ -38,6 +38,7 @@ describe('UpdateSiteSettingsDto', () => {
     ['null delay', { monetagDelayMs: null }],
     ['empty string delay', { monetagDelayMs: '' }],
     ['float delay', { monetagDelayMs: 100.5 }],
+    ['negative delay', { monetagDelayMs: -1 }],
     ['delay > 10000', { monetagDelayMs: 10001 }],
     ['null standalone', { monetagEnabledInStandalone: null }],
     ['string false standalone', { monetagEnabledInStandalone: 'false' }],

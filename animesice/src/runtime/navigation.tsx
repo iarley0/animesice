@@ -285,7 +285,7 @@ export function startNavigation<P extends Page>(
       if (location.pathname !== "/") saveLastRoute(displayed);
     }
   });
-  if (isStandaloneMode() && location.pathname === "/") {
+  if (isStandaloneMode() && location.pathname === "/" && !location.search) {
     let explicitHome = false;
     try {
       explicitHome = sessionStorage.getItem(explicitHomeKey) === "1";
