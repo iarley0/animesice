@@ -417,8 +417,36 @@ describe('SettingsService.getSiteSettings', () => {
     expect(second.monetagZone).toBe('11111111');
     expect(prisma.siteSetting.findMany).toHaveBeenCalledTimes(1);
 
+    prisma.siteSetting.findMany.mockResolvedValue([
+      { key: 'MONETAG_ZONE', value: '22222222' },
+    ]);
     await svc.updateSiteSettings({ monetagZone: '22222222' });
-    expect(prisma.siteSetting.findMany).toHaveBeenCalledTimes(2);
+    const afterUpdate = await svc.getPublicSiteSettings();
+    expect(afterUpdate.monetagZone).toBe('22222222');
+    expect(prisma.siteSetting.findMany).toHaveBeenCalledTimes(3);
+  });
+
+  it('não repopula cache com leitura em voo anterior ao updateSiteSettings', async () => {
+    const { prisma, svc } = makeMocks();
+    let resolveInFlight!: (rows: Array<{ key: string; value: string }>) => void;
+    const inFlightPromise = new Promise<Array<{ key: string; value: string }>>(
+      (resolve) => {
+        resolveInFlight = resolve;
+      },
+    );
+    prisma.siteSetting.findMany.mockReturnValueOnce(inFlightPromise);
+    const staleRead = svc.getPublicSiteSettings();
+
+    prisma.siteSetting.findMany.mockResolvedValue([
+      { key: 'MONETAG_ZONE', value: '22222222' },
+    ]);
+    await svc.updateSiteSettings({ monetagZone: '22222222' });
+
+    resolveInFlight([{ key: 'MONETAG_ZONE', value: '11111111' }]);
+    await staleRead;
+
+    const fresh = await svc.getPublicSiteSettings();
+    expect(fresh.monetagZone).toBe('22222222');
   });
 });
 

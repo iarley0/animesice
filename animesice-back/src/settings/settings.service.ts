@@ -172,6 +172,7 @@ export class SettingsService {
     value: Awaited<ReturnType<SettingsService['getSiteSettings']>>;
     expiresAt: number;
   } | null = null;
+  private publicSettingsCacheVersion = 0;
 
   private static readonly SITE_SETTING_KEYS = [
     'SITE_NAME',
@@ -191,11 +192,14 @@ export class SettingsService {
     if (this.publicSettingsCache && this.publicSettingsCache.expiresAt > now) {
       return this.publicSettingsCache.value;
     }
+    const version = this.publicSettingsCacheVersion;
     const value = await this.getSiteSettings();
-    this.publicSettingsCache = {
-      value,
-      expiresAt: now + SettingsService.PUBLIC_SETTINGS_TTL_MS,
-    };
+    if (this.publicSettingsCacheVersion === version) {
+      this.publicSettingsCache = {
+        value,
+        expiresAt: Date.now() + SettingsService.PUBLIC_SETTINGS_TTL_MS,
+      };
+    }
     return value;
   }
 
@@ -300,6 +304,7 @@ export class SettingsService {
         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value"
       `;
       this.publicSettingsCache = null;
+      this.publicSettingsCacheVersion += 1;
     }
 
     return this.getSiteSettings();
