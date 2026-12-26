@@ -1,3 +1,14 @@
+# [1.45.0](https://github.com/iarley0/animesice/compare/front-v1.44.0...front-v1.45.0) (2026-12-26)
+
+### Bug Fixes
+
+* **web:** address minor review findings for monetag and navigation ([a0a676a](https://github.com/iarley0/animesice/commit/a0a676ab06e3f674e926f891f19deb15048cd6a3))
+* **web:** harden monetag runtime and navigation updates ([cffe1f9](https://github.com/iarley0/animesice/commit/cffe1f9578d412884cff529494a4872f4255dc2e))
+
+### Features
+
+* add Monetag settings and PWA navigation controls ([2c43049](https://github.com/iarley0/animesice/commit/2c4304937016c1c8cb5558b4acb1129c65a1cf81))
+
 # [1.44.0](https://github.com/iarley0/animesice/compare/front-v1.43.0...front-v1.44.0) (2026-12-26)
 
 ### Features
