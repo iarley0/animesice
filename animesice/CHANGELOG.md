@@ -1,3 +1,10 @@
+# [1.44.0](https://github.com/iarley0/animesice/compare/front-v1.43.0...front-v1.44.0) (2026-12-26)
+
+### Features
+
+* admin manga import archive converter - fix issues and add unit tests ([4574218](https://github.com/iarley0/animesice/commit/457421810495e03c43696fe72c0d68901ee7f21d))
+* **admin:** add archive.org template converter to manga imports ([9951d59](https://github.com/iarley0/animesice/commit/9951d599399f960548081e5d6d0f4dece1c27cbb))
+
 # [1.43.0](https://github.com/iarley0/animesice/compare/front-v1.42.4...front-v1.43.0) (2026-12-25)
 
 ### Bug Fixes
