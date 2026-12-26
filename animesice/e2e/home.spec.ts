@@ -334,10 +334,13 @@ test.describe("Homepage & Shelf Navigation", () => {
     expect(
       await page.evaluate(() => sessionStorage.getItem("animesice:explicit-home")),
     ).toBeNull();
-    const updated = await page.evaluate(() =>
-      JSON.parse(localStorage.getItem("animesice:last-route") || "null"),
-    );
-    expect(updated?.path).toBe("/animes");
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () => JSON.parse(localStorage.getItem("animesice:last-route") || "null")?.path,
+        ),
+      )
+      .toBe("/animes");
 
     await page.goto("/");
     await expect(page).toHaveURL(/\/animes$/);
