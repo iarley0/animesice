@@ -1,8 +1,9 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useId, useRef, useState } from "react";
 import Link from "@/runtime/link";
 import { request } from "@/lib/api";
+import { fetchArchiveTemplate } from "./archive-template";
 
 const input =
   "min-h-11 w-full border border-hairline bg-ink px-3 py-2 text-body-sm text-snow placeholder:text-mist/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice/70";
@@ -48,8 +49,19 @@ export function MangaImportAdminSection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [archiveRef, setArchiveRef] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const archiveAbortRef = useRef<AbortController | null>(null);
+  const archiveInputId = useId();
+  const archiveHelpId = `${archiveInputId}-help`;
 
   const current = items.find((item) => item.id === selected);
+
+  function cancelArchiveGeneration() {
+    archiveAbortRef.current?.abort();
+    archiveAbortRef.current = null;
+    setGenerating(false);
+  }
 
   async function refresh() {
     const data = await request<ImportSource[]>("/admin/mangas/imports");
@@ -60,17 +72,25 @@ export function MangaImportAdminSection() {
     refresh().catch((e: Error) =>
       setError(e.message || "Falha ao carregar importações."),
     );
+    return () => {
+      archiveAbortRef.current?.abort();
+      archiveAbortRef.current = null;
+    };
   }, []);
 
   function startNew() {
+    cancelArchiveGeneration();
     setSelected("");
     setForm(emptyForm());
+    setArchiveRef("");
     setError("");
     setMessage("");
   }
 
   function selectItem(item: ImportSource) {
+    cancelArchiveGeneration();
     setSelected(item.id);
+    setArchiveRef("");
     setForm({
       slug: item.slug,
       title: item.title,
@@ -89,8 +109,44 @@ export function MangaImportAdminSection() {
     setMessage("");
   }
 
+  async function generateFromArchive() {
+    archiveAbortRef.current?.abort();
+    const controller = new AbortController();
+    archiveAbortRef.current = controller;
+    setGenerating(true);
+    setError("");
+    setMessage("");
+    try {
+      const result = await fetchArchiveTemplate(archiveRef, {
+        signal: controller.signal,
+      });
+      if (archiveAbortRef.current !== controller) return;
+
+      setForm((old) => ({
+        ...old,
+        slug: old.slug.trim() || result.suggestedSlug,
+        sourceLabel: old.sourceLabel.trim() || "Archive.org",
+        pageUrlTemplate: result.template,
+        pageStart: "0",
+        pageCount:
+          result.pageCount !== null ? String(result.pageCount) : old.pageCount,
+        zeroPad: "4",
+      }));
+      setMessage(result.message);
+    } catch (e) {
+      if (archiveAbortRef.current !== controller) return;
+      setError((e as Error).message || "Falha ao gerar template do archive.org.");
+    } finally {
+      if (archiveAbortRef.current === controller) {
+        archiveAbortRef.current = null;
+        setGenerating(false);
+      }
+    }
+  }
+
   async function handleSave(event: FormEvent) {
     event.preventDefault();
+    if (generating) return;
     setBusy(true);
     setError("");
     setMessage("");
@@ -226,8 +282,10 @@ export function MangaImportAdminSection() {
         </button>
       </div>
 
-      {error && <p className="text-body-sm text-signal">{error}</p>}
-      {message && <p className="text-body-sm text-ice">{message}</p>}
+      <div aria-live="polite" role={error ? "alert" : "status"}>
+        {error && <p className="text-body-sm text-signal">{error}</p>}
+        {message && <p className="text-body-sm text-ice">{message}</p>}
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <div className="space-y-2">
@@ -309,6 +367,44 @@ export function MangaImportAdminSection() {
           <h2 className="shelf-label sm:col-span-2">
             {current ? "Editar receita" : "Nova receita"}
           </h2>
+          <div className="sm:col-span-2">
+            <label
+              htmlFor={archiveInputId}
+              className="block text-caption text-mist"
+            >
+              Converter link do archive.org (opcional)
+            </label>
+            <div className="mt-1 flex flex-col gap-2 sm:flex-row">
+              <input
+                id={archiveInputId}
+                aria-describedby={archiveHelpId}
+                className={input}
+                value={archiveRef}
+                placeholder="https://archive.org/details/... ou ID do item"
+                onChange={(e) => setArchiveRef(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    if (!busy && !generating) {
+                      void generateFromArchive();
+                    }
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="btn-ghost min-h-11 shrink-0"
+                disabled={busy || generating}
+                onClick={() => void generateFromArchive()}
+              >
+                {generating ? "Gerando..." : "Gerar template"}
+              </button>
+            </div>
+            <p id={archiveHelpId} className="mt-1 text-caption text-mist/80">
+              Preenche template, início/quantidade e zeros pelo BookReader (JP2).
+              Confira antes de salvar.
+            </p>
+          </div>
           {(
             [
               ["slug", "Slug da obra"],
@@ -356,7 +452,7 @@ export function MangaImportAdminSection() {
             />
           </label>
           <div className="flex flex-wrap gap-2 sm:col-span-2">
-            <button disabled={busy} className="btn-ice">
+            <button disabled={busy || generating} className="btn-ice">
               Salvar receita
             </button>
           </div>
