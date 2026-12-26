@@ -1,3 +1,17 @@
+# [1.93.0](https://github.com/iarley0/animesice/compare/back-v1.92.0...back-v1.93.0) (2026-12-26)
+
+
+### Bug Fixes
+
+* **settings:** prevent stale public settings cache race ([0708985](https://github.com/iarley0/animesice/commit/0708985c12dba6afdb3208bead3eede96098d5c5))
+* **web:** address minor review findings for monetag and navigation ([a0a676a](https://github.com/iarley0/animesice/commit/a0a676ab06e3f674e926f891f19deb15048cd6a3))
+* **web:** harden monetag runtime and navigation updates ([cffe1f9](https://github.com/iarley0/animesice/commit/cffe1f9578d412884cff529494a4872f4255dc2e))
+
+
+### Features
+
+* add Monetag settings and PWA navigation controls ([2c43049](https://github.com/iarley0/animesice/commit/2c4304937016c1c8cb5558b4acb1129c65a1cf81))
+
 # [1.92.0](https://github.com/iarley0/animesice/compare/back-v1.91.0...back-v1.92.0) (2026-12-26)
 
 
