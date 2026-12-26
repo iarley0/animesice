@@ -2,7 +2,7 @@
 
 import { Season, Likes } from "@/features/profile/components/Season";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "@/runtime/navigation";
+import { updateQuery, useRouter, useSearchParams } from "@/runtime/navigation";
 import { api, ApiError } from "@/lib/api";
 import type {
   GachaFeatured,
@@ -535,7 +535,7 @@ export default function PublicProfilePage({
     // Clicar na aba já ativa não gera entrada nova: um Back que só repete a
     // mesma URL parece quebrado.
     if (href !== current) {
-      window.history.pushState(null, "", href);
+      updateQuery(href);
     }
     // O carregamento sob demanda sai do efeito abaixo, que dispara no clique,
     // no popstate e na restauração pela URL. Só o re-click na aba ativa

@@ -13,25 +13,38 @@ export default function AdminConfigPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [cooldownInput, setCooldownInput] = useState("120");
+  const [delayInput, setDelayInput] = useState("1200");
 
   useEffect(() => {
     if (!isPrivileged(user)) return;
     api
       .adminGetSiteSettings()
-      .then((data) =>
-        setSettings({
+      .then((data) => {
+        const hydrated = {
           ...data,
           monetagZone: data.monetagZone ?? "12367722",
           monetagCooldownSeconds: data.monetagCooldownSeconds ?? 120,
           monetagDelayMs: data.monetagDelayMs ?? 1200,
           monetagEnabledInStandalone: data.monetagEnabledInStandalone ?? true,
-        }),
-      )
+        };
+        setSettings(hydrated);
+        setCooldownInput(String(hydrated.monetagCooldownSeconds));
+        setDelayInput(String(hydrated.monetagDelayMs));
+      })
       .catch((e) =>
         setError(e instanceof ApiError ? e.message : "Erro ao carregar configurações."),
       )
       .finally(() => setLoading(false));
   }, [user]);
+
+  const parseBounded = (raw: string, max: number) => {
+    const trimmed = raw.trim();
+    if (!trimmed) return 0;
+    const n = Number(trimmed);
+    if (!Number.isFinite(n)) return 0;
+    return Math.min(max, Math.max(0, Math.trunc(n)));
+  };
 
   async function save() {
     if (!settings) return;
@@ -42,14 +55,10 @@ export default function AdminConfigPage() {
       setError("Zone ID do Monetag deve conter de 1 a 16 dígitos.");
       return;
     }
-    const safeCooldown = Math.min(
-      3600,
-      Math.max(0, Math.trunc(Number(settings.monetagCooldownSeconds) || 0)),
-    );
-    const safeDelay = Math.min(
-      10000,
-      Math.max(0, Math.trunc(Number(settings.monetagDelayMs) || 0)),
-    );
+    const safeCooldown = parseBounded(cooldownInput, 3600);
+    const safeDelay = parseBounded(delayInput, 10000);
+    setCooldownInput(String(safeCooldown));
+    setDelayInput(String(safeDelay));
     setSaving(true);
     try {
       const updated = await api.adminUpdateSiteSettings({
@@ -63,6 +72,8 @@ export default function AdminConfigPage() {
         monetagEnabledInStandalone: settings.monetagEnabledInStandalone,
       });
       setSettings(updated);
+      setCooldownInput(String(updated.monetagCooldownSeconds ?? safeCooldown));
+      setDelayInput(String(updated.monetagDelayMs ?? safeDelay));
       setSaved(true);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Erro ao salvar configurações.");
@@ -177,6 +188,7 @@ export default function AdminConfigPage() {
               type="text"
               inputMode="numeric"
               pattern="\d+"
+              maxLength={16}
               value={settings.monetagZone}
               onChange={(e) =>
                 setSettings({ ...settings, monetagZone: e.target.value.replace(/\D/g, "") })
@@ -195,16 +207,13 @@ export default function AdminConfigPage() {
                 type="number"
                 min={0}
                 max={3600}
-                value={settings.monetagCooldownSeconds}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    monetagCooldownSeconds: Math.min(
-                      3600,
-                      Math.max(0, Math.trunc(Number(e.target.value) || 0)),
-                    ),
-                  })
-                }
+                value={cooldownInput}
+                onChange={(e) => setCooldownInput(e.target.value)}
+                onBlur={() => {
+                  const safe = parseBounded(cooldownInput, 3600);
+                  setCooldownInput(String(safe));
+                  setSettings({ ...settings, monetagCooldownSeconds: safe });
+                }}
                 className="field"
               />
               <p className="mt-1 text-caption text-mist">Intervalo mínimo entre injeções (0–3600s).</p>
@@ -220,16 +229,13 @@ export default function AdminConfigPage() {
                 min={0}
                 max={10000}
                 step={100}
-                value={settings.monetagDelayMs}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    monetagDelayMs: Math.min(
-                      10000,
-                      Math.max(0, Math.trunc(Number(e.target.value) || 0)),
-                    ),
-                  })
-                }
+                value={delayInput}
+                onChange={(e) => setDelayInput(e.target.value)}
+                onBlur={() => {
+                  const safe = parseBounded(delayInput, 10000);
+                  setDelayInput(String(safe));
+                  setSettings({ ...settings, monetagDelayMs: safe });
+                }}
                 className="field"
               />
               <p className="mt-1 text-caption text-mist">Espera após o carregamento (0–10000ms).</p>

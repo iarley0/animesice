@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Image from "@/runtime/image";
 import Link from "@/runtime/link";
-import { useSearchParams } from "@/runtime/navigation";
+import { updateQuery, useSearchParams } from "@/runtime/navigation";
 import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
 import * as m from "motion/react-m";
 import { api, ApiError } from "@/lib/api";
@@ -274,11 +274,7 @@ function GachaPageContent() {
     setPreview(null);
     const url = new URL(window.location.href);
     url.searchParams.delete("card");
-    window.history.replaceState(
-      null,
-      "",
-      `${url.pathname}${url.search}${url.hash}`,
-    );
+    updateQuery(`${url.pathname}${url.search}${url.hash}`, true);
   }
 
   useEffect(() => {

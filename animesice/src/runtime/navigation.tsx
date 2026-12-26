@@ -96,6 +96,7 @@ function normalizeInternalRoute(rawPath: string): string | null {
   if (!rawPath.startsWith("/") || rawPath.startsWith("//")) return null;
   try {
     const parsed = new URL(rawPath, "https://animesice.local");
+    if (parsed.origin !== "https://animesice.local") return null;
     if (parsed.pathname === "/") return null;
     parsed.searchParams.delete("__chunk_retry");
     return parsed.pathname + parsed.search;

@@ -99,7 +99,10 @@ test("monetag bootstrap script enforces adfree, cooldown, malformed storage guar
     const sessionStorageMap = new Map();
     const docListeners = new Map();
     const timeoutDelays = [];
+    const clearedTimers = new Set();
     const fetchedUrls = [];
+    const abortSignals = [];
+    let nextTimerId = 1;
     if (stored !== null) storageMap.set("animesice:monetag-last-injected", stored);
     if (sessionStored !== null) sessionStorageMap.set("animesice:monetag-last-injected", sessionStored);
     let loadHandler = null;
@@ -108,11 +111,17 @@ test("monetag bootstrap script enforces adfree, cooldown, malformed storage guar
       matchMedia: (q) => ({ matches: standalone && q === "(display-mode: standalone)" }),
       requestIdleCallback: (fn) => fn(),
       setTimeout: (fn, ms) => {
+        const id = nextTimerId++;
         timeoutDelays.push(ms);
-        fn();
-        return timeoutDelays.length;
+        // Do not fire the 1500ms fetch AbortController timeout synchronously before fetch runs.
+        if (ms !== 1500) {
+          fn();
+        }
+        return id;
       },
-      clearTimeout: () => {},
+      clearTimeout: (id) => {
+        clearedTimers.add(id);
+      },
       addEventListener: (type, fn) => { if (type === "load") loadHandler = fn; },
     };
     const doc = {
@@ -143,6 +152,7 @@ test("monetag bootstrap script enforces adfree, cooldown, malformed storage guar
     const wrappedFetch = typeof fetchImpl === "function"
       ? (url, opts) => {
           fetchedUrls.push(url);
+          abortSignals.push(Boolean(opts?.signal?.aborted));
           return fetchImpl(url, opts);
         }
       : undefined;
@@ -159,7 +169,7 @@ test("monetag bootstrap script enforces adfree, cooldown, malformed storage guar
     const emitDoc = (type, event = {}) => {
       for (const fn of [...(docListeners.get(type) ?? [])]) fn(event);
     };
-    return { appended, storageMap, sessionStorageMap, win, doc, emitDoc, timeoutDelays, fetchedUrls };
+    return { appended, storageMap, sessionStorageMap, win, doc, emitDoc, timeoutDelays, fetchedUrls, abortSignals, clearedTimers };
   };
 
   const flushMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -215,6 +225,8 @@ test("monetag bootstrap script enforces adfree, cooldown, malformed storage guar
   await flushMicrotasks();
   assert.equal(remoteOverride.fetchedUrls.length, 1);
   assert.equal(remoteOverride.fetchedUrls[0].endsWith("/api/settings/public"), true);
+  assert.deepEqual(remoteOverride.abortSignals, [false]);
+  assert.equal(remoteOverride.clearedTimers.size, 1);
   assert.equal(remoteOverride.appended.length, 1);
   assert.equal(remoteOverride.appended[0].dataset.zone, "98765432");
   assert.ok(remoteOverride.timeoutDelays.some((ms) => ms > 1500 && ms <= 2400));

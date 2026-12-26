@@ -15,7 +15,7 @@ const rawPublicApiUrl = (
   "https://api.animesice.app/api"
 )
   .trim()
-  .replace(/\/$/, "");
+  .replace(/\/+$/, "");
 const PUBLIC_API_URL = rawPublicApiUrl.endsWith("/api")
   ? rawPublicApiUrl
   : `${rawPublicApiUrl}/api`;

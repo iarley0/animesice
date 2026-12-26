@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useRef } from "react";
 import Link from "@/runtime/link";
-import { useRouter } from "@/runtime/navigation";
+import { updateQuery, useRouter } from "@/runtime/navigation";
 import {
   api,
   ApiError,
@@ -445,7 +445,7 @@ export default function RoomPage({
       if (typeof window !== "undefined") {
         const nextUrl = stripResumeQueryParam(window.location.href);
         if (nextUrl !== window.location.href) {
-          window.history.replaceState(null, "", nextUrl);
+          updateQuery(nextUrl, true);
         }
       }
       setEpisodeTarget({ animeSlug, episodeNumber });
