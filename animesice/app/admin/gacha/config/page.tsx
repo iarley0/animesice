@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { updateQuery } from "@/runtime/navigation";
 import { useToast } from "@/components/common/ToastProvider";
 import { SearchField } from "@/components/ui/SearchField";
 import { GachaAdminTabs } from "@/components/admin/GachaAdminTabs";
@@ -133,12 +134,7 @@ export default function AdminGachaConfigPage() {
     setMotivo("");
     setFieldError("");
     setError("");
-    if (syncUrl)
-      window.history.replaceState(
-        null,
-        "",
-        `?chave=${encodeURIComponent(entry.key)}`,
-      );
+    if (syncUrl) updateQuery(`?chave=${encodeURIComponent(entry.key)}`, true);
   }, [setMotivo]);
 
   /** Deep link: /admin/gacha/config?chave=economia.custoRoll abre a chave em edição. */
@@ -167,7 +163,7 @@ export default function AdminGachaConfigPage() {
     setOriginal("");
     setMotivo("");
     setFieldError("");
-    window.history.replaceState(null, "", window.location.pathname);
+    updateQuery(window.location.pathname, true);
   }
 
   async function saveEdit() {

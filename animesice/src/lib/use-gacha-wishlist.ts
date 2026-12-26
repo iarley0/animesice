@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "@/runtime/navigation";
+import { updateQuery, useSearchParams } from "@/runtime/navigation";
 import { api } from "@/lib/api";
 import type { GachaWishlistResponse } from "@/types";
 
@@ -47,8 +47,7 @@ export function useGachaWishlist(userId?: string) {
       else url.searchParams.set(key, String(nextPage));
 
       const href = `${url.pathname}${url.search}${url.hash}`;
-      if (replace) window.history.replaceState(null, "", href);
-      else window.history.pushState(null, "", href);
+      updateQuery(href, replace);
     },
     [],
   );

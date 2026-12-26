@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSearchParams } from "@/runtime/navigation";
+import { updateQuery, useSearchParams } from "@/runtime/navigation";
 import { PaginationControls } from "@/components/ui/PaginationControls";
 import Link from "@/runtime/link";
 import { api } from "@/lib/api";
@@ -66,7 +66,7 @@ export function CommunityListsView() {
     const next = `${url.pathname}${url.search}${url.hash}`;
     const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     if (next !== current) {
-      window.history.replaceState(null, "", next);
+      updateQuery(next, true);
     }
   }, [page, sort, query, activeTag, activeAuthor, type]);
 

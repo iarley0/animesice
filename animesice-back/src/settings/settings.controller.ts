@@ -11,6 +11,7 @@ import {
   Req,
   HttpCode,
   HttpStatus,
+  Header,
 } from '@nestjs/common';
 import {
   ApiTags,
@@ -45,8 +46,9 @@ export class SettingsController {
 
   @Get('public')
   @Public()
+  @Header('Cache-Control', 'public, max-age=60, stale-while-revalidate=300')
   publicSettings() {
-    return this.settingsService.getSiteSettings();
+    return this.settingsService.getPublicSiteSettings();
   }
 
   // ── Personal settings: account ────────────────────────────────────────

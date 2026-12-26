@@ -17,6 +17,7 @@ new Function(recoveryScript);
 
 function createHarness({ path = "/inicio", visibilityState = "visible", initialState = null } = {}) {
   const listeners = new Map();
+  const docListeners = new Map();
   const dispatched = [];
   let retry = null;
   let stored = initialState ? JSON.stringify(initialState) : null;
@@ -31,7 +32,13 @@ function createHarness({ path = "/inicio", visibilityState = "visible", initialS
       dispatched.push(event.type);
     },
   };
-  const doc = { visibilityState };
+  const doc = {
+    visibilityState,
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
+    },
+  };
   new Function("window", "document", "location", "sessionStorage", "setTimeout", recoveryScript)(
     win,
     doc,
@@ -51,6 +58,9 @@ function createHarness({ path = "/inicio", visibilityState = "visible", initialS
     getRetry: () => retry,
     emit(type, event = {}) {
       for (const fn of listeners.get(type) ?? []) fn(event);
+    },
+    emitDoc(type, event = {}) {
+      for (const fn of docListeners.get(type) ?? []) fn(event);
     },
   };
 }
@@ -117,6 +127,64 @@ for (const path of ["/chunks/test.js", "/assets/rustjx-v1-test.css"]) {
   h.emit("error", { target: { tagName: "SCRIPT", src: h.url.origin + "/chunks/test.js" } });
   if (h.getRetry() !== null) {
     throw new Error("Chunk recovery should ignore errors while document is hidden");
+  }
+}
+
+// Ignores errors after beforeunload and resumes when visibilitychange returns to visible.
+{
+  const h = createHarness();
+  h.emit("beforeunload");
+  h.emit("error", { target: { tagName: "SCRIPT", src: h.url.origin + "/chunks/test.js" } });
+  if (h.getRetry() !== null) {
+    throw new Error("Chunk recovery should ignore errors after beforeunload");
+  }
+  h.doc.visibilityState = "visible";
+  h.emitDoc("visibilitychange");
+  h.emit("error", { target: { tagName: "SCRIPT", src: h.url.origin + "/chunks/test.js" } });
+  if (!h.getRetry()?.startsWith(h.url.href + "?__chunk_retry=")) {
+    throw new Error("Chunk recovery should resume after visibilitychange to visible");
+  }
+}
+
+// Resumes after beforeunload when window regains focus.
+{
+  const h = createHarness();
+  h.emit("beforeunload");
+  h.emit("error", { target: { tagName: "SCRIPT", src: h.url.origin + "/chunks/test.js" } });
+  if (h.getRetry() !== null) {
+    throw new Error("Chunk recovery should ignore errors after beforeunload");
+  }
+  h.emit("focus");
+  h.emit("error", { target: { tagName: "SCRIPT", src: h.url.origin + "/chunks/test.js" } });
+  if (!h.getRetry()?.startsWith(h.url.href + "?__chunk_retry=")) {
+    throw new Error("Chunk recovery should resume after focus");
+  }
+}
+
+// Ignores unhandledrejection while hidden or after pagehide.
+{
+  const hidden = createHarness({ visibilityState: "hidden" });
+  hidden.emit("unhandledrejection", { reason: new Error("Failed to fetch dynamically imported module") });
+  if (hidden.getRetry() !== null) {
+    throw new Error("Chunk recovery should ignore unhandledrejection while hidden");
+  }
+  const leaving = createHarness();
+  leaving.emit("pagehide", { persisted: true });
+  leaving.emit("unhandledrejection", { reason: new Error("Failed to fetch dynamically imported module") });
+  if (leaving.getRetry() !== null) {
+    throw new Error("Chunk recovery should ignore unhandledrejection after pagehide");
+  }
+}
+
+// Malformed or future state resets cleanly and retries location.href in place.
+for (const initialState of [
+  { startedAt: "bad", attempts: 99 },
+  { startedAt: Date.now() + 60_000, attempts: 2 },
+]) {
+  const h = createHarness({ path: "/calendario", initialState });
+  h.emit("error", { target: { tagName: "SCRIPT", src: h.url.origin + "/chunks/test.js" } });
+  if (!h.getRetry()?.startsWith(h.url.href + "?__chunk_retry=")) {
+    throw new Error(`Malformed state did not retry in place: ${JSON.stringify(initialState)} -> ${h.getRetry()}`);
   }
 }
 

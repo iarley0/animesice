@@ -16,7 +16,7 @@ function recover(value,asset){
   busy=true;
   try{
     var now=Date.now(),state=JSON.parse(sessionStorage.getItem(key)||'null');
-    if(!state||now-state.startedAt>windowMs)state={startedAt:now,attempts:0};
+    if(!state||typeof state.startedAt!=='number'||typeof state.attempts!=='number'||state.startedAt>now||now-state.startedAt>windowMs)state={startedAt:now,attempts:0};
     if(state.attempts>=max){exhausted();return}
     state.attempts+=1;
     sessionStorage.setItem(key,JSON.stringify(state));
@@ -25,8 +25,11 @@ function recover(value,asset){
     location.replace(url.href);
   }catch(error){exhausted()}
 }
+window.addEventListener('beforeunload',function(){leaving=true});
 window.addEventListener('pagehide',function(){leaving=true});
 window.addEventListener('pageshow',function(){leaving=false});
+window.addEventListener('focus',function(){leaving=false});
+if(typeof document!=='undefined'&&document.addEventListener){document.addEventListener('visibilitychange',function(){if(isVisible())leaving=false});}
 window.addEventListener('error',function(event){
   var target=event.target;
   var source=target&&(target.tagName==='SCRIPT'?target.src:(target.tagName==='LINK'&&target.rel==='stylesheet'?target.href:''));

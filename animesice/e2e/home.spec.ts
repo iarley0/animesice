@@ -190,6 +190,162 @@ test.describe("Homepage & Shelf Navigation", () => {
     expect(monetagRequests).toHaveLength(0);
   });
 
+  test("Monetag respects cooldown across reloads and stays active in standalone mode", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const origMatchMedia = window.matchMedia.bind(window);
+      window.matchMedia = (query: string) => {
+        if (query === "(display-mode: standalone)") {
+          return {
+            matches: true,
+            media: query,
+            onchange: null,
+            addListener() {},
+            removeListener() {},
+            addEventListener() {},
+            removeEventListener() {},
+            dispatchEvent: () => false,
+          } as MediaQueryList;
+        }
+        return origMatchMedia(query);
+      };
+    });
+
+    await page.goto("/");
+    const monetagScript = page.locator("script#monetag-loader");
+    await expect(monetagScript).toHaveCount(1);
+    await expect(monetagScript).toHaveAttribute("data-zone", "12367722");
+    await expect(monetagScript).toHaveAttribute("src", "https://al5sm.com/tag.min.js");
+    const recorded = await page.evaluate(() =>
+      Number(localStorage.getItem("animesice:monetag-last-injected")),
+    );
+    expect(recorded).toBeGreaterThan(0);
+
+    await page.reload({ waitUntil: "load" });
+    await page.waitForTimeout(2000);
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          if (typeof window.requestIdleCallback === "function") {
+            window.requestIdleCallback(() => resolve(true), { timeout: 2600 });
+          } else {
+            window.setTimeout(() => resolve(true), 1300);
+          }
+        }),
+    );
+    await expect(page.locator("script#monetag-loader")).toHaveCount(0);
+
+    await page.evaluate(() => {
+      localStorage.setItem(
+        "animesice:monetag-last-injected",
+        String(Date.now() - 125_000),
+      );
+    });
+    await page.reload({ waitUntil: "load" });
+    await expect(page.locator("script#monetag-loader")).toHaveCount(1);
+    await expect(page.locator("script#monetag-loader")).toHaveAttribute("data-zone", "12367722");
+  });
+
+  test("bfcache pageshow (persisted: true) preserves the current route without reloading", async ({
+    page,
+  }) => {
+    await page.goto("/calendario");
+    await page.evaluate(() => {
+      (window as Window & { __bfcacheSentinel?: number }).__bfcacheSentinel = 1;
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+    });
+    expect(await page.evaluate(() => document.documentElement.hidden)).toBe(false);
+
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true }));
+    });
+    expect(await page.evaluate(() => document.documentElement.hidden)).toBe(false);
+    expect(new URL(page.url()).pathname).toBe("/calendario");
+    expect(
+      await page.evaluate(
+        () => (window as Window & { __bfcacheSentinel?: number }).__bfcacheSentinel,
+      ),
+    ).toBe(1);
+  });
+
+  test("third-party history hash/vignette pushState and popstate do not kick back to home", async ({
+    page,
+  }) => {
+    await page.goto("/animes");
+    await page.evaluate(() => {
+      (window as Window & { __historySentinel?: number }).__historySentinel = 1;
+      history.pushState({ ad: "vignette" }, "", "#google_vignette");
+      history.back();
+    });
+    await page.waitForTimeout(200);
+    expect(new URL(page.url()).pathname).toBe("/animes");
+    expect(
+      await page.evaluate(
+        () => (window as Window & { __historySentinel?: number }).__historySentinel,
+      ),
+    ).toBe(1);
+  });
+
+  test("standalone mode restores last route on reopen but respects explicit Home clicks", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const origMatchMedia = window.matchMedia.bind(window);
+      window.matchMedia = (query: string) => {
+        if (query === "(display-mode: standalone)") {
+          return {
+            matches: true,
+            media: query,
+            onchange: null,
+            addListener() {},
+            removeListener() {},
+            addEventListener() {},
+            removeEventListener() {},
+            dispatchEvent: () => false,
+          } as MediaQueryList;
+        }
+        return origMatchMedia(query);
+      };
+    });
+
+    await page.goto("/buscar?q=naruto");
+    await expect(page.locator('input[name="q"]').first()).toHaveValue("naruto");
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent("pagehide", { persisted: false }));
+    });
+    const saved = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("animesice:last-route") || "null"),
+    );
+    expect(saved?.path).toBe("/buscar?q=naruto");
+
+    await page.evaluate(() => sessionStorage.clear());
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/buscar\?q=naruto$/);
+
+    await page.goto("/rota-inexistente-pwa-check");
+    await page.getByRole("link", { name: "Voltar à prateleira" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await page.reload();
+    await expect(page).toHaveURL(/\/$/);
+
+    await page.getByRole("link", { name: /Ver todos os animes/ }).click();
+    await expect(page).toHaveURL(/\/animes$/);
+    expect(
+      await page.evaluate(() => sessionStorage.getItem("animesice:explicit-home")),
+    ).toBeNull();
+    await expect
+      .poll(async () =>
+        page.evaluate(
+          () => JSON.parse(localStorage.getItem("animesice:last-route") || "null")?.path,
+        ),
+      )
+      .toBe("/animes");
+
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/animes$/);
+  });
+
   test("renders the AdSense slot and injects the loader on demand", async ({
     page,
   }) => {

@@ -168,9 +168,67 @@ export class SettingsService {
   // Persistidas no DB (model SiteSetting) com fallback p/ env vars quando a
   // chave nunca foi gravada.
 
+  private publicSettingsCache: {
+    value: Awaited<ReturnType<SettingsService['getSiteSettings']>>;
+    expiresAt: number;
+  } | null = null;
+  private publicSettingsCacheVersion = 0;
+
+  private static readonly SITE_SETTING_KEYS = [
+    'SITE_NAME',
+    'SITE_DESCRIPTION',
+    'REGISTRATION_OPEN',
+    'MAINTENANCE_MODE',
+    'MONETAG_ZONE',
+    'MONETAG_COOLDOWN_SECONDS',
+    'MONETAG_DELAY_MS',
+    'MONETAG_ENABLED_IN_STANDALONE',
+  ] as const;
+
+  private static readonly PUBLIC_SETTINGS_TTL_MS = 60_000;
+
+  async getPublicSiteSettings() {
+    const now = Date.now();
+    if (this.publicSettingsCache && this.publicSettingsCache.expiresAt > now) {
+      return this.publicSettingsCache.value;
+    }
+    const version = this.publicSettingsCacheVersion;
+    const value = await this.getSiteSettings();
+    if (this.publicSettingsCacheVersion === version) {
+      this.publicSettingsCache = {
+        value,
+        expiresAt: Date.now() + SettingsService.PUBLIC_SETTINGS_TTL_MS,
+      };
+    }
+    return value;
+  }
+
   async getSiteSettings() {
-    const rows = await this.prisma.siteSetting.findMany();
+    const rows = await this.prisma.siteSetting.findMany({
+      where: { key: { in: [...SettingsService.SITE_SETTING_KEYS] } },
+    });
     const stored = new Map(rows.map((r) => [r.key, r.value]));
+    const rawZone = (
+      stored.get('MONETAG_ZONE') ??
+      process.env.PUBLIC_MONETAG_ZONE ??
+      process.env.MONETAG_ZONE ??
+      '12367722'
+    ).trim();
+    const monetagZone = /^\d{1,16}$/.test(rawZone) ? rawZone : '12367722';
+
+    const parseBoundedInt = (
+      raw: string | null | undefined,
+      fallback: number,
+      min: number,
+      max: number,
+    ): number => {
+      if (raw == null) return fallback;
+      const trimmed = raw.trim();
+      if (!/^-?\d+$/.test(trimmed)) return fallback;
+      const parsed = Number.parseInt(trimmed, 10);
+      if (!Number.isFinite(parsed)) return fallback;
+      return Math.min(Math.max(parsed, min), max);
+    };
 
     return {
       siteName: stored.get('SITE_NAME') ?? process.env.SITE_NAME ?? 'AnimesIce',
@@ -186,6 +244,23 @@ export class SettingsService {
         stored.get('MAINTENANCE_MODE') !== undefined
           ? stored.get('MAINTENANCE_MODE') === 'true'
           : process.env.MAINTENANCE_MODE === 'true',
+      monetagZone,
+      monetagCooldownSeconds: parseBoundedInt(
+        stored.get('MONETAG_COOLDOWN_SECONDS'),
+        120,
+        0,
+        3600,
+      ),
+      monetagDelayMs: parseBoundedInt(
+        stored.get('MONETAG_DELAY_MS'),
+        1200,
+        0,
+        10000,
+      ),
+      monetagEnabledInStandalone:
+        stored.get('MONETAG_ENABLED_IN_STANDALONE') !== undefined
+          ? stored.get('MONETAG_ENABLED_IN_STANDALONE') !== 'false'
+          : true,
     };
   }
 
@@ -204,6 +279,20 @@ export class SettingsService {
         'MAINTENANCE_MODE',
         dto.maintenanceMode ? 'true' : 'false',
       ]);
+    if (dto.monetagZone != null)
+      entries.push(['MONETAG_ZONE', dto.monetagZone.trim()]);
+    if (dto.monetagCooldownSeconds != null)
+      entries.push([
+        'MONETAG_COOLDOWN_SECONDS',
+        String(dto.monetagCooldownSeconds),
+      ]);
+    if (dto.monetagDelayMs != null)
+      entries.push(['MONETAG_DELAY_MS', String(dto.monetagDelayMs)]);
+    if (dto.monetagEnabledInStandalone != null)
+      entries.push([
+        'MONETAG_ENABLED_IN_STANDALONE',
+        dto.monetagEnabledInStandalone ? 'true' : 'false',
+      ]);
 
     if (entries.length > 0) {
       const values = Prisma.join(
@@ -214,6 +303,8 @@ export class SettingsService {
         VALUES ${values}
         ON CONFLICT ("key") DO UPDATE SET "value" = EXCLUDED."value"
       `;
+      this.publicSettingsCache = null;
+      this.publicSettingsCacheVersion += 1;
     }
 
     return this.getSiteSettings();
