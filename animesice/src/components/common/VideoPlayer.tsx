@@ -243,6 +243,30 @@ function BloggerFallback({
   );
 }
 
+const AUTO_NEXT_STORAGE_KEY = "animesice:player:auto-next";
+const AUTO_SKIP_OP_STORAGE_KEY = "animesice:player:auto-skip-op";
+
+function readBoolPref(key: string, fallback: boolean): boolean {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === "true") return true;
+    if (raw === "false") return false;
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeBoolPref(key: string, value: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, value ? "true" : "false");
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
 function NativeVideoPlayer({
   src,
   posterUrl,
@@ -275,9 +299,34 @@ function NativeVideoPlayer({
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [watchToast, setWatchToast] = useState(0);
   const [nextEpisodeCountdown, setNextEpisodeCountdown] = useState<number | null>(null);
+  const [autoNext, setAutoNext] = useState<boolean>(true);
+  const [autoSkipOp, setAutoSkipOp] = useState<boolean>(false);
   const skipSegmentsRef = useRef<SkipSegment[]>([]);
   const fetchedSkipKeyRef = useRef<string | null>(null);
+  const autoSkippedRef = useRef<Set<string>>(new Set());
   const [activeSkip, setActiveSkip] = useState<SkipSegment | null>(null);
+
+  useEffect(() => {
+    setAutoNext(readBoolPref(AUTO_NEXT_STORAGE_KEY, true));
+    setAutoSkipOp(readBoolPref(AUTO_SKIP_OP_STORAGE_KEY, false));
+  }, []);
+
+  const toggleAutoNext = useCallback(() => {
+    setAutoNext((prev) => {
+      const next = !prev;
+      writeBoolPref(AUTO_NEXT_STORAGE_KEY, next);
+      if (!next) setNextEpisodeCountdown(null);
+      return next;
+    });
+  }, []);
+
+  const toggleAutoSkipOp = useCallback(() => {
+    setAutoSkipOp((prev) => {
+      const next = !prev;
+      writeBoolPref(AUTO_SKIP_OP_STORAGE_KEY, next);
+      return next;
+    });
+  }, []);
 
   const syncActiveSkip = useCallback(() => {
     const video = videoRef.current;
@@ -296,6 +345,7 @@ function NativeVideoPlayer({
   useEffect(() => {
     skipSegmentsRef.current = [];
     fetchedSkipKeyRef.current = null;
+    autoSkippedRef.current.clear();
     setActiveSkip(null);
   }, [malId, anilistId, episodeNumber]);
 
@@ -370,6 +420,17 @@ function NativeVideoPlayer({
     video.currentTime = skipTargetTime(segment, video.duration);
     syncActiveSkip();
   }, [activeSkip, syncActiveSkip]);
+
+  useEffect(() => {
+    if (!autoSkipOp || !activeSkip || activeSkip.type !== "op") return;
+    const video = videoRef.current;
+    if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
+    const key = `${activeSkip.type}:${activeSkip.start}:${activeSkip.end}`;
+    if (autoSkippedRef.current.has(key)) return;
+    autoSkippedRef.current.add(key);
+    video.currentTime = skipTargetTime(activeSkip, video.duration);
+    syncActiveSkip();
+  }, [autoSkipOp, activeSkip, syncActiveSkip]);
 
   useEffect(() => {
     if (nextEpisodeCountdown === null || !animeSlug || nextEpisode == null) return;
@@ -568,7 +629,7 @@ function NativeVideoPlayer({
     }
 
     function onEnded() {
-      if (nextEpisode != null) setNextEpisodeCountdown(5);
+      if (autoNext && nextEpisode != null) setNextEpisodeCountdown(5);
       if (progressTimer) {
         clearInterval(progressTimer);
         progressTimer = null;
@@ -588,7 +649,7 @@ function NativeVideoPlayer({
       video.removeEventListener("ended", onEnded);
       if (progressTimer) clearInterval(progressTimer);
     };
-  }, [animeSlug, episodeNumber, nextEpisode, user, retryAttempt]);
+  }, [animeSlug, episodeNumber, nextEpisode, autoNext, user, retryAttempt]);
 
   const retry = useCallback(() => {
     setFatalError(false);
@@ -610,7 +671,8 @@ function NativeVideoPlayer({
   }
 
   return (
-    <div className="relative">
+    <div className="space-y-2">
+      <div className="relative">
       {animeSlug && nextEpisode != null && (
         <Link
           href={`/animes/${animeSlug}/${nextEpisode}`}
@@ -695,6 +757,55 @@ function NativeVideoPlayer({
           +{watchToast} Cristais por assistir
         </div>
       )}
+      </div>
+      <div
+        className="flex flex-wrap items-center gap-2"
+        role="group"
+        aria-label="Preferências do player"
+      >
+        <button
+          type="button"
+          onClick={toggleAutoNext}
+          aria-pressed={autoNext}
+          aria-label={
+            autoNext
+              ? "Desativar reprodução automática do próximo episódio"
+              : "Ativar reprodução automática do próximo episódio"
+          }
+          className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+            autoNext
+              ? "border-ice/50 bg-ice/10 text-ice"
+              : "border-hairline bg-panel text-mist hover:border-ice/30 hover:text-snow"
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`h-2 w-2 rounded-full ${autoNext ? "bg-ice" : "bg-mist/40"}`}
+          />
+          Auto-próximo
+        </button>
+        <button
+          type="button"
+          onClick={toggleAutoSkipOp}
+          aria-pressed={autoSkipOp}
+          aria-label={
+            autoSkipOp
+              ? "Desativar pular abertura automaticamente"
+              : "Ativar pular abertura automaticamente"
+          }
+          className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+            autoSkipOp
+              ? "border-ice/50 bg-ice/10 text-ice"
+              : "border-hairline bg-panel text-mist hover:border-ice/30 hover:text-snow"
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`h-2 w-2 rounded-full ${autoSkipOp ? "bg-ice" : "bg-mist/40"}`}
+          />
+          Auto-pular abertura
+        </button>
+      </div>
     </div>
   );
 }

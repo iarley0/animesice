@@ -38,6 +38,27 @@ interface WatchClientProps {
     | null;
 }
 
+const CINEMA_STORAGE_KEY = "animesice:watch:cinema";
+const LIGHTS_OFF_STORAGE_KEY = "animesice:watch:lights-off";
+
+function readWatchBool(key: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(key) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function writeWatchBool(key: string, value: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, value ? "true" : "false");
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
 export function WatchClient({
   slug,
   number,
@@ -45,6 +66,13 @@ export function WatchClient({
   initialSource: initialSourceProp,
 }: WatchClientProps) {
   const episode = initialEpisode;
+  const [episodes, setEpisodes] = useState<Episode[]>([]);
+  const [watchedEpisodes, setWatchedEpisodes] = useState<Set<number>>(
+    () => new Set(),
+  );
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [cinemaMode, setCinemaMode] = useState(false);
+  const [lightsOff, setLightsOff] = useState(false);
   const [adjacent, setAdjacent] = useState<{
     previous: number | null;
     next: number | null;
@@ -69,22 +97,61 @@ export function WatchClient({
   const [playbackStarted, setPlaybackStarted] = useState(false);
 
   useEffect(() => {
+    setCinemaMode(readWatchBool(CINEMA_STORAGE_KEY));
+    setLightsOff(readWatchBool(LIGHTS_OFF_STORAGE_KEY));
+  }, []);
+
+  const toggleCinemaMode = useCallback(() => {
+    setCinemaMode((prev) => {
+      const next = !prev;
+      writeWatchBool(CINEMA_STORAGE_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const toggleLightsOff = useCallback(() => {
+    setLightsOff((prev) => {
+      const next = !prev;
+      writeWatchBool(LIGHTS_OFF_STORAGE_KEY, next);
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!drawerOpen && !lightsOff) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (drawerOpen) {
+        setDrawerOpen(false);
+      } else if (lightsOff) {
+        setLightsOff(false);
+        writeWatchBool(LIGHTS_OFF_STORAGE_KEY, false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen, lightsOff]);
+
+  useEffect(() => {
     let cancelled = false;
     setAdjacent(null);
     api
       .getEpisodes(slug)
-      .then((episodes) => {
+      .then((list) => {
         if (cancelled) return;
-        const numbers = [...new Set(episodes.map((ep) => ep.number))].sort(
-          (a, b) => a - b,
-        );
+        const sorted = [...list].sort((a, b) => a.number - b.number);
+        setEpisodes(sorted);
+        const numbers = [...new Set(sorted.map((ep) => ep.number))];
         setAdjacent({
           previous: numbers.filter((value) => value < number).at(-1) ?? null,
           next: numbers.find((value) => value > number) ?? null,
         });
       })
       .catch(() => {
-        if (!cancelled) setAdjacent({ previous: null, next: null });
+        if (!cancelled) {
+          setEpisodes([]);
+          setAdjacent({ previous: null, next: null });
+        }
       });
     return () => {
       cancelled = true;
@@ -259,6 +326,40 @@ export function WatchClient({
         ) {
           resumeAt.current = item.progress;
         }
+        if (active) {
+          const done = new Set<number>();
+          for (const entry of items) {
+            if (entry.anime.slug === slug && entry.completed) {
+              done.add(entry.episode.number);
+            }
+          }
+          if (done.size > 0) {
+            setWatchedEpisodes((prev) => {
+              const merged = new Set(prev);
+              done.forEach((n) => merged.add(n));
+              return merged;
+            });
+          }
+        }
+      })
+      .catch(() => {});
+    api
+      .getWatchHistory(1, 100)
+      .then((res) => {
+        if (!active || !res?.data) return;
+        const done = new Set<number>();
+        for (const entry of res.data) {
+          if (entry.anime?.slug === slug && entry.completed) {
+            done.add(entry.episode.number);
+          }
+        }
+        if (done.size > 0) {
+          setWatchedEpisodes((prev) => {
+            const merged = new Set(prev);
+            done.forEach((n) => merged.add(n));
+            return merged;
+          });
+        }
       })
       .catch(() => {});
     void loadSourceAsync();
@@ -314,7 +415,19 @@ export function WatchClient({
   }
 
   return (
-    <>
+    <div
+      className={cinemaMode ? "lg:-mx-8 xl:-mx-16" : undefined}
+      data-cinema={cinemaMode ? "true" : undefined}
+    >
+      {lightsOff && (
+        <button
+          type="button"
+          onClick={toggleLightsOff}
+          aria-label="Acender as luzes"
+          className="fixed inset-0 z-30 cursor-pointer bg-black/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
+        />
+      )}
+
       <p className="mb-3">
         <Link
           href={`/animes/${slug}`}
@@ -331,9 +444,9 @@ export function WatchClient({
         EP {episode.number}
       </p>
 
-      <div className="mt-4">
-        {availableSources.length > 0 && (
-          <div className="mb-3 flex flex-wrap items-center gap-3">
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        {availableSources.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-3">
             <label
               htmlFor="episode-stream-source"
               className="font-mono text-caption uppercase tracking-wider text-mist"
@@ -359,68 +472,159 @@ export function WatchClient({
               ))}
             </select>
           </div>
-        )}
-        {sourceError ? (
-          <div
-            className="flex aspect-video flex-col items-center justify-center gap-3 rounded-md border border-signal/30 bg-panel px-6 text-center"
-            data-testid="episode-player-error"
-          >
-            <p className="text-body-sm text-signal">{sourceError}</p>
-            <button
-              type="button"
-              className="rounded-md border border-ice/40 px-4 py-2 font-mono text-caption text-ice transition-colors hover:bg-ice/10"
-              onClick={() => void loadSourceAsync(false, selectedSourceId)}
-            >
-              Tentar novamente
-            </button>
-          </div>
-        ) : loadingSource ? (
-          <EpisodePlayerShell
-            posterUrl={
-              episode.thumbnailUrl
-                ? safeImageSrc(
-                    episode.thumbnailUrl,
-                    episode.anime.slug,
-                    episode.number,
-                  )
-                : safeImageSrc(episode.anime.coverImage, episode.anime.slug)
-            }
-            title={episode.anime.title}
-          />
-        ) : source ? (
-          <VideoPlayer
-            src={source.src}
-            embedUrl={source.embedUrl}
-            posterUrl={source.thumbnailUrl ?? episode.thumbnailUrl ?? undefined}
-            animeSlug={slug}
-            episodeNumber={episode.number}
-            malId={episode.anime.malId}
-            anilistId={episode.anime.anilistId}
-            nextEpisode={adjacent?.next}
-            animeTitle={episode.anime.title}
-            getStartAt={getStartAt}
-            onPlaybackError={recoverPlayback}
-            onTimeUpdate={(currentTime) => {
-              resumeAt.current = currentTime;
-              if (!playbackStarted && currentTime > 0) setPlaybackStarted(true);
-            }}
-          />
         ) : (
-          <p className="text-body-sm text-mist">
-            Vídeo não disponível para este episódio.
-          </p>
+          <span />
+        )}
+
+        <div className="relative z-40 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleCinemaMode}
+            aria-pressed={cinemaMode}
+            aria-label={cinemaMode ? "Sair do modo cinema" : "Ativar modo cinema"}
+            className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+              cinemaMode
+                ? "border-ice/50 bg-ice/10 text-ice"
+                : "border-hairline bg-panel text-mist hover:border-ice/30 hover:text-snow"
+            }`}
+          >
+            Modo cinema
+          </button>
+          <button
+            type="button"
+            onClick={toggleLightsOff}
+            aria-pressed={lightsOff}
+            aria-label={lightsOff ? "Acender as luzes" : "Apagar as luzes"}
+            className={`inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+              lightsOff
+                ? "border-ice/50 bg-ice/10 text-ice"
+                : "border-hairline bg-panel text-mist hover:border-ice/30 hover:text-snow"
+            }`}
+          >
+            {lightsOff ? "Acender luzes" : "Apagar luzes"}
+          </button>
+        </div>
+      </div>
+
+      <div
+        className={`relative mt-3 ${lightsOff ? "z-40" : ""} ${
+          drawerOpen
+            ? "lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-4"
+            : ""
+        }`}
+      >
+        <div className="min-w-0">
+          {sourceError ? (
+            <div
+              className="flex aspect-video flex-col items-center justify-center gap-3 rounded-md border border-signal/30 bg-panel px-6 text-center"
+              data-testid="episode-player-error"
+            >
+              <p className="text-body-sm text-signal">{sourceError}</p>
+              <button
+                type="button"
+                className="cursor-pointer rounded-md border border-ice/40 px-4 py-2 font-mono text-caption text-ice transition-colors hover:bg-ice/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                onClick={() => void loadSourceAsync(false, selectedSourceId)}
+              >
+                Tentar novamente
+              </button>
+            </div>
+          ) : loadingSource ? (
+            <EpisodePlayerShell
+              posterUrl={
+                episode.thumbnailUrl
+                  ? safeImageSrc(
+                      episode.thumbnailUrl,
+                      episode.anime.slug,
+                      episode.number,
+                    )
+                  : safeImageSrc(episode.anime.coverImage, episode.anime.slug)
+              }
+              title={episode.anime.title}
+            />
+          ) : source ? (
+            <VideoPlayer
+              src={source.src}
+              embedUrl={source.embedUrl}
+              posterUrl={source.thumbnailUrl ?? episode.thumbnailUrl ?? undefined}
+              animeSlug={slug}
+              episodeNumber={episode.number}
+              malId={episode.anime.malId}
+              anilistId={episode.anime.anilistId}
+              nextEpisode={adjacent?.next}
+              animeTitle={episode.anime.title}
+              getStartAt={getStartAt}
+              onPlaybackError={recoverPlayback}
+              onTimeUpdate={(currentTime) => {
+                resumeAt.current = currentTime;
+                if (!playbackStarted && currentTime > 0) setPlaybackStarted(true);
+              }}
+            />
+          ) : (
+            <p className="text-body-sm text-mist">
+              Vídeo não disponível para este episódio.
+            </p>
+          )}
+
+          {/* Compact episode controls immediately below the player */}
+          <EpisodeControlBar
+            slug={slug}
+            currentNumber={episode.number}
+            totalEpisodes={episodes.length}
+            adjacent={adjacent}
+            drawerOpen={drawerOpen}
+            onToggleDrawer={() => setDrawerOpen((open) => !open)}
+          />
+        </div>
+
+        {/* Desktop collapsible side panel */}
+        {drawerOpen && (
+          <aside
+            aria-label="Lista de episódios"
+            className="hidden max-h-[32rem] overflow-y-auto rounded-md border border-hairline bg-panel p-3 lg:block"
+          >
+            <EpisodeDrawerList
+              slug={slug}
+              episodes={episodes}
+              currentNumber={episode.number}
+              watchedEpisodes={watchedEpisodes}
+              onClose={() => setDrawerOpen(false)}
+            />
+          </aside>
         )}
       </div>
+
+      {/* Mobile bottom sheet */}
+      {drawerOpen && (
+        <div className="lg:hidden">
+          <button
+            type="button"
+            onClick={() => setDrawerOpen(false)}
+            aria-label="Fechar lista de episódios"
+            className="fixed inset-0 z-40 cursor-pointer bg-black/60"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Lista de episódios"
+            className="fixed inset-x-0 bottom-0 z-50 max-h-[70vh] overflow-y-auto rounded-t-xl border-t border-hairline bg-panel p-4 shadow-2xl"
+          >
+            <EpisodeDrawerList
+              slug={slug}
+              episodes={episodes}
+              currentNumber={episode.number}
+              watchedEpisodes={watchedEpisodes}
+              onClose={() => setDrawerOpen(false)}
+            />
+          </div>
+        </div>
+      )}
 
       <AdSlot className="mt-4" />
 
       <CreateRoomButton animeSlug={slug} episodeNumber={episode.number} />
 
       <CommentSection episodeId={episode.id} title="Discussão do episódio" />
-
-      {/* Navegação de episódios — Peak-End Rule: melhor experiência no fim */}
-      <EpisodeNavigation slug={slug} adjacent={adjacent} />
-    </>
+    </div>
   );
 }
 
@@ -460,30 +664,27 @@ function EpisodePlayerShell({
   );
 }
 
-/**
- * EpisodeNavigation — navegação entre episódios com visual atraente.
- * Peak-End Rule: usuários lembram do fim da experiência.
- * Lei de Proximidade: botões agrupados por função (anterior/próximo).
- */
-function EpisodeNavigation({
+function EpisodeControlBar({
   slug,
+  currentNumber,
+  totalEpisodes,
   adjacent,
+  drawerOpen,
+  onToggleDrawer,
 }: {
   slug: string;
+  currentNumber: number;
+  totalEpisodes: number;
   adjacent: { previous: number | null; next: number | null } | null;
+  drawerOpen: boolean;
+  onToggleDrawer: () => void;
 }) {
   const prefetched = useRef(new Set<number>());
 
-  /**
-   * Prefetch de stream source ao hover: aquece o cache do backend
-   * para que a próxima navegação já tenha o vídeo pronto.
-   */
   const prefetchEpisode = useCallback(
     (episodeNumber: number) => {
       if (prefetched.current.has(episodeNumber)) return;
       prefetched.current.add(episodeNumber);
-      // Fire-and-forget: não bloqueia o UI. Guardar a fonte resolvida deixa o
-      // clique instantâneo, em vez de apenas aquecer o backend.
       api
         .streamSourceAsync(slug, episodeNumber)
         .then((res) => {
@@ -496,92 +697,125 @@ function EpisodeNavigation({
     [slug],
   );
 
-  if (adjacent && adjacent.previous === null && adjacent.next === null)
-    return null;
-
   return (
-    <div className="reveal mt-6 border-t border-hairline pt-6">
-      <h3 className="mb-4 font-mono text-caption uppercase tracking-wider text-mist">
-        Navegar entre episódios
-      </h3>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {/* Episódio anterior */}
-        {adjacent?.previous != null ? (
-          <Link
-            href={`/animes/${slug}/${adjacent.previous}`}
-            onMouseEnter={() => prefetchEpisode(adjacent.previous!)}
-            className="group flex items-center gap-3 rounded-md border border-hairline bg-panel p-3 transition-[border-color,background-color] duration-200 hover:border-ice/40 hover:bg-ice/5"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="shrink-0 text-mist transition-colors group-hover:text-ice"
-            >
-              <path d="M15 18l-6-6 6-6" />
-            </svg>
-            <div className="min-w-0">
-              <p className="font-mono text-caption text-mist">
-                Episódio anterior
-              </p>
-              <p className="truncate font-sans text-body-sm font-medium text-snow transition-colors group-hover:text-ice">
-                EP {adjacent.previous}
-              </p>
-            </div>
-          </Link>
-        ) : (
-          <div />
-        )}
+    <nav
+      aria-label="Navegação de episódios"
+      className="mt-3 flex items-center justify-between gap-2 rounded-md border border-hairline bg-panel p-2"
+    >
+      {adjacent?.previous != null ? (
+        <Link
+          href={`/animes/${slug}/${adjacent.previous}`}
+          onMouseEnter={() => prefetchEpisode(adjacent.previous!)}
+          aria-label={`Episódio anterior: EP ${adjacent.previous}`}
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-hairline px-3 font-mono text-caption text-snow transition-colors hover:border-ice/50 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+        >
+          <span aria-hidden="true">‹</span>
+          <span>EP {adjacent.previous}</span>
+        </Link>
+      ) : (
+        <span className="inline-flex min-h-10 items-center px-3 font-mono text-caption text-mist/50">
+          Início
+        </span>
+      )}
 
-        {/* Próximo episódio */}
-        {adjacent === null ? (
-          <div className="flex items-center justify-center rounded-md border border-hairline bg-panel p-3">
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-ice border-t-transparent" />
-            <span className="ml-2 font-mono text-caption text-mist">
-              Verificando...
-            </span>
-          </div>
-        ) : adjacent.next != null ? (
-          <Link
-            href={`/animes/${slug}/${adjacent.next}`}
-            onMouseEnter={() => prefetchEpisode(adjacent.next!)}
-            className="group flex items-center justify-end gap-3 rounded-md border border-hairline bg-panel p-3 transition-[border-color,background-color] duration-200 hover:border-ice/40 hover:bg-ice/5"
-          >
-            <div className="min-w-0 text-right">
-              <p className="font-mono text-caption text-mist">
-                Próximo episódio
-              </p>
-              <p className="truncate font-sans text-body-sm font-medium text-snow transition-colors group-hover:text-ice">
-                EP {adjacent.next}
-              </p>
-            </div>
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="shrink-0 text-mist transition-colors group-hover:text-ice"
-            >
-              <path d="M9 18l6-6-6-6" />
-            </svg>
-          </Link>
-        ) : (
-          <div className="flex items-center justify-center rounded-md border border-hairline bg-panel p-3">
-            <span className="font-mono text-caption text-mist">
-              Último episódio
-            </span>
-          </div>
-        )}
+      <button
+        type="button"
+        onClick={onToggleDrawer}
+        aria-expanded={drawerOpen}
+        aria-label={
+          drawerOpen
+            ? "Ocultar lista de episódios"
+            : "Abrir lista de episódios"
+        }
+        className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-md border border-ice/40 bg-ice/10 px-3 font-mono text-caption font-medium text-ice transition-colors hover:bg-ice/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+      >
+        <span>
+          EP {currentNumber}
+          {totalEpisodes > 0 ? ` / ${totalEpisodes}` : ""}
+        </span>
+        <span aria-hidden="true">{drawerOpen ? "▾" : "▸"}</span>
+      </button>
+
+      {adjacent?.next != null ? (
+        <Link
+          href={`/animes/${slug}/${adjacent.next}`}
+          onMouseEnter={() => prefetchEpisode(adjacent.next!)}
+          aria-label={`Próximo episódio: EP ${adjacent.next}`}
+          className="inline-flex min-h-10 items-center gap-1.5 rounded-md border border-hairline px-3 font-mono text-caption text-snow transition-colors hover:border-ice/50 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+        >
+          <span>EP {adjacent.next}</span>
+          <span aria-hidden="true">›</span>
+        </Link>
+      ) : (
+        <span className="inline-flex min-h-10 items-center px-3 font-mono text-caption text-mist/50">
+          Fim
+        </span>
+      )}
+    </nav>
+  );
+}
+
+function EpisodeDrawerList({
+  slug,
+  episodes,
+  currentNumber,
+  watchedEpisodes,
+  onClose,
+}: {
+  slug: string;
+  episodes: Episode[];
+  currentNumber: number;
+  watchedEpisodes: Set<number>;
+  onClose: () => void;
+}) {
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="font-mono text-caption uppercase tracking-wider text-mist">
+          Episódios ({episodes.length})
+        </h2>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fechar lista de episódios"
+          className="inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-center rounded-md border border-hairline text-mist transition-colors hover:border-ice/40 hover:text-snow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+        >
+          ×
+        </button>
       </div>
+      {episodes.length === 0 ? (
+        <p className="text-body-sm text-mist">Carregando episódios…</p>
+      ) : (
+        <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-3">
+          {episodes.map((ep) => {
+            const isCurrent = ep.number === currentNumber;
+            const isWatched = watchedEpisodes.has(ep.number);
+            return (
+              <li key={ep.id}>
+                <Link
+                  href={`/animes/${slug}/${ep.number}`}
+                  aria-current={isCurrent ? "page" : undefined}
+                  aria-label={`Episódio ${ep.number}${isCurrent ? " (atual)" : ""}${isWatched ? " (assistido)" : ""}`}
+                  className={`flex min-h-10 items-center justify-center gap-1 rounded-md border px-2 font-mono text-caption tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+                    isCurrent
+                      ? "border-ice/70 bg-ice/15 font-semibold text-ice"
+                      : isWatched
+                        ? "border-ice/25 bg-ice/5 text-mist hover:border-ice/50 hover:text-snow"
+                        : "border-hairline bg-ink/40 text-snow hover:border-ice/40 hover:text-ice"
+                  }`}
+                >
+                  <span>{ep.number}</span>
+                  {isWatched && !isCurrent && (
+                    <span aria-hidden="true" className="text-[10px] text-ice">
+                      ✓
+                    </span>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
