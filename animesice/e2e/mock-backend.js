@@ -1187,6 +1187,17 @@ const server = http.createServer((req, res) => {
     return json(res, { config: { modalEnabled: false } });
   if (req.method === 'GET' && p === '/api/vip/adblock-config')
     return json(res, { mode: 'off' });
+  if (req.method === 'GET' && p === '/api/settings/public')
+    return json(res, {
+      siteName: 'AnimesIce',
+      siteDescription: 'Catálogo de animes com streaming',
+      registrationOpen: true,
+      maintenanceMode: false,
+      monetagZone: '12367722',
+      monetagCooldownSeconds: 120,
+      monetagDelayMs: 1200,
+      monetagEnabledInStandalone: true,
+    });
 
   // fallback
   res.writeHead(200, { 'Content-Type': 'application/json' });

@@ -36,7 +36,7 @@ export function useSearchParams() {
 
 // A troca de aba/página de uma lista local não precisa recarregar os dados de SSR.
 export function updateQuery(href: string, replace = false) {
-  history[replace ? "replaceState" : "pushState"](null, "", href);
+  history[replace ? "replaceState" : "pushState"]({ __rustjx: "query" }, "", href);
   if (!historyPatched) {
     displayed = location.pathname + location.search;
     window.dispatchEvent(new Event(queryChange));
@@ -92,11 +92,24 @@ function isStandaloneMode(): boolean {
   return false;
 }
 
-function saveLastRoute() {
-  const path = location.pathname + location.search;
-  if (location.pathname === "/") return;
+function normalizeInternalRoute(rawPath: string): string | null {
+  if (!rawPath.startsWith("/") || rawPath.startsWith("//")) return null;
   try {
-    localStorage.setItem(lastRouteKey, JSON.stringify({ path, at: Date.now() }));
+    const parsed = new URL(rawPath, "https://animesice.local");
+    if (parsed.pathname === "/") return null;
+    parsed.searchParams.delete("__chunk_retry");
+    return parsed.pathname + parsed.search;
+  } catch {
+    return null;
+  }
+}
+
+function saveLastRoute(pathOverride?: string) {
+  const candidate = pathOverride ?? (displayed || (location.pathname + location.search));
+  const normalized = normalizeInternalRoute(candidate);
+  if (!normalized) return;
+  try {
+    localStorage.setItem(lastRouteKey, JSON.stringify({ path: normalized, at: Date.now() }));
   } catch {}
 }
 
@@ -116,11 +129,12 @@ function readRecentLastRoute(): string | null {
       localStorage.removeItem(lastRouteKey);
       return null;
     }
-    if (!saved.path.startsWith("/") || saved.path.startsWith("//") || saved.path === "/") {
+    const normalized = normalizeInternalRoute(saved.path);
+    if (!normalized) {
       localStorage.removeItem(lastRouteKey);
       return null;
     }
-    return saved.path;
+    return normalized;
   } catch {
     return null;
   }
@@ -132,6 +146,12 @@ export function startNavigation<P extends Page>(
 ) {
   displayed = location.pathname + location.search;
   renderedSearch = location.search;
+  if (location.pathname !== "/") {
+    try {
+      sessionStorage.removeItem(explicitHomeKey);
+    } catch {}
+    saveLastRoute(displayed);
+  }
   const origPush = history.pushState.bind(history);
   const origReplace = history.replaceState.bind(history);
   if (history.state == null) {
@@ -142,9 +162,19 @@ export function startNavigation<P extends Page>(
     const wrap = (orig: History["pushState"]): History["pushState"] =>
       function (this: History, state, unused, url) {
         const prev = location.pathname + location.search;
+        const displayedPathname = displayed.split("?", 1)[0];
         orig(state, unused, url);
         const next = location.pathname + location.search;
-        if (next !== prev && next !== displayed) {
+        const isAppState =
+          state != null &&
+          typeof state === "object" &&
+          "__rustjx" in (state as Record<string, unknown>);
+        if (
+          location.pathname === displayedPathname &&
+          isAppState &&
+          next !== prev &&
+          next !== displayed
+        ) {
           displayed = next;
           queueMicrotask(() => window.dispatchEvent(new Event(queryChange)));
         }
@@ -153,10 +183,14 @@ export function startNavigation<P extends Page>(
     history.replaceState = wrap(origReplace);
   }
   visit = async (url, mode) => {
-    if (url.pathname === "/" && mode === "push") {
+    if (url.pathname === "/" && (mode === "push" || mode === "pop")) {
       try {
         sessionStorage.setItem(explicitHomeKey, "1");
         localStorage.removeItem(lastRouteKey);
+      } catch {}
+    } else if (url.pathname !== "/") {
+      try {
+        sessionStorage.removeItem(explicitHomeKey);
       } catch {}
     }
     pending?.abort();
@@ -188,6 +222,7 @@ export function startNavigation<P extends Page>(
       if (signal.aborted) return;
       displayed = path;
       renderedSearch = target.search;
+      if (target.pathname !== "/") saveLastRoute(path);
       window.dispatchEvent(new Event(queryChange));
       const template = document.createElement("template");
       template.innerHTML = page.head;
@@ -227,7 +262,7 @@ export function startNavigation<P extends Page>(
     }
     if (!samePathname || (isVisitEntry && location.search !== renderedSearch)) {
       navigate(location.href, "pop");
-    } else {
+    } else if (next !== displayed) {
       displayed = next;
       window.dispatchEvent(new Event(queryChange));
     }
@@ -237,16 +272,16 @@ export function startNavigation<P extends Page>(
       saveLastRoute();
     }
   });
-  window.addEventListener("pagehide", event => {
+  window.addEventListener("pagehide", () => {
     saveLastRoute();
     pending?.abort();
-    if (event.persisted) document.documentElement.hidden = true;
   });
   window.addEventListener("pageshow", event => {
+    document.documentElement.hidden = false;
     if (event.persisted) {
-      document.documentElement.hidden = false;
       displayed = location.pathname + location.search;
       renderedSearch = location.search;
+      if (location.pathname !== "/") saveLastRoute(displayed);
     }
   });
   if (isStandaloneMode() && location.pathname === "/") {

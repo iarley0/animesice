@@ -248,9 +248,12 @@ async fn policy(State(policy): State<Policy>, request: Request, next: Next) -> R
     let start = Instant::now();
     let method = request.method().clone();
     let route = request.extensions().get::<MatchedPath>().cloned();
-    let immutable = ["/chunks/", "/icons/", "/images/", "/assets/", "/fonts/"]
-        .iter()
-        .any(|prefix| request.uri().path().starts_with(prefix));
+    let req_path = request.uri().path();
+    let is_manifest = req_path.ends_with(".webmanifest");
+    let immutable = !is_manifest
+        && ["/chunks/", "/icons/", "/images/", "/assets/", "/fonts/"]
+            .iter()
+            .any(|prefix| req_path.starts_with(prefix));
     let mut response = match policy.redirect(&request) {
         Some(redirect) => redirect.into_response(),
         None => next.run(request).await,
@@ -272,6 +275,10 @@ async fn policy(State(policy): State<Policy>, request: Request, next: Next) -> R
     }
     if status.is_client_error() || status.is_server_error() {
         headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    } else if is_manifest && status.is_success() {
+        headers
+            .entry(header::CACHE_CONTROL)
+            .or_insert(HeaderValue::from_static("public, max-age=3600"));
     } else if immutable && status.is_success() {
         headers
             .entry(header::CACHE_CONTROL)
@@ -1067,6 +1074,35 @@ mod tests {
         assert_eq!(
             admin_res.headers()[header::CACHE_CONTROL],
             "private, no-store"
+        );
+
+        let manifest_policy = Policy::new(
+            false,
+            0,
+            "https://animesice.app",
+            &Url::parse("https://animesice.app").unwrap(),
+            "https://api.animesice.app/api",
+        )
+        .unwrap();
+        let manifest_app = Router::new()
+            .route(
+                "/icons/site.webmanifest",
+                get(|| async { (StatusCode::OK, "{}") }),
+            )
+            .layer(middleware::from_fn_with_state(manifest_policy, policy));
+        let manifest_res = manifest_app
+            .oneshot(
+                axum::http::Request::builder()
+                    .uri("/icons/site.webmanifest")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(manifest_res.status(), StatusCode::OK);
+        assert_eq!(
+            manifest_res.headers()[header::CACHE_CONTROL],
+            "public, max-age=3600"
         );
     }
 }

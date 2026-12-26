@@ -24,6 +24,7 @@ const apiUrl = env("PUBLIC_API_URL", "https://api.animesice.app/api");
 const assetUrl = env("PUBLIC_ASSET_URL", "https://animesice.vercel.app");
 const adsenseClient = env("PUBLIC_ADSENSE_CLIENT", "ca-pub-2885915887212760");
 const adsenseSlot = env("PUBLIC_ADSENSE_SLOT", "");
+const monetagZone = env("PUBLIC_MONETAG_ZONE", "12367722");
 const turnstileKey = env("PUBLIC_TURNSTILE_SITEKEY", "0x4AAAAAAEJ2yW0QjDiK6Rmj");
 const episodeFastShell = env("EPISODE_FAST_SHELL_ENABLED", "false");
 
@@ -34,6 +35,7 @@ const define = {
   "process.env.PUBLIC_ASSET_URL": JSON.stringify(assetUrl),
   "process.env.PUBLIC_ADSENSE_CLIENT": JSON.stringify(adsenseClient),
   "process.env.PUBLIC_ADSENSE_SLOT": JSON.stringify(adsenseSlot),
+  "process.env.PUBLIC_MONETAG_ZONE": JSON.stringify(monetagZone),
   "process.env.PUBLIC_TURNSTILE_SITEKEY": JSON.stringify(turnstileKey),
   "process.env.EPISODE_FAST_SHELL_ENABLED": JSON.stringify(episodeFastShell),
 };

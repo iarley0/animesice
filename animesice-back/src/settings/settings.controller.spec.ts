@@ -16,6 +16,7 @@ describe('SettingsController', () => {
     getNotificationPreferences: jest.fn(),
     updateNotificationPreference: jest.fn(),
     getSiteSettings: jest.fn(),
+    getPublicSiteSettings: jest.fn(),
     updateSiteSettings: jest.fn(),
     listUsersForAdmin: jest.fn(),
     getUserDetailForAdmin: jest.fn(),
@@ -132,6 +133,15 @@ describe('SettingsController', () => {
   });
 
   describe('site settings', () => {
+    it('publicSettings', async () => {
+      mockSettingsService.getPublicSiteSettings.mockResolvedValue({
+        monetagZone: '12367722',
+      });
+      const result = await controller.publicSettings();
+      expect(result).toEqual({ monetagZone: '12367722' });
+      expect(mockSettingsService.getPublicSiteSettings).toHaveBeenCalled();
+    });
+
     it('getSiteSettings', async () => {
       mockSettingsService.getSiteSettings.mockResolvedValue({ siteName: 'X' });
       const result = await controller.getSiteSettings();

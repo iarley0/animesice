@@ -3,20 +3,35 @@ import { ADSENSE_CLIENT } from "@/lib/adsense";
 import { escapeJsonLd } from "@/lib/url";
 import { chunkRecoveryScript } from "@/lib/chunk-recovery-script";
 
-const rawMonetagZone =
+const rawMonetagZone = (
   process.env.PUBLIC_MONETAG_ZONE ||
   process.env.NEXT_PUBLIC_MONETAG_ZONE ||
-  "12367722";
-const MONETAG_ZONE = /^\d+$/.test(rawMonetagZone) ? rawMonetagZone : "12367722";
+  "12367722"
+).trim();
+const MONETAG_ZONE = /^\d{1,16}$/.test(rawMonetagZone) ? rawMonetagZone : "12367722";
+const rawPublicApiUrl = (
+  process.env.PUBLIC_API_URL ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  "https://api.animesice.app/api"
+)
+  .trim()
+  .replace(/\/$/, "");
+const PUBLIC_API_URL = rawPublicApiUrl.endsWith("/api")
+  ? rawPublicApiUrl
+  : `${rawPublicApiUrl}/api`;
 
 // Gate do Monetag: o cookie `animesice_adfree=1` (não-httpOnly, emitido pelo
 // backend) só suprime anúncios próprios no front — nunca autoriza nada nas
 // APIs. Injeta o tag do Monetag após hidratação inicial/primeira navegação,
-// mantendo zone 12367722 e cooldown equilibrado com fallback em memória.
+// mantendo zone 12367722 e cooldown equilibrado (120s) com fallback
+// localStorage -> sessionStorage -> memória e leitura opcional de /api/settings/public.
 const monetagBootstrapScript = `(() => {
-  const zone = ${JSON.stringify(MONETAG_ZONE)};
+  let zone = ${JSON.stringify(MONETAG_ZONE)};
+  const apiUrl = ${JSON.stringify(PUBLIC_API_URL).replace(/</g, "\\u003c")};
   const cooldownKey = "animesice:monetag-last-injected";
-  const cooldownMs = 10 * 60 * 1000;
+  let cooldownMs = 120 * 1000;
+  let delayMs = 1200;
+  let enabledInStandalone = true;
   try {
     const adFree = document.cookie
       .split(";")
@@ -25,31 +40,83 @@ const monetagBootstrapScript = `(() => {
   } catch {
     console.error("Monetag: falha ao ler o cookie animesice_adfree.");
   }
+  const getStores = () => {
+    const stores = [];
+    try {
+      if (typeof localStorage !== "undefined" && localStorage) stores.push(localStorage);
+    } catch {}
+    try {
+      if (typeof sessionStorage !== "undefined" && sessionStorage) stores.push(sessionStorage);
+    } catch {}
+    return stores;
+  };
+  const readCooldown = () => {
+    for (const store of getStores()) {
+      try {
+        const raw = store.getItem(cooldownKey);
+        if (raw !== null) return { store, raw };
+      } catch {}
+    }
+    return null;
+  };
+  const writeCooldown = (value) => {
+    const serialized = String(value);
+    for (const store of getStores()) {
+      try {
+        store.setItem(cooldownKey, serialized);
+        return true;
+      } catch {}
+    }
+    return false;
+  };
   const canInject = () => {
     if (window.__ANIMESICE_MONETAG_LOADED__) return false;
-    try {
-      const raw = localStorage.getItem(cooldownKey);
-      if (raw !== null) {
-        const last = Number(raw);
-        const now = Date.now();
-        if (!Number.isFinite(last) || last <= 0 || last > now) {
-          localStorage.setItem(cooldownKey, String(now));
-          return false;
+    const entry = readCooldown();
+    if (entry) {
+      const last = Number(entry.raw);
+      const now = Date.now();
+      if (!Number.isFinite(last) || last <= 0 || last > now) {
+        try {
+          entry.store.setItem(cooldownKey, String(now));
+        } catch {
+          writeCooldown(now);
         }
-        if (now - last < cooldownMs) return false;
+        return false;
       }
-    } catch {
-      // Storage indisponível: usa guarda em memória acima como fallback.
+      if (now - last < cooldownMs) return false;
     }
     return true;
   };
+  const isStandalone = () => {
+    try {
+      if (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) return true;
+    } catch {}
+    if (typeof navigator !== "undefined" && navigator && navigator.standalone === true) return true;
+    if (typeof document !== "undefined" && document.referrer && document.referrer.indexOf("android-app://") === 0) return true;
+    return false;
+  };
+  let waitingForVisible = false;
   const inject = () => {
+    if (!enabledInStandalone && isStandalone()) return;
+    if (document.visibilityState === "hidden") {
+      if (!waitingForVisible && document.addEventListener) {
+        waitingForVisible = true;
+        const onVisible = () => {
+          if (document.visibilityState === "hidden") return;
+          waitingForVisible = false;
+          if (document.removeEventListener) {
+            document.removeEventListener("visibilitychange", onVisible);
+          }
+          inject();
+        };
+        document.addEventListener("visibilitychange", onVisible);
+      }
+      return;
+    }
     if (!canInject()) return;
     if (document.getElementById("monetag-loader")) return;
     window.__ANIMESICE_MONETAG_LOADED__ = true;
-    try {
-      localStorage.setItem(cooldownKey, String(Date.now()));
-    } catch {}
+    writeCooldown(Date.now());
     const script = document.createElement("script");
     script.id = "monetag-loader";
     script.src = "https://al5sm.com/tag.min.js";
@@ -58,11 +125,50 @@ const monetagBootstrapScript = `(() => {
     (document.head || document.documentElement).appendChild(script);
   };
   const schedule = () => {
-    if (typeof window.requestIdleCallback === "function") {
-      window.requestIdleCallback(inject, { timeout: 2500 });
-    } else {
-      window.setTimeout(inject, 1200);
+    const scheduledAt = Date.now();
+    const runInject = () => {
+      if (typeof window.requestIdleCallback === "function") {
+        window.requestIdleCallback(inject, { timeout: 2500 });
+      } else {
+        inject();
+      }
+    };
+    const start = () => {
+      const remaining = Math.max(0, delayMs - (Date.now() - scheduledAt));
+      if (remaining > 0) {
+        window.setTimeout(runInject, remaining);
+      } else {
+        runInject();
+      }
+    };
+    if (typeof fetch !== "function") {
+      start();
+      return;
     }
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = controller ? window.setTimeout(() => controller.abort(), 1500) : null;
+    fetch(apiUrl + "/settings/public", controller ? { signal: controller.signal } : undefined)
+      .then((res) => (res && res.ok ? res.json() : null))
+      .then((data) => {
+        if (!data || typeof data !== "object") return;
+        if (typeof data.monetagZone === "string" && /^\\d{1,16}$/.test(data.monetagZone.trim())) {
+          zone = data.monetagZone.trim();
+        }
+        if (typeof data.monetagCooldownSeconds === "number" && Number.isFinite(data.monetagCooldownSeconds)) {
+          cooldownMs = Math.min(3600, Math.max(0, data.monetagCooldownSeconds)) * 1000;
+        }
+        if (typeof data.monetagDelayMs === "number" && Number.isFinite(data.monetagDelayMs)) {
+          delayMs = Math.min(10000, Math.max(0, data.monetagDelayMs));
+        }
+        if (typeof data.monetagEnabledInStandalone === "boolean") {
+          enabledInStandalone = data.monetagEnabledInStandalone;
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (timer !== null && typeof window.clearTimeout === "function") window.clearTimeout(timer);
+        start();
+      });
   };
   if (document.readyState === "complete") {
     schedule();
