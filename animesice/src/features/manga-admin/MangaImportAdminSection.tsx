@@ -41,6 +41,27 @@ const emptyForm = () => ({
   language: "pt-BR",
 });
 
+function parseArchiveId(value: string): string | null {
+  const raw = value.trim();
+  if (!raw) return null;
+  const match = raw.match(
+    /archive\.org\/(?:details|download|metadata)\/([^/?#]+)/i,
+  );
+  const id = match ? match[1] : raw;
+  try {
+    return decodeURIComponent(id).trim() || null;
+  } catch {
+    return id.trim() || null;
+  }
+}
+
+function encodePath(path: string): string {
+  return path
+    .split("/")
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+}
+
 export function MangaImportAdminSection() {
   const [items, setItems] = useState<ImportSource[]>([]);
   const [selected, setSelected] = useState("");
@@ -48,6 +69,8 @@ export function MangaImportAdminSection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [archiveRef, setArchiveRef] = useState("");
+  const [generating, setGenerating] = useState(false);
 
   const current = items.find((item) => item.id === selected);
 
@@ -65,6 +88,7 @@ export function MangaImportAdminSection() {
   function startNew() {
     setSelected("");
     setForm(emptyForm());
+    setArchiveRef("");
     setError("");
     setMessage("");
   }
@@ -87,6 +111,84 @@ export function MangaImportAdminSection() {
     });
     setError("");
     setMessage("");
+  }
+
+  async function generateFromArchive() {
+    const id = parseArchiveId(archiveRef);
+    if (!id) {
+      setError("Informe um link ou ID do archive.org.");
+      return;
+    }
+    setGenerating(true);
+    setError("");
+    setMessage("");
+    try {
+      const metaRes = await fetch(
+        `https://archive.org/metadata/${encodeURIComponent(id)}`,
+      );
+      if (!metaRes.ok) {
+        throw new Error("Não foi possível ler os metadados do archive.org.");
+      }
+      const meta = (await metaRes.json()) as {
+        d1?: string;
+        d2?: string;
+        dir?: string;
+        server?: string;
+        files?: Array<{ name?: string }>;
+      };
+      const server = meta.d2 || meta.d1 || meta.server;
+      const dir = meta.dir;
+      const files = Array.isArray(meta.files) ? meta.files : [];
+      const jp2 = files.find((file) =>
+        String(file.name || "").toLowerCase().endsWith("_jp2.zip"),
+      );
+      const scandata = files.find((file) =>
+        String(file.name || "").toLowerCase().endsWith("_scandata.xml"),
+      );
+      if (!server || !dir || !jp2?.name) {
+        throw new Error(
+          "Item sem JP2 do BookReader (servidor/dir/zip não encontrados).",
+        );
+      }
+
+      let pageCount = "";
+      if (scandata?.name) {
+        const scanRes = await fetch(
+          `https://archive.org/download/${encodeURIComponent(id)}/${encodeURIComponent(scandata.name)}`,
+        );
+        if (scanRes.ok) {
+          const xml = await scanRes.text();
+          const countMatch = xml.match(/<leafCount>(\d+)<\/leafCount>/);
+          if (countMatch) pageCount = countMatch[1];
+        }
+      }
+
+      const jp2Name = jp2.name;
+      const jp2Folder = jp2Name.replace(/\.zip$/i, "");
+      const prefix = jp2Folder.replace(/_jp2$/i, "");
+      const zipParam = `${dir}/${jp2Name}`;
+      const fileParam = `${jp2Folder}/${prefix}_{{page}}.jp2`;
+      const template = `https://${server}/BookReader/BookReaderImages.php?zip=${encodePath(zipParam)}&file=${encodePath(fileParam)}&id=${encodeURIComponent(id)}&scale=1&rotate=0`;
+
+      setForm((old) => ({
+        ...old,
+        slug: old.slug.trim() || id.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""),
+        sourceLabel: old.sourceLabel.trim() || "Archive.org",
+        pageUrlTemplate: template,
+        pageStart: "0",
+        pageCount: pageCount || old.pageCount,
+        zeroPad: "4",
+      }));
+      setMessage(
+        pageCount
+          ? `Template gerado do archive.org (${pageCount} páginas). Confira antes de salvar.`
+          : "Template gerado do archive.org; confirme a quantidade de páginas antes de salvar.",
+      );
+    } catch (e) {
+      setError((e as Error).message || "Falha ao gerar template do archive.org.");
+    } finally {
+      setGenerating(false);
+    }
   }
 
   async function handleSave(event: FormEvent) {
@@ -309,6 +411,29 @@ export function MangaImportAdminSection() {
           <h2 className="shelf-label sm:col-span-2">
             {current ? "Editar receita" : "Nova receita"}
           </h2>
+          <label className="text-caption text-mist sm:col-span-2">
+            Converter link do archive.org (opcional)
+            <div className="mt-1 flex flex-col gap-2 sm:flex-row">
+              <input
+                className={input}
+                value={archiveRef}
+                placeholder="https://archive.org/details/... ou ID do item"
+                onChange={(e) => setArchiveRef(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn-ghost min-h-11 shrink-0"
+                disabled={busy || generating}
+                onClick={() => void generateFromArchive()}
+              >
+                {generating ? "Gerando..." : "Gerar template"}
+              </button>
+            </div>
+            <span className="mt-1 block text-caption text-mist/80">
+              Preenche template, início/quantidade e zeros pelo BookReader (JP2).
+              Confira antes de salvar.
+            </span>
+          </label>
           {(
             [
               ["slug", "Slug da obra"],
