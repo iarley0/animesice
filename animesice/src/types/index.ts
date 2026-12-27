@@ -606,6 +606,11 @@ export interface ReportItem {
   notes: string | null;
   status: ReportStatusType;
   moderationNote: string | null;
+  episode?: {
+    id: string;
+    number: number;
+    anime: { title: string; slug: string };
+  } | null;
   resolvedAt: string | null;
   createdAt: string;
   updatedAt: string;

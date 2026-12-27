@@ -43,6 +43,7 @@ function makePrisma() {
   };
   const episode = {
     findUnique: jest.fn(async () => null) as jest.Mock,
+    findMany: jest.fn(async () => []) as jest.Mock,
   };
   const postComment = {
     findUnique: jest.fn(async () => null) as jest.Mock,
@@ -172,6 +173,46 @@ describe('ModerationService', () => {
       expect(prisma.report.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: { status: 'PENDING' } }),
       );
+    });
+
+    it('deve filtrar reportes por targetType/reason e enriquecer episódios', async () => {
+      const { svc, prisma } = build();
+      prisma.report.findMany.mockResolvedValue([
+        {
+          id: 'r-ep-1',
+          targetType: 'EPISODE',
+          targetId: 'ep-1',
+          reason: 'VIDEO_NOT_LOADING',
+        },
+      ]);
+      prisma.report.count.mockResolvedValue(1);
+      prisma.episode.findMany.mockResolvedValue([
+        {
+          id: 'ep-1',
+          number: 5,
+          anime: { title: 'Frieren', slug: 'frieren' },
+        },
+      ]);
+      const result = await svc.listReports(
+        1,
+        20,
+        undefined,
+        'EPISODE',
+        'VIDEO_NOT_LOADING',
+      );
+      expect(prisma.report.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { targetType: 'EPISODE', reason: 'VIDEO_NOT_LOADING' },
+        }),
+      );
+      expect(result.data[0]).toMatchObject({
+        id: 'r-ep-1',
+        episode: {
+          id: 'ep-1',
+          number: 5,
+          anime: { title: 'Frieren', slug: 'frieren' },
+        },
+      });
     });
 
     it('deve aplicar cap de limite em 100', async () => {

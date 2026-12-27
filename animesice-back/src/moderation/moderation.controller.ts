@@ -55,11 +55,15 @@ export class ModerationController {
     @Query('page') page: string,
     @Query('limit') limit: string,
     @Query('status') status?: string,
+    @Query('targetType') targetType?: string,
+    @Query('reason') reason?: string,
   ) {
     return this.moderationService.listReports(
       parseInt(page ?? '1', 10) || 1,
       parseInt(limit ?? '20', 10) || 20,
       status,
+      targetType,
+      reason,
     );
   }
 

@@ -1534,10 +1534,22 @@ export const api = {
   }) => request(`/report`, { method: "POST", body: JSON.stringify(body) }),
 
   // --- Admin moderation ---
-  adminListReports: (page = 1, limit = 20, status?: string) =>
-    request<ReportListResponse>(
-      `/admin/reports?page=${page}&limit=${limit}${status ? `&status=${status}` : ""}`,
-    ),
+  adminListReports: (
+    page = 1,
+    limit = 20,
+    status?: string,
+    targetType?: string,
+    reason?: string,
+  ) => {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+    });
+    if (status) params.set("status", status);
+    if (targetType) params.set("targetType", targetType);
+    if (reason) params.set("reason", reason);
+    return request<ReportListResponse>(`/admin/reports?${params.toString()}`);
+  },
 
   adminResolveReport: (id: string, moderationNote?: string) =>
     request<ReportItem>(`/admin/reports/${id}/resolve`, {
