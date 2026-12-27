@@ -825,7 +825,9 @@ function NativeVideoPlayer({
           <div
             role="status"
             aria-live="polite"
-            className="pointer-events-none absolute left-3 top-3 z-20 rounded-full border border-ice/40 bg-ink/90 px-3 py-1.5 font-mono text-caption text-ice shadow-lg backdrop-blur-sm"
+            className={`pointer-events-none absolute left-3 z-20 rounded-full border border-ice/40 bg-ink/90 px-3 py-1.5 font-mono text-caption text-ice shadow-lg backdrop-blur-sm ${
+              animeSlug && nextEpisode != null ? "top-16 sm:top-3" : "top-3"
+            }`}
           >
             Abertura pulada automaticamente
           </div>
@@ -849,11 +851,7 @@ function NativeVideoPlayer({
           type="button"
           onClick={toggleAutoNext}
           aria-pressed={autoNext}
-          aria-label={
-            autoNext
-              ? "Desativar reprodução automática do próximo episódio"
-              : "Ativar reprodução automática do próximo episódio"
-          }
+          aria-label="Auto-próximo: reprodução automática do próximo episódio"
           className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
             autoNext
               ? "border-ice/50 bg-ice/10 text-ice"
@@ -870,11 +868,7 @@ function NativeVideoPlayer({
           type="button"
           onClick={toggleAutoSkipOp}
           aria-pressed={autoSkipOp}
-          aria-label={
-            autoSkipOp
-              ? "Desativar avanço automático de OP"
-              : "Ativar avanço automático de OP"
-          }
+          aria-label="OP automático: pular abertura automaticamente"
           className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
             autoSkipOp
               ? "border-ice/50 bg-ice/10 text-ice"

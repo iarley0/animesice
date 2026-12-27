@@ -60,7 +60,7 @@ test("progress timer survives timeupdate and toggles, and views POST is sent onc
 
   await page.clock.install();
   await page.goto(`/animes/${SLUG}/1`);
-  await expect(page.getByRole("button", { name: /reprodução automática/i })).toBeVisible();
+  await expect(page.getByRole("button", { name: /auto-próximo/i })).toBeVisible();
 
   // Allow auth idle callback to resolve user
   await page.clock.runFor(2000);
@@ -78,9 +78,12 @@ test("progress timer survives timeupdate and toggles, and views POST is sent onc
   await video.evaluate((el: HTMLVideoElement) => {
     el.dispatchEvent(new Event("timeupdate"));
   });
-  await page.getByRole("button", { name: /reprodução automática/i }).click();
-  await page.getByRole("button", { name: /reprodução automática/i }).click();
-  await page.getByRole("button", { name: /modo cinema/i }).click();
+  await page.getByRole("button", { name: /auto-próximo/i }).click();
+  await page.getByRole("button", { name: /auto-próximo/i }).click();
+  const cinemaToggle = page.getByRole("button", { name: /modo cinema/i });
+  if (await cinemaToggle.isVisible()) {
+    await cinemaToggle.click();
+  }
   await page.getByRole("button", { name: /abrir lista de episódios/i }).click();
   await page.keyboard.press("Escape");
 
@@ -111,7 +114,7 @@ test("auto-next persists, prevents countdown when off, and cancels active countd
   );
 
   await page.goto(`/animes/${SLUG}/1`);
-  const autoNextBtn = page.getByRole("button", { name: /reprodução automática/i });
+  const autoNextBtn = page.getByRole("button", { name: /auto-próximo/i });
   await expect(autoNextBtn).toHaveAttribute("aria-pressed", "true");
 
   // Turn off -> persists and prevents countdown on ended
@@ -135,11 +138,11 @@ test("auto-next persists, prevents countdown when off, and cancels active countd
 
   // Reload persistence for auto-next and OP automático UI toggle
   await page.reload();
-  await expect(page.getByRole("button", { name: /reprodução automática/i })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: /auto-próximo/i })).toHaveAttribute(
     "aria-pressed",
     "false",
   );
-  const autoSkipBtn = page.getByRole("button", { name: /avanço automático de op/i });
+  const autoSkipBtn = page.getByRole("button", { name: /op automático/i });
   await expect(autoSkipBtn).toHaveAttribute("aria-pressed", "false");
   await autoSkipBtn.click();
   await expect(autoSkipBtn).toHaveAttribute("aria-pressed", "true");
@@ -271,14 +274,22 @@ test("episode drawer handles error/retry, watched state, single DOM mount, Escap
 
   // Touch target checks (>= 44px)
   const cinemaBtn = page.getByRole("button", { name: /modo cinema/i });
-  const lightsBtn = page.getByRole("button", { name: /apagar as luzes/i });
-  const autoNextBtn = page.getByRole("button", { name: /reprodução automática/i });
-  const autoSkipBtn = page.getByRole("button", { name: /avanço automático de op/i });
+  const lightsBtn = page.getByRole("button", { name: /apagar luzes/i });
+  const autoNextBtn = page.getByRole("button", { name: /auto-próximo/i });
+  const autoSkipBtn = page.getByRole("button", { name: /op automático/i });
 
-  for (const btn of [toggleDrawer, cinemaBtn, lightsBtn, autoNextBtn, autoSkipBtn]) {
+  const visibleButtons =
+    testInfo.project.name === "mobile-chrome"
+      ? [toggleDrawer, lightsBtn, autoNextBtn, autoSkipBtn]
+      : [toggleDrawer, cinemaBtn, lightsBtn, autoNextBtn, autoSkipBtn];
+  for (const btn of visibleButtons) {
     const box = await btn.boundingBox();
     expect(box?.height).toBeGreaterThanOrEqual(44);
   }
+
+  // Controls bar must not apply z-[70] when lights-off is disabled
+  const controlsBar = lightsBtn.locator("xpath=ancestor::div[contains(@class, 'justify-between')][1]");
+  await expect(controlsBar).not.toHaveClass(/z-\[70\]/);
 
   // Open drawer -> error state -> retry -> loaded state
   await toggleDrawer.click();
@@ -292,7 +303,7 @@ test("episode drawer handles error/retry, watched state, single DOM mount, Escap
   );
   await expect(page.getByRole("link", { name: "Episódio 2 (assistido)" })).toBeVisible();
 
-  // Mobile sheet locks body scroll, renders as modal dialog, and traps Tab focus
+  // Mobile sheet locks body scroll, renders as modal dialog, and traps Tab / Shift+Tab focus
   if (testInfo.project.name === "mobile-chrome") {
     const dialog = page.getByRole("dialog", { name: "Lista de episódios" });
     await expect(dialog).toBeVisible();
@@ -301,14 +312,19 @@ test("episode drawer handles error/retry, watched state, single DOM mount, Escap
     expect(
       await dialog.evaluate((el) => el.contains(document.activeElement)),
     ).toBe(true);
+    await page.keyboard.press("Shift+Tab");
+    expect(
+      await dialog.evaluate((el) => el.contains(document.activeElement)),
+    ).toBe(true);
   }
 
-  // Escape closes drawer and restores body scroll
+  // Escape closes drawer, restores body scroll, and restores focus to toggle button
   await page.keyboard.press("Escape");
   await expect(page.locator('[aria-label="Lista de episódios"]')).toHaveCount(0);
   if (testInfo.project.name === "mobile-chrome") {
     expect(await page.evaluate(() => document.body.style.overflow)).toBe("");
   }
+  await expect(toggleDrawer).toBeFocused();
 
   // Completing EP 1 marks it watched immediately in the drawer
   const video = page.locator("video");
@@ -318,32 +334,65 @@ test("episode drawer handles error/retry, watched state, single DOM mount, Escap
   await page.keyboard.press("Escape");
 
   // Cinema & Lights-off persistence + no horizontal overflow
-  const beforeBox = await video.boundingBox();
-  await cinemaBtn.click();
-  await expect(page.locator('[data-cinema="true"]')).toBeVisible();
-  const afterBox = await video.boundingBox();
-  expect((afterBox?.height ?? 0)).toBeGreaterThanOrEqual((beforeBox?.height ?? 0));
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
-  ).toBe(true);
-  expect(
-    await page.evaluate(() => localStorage.getItem("animesice:watch:cinema")),
-  ).toBe("true");
+  if (testInfo.project.name !== "mobile-chrome") {
+    const beforeBox = await video.boundingBox();
+    await cinemaBtn.click();
+    await expect(page.locator('[data-cinema="true"]')).toBeVisible();
+    const afterBox = await video.boundingBox();
+    expect((afterBox?.height ?? 0)).toBeGreaterThanOrEqual((beforeBox?.height ?? 0));
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    expect(
+      await page.evaluate(() => localStorage.getItem("animesice:watch:cinema")),
+    ).toBe("true");
+  }
 
   await lightsBtn.click();
   expect(
     await page.evaluate(() => localStorage.getItem("animesice:watch:lights-off")),
   ).toBe("true");
 
-  // Reload preserves cinema and lights-off preferences
+  // Reload preserves lights-off (and cinema on desktop)
   await page.reload();
-  await expect(page.locator('[data-cinema="true"]')).toBeVisible();
-  await expect(page.getByRole("button", { name: /acender as luzes/i })).toHaveAttribute(
+  if (testInfo.project.name !== "mobile-chrome") {
+    await expect(page.locator('[data-cinema="true"]')).toBeVisible();
+  }
+  await expect(page.getByRole("button", { name: /acender luzes/i })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await page.keyboard.press("Escape");
+  // Clicking the lights-off backdrop exits lights-off mode
+  await page.getByRole("button", { name: "Sair do modo luzes apagadas" }).click();
   expect(
     await page.evaluate(() => localStorage.getItem("animesice:watch:lights-off")),
   ).toBe("false");
+});
+
+test("auto-skip OP triggers mid-playback when entering an OP segment with start > 0", async ({ page }) => {
+  await blockAds(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("animesice:player:auto-skip-op", "true");
+  });
+  await page.route("**/api/skip-times?*", (route) =>
+    route.fulfill({
+      json: [{ type: "op", start: 0.5, end: 1.5 }],
+    }),
+  );
+
+  await page.goto("/animes/skip-segments/1");
+  const video = page.locator("video");
+  await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.duration)).toBeGreaterThan(2);
+
+  await video.evaluate(async (el: HTMLVideoElement) => {
+    el.muted = true;
+    await el.play();
+    el.currentTime = 0.6;
+    el.dispatchEvent(new Event("timeupdate"));
+  });
+
+  await expect
+    .poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime))
+    .toBeGreaterThanOrEqual(1.5);
+  await expect(page.getByRole("status").filter({ hasText: "Abertura pulada automaticamente" })).toBeVisible();
 });

@@ -616,8 +616,7 @@ export function WatchClient({
             type="button"
             onClick={toggleCinemaMode}
             aria-pressed={cinemaMode}
-            aria-label={cinemaMode ? "Sair do modo cinema" : "Ativar modo cinema"}
-            className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+            className={`hidden min-h-11 cursor-pointer items-center gap-1.5 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice lg:inline-flex ${
               cinemaMode
                 ? "border-ice/50 bg-ice/10 text-ice"
                 : "border-hairline bg-panel text-mist hover:border-ice/30 hover:text-snow"
@@ -629,7 +628,6 @@ export function WatchClient({
             type="button"
             onClick={toggleLightsOff}
             aria-pressed={lightsOff}
-            aria-label={lightsOff ? "Acender as luzes" : "Apagar as luzes"}
             className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
               lightsOff
                 ? "border-ice/50 bg-ice/10 text-ice"
