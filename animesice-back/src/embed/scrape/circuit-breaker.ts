@@ -66,6 +66,35 @@ export interface RedisLike {
  * Atomic Redis Lua script for half-open single-probe claim with lease TTL.
  * Returns 1 if the caller is allowed to proceed, 0 otherwise.
  */
+export const ATOMIC_RECORD_FAILURE_LUA = `
+local key = KEYS[1]
+local now = tonumber(ARGV[1])
+local threshold = tonumber(ARGV[2])
+local cooldown = tonumber(ARGV[3])
+local raw = redis.call('GET', key)
+local snap = { state = 'closed', failures = 0, openedAt = cjson.null, probeInFlight = false }
+if raw then
+  local ok, parsed = pcall(cjson.decode, raw)
+  if ok and parsed then snap = parsed end
+end
+if snap.state == 'open' then
+  return 'open'
+end
+snap.failures = (snap.failures or 0) + 1
+if snap.state == 'half-open' or snap.failures >= threshold then
+  snap.state = 'open'
+  snap.openedAt = now
+  snap.probeInFlight = false
+  redis.call('SET', key, cjson.encode(snap), 'PX', cooldown * 4)
+  return 'open'
+end
+snap.state = 'closed'
+snap.openedAt = cjson.null
+snap.probeInFlight = false
+redis.call('SET', key, cjson.encode(snap), 'PX', cooldown * 4)
+return 'closed'
+`;
+
 export const ATOMIC_CLAIM_LUA = `
 local key = KEYS[1]
 local now = tonumber(ARGV[1])
@@ -156,6 +185,29 @@ export class RedisCircuitStore implements CircuitStore {
     );
     return Number(result) === 1;
   }
+
+  /**
+   * Atomically increments failure count and transitions closed->open or half-open->open
+   * without renewing openedAt on in-flight failures while already OPEN.
+   */
+  async recordFailureAtomic(
+    domain: string,
+    now: number,
+    threshold: number,
+    cooldownMs: number,
+  ): Promise<CircuitState | null> {
+    if (!this.redis.eval) return null;
+    const key = `${this.prefix}${domain.toLowerCase()}`;
+    const result = await this.redis.eval(
+      ATOMIC_RECORD_FAILURE_LUA,
+      1,
+      key,
+      now,
+      threshold,
+      cooldownMs,
+    );
+    return result === 'open' ? 'open' : 'closed';
+  }
 }
 
 export class DomainCircuitBreaker {
@@ -217,6 +269,16 @@ export class DomainCircuitBreaker {
   }
 
   async recordFailure(domain: string, now = Date.now()): Promise<CircuitState> {
+    if (this.store instanceof RedisCircuitStore) {
+      const atomic = await this.store.recordFailureAtomic(
+        domain,
+        now,
+        this.threshold,
+        this.cooldownMs,
+      );
+      if (atomic !== null) return atomic;
+    }
+
     const snap = (await this.store.get(domain)) ?? {
       state: 'closed' as CircuitState,
       failures: 0,
