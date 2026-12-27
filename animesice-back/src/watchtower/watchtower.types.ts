@@ -210,6 +210,8 @@ export function sourceIdFromEpisodeUrl(episodeUrl: string): string | null {
     return 'neotoons';
   if (/^https?:\/\/(?:[^/?#]+\.)?animesbrasil\.me(?:[/?#]|$)/i.test(lower))
     return 'animesbrasil';
+  if (/^https?:\/\/(?:[^/?#]+\.)?kairou\.space(?:[/?#]|$)/i.test(lower))
+    return 'kairou';
   return null;
 }
 
