@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures";
+import { loginAs } from "./helpers";
 import { readFileSync } from "node:fs";
 
 const mockBackendPort = process.env.MOCK_BACKEND_PORT || "3001";
@@ -159,21 +160,45 @@ test("viewer switches servers, ignores stale results, and resumes playback time"
 test("renders native select when more than 5 sources are available and supports episode issue reporting", async ({
   page,
 }, testInfo) => {
+  await loginAs(page);
   const animeSlug = `server-select-many-${testInfo.project.name}`;
   const manySources = [1, 2, 3, 4, 5, 6].map((i) => ({
     id: `srv-${i}`,
     label: `Servidor ${i}`,
   }));
 
+  const buildPayload = (sourceId = "srv-1") => ({
+    src: `${mockBackendUrl}/__e2e/video/auto.mp4`,
+    availableSources: manySources,
+    selectedSourceId: sourceId,
+  });
+
   await page.route("**/api/stream-source**", async (route) => {
+    const url = new URL(route.request().url());
+    const sourceId = url.searchParams.get("sourceId") || "srv-1";
     await route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({
-        src: `${mockBackendUrl}/__e2e/video/auto.mp4`,
-        availableSources: manySources,
-        selectedSourceId: "srv-1",
-      }),
+      body: JSON.stringify(buildPayload(sourceId)),
+    });
+  });
+
+  await page.route("**/stream/source**", async (route) => {
+    const url = new URL(route.request().url());
+    const sourceId = url.searchParams.get("sourceId") || "srv-1";
+    const payload = buildPayload(sourceId);
+    if (route.request().headers().accept?.includes("text/event-stream")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: `data: ${JSON.stringify({ status: "done", ...payload })}\n\n`,
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(payload),
     });
   });
 
@@ -192,24 +217,28 @@ test("renders native select when more than 5 sources are available and supports 
   });
 
   await page.goto(`/animes/${animeSlug}/1`);
-  await expect(
-    page.getByRole("combobox", { name: "Servidor" }),
-  ).toBeVisible();
+  const serverSelect = page.getByRole("combobox", { name: "Servidor" });
+  await expect(serverSelect).toBeVisible();
   await expect(page.getByTestId("source-chips")).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Reportar problema" }).click();
-  await expect(
-    page.getByRole("button", { name: "Vídeo não carrega" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Áudio/Legenda errada" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Episódio incorreto" }),
-  ).toBeVisible();
+  const cases = [
+    { label: "Vídeo não carrega", reason: "VIDEO_NOT_LOADING" },
+    { label: "Áudio/Legenda errada", reason: "WRONG_AUDIO_SUBTITLE" },
+    { label: "Episódio incorreto", reason: "WRONG_EPISODE" },
+  ] as const;
 
-  await page.getByRole("button", { name: "Vídeo não carrega" }).click();
-  await expect(
-    page.getByRole("button", { name: "Testar próxima fonte" }),
-  ).toHaveCount(1);
+  for (const item of cases) {
+    await page.getByRole("button", { name: "Reportar problema" }).click();
+    await expect(page.getByRole("button", { name: item.label })).toBeVisible();
+    await page.getByRole("button", { name: item.label }).click();
+    await expect(
+      page.getByRole("button", { name: "Testar próxima fonte" }),
+    ).toHaveCount(1);
+    await page.getByRole("button", { name: "Testar próxima fonte" }).click();
+    await page.reload();
+  }
+
+  expect(postedReports.map((r) => [r.targetType, r.reason])).toEqual(
+    cases.map((c) => ["EPISODE", c.reason]),
+  );
 });
