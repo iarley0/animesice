@@ -52,6 +52,9 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
+    environment:
+      # Ephemeral service auth token; MUST be injected at runtime, never committed.
+      BLOOD_BROWSER_TOKEN: ${BLOOD_BROWSER_TOKEN:?BLOOD_BROWSER_TOKEN must be injected at runtime}
     networks:
       - scrape-blood
       - scrape-egress

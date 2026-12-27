@@ -38,5 +38,5 @@ HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
   CMD blood-browser --version >/dev/null 2>&1 || exit 1
 
 ENTRYPOINT ["/usr/local/bin/blood-browser"]
-# Loopback default; off-loopback CDP (0.0.0.0) in v0.1.5 requires BLOOD_BROWSER_TOKEN.
-CMD ["serve", "--cdp", "--host=127.0.0.1", "--port=9222", "--no-first-page"]
+# Off-loopback CDP requires BLOOD_BROWSER_TOKEN injected strictly at runtime (never committed).
+CMD ["serve", "--cdp", "--host=0.0.0.0", "--port=9222", "--no-first-page"]
