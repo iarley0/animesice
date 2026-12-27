@@ -12,11 +12,11 @@ import { FavoriteButton } from "@/components/common/FavoriteButton";
 import { AnimeListButton } from "@/components/common/AnimeListButton";
 import { AddToListButton } from "@/features/community-lists/AddToListButton";
 import { RatingStars, AnimeStatsDisplay } from "@/components/common/RatingStars";
-import { SpotlightCard } from "@/components/core/SpotlightCard";
 import { RelatedSimilarSections } from "@/components/common/RelatedSimilarSections";
 import { PageTitle } from "@/components/ui/PageTitle";
 import { ShareButtons } from "@/components/common/ShareButtons";
 import { AnimeWatchCta } from "@/components/common/AnimeWatchCta";
+import { EpisodeGrid } from "@/components/common/EpisodeGrid";
 import Image from "@/runtime/image";
 import { SITE_URL } from "@/lib/site";
 
@@ -360,58 +360,7 @@ export default function AnimeDetailPage({
       </section>
 
       {/* Episódios */}
-      <section className="mt-10">
-        <div className="flex items-center justify-between">
-          <h2 className="shelf-label">
-            Episódios{" "}
-            {episodes.length > 0 && (
-              <span className="shelf-label-data">{episodes.length}</span>
-            )}
-          </h2>
-          {episodes.length > 12 && (
-            <Link
-              href={`/animes/${slug}/${episodes[0].number}`}
-              prefetch
-              className="font-mono text-caption text-ice transition-colors hover:text-snow"
-            >
-              Ver todos →
-            </Link>
-          )}
-        </div>
-        {episodes.length === 0 ? (
-          <p className="text-body-sm text-mist">Sem episódios cadastrados.</p>
-        ) : (
-          /* Painel de episódios como um controle remoto: um único glow de
-             gelo segue o cursor pela grade (raio curto, luz localizada) —
-             spotlight por chip seria ruído visual num painel utilitário. */
-          <SpotlightCard radius={140}>
-            <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 xl:grid-cols-12">
-              {episodes.map((ep) => {
-                const available = ep.videoUrl ?? ep.embedUrl;
-                return (
-                  <li key={ep.id}>
-                    <Link
-                      href={`/animes/${slug}/${ep.number}`}
-                      prefetch
-                      className={`group block border border-hairline bg-panel px-1 py-2 text-center transition-all hover:border-ice hover:bg-hairline/50 ${
-                        available ? "" : "opacity-60"
-                      }`}
-                      title={`Episódio ${ep.number}${available ? "" : " — sem vídeo"}`}
-                    >
-                      <span className="font-mono text-body font-medium text-mist tabular-nums transition-colors group-hover:text-ice">
-                        {ep.number}
-                      </span>
-                      <span className="block font-mono text-caption uppercase tracking-wider text-mist">
-                        ep
-                      </span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </SpotlightCard>
-        )}
-      </section>
+      <EpisodeGrid slug={slug} episodes={episodes} />
 
       {hasSecondaryEditorial && (
         <details className="mt-8 border border-hairline bg-panel/40 p-4">

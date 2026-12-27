@@ -178,6 +178,13 @@ export interface ContinueWatchingItem {
   anime: Anime;
 }
 
+export interface AnimeWatchHistoryEntry {
+  episodeNumber: number;
+  progress: number;
+  duration: number | null;
+  completed: boolean;
+}
+
 export interface WatchHistoryItem {
   episodeId: string;
   progress: number;
