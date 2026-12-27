@@ -15,8 +15,8 @@ Default strategy for all hosts is **HTTP**. No host is added to `BLOOD_ALLOWED_H
 
 | Strategy | Policy Env | Current Hosts | Evidence |
 | --- | --- | --- | --- |
-| HTTP | default | `animesbrasil.me`, `animesdigital.org`, `animesorion.cc`, `animexhd.xyz`, `animy.net`, `kairou.space`, `meusanimes.blog`, `neotoons.com.br`, `api.neotoons.com.br`, `topanimes.net` | Active source adapters in `src/embed/scrape/*.source.ts` (including `kairou.space` from PR #41) |
-| Blood Browser (CDP) | `BLOOD_ALLOWED_HOSTS` | *(empty until host-level WAF evidence is reviewed)* | Requires explicit review & allowlist entry; egress proxy (`blood-egress-proxy.ts`) denies all unlisted hosts |
+| HTTP | default | `animesbrasil.me`, `animesdigital.org`, `animesonlinecc.to`, `animesonline.cloud`, `animesorion.cc`, `animexhd.xyz`, `animy.net`, `kairou.space`, `meusanimes.blog`, `neotoons.com.br`, `api.neotoons.com.br`, `topanimes.net` | Active source adapters in `src/embed/scrape/*.source.ts` (including `kairou.space` from PR #41 and `animesonline` aliases) |
+| Blood Browser (CDP) | `BLOOD_ALLOWED_HOSTS` | *(intentionally empty)* | Host review completed: no active host showed reproducible WAF blocking requiring Blood (Cloudflare markers alone are insufficient). Keep empty until reviewed evidence justifies adding a host. |
 | Chromium local (IP/Xvfb) | `CHROMIUM_PINNED_HOSTS` | `filemoon.sx`, `mixdrop.ag`, `mxdrop.click`, `embedwish.com` | Proven by `HEADFUL_ONLY_TOKEN_RE` in `src/embed/scrape/scrape.service.ts` (attestation/PoW/JS player requires Xvfb + `headless:false`) |
 
 ## CDP Egress Policy Limits
