@@ -97,6 +97,10 @@ export function WatchClient({
   const [playbackStarted, setPlaybackStarted] = useState(false);
 
   useEffect(() => {
+    setWatchedEpisodes(new Set());
+  }, [slug]);
+
+  useEffect(() => {
     setCinemaMode(readWatchBool(CINEMA_STORAGE_KEY));
     setLightsOff(readWatchBool(LIGHTS_OFF_STORAGE_KEY));
   }, []);
@@ -416,7 +420,9 @@ export function WatchClient({
 
   return (
     <div
-      className={cinemaMode ? "lg:-mx-8 xl:-mx-16" : undefined}
+      className={`mx-auto w-full px-4 py-6 ${
+        cinemaMode ? "max-w-[96rem]" : "max-w-shelf"
+      }`}
       data-cinema={cinemaMode ? "true" : undefined}
     >
       {lightsOff && (
@@ -554,6 +560,14 @@ export function WatchClient({
               animeTitle={episode.anime.title}
               getStartAt={getStartAt}
               onPlaybackError={recoverPlayback}
+              onEpisodeCompleted={(epNum) => {
+                setWatchedEpisodes((prev) => {
+                  if (prev.has(epNum)) return prev;
+                  const next = new Set(prev);
+                  next.add(epNum);
+                  return next;
+                });
+              }}
               onTimeUpdate={(currentTime) => {
                 resumeAt.current = currentTime;
                 if (!playbackStarted && currentTime > 0) setPlaybackStarted(true);

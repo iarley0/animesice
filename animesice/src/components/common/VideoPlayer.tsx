@@ -36,6 +36,7 @@ interface VideoPlayerProps {
   /** Disparado apenas para erro fatal do elemento de vídeo. */
   onPlaybackError?: (currentTime: number) => void;
   onTimeUpdate?: (currentTime: number) => void;
+  onEpisodeCompleted?: (episodeNumber: number) => void;
 }
 
 /** Embed do YouTube (youtube-nocookie.com/embed/<id>): fonte sem .mp4
@@ -78,6 +79,7 @@ export function VideoPlayer({
   getStartAt,
   onPlaybackError,
   onTimeUpdate,
+  onEpisodeCompleted,
 }: VideoPlayerProps) {
   const bloggerSource =
     embedUrl && isBloggerEmbed(embedUrl)
@@ -131,6 +133,7 @@ export function VideoPlayer({
       getStartAt={getStartAt}
       onPlaybackError={onPlaybackError}
       onTimeUpdate={onTimeUpdate}
+      onEpisodeCompleted={onEpisodeCompleted}
     />
   );
 }
@@ -279,6 +282,7 @@ function NativeVideoPlayer({
   getStartAt,
   onPlaybackError,
   onTimeUpdate,
+  onEpisodeCompleted,
 }: {
   src: string;
   posterUrl?: string;
@@ -291,6 +295,7 @@ function NativeVideoPlayer({
   getStartAt?: () => number;
   onPlaybackError?: (currentTime: number) => void;
   onTimeUpdate?: (currentTime: number) => void;
+  onEpisodeCompleted?: (episodeNumber: number) => void;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const router = useRouter();
@@ -629,6 +634,7 @@ function NativeVideoPlayer({
     }
 
     function onEnded() {
+      if (episodeNumber != null) onEpisodeCompleted?.(episodeNumber);
       if (autoNext && nextEpisode != null) setNextEpisodeCountdown(5);
       if (progressTimer) {
         clearInterval(progressTimer);
@@ -649,7 +655,7 @@ function NativeVideoPlayer({
       video.removeEventListener("ended", onEnded);
       if (progressTimer) clearInterval(progressTimer);
     };
-  }, [animeSlug, episodeNumber, nextEpisode, autoNext, user, retryAttempt]);
+  }, [animeSlug, episodeNumber, nextEpisode, autoNext, user, retryAttempt, onEpisodeCompleted]);
 
   const retry = useCallback(() => {
     setFatalError(false);
@@ -790,8 +796,8 @@ function NativeVideoPlayer({
           aria-pressed={autoSkipOp}
           aria-label={
             autoSkipOp
-              ? "Desativar pular abertura automaticamente"
-              : "Ativar pular abertura automaticamente"
+              ? "Desativar avanço automático de OP"
+              : "Ativar avanço automático de OP"
           }
           className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
             autoSkipOp
@@ -803,7 +809,7 @@ function NativeVideoPlayer({
             aria-hidden="true"
             className={`h-2 w-2 rounded-full ${autoSkipOp ? "bg-ice" : "bg-mist/40"}`}
           />
-          Auto-pular abertura
+          OP automático
         </button>
       </div>
     </div>
