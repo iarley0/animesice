@@ -11,6 +11,7 @@ export interface ScrapeJobPayload {
   url: string;
   domain: string;
   layer: ScrapeLayer;
+  sourceId?: string;
   entityStatus?: 'airing' | 'upcoming' | 'finished';
 }
 

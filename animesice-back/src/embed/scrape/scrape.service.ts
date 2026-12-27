@@ -270,9 +270,9 @@ export class ScrapeService implements OnModuleInit {
     const redisUrl = process.env.REDIS_URL;
     if (redisUrl && this.scrapeQueue && !this.scrapeQueue.isStarted()) {
       this.scrapeQueue.start(redisUrl, async (job) => {
-        const src = await this.resolveSource(job.data.url);
+        const src = await this.resolveSource(job.data.url, job.data.sourceId);
         const key = this.cacheKey(src.id, job.data.url);
-        return this.fetchAndCache(key, src, job.data.url);
+        return this.fetchAndCache(job.data.url, src, key);
       });
     }
   }
@@ -333,6 +333,7 @@ export class ScrapeService implements OnModuleInit {
             url: episodeUrl,
             domain,
             layer,
+            sourceId: source.id,
           });
         return this.wrapResult(workerResult, episodeUrl, wrap);
       } catch (err) {
