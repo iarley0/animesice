@@ -1,3 +1,13 @@
+# [1.48.0](https://github.com/iarley0/animesice/compare/front-v1.47.0...front-v1.48.0) (2026-12-27)
+
+### Bug Fixes
+
+* **affiliates:** restore exact schema/API contract and add guard coverage ([41e6483](https://github.com/iarley0/animesice/commit/41e6483cd3c4c952b646435740594ce2a6e858bc))
+
+### Features
+
+* **monetization:** migrate from Monetag to Adsterra and add affiliate system ([4c69d9a](https://github.com/iarley0/animesice/commit/4c69d9a1b7e7a9fc416a08c8942db9dbeb41017c))
+
 # [1.47.0](https://github.com/iarley0/animesice/compare/front-v1.46.0...front-v1.47.0) (2026-12-27)
 
 ### Bug Fixes
