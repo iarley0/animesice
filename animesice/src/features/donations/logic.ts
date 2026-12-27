@@ -2,8 +2,8 @@ import type { User } from "@/lib/api";
 
 export const DONATION_PROMPT_STORAGE_KEY = "animesice_donation_prompt_state";
 export const DONATION_PROMPT_SESSION_KEY = "animesice_donation_prompt_shown";
-export const DONATION_PROMPT_MIN_DELAY_MS = 12_000;
-export const DONATION_PROMPT_MIN_COOLDOWN_MS = 7 * 86_400_000;
+export const DONATION_PROMPT_DEFAULT_DELAY_MS = 12_000;
+export const DONATION_PROMPT_DEFAULT_COOLDOWN_MS = 7 * 86_400_000;
 
 const SUPPRESSED_EXACT = new Set([
   "/doacoes",
@@ -46,21 +46,27 @@ export function isDonationPromptSuppressedByState(
 export function resolveDonationPromptDelayMs(
   configuredDelayMs?: number | null,
 ): number {
-  const parsed =
-    typeof configuredDelayMs === "number" && Number.isFinite(configuredDelayMs)
-      ? configuredDelayMs
-      : 0;
-  return Math.max(DONATION_PROMPT_MIN_DELAY_MS, parsed);
+  if (
+    typeof configuredDelayMs === "number" &&
+    Number.isFinite(configuredDelayMs) &&
+    configuredDelayMs >= 0
+  ) {
+    return configuredDelayMs;
+  }
+  return DONATION_PROMPT_DEFAULT_DELAY_MS;
 }
 
 export function resolveDonationPromptCooldownMs(
   snoozeMinutes?: number | null,
 ): number {
-  const parsedMinutes =
-    typeof snoozeMinutes === "number" && Number.isFinite(snoozeMinutes)
-      ? snoozeMinutes
-      : 0;
-  return Math.max(DONATION_PROMPT_MIN_COOLDOWN_MS, parsedMinutes * 60_000);
+  if (
+    typeof snoozeMinutes === "number" &&
+    Number.isFinite(snoozeMinutes) &&
+    snoozeMinutes >= 0
+  ) {
+    return snoozeMinutes * 60_000;
+  }
+  return DONATION_PROMPT_DEFAULT_COOLDOWN_MS;
 }
 
 export function isUserSupporterVip(

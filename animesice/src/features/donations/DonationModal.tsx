@@ -56,11 +56,13 @@ export function DonationModal() {
         const cooldownMs = resolveDonationPromptCooldownMs(
           data?.config.snoozeMinutes,
         );
-        writeStorage(
-          "local",
-          DONATION_PROMPT_STORAGE_KEY,
-          String(Date.now() + cooldownMs),
-        );
+        if (cooldownMs > 0) {
+          writeStorage(
+            "local",
+            DONATION_PROMPT_STORAGE_KEY,
+            String(Date.now() + cooldownMs),
+          );
+        }
       }
       if (userId) {
         void request("/donations/snooze", { method: "POST" }).catch(

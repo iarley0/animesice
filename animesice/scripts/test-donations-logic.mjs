@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import {
-  DONATION_PROMPT_MIN_COOLDOWN_MS,
-  DONATION_PROMPT_MIN_DELAY_MS,
+  DONATION_PROMPT_DEFAULT_COOLDOWN_MS,
+  DONATION_PROMPT_DEFAULT_DELAY_MS,
   formatBrlCents,
   formatSuggestedAmountsBrl,
   isDonationModalRouteSuppressed,
@@ -125,14 +125,18 @@ assert.equal(
   isDonationPromptSuppressedByState(String(sampleNow - 1), sampleNow),
   false,
 );
-assert.equal(resolveDonationPromptDelayMs(undefined), DONATION_PROMPT_MIN_DELAY_MS);
-assert.equal(resolveDonationPromptDelayMs(1500), DONATION_PROMPT_MIN_DELAY_MS);
+assert.equal(resolveDonationPromptDelayMs(undefined), DONATION_PROMPT_DEFAULT_DELAY_MS);
+assert.equal(resolveDonationPromptDelayMs(-1), DONATION_PROMPT_DEFAULT_DELAY_MS);
+assert.equal(resolveDonationPromptDelayMs(0), 0);
+assert.equal(resolveDonationPromptDelayMs(1500), 1500);
 assert.equal(resolveDonationPromptDelayMs(20_000), 20_000);
 assert.equal(
   resolveDonationPromptCooldownMs(undefined),
-  DONATION_PROMPT_MIN_COOLDOWN_MS,
+  DONATION_PROMPT_DEFAULT_COOLDOWN_MS,
 );
-assert.equal(resolveDonationPromptCooldownMs(10), DONATION_PROMPT_MIN_COOLDOWN_MS);
+assert.equal(resolveDonationPromptCooldownMs(-5), DONATION_PROMPT_DEFAULT_COOLDOWN_MS);
+assert.equal(resolveDonationPromptCooldownMs(0), 0);
+assert.equal(resolveDonationPromptCooldownMs(10), 10 * 60_000);
 assert.equal(resolveDonationPromptCooldownMs(20_000), 20_000 * 60_000);
 
 const donationsPage = readFileSync(
