@@ -28,9 +28,9 @@ export const SCRAPE_QUEUE_CONCURRENCY: Record<ScrapeLayer, number> = {
 };
 
 export const SCRAPE_QUEUE_NAMES: Record<ScrapeLayer, string> = {
-  http: 'scrape:http',
-  blood: 'scrape:blood',
-  chromium: 'scrape:chromium',
+  http: 'scrape-http',
+  blood: 'scrape-blood',
+  chromium: 'scrape-chromium',
 };
 
 /**

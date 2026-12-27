@@ -1,4 +1,6 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Queue, Worker, type Job, type Processor } from 'bullmq';
+import Redis from 'ioredis';
 import {
   SCRAPE_QUEUE_CONCURRENCY,
   SCRAPE_QUEUE_NAMES,
@@ -18,25 +20,28 @@ export interface ScrapeQueueAdapter {
 }
 
 /**
- * Serviço de filas BullMQ/Redis para scraping híbrido.
+ * Real BullMQ/Redis queue & worker lifecycle service for hybrid scraping.
  *
- * Mantém EXATAMENTE 3 filas:
+ * Manages EXACTLY 3 queues:
  * - scrape:http (concurrency 12)
  * - scrape:blood (concurrency 6)
  * - scrape:chromium (concurrency 1)
  *
- * A fila PostgreSQL existente do Watchtower NÃO é migrada nem alterada.
+ * The existing PostgreSQL-backed Watchtower queue is untouched.
  */
 @Injectable()
 export class ScrapeQueueService implements OnModuleDestroy {
-  private readonly queues = new Map<
+  private readonly configs = new Map<
     ScrapeLayer,
     { name: string; concurrency: number }
   >();
+  private connection: Redis | null = null;
+  private readonly queues = new Map<ScrapeLayer, Queue<ScrapeJobPayload>>();
+  private readonly workers = new Map<ScrapeLayer, Worker<ScrapeJobPayload>>();
 
   constructor() {
     for (const layer of ['http', 'blood', 'chromium'] as ScrapeLayer[]) {
-      this.queues.set(layer, {
+      this.configs.set(layer, {
         name: SCRAPE_QUEUE_NAMES[layer],
         concurrency: SCRAPE_QUEUE_CONCURRENCY[layer],
       });
@@ -45,7 +50,7 @@ export class ScrapeQueueService implements OnModuleDestroy {
 
   getQueueConfig(layer: ScrapeLayer): { name: string; concurrency: number } {
     return (
-      this.queues.get(layer) ?? {
+      this.configs.get(layer) ?? {
         name: SCRAPE_QUEUE_NAMES.http,
         concurrency: SCRAPE_QUEUE_CONCURRENCY.http,
       }
@@ -64,7 +69,70 @@ export class ScrapeQueueService implements OnModuleDestroy {
     }));
   }
 
+  /**
+   * Initializes BullMQ Queue + Worker instances against the provided Redis URL.
+   * Safe to call multiple times (idempotent).
+   */
+  start(
+    redisUrl: string,
+    processor: Processor<ScrapeJobPayload, unknown, string>,
+  ): void {
+    if (this.connection) return;
+    this.connection = new Redis(redisUrl, {
+      maxRetriesPerRequest: null,
+      enableReadyCheck: false,
+    });
+
+    for (const layer of ['http', 'blood', 'chromium'] as ScrapeLayer[]) {
+      const name = SCRAPE_QUEUE_NAMES[layer];
+      const concurrency = SCRAPE_QUEUE_CONCURRENCY[layer];
+
+      const queue = new Queue<ScrapeJobPayload>(name, {
+        connection: this.connection,
+      });
+      const worker = new Worker<ScrapeJobPayload>(name, processor, {
+        connection: this.connection,
+        concurrency,
+      });
+
+      this.queues.set(layer, queue);
+      this.workers.set(layer, worker);
+    }
+  }
+
+  async enqueue(job: ScrapeJobPayload): Promise<{ id: string; queue: string }> {
+    const queue = this.queues.get(job.layer);
+    const name = SCRAPE_QUEUE_NAMES[job.layer];
+    if (!queue) {
+      throw new Error(
+        `ScrapeQueueService not started for layer "${job.layer}"`,
+      );
+    }
+    const added: Job<ScrapeJobPayload> = await queue.add('scrape', job, {
+      removeOnComplete: 100,
+      removeOnFail: 100,
+    });
+    return { id: String(added.id ?? ''), queue: name };
+  }
+
+  async close(): Promise<void> {
+    for (const worker of this.workers.values()) {
+      await worker.close();
+    }
+    this.workers.clear();
+
+    for (const queue of this.queues.values()) {
+      await queue.close();
+    }
+    this.queues.clear();
+
+    if (this.connection) {
+      await this.connection.quit();
+      this.connection = null;
+    }
+  }
+
   async onModuleDestroy(): Promise<void> {
-    // Conexões Redis/BullMQ externas gerenciadas pelo worker dedicado quando REDIS_URL estiver ativo.
+    await this.close();
   }
 }
