@@ -1,4 +1,5 @@
 import http from 'node:http';
+import net from 'node:net';
 import {
   createBloodEgressProxyServer,
   parseConnectTarget,
@@ -154,9 +155,61 @@ describe('Blood egress proxy', () => {
       } finally {
         redirector.close();
       }
+
+      // CONNECT edge cases: blocked port (6379), metadata (169.254.169.254), and IPv6 loopback.
+      const sendConnect = (target: string) =>
+        new Promise<string>((resolve, reject) => {
+          const s = net.connect(proxyPort, '127.0.0.1', () => {
+            s.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n\r\n`);
+          });
+          let out = '';
+          s.on('data', (c) => {
+            out += c.toString();
+            s.destroy();
+          });
+          s.on('close', () => resolve(out.split('\r\n')[0] ?? ''));
+          s.on('error', reject);
+        });
+
+      expect(await sendConnect('example.org:6379')).toBe(
+        'HTTP/1.1 403 Forbidden',
+      );
+      expect(await sendConnect('169.254.169.254:443')).toBe(
+        'HTTP/1.1 403 Forbidden',
+      );
+      expect(await sendConnect('[::ffff:7f00:1]:443')).toBe(
+        'HTTP/1.1 403 Forbidden',
+      );
+      expect(await sendConnect('[unclosed:443')).toBe('HTTP/1.1 403 Forbidden');
     } finally {
       proxy.close();
       fixture.close();
+    }
+  });
+
+  it('rejects CONNECT to localhost when allowLocalhost is false', async () => {
+    const proxy = createBloodEgressProxyServer({
+      allowlist: new Set(['reviewed.example.org']),
+      allowLocalhost: false,
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+    const proxyPort = (proxy.address() as { port: number }).port;
+    try {
+      const resp = await new Promise<string>((resolve, reject) => {
+        const s = net.connect(proxyPort, '127.0.0.1', () => {
+          s.write('CONNECT [::1]:443 HTTP/1.1\r\nHost: [::1]:443\r\n\r\n');
+        });
+        let out = '';
+        s.on('data', (c) => {
+          out += c.toString();
+          s.destroy();
+        });
+        s.on('close', () => resolve(out.split('\r\n')[0] ?? ''));
+        s.on('error', reject);
+      });
+      expect(resp).toBe('HTTP/1.1 403 Forbidden');
+    } finally {
+      proxy.close();
     }
   });
 });
