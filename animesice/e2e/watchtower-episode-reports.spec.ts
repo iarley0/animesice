@@ -108,6 +108,11 @@ test("Watchtower displays Episode Reports with filters, pagination, resolve/dism
   await expect(section).toContainText("Pendente");
 
   // Reason filter
+  await section.getByRole("button", { name: "Vídeo não carrega" }).click();
+  await expect
+    .poll(() => requests.some((r) => r.includes("reason=VIDEO_NOT_LOADING")))
+    .toBe(true);
+
   await section.getByRole("button", { name: "Áudio/Legenda errada" }).click();
   await expect
     .poll(() => requests.some((r) => r.includes("reason=WRONG_AUDIO_SUBTITLE")))
