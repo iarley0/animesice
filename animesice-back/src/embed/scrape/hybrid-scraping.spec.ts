@@ -3,10 +3,12 @@ import {
   parseHostAllowlist,
 } from './blood-egress-policy';
 import {
+  ATOMIC_CLAIM_LUA,
   CIRCUIT_COOLDOWN_MS,
   CIRCUIT_FAILURE_THRESHOLD,
   DomainCircuitBreaker,
   InMemoryCircuitStore,
+  RedisCircuitStore,
   applyRateLimitJitter,
 } from './circuit-breaker';
 import {
@@ -134,6 +136,26 @@ describe('hybrid scraping primitives', () => {
       );
       const snap = await store.get('example.org');
       expect(snap?.openedAt).toBe(t0);
+    });
+
+    it('invokes ATOMIC_CLAIM_LUA via redis.eval for half-open single-probe', async () => {
+      const evalCalls: Array<unknown[]> = [];
+      const redisStore = new RedisCircuitStore({
+        get: () => Promise.resolve(null),
+        set: () => Promise.resolve('OK'),
+        eval: (...args) => {
+          evalCalls.push(args);
+          return Promise.resolve(evalCalls.length === 1 ? 1 : 0);
+        },
+      });
+      const breaker = new DomainCircuitBreaker(redisStore);
+      const [first, second] = await Promise.all([
+        breaker.canExecute('example.org', 5_000),
+        breaker.canExecute('example.org', 5_000),
+      ]);
+      expect(first).toBe(true);
+      expect(second).toBe(false);
+      expect(evalCalls[0]?.[0]).toBe(ATOMIC_CLAIM_LUA);
     });
 
     it('applies +/-20% jitter to rate limit delay', () => {

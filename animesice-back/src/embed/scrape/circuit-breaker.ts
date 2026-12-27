@@ -133,6 +133,29 @@ export class RedisCircuitStore implements CircuitStore {
       CIRCUIT_COOLDOWN_MS * 4,
     );
   }
+
+  /**
+   * Atomically claims execution permission via Redis Lua script when available.
+   * Ensures at most one half-open probe proceeds concurrently within the lease TTL.
+   */
+  async claim(
+    domain: string,
+    now: number,
+    cooldownMs: number,
+    leaseTtlMs = 30_000,
+  ): Promise<boolean | null> {
+    if (!this.redis.eval) return null;
+    const key = `${this.prefix}${domain.toLowerCase()}`;
+    const result = await this.redis.eval(
+      ATOMIC_CLAIM_LUA,
+      1,
+      key,
+      now,
+      cooldownMs,
+      leaseTtlMs,
+    );
+    return Number(result) === 1;
+  }
 }
 
 export class DomainCircuitBreaker {
@@ -156,6 +179,11 @@ export class DomainCircuitBreaker {
 
   /** Verifica se uma requisição pode prosseguir (half-open permite apenas 1 probe). */
   async canExecute(domain: string, now = Date.now()): Promise<boolean> {
+    if (this.store instanceof RedisCircuitStore) {
+      const claimed = await this.store.claim(domain, now, this.cooldownMs);
+      if (claimed !== null) return claimed;
+    }
+
     const snap = await this.store.get(domain);
     if (!snap || snap.state === 'closed') return true;
 
