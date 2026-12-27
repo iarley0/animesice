@@ -242,3 +242,182 @@ test("renders native select when more than 5 sources are available and supports 
     cases.map((c) => ["EPISODE", c.reason]),
   );
 });
+
+test("Testar próxima fonte switches source, activates next chip, and preserves currentTime", async ({
+  page,
+}, testInfo) => {
+  await loginAs(page);
+  const animeSlug = `server-next-source-${testInfo.project.name}`;
+  const videoBytes = readFileSync("public/icons/crystal_animation_h264.mp4");
+  await page.route(`${mockBackendUrl}/__e2e/video/**`, async (route) => {
+    const range = route
+      .request()
+      .headers()
+      .range?.match(/^bytes=(\d+)-(\d*)$/);
+    const start = range ? Number(range[1]) : 0;
+    const end = range && range[2] ? Number(range[2]) : videoBytes.length - 1;
+    const body = videoBytes.subarray(start, end + 1);
+    await route.fulfill({
+      status: range ? 206 : 200,
+      headers: {
+        "Accept-Ranges": "bytes",
+        "Content-Type": "video/mp4",
+        "Content-Length": String(body.length),
+        ...(range
+          ? { "Content-Range": `bytes ${start}-${end}/${videoBytes.length}` }
+          : {}),
+      },
+      body,
+    });
+  });
+
+  const sources = [
+    { id: "src-1", label: "Fonte Um" },
+    { id: "src-2", label: "Fonte Dois" },
+  ];
+  const buildPayload = (sourceId = "src-1") => ({
+    src: `${mockBackendUrl}/__e2e/video/${sourceId}.mp4`,
+    availableSources: sources,
+    selectedSourceId: sourceId,
+  });
+
+  await page.route("**/api/stream-source**", async (route) => {
+    const url = new URL(route.request().url());
+    const sourceId = url.searchParams.get("sourceId") || "src-1";
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(buildPayload(sourceId)),
+    });
+  });
+  await page.route("**/stream/source**", async (route) => {
+    const url = new URL(route.request().url());
+    const sourceId = url.searchParams.get("sourceId") || "src-1";
+    const payload = buildPayload(sourceId);
+    await route.fulfill({
+      status: 200,
+      contentType: "text/event-stream",
+      body: `data: ${JSON.stringify({ status: "done", ...payload })}\n\n`,
+    });
+  });
+  await page.route("**/report", async (route) => {
+    await route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ id: "rep-next" }),
+    });
+  });
+
+  await page.goto(`/animes/${animeSlug}/1`);
+  const video = page.locator("video");
+  await expect(video).toHaveAttribute(
+    "src",
+    `${mockBackendUrl}/__e2e/video/src-1.mp4`,
+  );
+  await video.evaluate((el: HTMLVideoElement) => {
+    el.pause();
+    el.currentTime = 2;
+    el.dispatchEvent(new Event("timeupdate", { bubbles: true }));
+  });
+
+  await page.getByRole("button", { name: "Reportar problema" }).click();
+  await page.getByRole("button", { name: "Vídeo não carrega" }).click();
+  const nextBtn = page.getByRole("button", { name: "Testar próxima fonte" });
+  await expect(nextBtn).toHaveCount(1);
+  await nextBtn.click();
+
+  await expect(video).toHaveAttribute(
+    "src",
+    `${mockBackendUrl}/__e2e/video/src-2.mp4`,
+  );
+  await expect(
+    page
+      .getByRole("group", { name: "Selecionar servidor" })
+      .getByRole("button", { name: "Fonte Dois" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime))
+    .toBeCloseTo(2, 0);
+});
+
+test("automatic recoverPlayback falls back from null selectedSourceId with toast and preserved time", async ({
+  page,
+}, testInfo) => {
+  const animeSlug = `server-auto-fallback-${testInfo.project.name}`;
+  const videoBytes = readFileSync("public/icons/crystal_animation_h264.mp4");
+  await page.route(`${mockBackendUrl}/__e2e/video/**`, async (route) => {
+    const range = route
+      .request()
+      .headers()
+      .range?.match(/^bytes=(\d+)-(\d*)$/);
+    const start = range ? Number(range[1]) : 0;
+    const end = range && range[2] ? Number(range[2]) : videoBytes.length - 1;
+    const body = videoBytes.subarray(start, end + 1);
+    await route.fulfill({
+      status: range ? 206 : 200,
+      headers: {
+        "Accept-Ranges": "bytes",
+        "Content-Type": "video/mp4",
+        "Content-Length": String(body.length),
+        ...(range
+          ? { "Content-Range": `bytes ${start}-${end}/${videoBytes.length}` }
+          : {}),
+      },
+      body,
+    });
+  });
+
+  const sources = [
+    { id: "fb-1", label: "Fallback Um" },
+    { id: "fb-2", label: "Fallback Dois" },
+  ];
+  await page.route("**/api/stream-source**", async (route) => {
+    const url = new URL(route.request().url());
+    const sourceId = url.searchParams.get("sourceId");
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        src: `${mockBackendUrl}/__e2e/video/${sourceId || "auto"}.mp4`,
+        availableSources: sources,
+        selectedSourceId: sourceId ?? null,
+      }),
+    });
+  });
+  await page.route("**/stream/source**", async (route) => {
+    const url = new URL(route.request().url());
+    const sourceId = url.searchParams.get("sourceId");
+    await route.fulfill({
+      status: 200,
+      contentType: "text/event-stream",
+      body: `data: ${JSON.stringify({
+        status: "done",
+        src: `${mockBackendUrl}/__e2e/video/${sourceId || "auto"}.mp4`,
+        availableSources: sources,
+        selectedSourceId: sourceId ?? null,
+      })}\n\n`,
+    });
+  });
+
+  await page.goto(`/animes/${animeSlug}/1`);
+  const video = page.locator("video");
+  await expect(video).toHaveAttribute(
+    "src",
+    `${mockBackendUrl}/__e2e/video/auto.mp4`,
+  );
+  await video.evaluate((el: HTMLVideoElement) => {
+    el.pause();
+    el.currentTime = 2;
+    el.dispatchEvent(new Event("timeupdate", { bubbles: true }));
+    el.dispatchEvent(new Event("error", { bubbles: true }));
+  });
+
+  await expect(page.getByRole("alert")).toContainText("Fallback Um");
+  await expect(video).toHaveAttribute(
+    "src",
+    `${mockBackendUrl}/__e2e/video/fb-1.mp4`,
+  );
+  await expect
+    .poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime))
+    .toBeCloseTo(2, 0);
+});
