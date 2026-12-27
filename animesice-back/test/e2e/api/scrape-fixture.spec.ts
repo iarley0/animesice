@@ -8,6 +8,9 @@ test.describe('mock source fixture API', () => {
     expect(first.status()).toBe(200);
     const etag = first.headers()['etag'];
     expect(etag).toBeTruthy();
+    if (!etag) {
+      throw new Error('Expected ETag header from /episode/1');
+    }
     expect(await first.text()).toContain('ep1.mp4');
 
     const second = await request.get('/episode/1', {
