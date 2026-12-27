@@ -47,7 +47,21 @@ function isBlockedIpv6(host) {
     return true;
   }
   if (h.startsWith('::ffff:')) {
-    return isPrivateIpv4(h.slice('::ffff:'.length));
+    const rest = h.slice('::ffff:'.length);
+    if (rest.includes('.')) {
+      return isPrivateIpv4(rest);
+    }
+    const hexParts = rest.split(':');
+    if (hexParts.length === 2) {
+      const hi = parseInt(hexParts[0], 16);
+      const lo = parseInt(hexParts[1], 16);
+      if (Number.isInteger(hi) && Number.isInteger(lo) && hi >= 0 && hi <= 0xffff && lo >= 0 && lo <= 0xffff) {
+        const ipv4 = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+        return isPrivateIpv4(ipv4);
+      }
+    }
+    // Fail closed on any malformed/unexpected ::ffff: literal.
+    return true;
   }
   return false;
 }
