@@ -1,0 +1,88 @@
+import http from 'node:http';
+import { createBloodEgressProxyServer } from './blood-egress-proxy';
+
+describe('Blood egress proxy', () => {
+  it('blocks metadata and non-allowlisted hosts with 403 and allows fixture target', async () => {
+    const fixture = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      res.end('fixture-ok');
+    });
+    await new Promise<void>((resolve) =>
+      fixture.listen(0, '127.0.0.1', resolve),
+    );
+    const fixturePort = (fixture.address() as { port: number }).port;
+
+    const proxy = createBloodEgressProxyServer({
+      allowlist: new Set(['reviewed.example.org']),
+      allowLocalhost: true,
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+    const proxyPort = (proxy.address() as { port: number }).port;
+
+    try {
+      const blockedMetadata = await new Promise<number>((resolve, reject) => {
+        const req = http.request(
+          {
+            host: '127.0.0.1',
+            port: proxyPort,
+            path: 'http://169.254.169.254/latest/meta-data/',
+            method: 'GET',
+          },
+          (res) => {
+            res.resume();
+            resolve(res.statusCode ?? 0);
+          },
+        );
+        req.on('error', reject);
+        req.end();
+      });
+      expect(blockedMetadata).toBe(403);
+
+      const blockedUnlisted = await new Promise<number>((resolve, reject) => {
+        const req = http.request(
+          {
+            host: '127.0.0.1',
+            port: proxyPort,
+            path: 'http://unreviewed.example.org/secret',
+            method: 'GET',
+          },
+          (res) => {
+            res.resume();
+            resolve(res.statusCode ?? 0);
+          },
+        );
+        req.on('error', reject);
+        req.end();
+      });
+      expect(blockedUnlisted).toBe(403);
+
+      const allowed = await new Promise<{ status: number; body: string }>(
+        (resolve, reject) => {
+          const req = http.request(
+            {
+              host: '127.0.0.1',
+              port: proxyPort,
+              path: `http://127.0.0.1:${fixturePort}/ok`,
+              method: 'GET',
+            },
+            (res) => {
+              let body = '';
+              res.on('data', (chunk) => {
+                body += String(chunk);
+              });
+              res.on('end', () =>
+                resolve({ status: res.statusCode ?? 0, body }),
+              );
+            },
+          );
+          req.on('error', reject);
+          req.end();
+        },
+      );
+      expect(allowed).toEqual({ status: 200, body: 'fixture-ok' });
+    } finally {
+      proxy.close();
+      fixture.close();
+    }
+  });
+});
