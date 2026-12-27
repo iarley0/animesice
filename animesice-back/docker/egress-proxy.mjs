@@ -230,6 +230,12 @@ server.on('connect', async (req, clientSocket, head) => {
     up.pipe(clientSocket);
     clientSocket.pipe(up);
   });
+  up.setTimeout(UPSTREAM_TIMEOUT_MS, () => {
+    up.destroy();
+    clientSocket.destroy();
+  });
+  clientSocket.on('error', () => up.destroy());
+  clientSocket.on('close', () => up.destroy());
   up.on('error', () => {
     clientSocket.write('HTTP/1.1 502 Bad Gateway\r\n\r\n');
     clientSocket.destroy();
