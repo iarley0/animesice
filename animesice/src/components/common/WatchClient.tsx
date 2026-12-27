@@ -458,6 +458,12 @@ export function WatchClient({
 
   const handleSwitchToNextSource = useCallback(() => {
     if (!nextAvailableSource) return;
+    if (typeof document !== "undefined") {
+      const videoEl = document.querySelector("video");
+      if (videoEl && Number.isFinite(videoEl.currentTime)) {
+        resumeAt.current = videoEl.currentTime;
+      }
+    }
     recoveryAttempts.current = 0;
     setSelectedSourceId(nextAvailableSource.id);
     toast(`Trocando para ${nextAvailableSource.label}…`, "success");
