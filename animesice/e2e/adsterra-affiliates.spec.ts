@@ -155,7 +155,7 @@ test.describe("AffiliateCard and Admin Afiliados", () => {
       }),
     );
 
-    await page.goto("/animes/frieren");
+    await page.goto("/animes/lista-e2e");
 
     const card = page.locator("aside", {
       hasText: MOCK_AFFILIATE.title,
@@ -167,6 +167,21 @@ test.describe("AffiliateCard and Admin Afiliados", () => {
       /Ver na Amazon/,
     );
 
+    // Verify catalog position: card appears after the synopsis section in DOM & vertical layout.
+    const isAfterSynopsis = await page.evaluate((title) => {
+      const headings = Array.from(document.querySelectorAll("h2"));
+      const synopsisHeading = headings.find((h) =>
+        /sinopse/i.test(h.textContent ?? ""),
+      );
+      const aside = Array.from(document.querySelectorAll("aside")).find((el) =>
+        (el.textContent ?? "").includes(title),
+      );
+      if (!synopsisHeading || !aside) return false;
+      const relation = synopsisHeading.compareDocumentPosition(aside);
+      return Boolean(relation & Node.DOCUMENT_POSITION_FOLLOWING);
+    }, MOCK_AFFILIATE.title);
+    expect(isAfterSynopsis).toBe(true);
+
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 1,
     );
@@ -175,10 +190,20 @@ test.describe("AffiliateCard and Admin Afiliados", () => {
 
   test("admin Afiliados create, preview, and active toggle flow", async ({
     page,
+    context,
+    baseURL,
   }) => {
     await blockThirdPartyAds(page);
+    const url = baseURL || "http://localhost:3099";
+    await context.addCookies([{ name: "role", value: "ADMIN", url }]);
     let postBody: Record<string, unknown> | null = null;
     let patchBody: Record<string, unknown> | null = null;
+    let clickTrackRequests = 0;
+
+    await page.route("**/api/affiliates/*/click", (route) => {
+      clickTrackRequests += 1;
+      return route.fulfill({ status: 204 });
+    });
 
     await page.route("**/api/user/me", (route) =>
       route.fulfill({
@@ -194,24 +219,22 @@ test.describe("AffiliateCard and Admin Afiliados", () => {
       }),
     );
 
-    await page.route("**/api/admin/affiliates/stats", (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          total: 1,
-          active: 1,
-          inactive: 0,
-          totalClicks: 4,
-          byProvider: [{ provider: "AMAZON", count: 1, clicks: 4 }],
-        }),
-      }),
-    );
-
     await page.route("**/api/admin/affiliates**", (route) => {
       const method = route.request().method();
       const url = route.request().url();
-      if (url.includes("/stats")) return route.continue();
+      if (url.includes("/stats")) {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            total: 1,
+            active: 1,
+            inactive: 0,
+            totalClicks: 4,
+            byProvider: [{ provider: "AMAZON", count: 1, clicks: 4 }],
+          }),
+        });
+      }
 
       if (method === "GET") {
         return route.fulfill({
@@ -255,7 +278,7 @@ test.describe("AffiliateCard and Admin Afiliados", () => {
 
     // Exercise create form & live preview
     await page.getByRole("button", { name: "Nova oferta" }).click();
-    await page.getByLabel("Título").fill("Box Naruto Vol. 1");
+    await page.getByLabel("Título", { exact: true }).fill("Box Naruto Vol. 1");
     await page
       .getByLabel("URL de afiliado (HTTPS)")
       .fill("https://www.amazon.com.br/dp/B0NARUTO");
@@ -266,11 +289,15 @@ test.describe("AffiliateCard and Admin Afiliados", () => {
     const preview = page.locator("aside", { hasText: "Box Naruto Vol. 1" });
     await expect(preview).toBeVisible();
     await expect(preview).toContainText("Link de afiliado");
+    const previewBtn = preview.getByRole("button", { name: /Ver na Amazon/i });
+    await expect(previewBtn).toBeDisabled();
+    expect(clickTrackRequests).toBe(0);
 
     await page.getByRole("button", { name: "Criar oferta" }).click();
     await expect.poll(() => postBody?.title).toBe("Box Naruto Vol. 1");
     await expect.poll(() => postBody?.affiliateUrl).toBe(
       "https://www.amazon.com.br/dp/B0NARUTO",
     );
+    expect(clickTrackRequests).toBe(0);
   });
 });
