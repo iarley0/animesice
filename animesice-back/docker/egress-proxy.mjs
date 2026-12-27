@@ -23,12 +23,35 @@ function isLocalhost(host) {
   return host === 'localhost' || host === '127.0.0.1' || host === '::1';
 }
 
+const UPSTREAM_TIMEOUT_MS = Number(process.env.EGRESS_UPSTREAM_TIMEOUT_MS || 15_000);
+const HOP_BY_HOP_HEADERS = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'proxy-connection',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+]);
+
+function stripHopByHop(headers) {
+  const out = {};
+  for (const [k, v] of Object.entries(headers || {})) {
+    if (!HOP_BY_HOP_HEADERS.has(k.toLowerCase())) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 function isPrivateIpv4(host) {
   const parts = host.split('.');
   if (parts.length !== 4) return false;
   const nums = parts.map(Number);
   if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
-  const [a, b] = nums;
+  const [a, b, c] = nums;
   return (
     a === 0 ||
     a === 10 ||
@@ -36,14 +59,23 @@ function isPrivateIpv4(host) {
     (a === 100 && b >= 64 && b <= 127) ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 0 && c === 0) ||
     (a === 192 && b === 168) ||
+    (a === 198 && (b === 18 || b === 19)) ||
     a >= 224
   );
 }
 
 function isBlockedIpv6(host) {
   const h = host.replace(/^\[|\]$/g, '').toLowerCase();
-  if (h === '::1' || h === '::' || h.startsWith('fc') || h.startsWith('fd') || h.startsWith('fe80:')) {
+  if (
+    h === '::1' ||
+    h === '::' ||
+    h.startsWith('fc') ||
+    h.startsWith('fd') ||
+    h.startsWith('fe80:') ||
+    h.startsWith('64:ff9b:')
+  ) {
     return true;
   }
   if (h.startsWith('::ffff:')) {
@@ -155,13 +187,20 @@ const server = http.createServer(async (req, res) => {
       port,
       path: `${check.url.pathname}${check.url.search}`,
       method: req.method,
-      headers: { ...req.headers, host: check.url.host },
+      headers: { ...stripHopByHop(req.headers), host: check.url.host },
+      timeout: UPSTREAM_TIMEOUT_MS,
     },
     (upRes) => {
-      res.writeHead(upRes.statusCode || 502, upRes.headers);
+      res.writeHead(upRes.statusCode || 502, stripHopByHop(upRes.headers));
       upRes.pipe(res);
     },
   );
+  up.on('timeout', () => {
+    up.destroy(new Error('upstream timeout'));
+  });
+  req.on('aborted', () => {
+    up.destroy();
+  });
   up.on('error', () => {
     if (!res.headersSent) res.writeHead(502);
     res.end('Upstream error');
