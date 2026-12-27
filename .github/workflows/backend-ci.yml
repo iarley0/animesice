@@ -92,6 +92,7 @@ jobs:
           REDIS_TEST_URL: redis://127.0.0.1:6379
         run: bun run dotenv run -f .env.test -- bun run test:unit --coverage --detectOpenHandles --forceExit
       - name: Upload coverage artifact
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: unit-test-coverage

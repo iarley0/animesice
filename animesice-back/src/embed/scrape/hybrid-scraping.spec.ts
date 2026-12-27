@@ -21,6 +21,7 @@ import {
 } from './hybrid-router';
 import { ScrapeQueueService } from './scrape-queue.service';
 import {
+  PrismaUrlCacheRepository,
   SCRAPE_CACHE_TTL_MS,
   UrlCacheService,
   computeContentHash,
@@ -304,6 +305,51 @@ describe('hybrid scraping primitives', () => {
           allowLocalhost: true,
         }).allowed,
       ).toBe(true);
+      expect(evaluateBloodEgressUrl('not-a-url', { allowlist }).reason).toBe(
+        'invalid_url',
+      );
+      expect(
+        evaluateBloodEgressUrl('http://[::ffff:127.0.0.1]/', { allowlist })
+          .allowed,
+      ).toBe(false);
+      expect(parseHostAllowlist(' a.org , , B.ORG ').has('b.org')).toBe(true);
+    });
+  });
+
+  describe('PrismaUrlCacheRepository and isFresh', () => {
+    it('delegates findUnique, update, and upsert to Prisma client', async () => {
+      const entry: ScrapeUrlCacheEntry = {
+        url: 'https://example.org/1',
+        domain: 'example.org',
+        etag: '"1"',
+        lastModified: null,
+        contentHash: null,
+        entityStatus: 'airing',
+        lastCheckedAt: new Date(1000),
+        expiresAt: new Date(Date.now() + 60_000),
+      };
+      const prisma = {
+        scrapeUrlCache: {
+          findUnique: jest.fn().mockResolvedValue(entry),
+          update: jest.fn().mockResolvedValue(entry),
+          upsert: jest.fn().mockResolvedValue(entry),
+        },
+      };
+      const repo = new PrismaUrlCacheRepository(prisma);
+      const cache = new UrlCacheService(repo);
+      expect(
+        cache.isFresh(await repo.findUnique({ where: { url: entry.url } })),
+      ).toBe(true);
+      expect(cache.isFresh(null)).toBe(false);
+      await repo.update({ where: { url: entry.url }, data: { etag: '"2"' } });
+      await repo.upsert({
+        where: { url: entry.url },
+        create: entry,
+        update: entry,
+      });
+      expect(prisma.scrapeUrlCache.findUnique).toHaveBeenCalledTimes(1);
+      expect(prisma.scrapeUrlCache.update).toHaveBeenCalledTimes(1);
+      expect(prisma.scrapeUrlCache.upsert).toHaveBeenCalledTimes(1);
     });
   });
 
