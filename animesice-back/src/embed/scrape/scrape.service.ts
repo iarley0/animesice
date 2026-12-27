@@ -267,6 +267,14 @@ export class ScrapeService implements OnModuleInit {
    */
   onModuleInit(): void {
     void this.refreshTrustedMediaHosts();
+    const redisUrl = process.env.REDIS_URL;
+    if (redisUrl && this.scrapeQueue && !this.scrapeQueue.isStarted()) {
+      this.scrapeQueue.start(redisUrl, async (job) => {
+        const src = await this.resolveSource(job.data.url);
+        const key = this.cacheKey(src.id, job.data.url);
+        return this.fetchAndCache(key, src, job.data.url);
+      });
+    }
   }
 
   /** Remove entradas depois da janela SWR, mesmo quando não são acessadas. */
@@ -319,13 +327,19 @@ export class ScrapeService implements OnModuleInit {
           ...(HEADFUL_ONLY_TOKEN_RE.test(episodeUrl) ? [domain] : []),
         ]),
       });
-      await this.scrapeQueue
-        .enqueue({ url: episodeUrl, domain, layer })
-        .catch((err) =>
-          dbg(
-            `[SCRAPE-QUEUE] enqueue skipped: ${err instanceof Error ? err.message : String(err)}`,
-          ),
+      try {
+        const workerResult =
+          await this.scrapeQueue.enqueueAndWait<ScrapeEpisodeResult>({
+            url: episodeUrl,
+            domain,
+            layer,
+          });
+        return this.wrapResult(workerResult, episodeUrl, wrap);
+      } catch (err) {
+        dbg(
+          `[SCRAPE-QUEUE] enqueueAndWait failed, falling back to local path: ${err instanceof Error ? err.message : String(err)}`,
         );
+      }
     }
 
     // Hit fresco: serve direto (sem consumir slot de chromium, sem health).
