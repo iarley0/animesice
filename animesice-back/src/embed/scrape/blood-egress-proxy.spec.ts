@@ -1,7 +1,26 @@
 import http from 'node:http';
-import { createBloodEgressProxyServer } from './blood-egress-proxy';
+import {
+  createBloodEgressProxyServer,
+  parseConnectTarget,
+} from './blood-egress-proxy';
 
 describe('Blood egress proxy', () => {
+  it('parses IPv6 CONNECT targets and rejects invalid ports', () => {
+    expect(parseConnectTarget('[::1]:443')).toEqual({
+      host: '::1',
+      port: 443,
+    });
+    expect(parseConnectTarget('[2001:db8::1]:8443')).toEqual({
+      host: '2001:db8::1',
+      port: 8443,
+    });
+    expect(parseConnectTarget('example.org:443')).toEqual({
+      host: 'example.org',
+      port: 443,
+    });
+    expect(parseConnectTarget('[::1]:99999')).toBeNull();
+  });
+
   it('blocks metadata and non-allowlisted hosts with 403 and allows fixture target', async () => {
     const fixture = http.createServer((_req, res) => {
       res.writeHead(200, { 'content-type': 'text/plain' });

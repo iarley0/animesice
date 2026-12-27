@@ -1,7 +1,9 @@
+import dns from 'node:dns/promises';
 import http from 'node:http';
 import net from 'node:net';
 
 const PORT = Number(process.env.EGRESS_PROXY_PORT || 3128);
+const ALLOWED_PORTS = new Set([80, 443]);
 const ALLOWLIST = new Set(
   (process.env.BLOOD_ALLOWED_HOSTS || '')
     .split(',')
@@ -50,7 +52,32 @@ function isBlockedIpv6(host) {
   return false;
 }
 
-function isAllowed(rawUrl) {
+function isBlockedIp(ip) {
+  const family = net.isIP(ip);
+  if (family === 4) return isPrivateIpv4(ip);
+  if (family === 6) return isBlockedIpv6(ip);
+  return true;
+}
+
+function parseConnectTarget(rawTarget) {
+  if (rawTarget.startsWith('[')) {
+    const endBracket = rawTarget.indexOf(']');
+    if (endBracket === -1) return null;
+    const host = rawTarget.slice(1, endBracket).toLowerCase();
+    const rest = rawTarget.slice(endBracket + 1);
+    const port = rest.startsWith(':') ? Number(rest.slice(1)) : 443;
+    if (!Number.isInteger(port) || port <= 0 || port > 65535) return null;
+    return { host, port };
+  }
+  const idx = rawTarget.lastIndexOf(':');
+  if (idx === -1) return { host: rawTarget.toLowerCase(), port: 443 };
+  const host = rawTarget.slice(0, idx).toLowerCase();
+  const port = Number(rawTarget.slice(idx + 1));
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) return null;
+  return { host, port };
+}
+
+async function resolveAndPinHost(rawUrl, port) {
   let u;
   try {
     u = new URL(rawUrl);
@@ -60,35 +87,61 @@ function isAllowed(rawUrl) {
   if (u.protocol !== 'http:' && u.protocol !== 'https:') {
     return { ok: false, reason: 'blocked_scheme' };
   }
+  if (!ALLOWED_PORTS.has(port)) {
+    return { ok: false, reason: 'blocked_port' };
+  }
   const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
   if (BLOCKED_HOSTS.has(host)) return { ok: false, reason: 'blocked_metadata' };
-  if (ALLOW_LOCALHOST && isLocalhost(host)) return { ok: true };
+  if (ALLOW_LOCALHOST && isLocalhost(host)) {
+    return { ok: true, pinnedIp: host, host, url: u };
+  }
   if (isLocalhost(host)) return { ok: false, reason: 'blocked_localhost' };
-  if (isPrivateIpv4(host) || isBlockedIpv6(host)) return { ok: false, reason: 'blocked_private_ip' };
+  if (net.isIP(host)) {
+    if (isBlockedIp(host)) return { ok: false, reason: 'blocked_private_ip' };
+    if (!ALLOWLIST.has(host)) return { ok: false, reason: 'host_not_in_allowlist' };
+    return { ok: true, pinnedIp: host, host, url: u };
+  }
   if (!ALLOWLIST.has(host)) return { ok: false, reason: 'host_not_in_allowlist' };
-  return { ok: true };
+  let addrs;
+  try {
+    addrs = await dns.lookup(host, { all: true, verbatim: true });
+  } catch {
+    return { ok: false, reason: 'dns_lookup_failed' };
+  }
+  if (!addrs.length || addrs.some((a) => isBlockedIp(a.address))) {
+    return { ok: false, reason: 'blocked_resolved_ip' };
+  }
+  return { ok: true, pinnedIp: addrs[0].address, host, url: u };
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   if (req.url === '/health') {
     res.writeHead(200, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ ok: true }));
     return;
   }
-  const check = isAllowed(req.url || '');
+  let parsed;
+  try {
+    parsed = new URL(req.url || '');
+  } catch {
+    res.writeHead(400, { 'content-type': 'text/plain' });
+    res.end('Invalid URL');
+    return;
+  }
+  const port = Number(parsed.port) || (parsed.protocol === 'https:' ? 443 : 80);
+  const check = await resolveAndPinHost(req.url || '', port);
   if (!check.ok) {
     res.writeHead(403, { 'content-type': 'text/plain' });
     res.end(`Egress blocked: ${check.reason}`);
     return;
   }
-  const target = new URL(req.url);
   const up = http.request(
     {
-      hostname: target.hostname,
-      port: target.port || 80,
-      path: `${target.pathname}${target.search}`,
+      hostname: check.pinnedIp,
+      port,
+      path: `${check.url.pathname}${check.url.search}`,
       method: req.method,
-      headers: req.headers,
+      headers: { ...req.headers, host: check.url.host },
     },
     (upRes) => {
       res.writeHead(upRes.statusCode || 502, upRes.headers);
@@ -102,17 +155,23 @@ const server = http.createServer((req, res) => {
   req.pipe(up);
 });
 
-server.on('connect', (req, clientSocket, head) => {
-  const [rawHost = '', rawPort = '443'] = (req.url || '').split(':');
-  const host = rawHost.toLowerCase().replace(/^\[|\]$/g, '');
-  const port = Number(rawPort) || 443;
-  const check = isAllowed(`https://${host}:${port}/`);
+server.on('connect', async (req, clientSocket, head) => {
+  const target = parseConnectTarget(req.url || '');
+  if (!target) {
+    clientSocket.write('HTTP/1.1 400 Bad Request\r\n\r\n');
+    clientSocket.destroy();
+    return;
+  }
+  const check = await resolveAndPinHost(
+    `https://${target.host.includes(':') ? `[${target.host}]` : target.host}:${target.port}/`,
+    target.port,
+  );
   if (!check.ok) {
     clientSocket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
     clientSocket.destroy();
     return;
   }
-  const up = net.connect(port, host, () => {
+  const up = net.connect(target.port, check.pinnedIp, () => {
     clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
     if (head.length > 0) up.write(head);
     up.pipe(clientSocket);
