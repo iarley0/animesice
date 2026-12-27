@@ -115,31 +115,34 @@ describe('ModerationService', () => {
       'VIDEO_NOT_LOADING',
       'WRONG_AUDIO_SUBTITLE',
       'WRONG_EPISODE',
-    ] as const)('deve criar denúncia de episódio com motivo %s', async (reason) => {
-      const { svc, prisma } = build();
-      prisma.episode.findUnique.mockResolvedValue({ id: 'ep-1' });
-      prisma.report.create.mockResolvedValue({ id: 'r-ep-1', reason });
-      const result = await svc.createReport('user-1', {
-        targetType: 'EPISODE',
-        targetId: 'ep-1',
-        reason,
-      } as any);
-      expect(result).toEqual({ id: 'r-ep-1', reason });
-      expect(prisma.episode.findUnique).toHaveBeenCalledWith({
-        where: { id: 'ep-1' },
-        select: { id: true },
-      });
-      expect(prisma.report.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            reporterId: 'user-1',
-            targetType: 'EPISODE',
-            targetId: 'ep-1',
-            reason,
+    ] as const)(
+      'deve criar denúncia de episódio com motivo %s',
+      async (reason) => {
+        const { svc, prisma } = build();
+        prisma.episode.findUnique.mockResolvedValue({ id: 'ep-1' });
+        prisma.report.create.mockResolvedValue({ id: 'r-ep-1', reason });
+        const result = await svc.createReport('user-1', {
+          targetType: 'EPISODE',
+          targetId: 'ep-1',
+          reason,
+        } as any);
+        expect(result).toEqual({ id: 'r-ep-1', reason });
+        expect(prisma.episode.findUnique).toHaveBeenCalledWith({
+          where: { id: 'ep-1' },
+          select: { id: true },
+        });
+        expect(prisma.report.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({
+              reporterId: 'user-1',
+              targetType: 'EPISODE',
+              targetId: 'ep-1',
+              reason,
+            }),
           }),
-        }),
-      );
-    });
+        );
+      },
+    );
 
     it('deve lançar BadRequestException se alvo não existir', async () => {
       const { svc } = build();

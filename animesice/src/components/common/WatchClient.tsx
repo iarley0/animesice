@@ -416,7 +416,7 @@ export function WatchClient({
         selectedSourceId ?? source?.selectedSourceId ?? null;
       const fallback = failedSourceId
         ? availableSources.find((s) => s.id !== failedSourceId)
-        : undefined;
+        : availableSources[0];
       if (!fallback) {
         setSourceError("Não foi possível reproduzir este episódio no momento.");
         return;
@@ -832,7 +832,7 @@ export function WatchClient({
               Reportar problema
             </button>
 
-            {reportSubmitted && nextAvailableSource && (
+            {reportSubmitted && !reportOpen && nextAvailableSource && (
               <button
                 type="button"
                 onClick={handleSwitchToNextSource}

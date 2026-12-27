@@ -40,9 +40,23 @@ test("viewer switches servers, ignores stale results, and resumes playback time"
 
   try {
     await page.goto(`/animes/${animeSlug}/1`);
-    const server = page.getByRole("combobox", { name: "Servidor" });
+    const serverGroup = page.getByRole("group", {
+      name: "Selecionar servidor",
+    });
+    const autoChip = serverGroup.getByRole("button", { name: "Automático" });
+    const animesOnlineChip = serverGroup.getByRole("button", {
+      name: "animesonline",
+      exact: false,
+    });
+    const topAnimesChip = serverGroup.getByRole("button", {
+      name: "topanimes",
+      exact: false,
+    });
     const video = page.locator("video");
-    await expect(server).toHaveValue("");
+    await expect(autoChip).toHaveAttribute("aria-pressed", "true");
+    await expect(
+      page.getByRole("combobox", { name: "Servidor" }),
+    ).toHaveCount(0);
     await expect(video).toHaveAttribute(
       "src",
       `${mockBackendUrl}/__e2e/video/auto.mp4`,
@@ -78,7 +92,7 @@ test("viewer switches servers, ignores stale results, and resumes playback time"
         url.searchParams.get("sourceId") === "animesonline"
       );
     });
-    await server.selectOption("animesonline");
+    await animesOnlineChip.click();
     await expect
       .poll(() =>
         sourceRequests.some((url) => url.includes("sourceId=animesonline")),
@@ -94,7 +108,7 @@ test("viewer switches servers, ignores stale results, and resumes playback time"
       )
       .toMatchObject({ pending: true });
 
-    await server.selectOption("topanimes");
+    await topAnimesChip.click();
     await expect(video).toHaveAttribute(
       "src",
       `${mockBackendUrl}/__e2e/video/topanimes.mp4`,
@@ -115,13 +129,13 @@ test("viewer switches servers, ignores stale results, and resumes playback time"
     );
     await expect(release.json()).resolves.toEqual({ released: true });
     await (await staleSourceResponse).finished();
-    await expect(server).toHaveValue("topanimes");
+    await expect(topAnimesChip).toHaveAttribute("aria-pressed", "true");
     await expect(video).toHaveAttribute(
       "src",
       `${mockBackendUrl}/__e2e/video/topanimes.mp4`,
     );
 
-    await server.selectOption("");
+    await autoChip.click();
     await expect(video).toHaveAttribute(
       "src",
       `${mockBackendUrl}/__e2e/video/auto.mp4`,
