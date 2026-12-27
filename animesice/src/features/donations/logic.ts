@@ -1,7 +1,66 @@
 import type { User } from "@/lib/api";
 
+export const DONATION_PROMPT_STORAGE_KEY = "animesice_donation_prompt_state";
+export const DONATION_PROMPT_SESSION_KEY = "animesice_donation_prompt_shown";
+export const DONATION_PROMPT_MIN_DELAY_MS = 12_000;
+export const DONATION_PROMPT_MIN_COOLDOWN_MS = 7 * 86_400_000;
+
+const SUPPRESSED_EXACT = new Set([
+  "/doacoes",
+  "/vip",
+  "/admin",
+  "/entrar",
+  "/cadastro",
+  "/login",
+  "/register",
+  "/recuperar-senha",
+  "/redefinir-senha",
+  "/verificar-email",
+  "/configuracoes",
+  "/settings",
+]);
+
+const SUPPRESSED_PATTERNS = [
+  /^\/admin\/.+/,
+  /^\/sala\/.+/,
+  /^\/room\/.+/,
+  /^\/animes\/[^/]+\/[^/]+/,
+  /^\/mangas\/[^/]+\/ler\/[^/]+/,
+];
+
 export function isDonationModalRouteSuppressed(path: string): boolean {
-  return ["/doacoes", "/admin", "/entrar", "/cadastro", "/login", "/register", "/recuperar-senha", "/redefinir-senha", "/verificar-email"].some(route => path === route || (route === "/admin" && path.startsWith("/admin/")));
+  if (SUPPRESSED_EXACT.has(path)) return true;
+  return SUPPRESSED_PATTERNS.some((pattern) => pattern.test(path));
+}
+
+export function isDonationPromptSuppressedByState(
+  raw: string | null,
+  now = Date.now(),
+): boolean {
+  if (raw === "dismissed") return true;
+  if (!raw) return false;
+  const until = Number(raw);
+  return Number.isFinite(until) && until > now;
+}
+
+export function resolveDonationPromptDelayMs(
+  configuredDelayMs?: number | null,
+): number {
+  const parsed =
+    typeof configuredDelayMs === "number" && Number.isFinite(configuredDelayMs)
+      ? configuredDelayMs
+      : 0;
+  return Math.max(DONATION_PROMPT_MIN_DELAY_MS, parsed);
+}
+
+export function resolveDonationPromptCooldownMs(
+  snoozeMinutes?: number | null,
+): number {
+  const parsedMinutes =
+    typeof snoozeMinutes === "number" && Number.isFinite(snoozeMinutes)
+      ? snoozeMinutes
+      : 0;
+  return Math.max(DONATION_PROMPT_MIN_COOLDOWN_MS, parsedMinutes * 60_000);
 }
 
 export function isUserSupporterVip(

@@ -2,11 +2,16 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import {
+  DONATION_PROMPT_MIN_COOLDOWN_MS,
+  DONATION_PROMPT_MIN_DELAY_MS,
   formatBrlCents,
   formatSuggestedAmountsBrl,
   isDonationModalRouteSuppressed,
+  isDonationPromptSuppressedByState,
   isUserSupporterVip,
   parseSuggestedAmountsBrl,
+  resolveDonationPromptCooldownMs,
+  resolveDonationPromptDelayMs,
   validateDonationMessage,
 } from "../src/features/donations/logic.ts";
 
@@ -74,6 +79,7 @@ assert.equal(isUserSupporterVip({ supporterVipUntil: "2000-01-01" }), false);
 
 for (const path of [
   "/doacoes",
+  "/vip",
   "/admin",
   "/admin/doacoes",
   "/entrar",
@@ -83,12 +89,51 @@ for (const path of [
   "/recuperar-senha",
   "/redefinir-senha",
   "/verificar-email",
+  "/configuracoes",
+  "/settings",
+  "/sala/noite-anime",
+  "/room/noite-anime",
+  "/animes/naruto/1",
+  "/mangas/one-piece/ler/cap-1",
 ]) {
   assert.equal(isDonationModalRouteSuppressed(path), true, `should suppress ${path}`);
 }
-for (const path of ["/inicio", "/administer", "/usuarios/123", "/doacoes/ajuda"]) {
+for (const path of [
+  "/inicio",
+  "/administer",
+  "/usuarios/123",
+  "/doacoes/ajuda",
+  "/animes",
+  "/animes/naruto",
+  "/mangas",
+  "/mangas/one-piece",
+  "/sala",
+]) {
   assert.equal(isDonationModalRouteSuppressed(path), false, `should allow ${path}`);
 }
+
+const sampleNow = Date.parse("2026-12-26T12:00:00.000Z");
+assert.equal(isDonationPromptSuppressedByState(null, sampleNow), false);
+assert.equal(isDonationPromptSuppressedByState("", sampleNow), false);
+assert.equal(isDonationPromptSuppressedByState("invalid", sampleNow), false);
+assert.equal(isDonationPromptSuppressedByState("dismissed", sampleNow), true);
+assert.equal(
+  isDonationPromptSuppressedByState(String(sampleNow + 60_000), sampleNow),
+  true,
+);
+assert.equal(
+  isDonationPromptSuppressedByState(String(sampleNow - 1), sampleNow),
+  false,
+);
+assert.equal(resolveDonationPromptDelayMs(undefined), DONATION_PROMPT_MIN_DELAY_MS);
+assert.equal(resolveDonationPromptDelayMs(1500), DONATION_PROMPT_MIN_DELAY_MS);
+assert.equal(resolveDonationPromptDelayMs(20_000), 20_000);
+assert.equal(
+  resolveDonationPromptCooldownMs(undefined),
+  DONATION_PROMPT_MIN_COOLDOWN_MS,
+);
+assert.equal(resolveDonationPromptCooldownMs(10), DONATION_PROMPT_MIN_COOLDOWN_MS);
+assert.equal(resolveDonationPromptCooldownMs(20_000), 20_000 * 60_000);
 
 const donationsPage = readFileSync(
   new URL("../app/(app)/doacoes/page.tsx", import.meta.url),
@@ -199,5 +244,16 @@ assert.match(vipSource, /const schedule = \(\) =>/);
 assert.match(vipSource, /Math\.min\(remaining, MAX_TIMEOUT\)/);
 assert.match(adminSource, /listAbortRef\.current\?\.abort\(\)/);
 assert.match(adminSource, /sequence\.current \+= 1/);
+
+const donationPromptSource = readFileSync("src/features/donations/DonationModal.tsx", "utf8");
+const donationPromptJsx = donationPromptSource.slice(donationPromptSource.lastIndexOf("  return ("));
+assert.doesNotMatch(donationPromptJsx, /<Modal\b/);
+assert.doesNotMatch(donationPromptJsx, /aria-modal/);
+assert.doesNotMatch(donationPromptJsx, /role="dialog"/);
+assert.doesNotMatch(donationPromptSource, /Limite diário atingido/);
+assert.doesNotMatch(donationPromptSource, /Fechar disponível em/);
+assert.match(donationPromptJsx, /Apoio opcional/);
+assert.match(donationPromptJsx, /Agora não/);
+assert.match(donationPromptJsx, /Não mostrar mais/);
 
 console.log("Donation logic and static component tests passed.");

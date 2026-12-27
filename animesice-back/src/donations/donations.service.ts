@@ -34,10 +34,10 @@ const DEFAULTS = {
   suggestedAmountsCents: [500, 1000, 2000, 5000],
   featuredAmountCents: 2000,
   vipDays: 4,
-  modalDelayMs: 1500,
-  modalCloseSeconds: 8,
-  snoozeMinutes: 10,
-  snoozeDailyLimit: 2,
+  modalDelayMs: 12000,
+  modalCloseSeconds: 0,
+  snoozeMinutes: 10080,
+  snoozeDailyLimit: 100,
 };
 type Config = typeof DEFAULTS;
 @Injectable()

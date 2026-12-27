@@ -116,8 +116,8 @@ describe('DonationsService', () => {
       expect(modal.snooze).toEqual(
         expect.objectContaining({
           count: 0,
-          limit: 2,
-          remaining: 2,
+          limit: 100,
+          remaining: 100,
           snoozedUntil: null,
           isSnoozed: false,
         }),
@@ -381,15 +381,15 @@ describe('DonationsService', () => {
     });
     expect(await service.applySnooze('user:u1')).toMatchObject({
       applied: true,
-      snooze: { remaining: 1, isSnoozed: true },
+      snooze: { remaining: 99, isSnoozed: true },
     });
     prisma.donationSnooze.findUnique.mockResolvedValue({
-      count: 2,
+      count: 100,
       snoozedUntil: future,
     });
     expect(await service.applySnooze('user:u1')).toMatchObject({
       applied: false,
-      snooze: { count: 2, remaining: 0, isSnoozed: true },
+      snooze: { count: 100, remaining: 0, isSnoozed: true },
     });
     expect(prisma.donationSnooze.upsert).toHaveBeenCalledTimes(1);
   });

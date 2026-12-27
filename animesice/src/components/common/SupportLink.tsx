@@ -10,7 +10,7 @@ import Link from "@/runtime/link";
  * A rota interna mantém o destino desacoplado do provedor de pagamento.
  */
 /** Xícara de café — mesma arte nos dois lugares. */
-function SupportIcon({ size = 14 }: { size?: number }) {
+export function SupportIcon({ size = 14 }: { size?: number }) {
   return (
     <svg
       width={size}
