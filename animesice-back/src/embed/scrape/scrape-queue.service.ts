@@ -83,7 +83,11 @@ export class ScrapeQueueService implements OnModuleDestroy {
    */
   start(
     redisUrl: string,
-    processor: Processor<ScrapeJobPayload, unknown, string>,
+    processor:
+      | Processor<ScrapeJobPayload, unknown, string>
+      | Partial<
+          Record<ScrapeLayer, Processor<ScrapeJobPayload, unknown, string>>
+        >,
   ): void {
     if (this.connection) return;
     this.connection = new Redis(redisUrl, {
@@ -94,6 +98,11 @@ export class ScrapeQueueService implements OnModuleDestroy {
     for (const layer of ['http', 'blood', 'chromium'] as ScrapeLayer[]) {
       const name = SCRAPE_QUEUE_NAMES[layer];
       const concurrency = SCRAPE_QUEUE_CONCURRENCY[layer];
+      const layerProcessor =
+        typeof processor === 'function' ? processor : processor[layer];
+      if (!layerProcessor) {
+        throw new Error(`Missing BullMQ processor for layer "${layer}"`);
+      }
 
       const eventsConn = new Redis(redisUrl, {
         maxRetriesPerRequest: null,
@@ -111,7 +120,7 @@ export class ScrapeQueueService implements OnModuleDestroy {
       const events = new QueueEvents(name, {
         connection: eventsConn,
       });
-      const worker = new Worker<ScrapeJobPayload>(name, processor, {
+      const worker = new Worker<ScrapeJobPayload>(name, layerProcessor, {
         connection: workerConn,
         concurrency,
       });

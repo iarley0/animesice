@@ -269,11 +269,18 @@ export class ScrapeService implements OnModuleInit {
     void this.refreshTrustedMediaHosts();
     const redisUrl = process.env.REDIS_URL;
     if (redisUrl && this.scrapeQueue && !this.scrapeQueue.isStarted()) {
-      this.scrapeQueue.start(redisUrl, async (job) => {
+      const runFetch = async (job: {
+        data: { url: string; sourceId?: string; audio?: string };
+      }) => {
         const src = await this.resolveSource(job.data.url, job.data.sourceId);
         const audioType = job.data.audio as AudioType | undefined;
         const key = this.cacheKey(src.id, job.data.url, audioType);
         return this.fetchAndCache(job.data.url, src, key, audioType);
+      };
+      this.scrapeQueue.start(redisUrl, {
+        http: runFetch,
+        blood: runFetch,
+        chromium: runFetch,
       });
     }
   }
