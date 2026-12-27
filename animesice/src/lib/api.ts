@@ -1164,6 +1164,12 @@ export const api = {
       signal ? { signal } : undefined,
     ),
 
+  getAnimeWatchHistory: (slug: string, signal?: AbortSignal) =>
+    request<import("@/types").AnimeWatchHistoryEntry[]>(
+      `/watch-history/anime/${encodeURIComponent(slug)}`,
+      signal ? { signal } : undefined,
+    ),
+
   getWatchHistory: (page = 1, limit = 24) =>
     request<Paginated<WatchHistoryItem>>(
       `/watch-history?page=${page}&limit=${limit}`,

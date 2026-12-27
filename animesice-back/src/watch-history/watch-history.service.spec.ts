@@ -574,6 +574,69 @@ describe('WatchHistoryService', () => {
     });
   });
 
+  describe('getAnimeHistory', () => {
+    it('deve retornar histórico apenas do usuário autenticado e do anime solicitado', async () => {
+      const { svc, prisma } = build();
+      prisma.anime.findUnique.mockResolvedValue({ id: 'a1' });
+      prisma.watchHistory.findMany.mockResolvedValue([
+        {
+          progress: 720,
+          duration: 1440,
+          completed: false,
+          episode: { number: 3 },
+        },
+        {
+          progress: 1400,
+          duration: null,
+          completed: true,
+          episode: { number: 1 },
+        },
+      ]);
+
+      const result = await svc.getAnimeHistory('u1', 'anime-slug');
+
+      expect(prisma.anime.findUnique).toHaveBeenCalledWith({
+        where: { slug: 'anime-slug' },
+        select: { id: true },
+      });
+      expect(prisma.watchHistory.findMany).toHaveBeenCalledWith({
+        where: {
+          userId: 'u1',
+          episode: { animeId: 'a1' },
+        },
+        orderBy: { episode: { number: 'asc' } },
+        select: {
+          progress: true,
+          duration: true,
+          completed: true,
+          episode: { select: { number: true } },
+        },
+      });
+      expect(result).toEqual([
+        { episodeNumber: 3, progress: 720, duration: 1440, completed: false },
+        { episodeNumber: 1, progress: 1400, duration: null, completed: true },
+      ]);
+    });
+
+    it('deve retornar lista vazia quando o usuário não tem histórico no anime', async () => {
+      const { svc, prisma } = build();
+      prisma.anime.findUnique.mockResolvedValue({ id: 'a1' });
+      prisma.watchHistory.findMany.mockResolvedValue([]);
+
+      const result = await svc.getAnimeHistory('u1', 'anime-slug');
+
+      expect(result).toEqual([]);
+    });
+
+    it('deve lançar NotFoundException quando o anime não existe', async () => {
+      const { svc } = build();
+
+      await expect(svc.getAnimeHistory('u1', 'nao-existe')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
   describe('getHistory', () => {
     it('deve retornar histórico paginado', async () => {
       const { svc, prisma } = build();

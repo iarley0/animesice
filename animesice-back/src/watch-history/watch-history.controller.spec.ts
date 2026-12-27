@@ -11,6 +11,7 @@ describe('WatchHistoryController', () => {
   const mockWatchHistoryService = {
     updateProgress: jest.fn(),
     getContinueWatching: jest.fn(),
+    getAnimeHistory: jest.fn(),
     getHistory: jest.fn(),
     deleteHistory: jest.fn(),
   };
@@ -87,6 +88,23 @@ describe('WatchHistoryController', () => {
       expect(mockWatchHistoryService.getContinueWatching).toHaveBeenCalledWith(
         'u1',
         12,
+      );
+    });
+  });
+
+  describe('getAnimeHistory', () => {
+    it('deve delegar getAnimeHistory com userId e slug', async () => {
+      const entries = [
+        { episodeNumber: 1, progress: 120, duration: 1400, completed: false },
+      ];
+      mockWatchHistoryService.getAnimeHistory.mockResolvedValue(entries);
+
+      const result = await controller.getAnimeHistory(mockReq, 'anime-slug');
+
+      expect(result).toEqual(entries);
+      expect(mockWatchHistoryService.getAnimeHistory).toHaveBeenCalledWith(
+        'u1',
+        'anime-slug',
       );
     });
   });

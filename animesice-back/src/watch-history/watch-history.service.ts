@@ -253,6 +253,50 @@ export class WatchHistoryService {
     }));
   }
 
+  async getAnimeHistory(
+    userId: string,
+    animeSlug: string,
+  ): Promise<
+    Array<{
+      episodeNumber: number;
+      progress: number;
+      duration: number | null;
+      completed: boolean;
+    }>
+  > {
+    const anime = await this.prisma.anime.findUnique({
+      where: { slug: animeSlug },
+      select: { id: true },
+    });
+
+    if (!anime) {
+      throw new NotFoundException('Anime não encontrado.');
+    }
+
+    const histories = await this.prisma.watchHistory.findMany({
+      where: {
+        userId,
+        episode: { animeId: anime.id },
+      },
+      orderBy: { episode: { number: 'asc' } },
+      select: {
+        progress: true,
+        duration: true,
+        completed: true,
+        episode: {
+          select: { number: true },
+        },
+      },
+    });
+
+    return histories.map((h) => ({
+      episodeNumber: h.episode.number,
+      progress: h.progress,
+      duration: h.duration,
+      completed: h.completed,
+    }));
+  }
+
   async getHistory(userId: string, page = 1, limit = 24) {
     const safeLimit = Math.min(Math.max(limit, 1), 100);
     const safePage = Math.max(page, 1);

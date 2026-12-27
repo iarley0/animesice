@@ -52,6 +52,15 @@ export class WatchHistoryController {
     );
   }
 
+  @Get('anime/:slug')
+  @ApiOperation({ summary: 'Histórico de visualização de um anime' })
+  getAnimeHistory(
+    @Req() req: AuthenticatedRequest,
+    @Param('slug') slug: string,
+  ) {
+    return this.watchHistoryService.getAnimeHistory(req.user.id, slug);
+  }
+
   @Get()
   @ApiOperation({ summary: 'Histórico de visualização completo' })
   getHistory(
