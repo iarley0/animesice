@@ -16,6 +16,7 @@ import {
   ApiBearerAuth,
   ApiResponse,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { ModerationService } from '@/moderation/moderation.service';
 import { JwtAuthGuard } from '@/auth/jwt-auth.guard';
 import { RolesGuard } from '@/auth/roles.guard';
@@ -38,6 +39,7 @@ export class ModerationController {
   // --- Public report endpoint (any authenticated user) ---
   @Post('report')
   @UseGuards(JwtAuthGuard)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @ApiOperation({ summary: 'Denunciar conteúdo ou usuário' })
   @ApiResponse({ status: 201, description: 'Denúncia criada' })
   createReport(@Req() req: AuthenticatedRequest, @Body() dto: CreateReportDto) {
@@ -53,11 +55,15 @@ export class ModerationController {
     @Query('page') page: string,
     @Query('limit') limit: string,
     @Query('status') status?: string,
+    @Query('targetType') targetType?: string,
+    @Query('reason') reason?: string,
   ) {
     return this.moderationService.listReports(
       parseInt(page ?? '1', 10) || 1,
       parseInt(limit ?? '20', 10) || 20,
       status,
+      targetType,
+      reason,
     );
   }
 

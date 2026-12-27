@@ -4,8 +4,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { api, ApiError } from "@/lib/api";
 import type { WatchtowerStatus } from "@/lib/api";
+import type { ReportItem } from "@/types";
 
 const LOAD_TIMEOUT_MS = 15000;
+const EPISODE_REPORTS_PAGE_SIZE = 20;
+
+const EPISODE_REPORT_REASONS = [
+  { value: "ALL", label: "Todos" },
+  { value: "VIDEO_NOT_LOADING", label: "Vídeo não carrega" },
+  { value: "WRONG_AUDIO_SUBTITLE", label: "Áudio/Legenda errada" },
+  { value: "WRONG_EPISODE", label: "Episódio incorreto" },
+] as const;
+
+const EPISODE_REASON_LABELS: Record<string, string> = {
+  VIDEO_NOT_LOADING: "Vídeo não carrega",
+  WRONG_AUDIO_SUBTITLE: "Áudio/Legenda errada",
+  WRONG_EPISODE: "Episódio incorreto",
+};
 
 export default function AdminWatchtowerPage() {
   const { user } = useAuth();
@@ -18,6 +33,13 @@ export default function AdminWatchtowerPage() {
   const [checkSlug, setCheckSlug] = useState("");
   const [syncCursor, setSyncCursor] = useState<string>();
   const [scanForce, setScanForce] = useState(false);
+  const [epReports, setEpReports] = useState<ReportItem[]>([]);
+  const [epReportsLoading, setEpReportsLoading] = useState(false);
+  const [epReportsError, setEpReportsError] = useState<string | null>(null);
+  const [epReasonFilter, setEpReasonFilter] = useState<string>("ALL");
+  const [epPage, setEpPage] = useState(1);
+  const [epTotalPages, setEpTotalPages] = useState(1);
+  const [epActioning, setEpActioning] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const loadStatus = useCallback(async () => {
@@ -49,10 +71,39 @@ export default function AdminWatchtowerPage() {
     }
   }, []);
 
+  const loadEpisodeReports = useCallback(async () => {
+    setEpReportsLoading(true);
+    setEpReportsError(null);
+    try {
+      const res = await api.adminListReports(
+        epPage,
+        EPISODE_REPORTS_PAGE_SIZE,
+        undefined,
+        "EPISODE",
+        epReasonFilter === "ALL" ? undefined : epReasonFilter,
+      );
+      setEpReports(res.data);
+      setEpTotalPages(Math.max(res.meta.totalPages, 1));
+    } catch (e) {
+      setEpReportsError(
+        e instanceof ApiError
+          ? e.message
+          : "Erro ao carregar reportes de episódio.",
+      );
+    } finally {
+      setEpReportsLoading(false);
+    }
+  }, [epPage, epReasonFilter]);
+
   useEffect(() => {
     if (!isSuperadmin) return;
     loadStatus();
   }, [isSuperadmin, loadStatus]);
+
+  useEffect(() => {
+    if (!isSuperadmin) return;
+    void loadEpisodeReports();
+  }, [isSuperadmin, loadEpisodeReports]);
 
   // Aborta request pendente ao desmontar — evita setState após unmount.
   useEffect(
@@ -75,6 +126,28 @@ export default function AdminWatchtowerPage() {
       setError(e instanceof ApiError ? e.message : `Erro ao executar ${label}.`);
     } finally {
       setActioning(false);
+    }
+  }
+
+  async function handleEpisodeReportAction(
+    reportId: string,
+    action: "resolve" | "dismiss",
+  ) {
+    setEpActioning(reportId);
+    setEpReportsError(null);
+    try {
+      if (action === "resolve") {
+        await api.adminResolveReport(reportId);
+      } else {
+        await api.adminDismissReport(reportId);
+      }
+      await loadEpisodeReports();
+    } catch (e) {
+      setEpReportsError(
+        e instanceof ApiError ? e.message : "Erro ao processar reporte.",
+      );
+    } finally {
+      setEpActioning(null);
     }
   }
 
@@ -394,6 +467,179 @@ export default function AdminWatchtowerPage() {
           </section>
         </>
       )}
+
+      {/* Reportes de Episódio (sempre visível para SUPERADMIN mesmo se status falhar) */}
+      <section className="mt-6" data-testid="watchtower-episode-reports">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="shelf-label">Reportes de Episódio</h2>
+              <button
+                type="button"
+                onClick={() => void loadEpisodeReports()}
+                disabled={epReportsLoading}
+                className="btn-ghost btn-sm"
+              >
+                Atualizar reportes
+              </button>
+            </div>
+
+            <div className="mt-3 flex flex-wrap gap-2">
+              {EPISODE_REPORT_REASONS.map((item) => (
+                <button
+                  key={item.value}
+                  type="button"
+                  onClick={() => {
+                    setEpReasonFilter(item.value);
+                    setEpPage(1);
+                  }}
+                  className={`admin-tab ${epReasonFilter === item.value ? "admin-tab-active" : ""}`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+
+            {epReportsError && (
+              <div
+                role="alert"
+                className="mt-3 border border-signal/40 bg-signal/10 p-3 text-body-sm text-signal"
+              >
+                {epReportsError}
+              </div>
+            )}
+
+            <div className="mt-4">
+              {epReportsLoading ? (
+                <div className="admin-empty">Carregando reportes...</div>
+              ) : epReports.length === 0 ? (
+                <div className="admin-empty">
+                  Nenhum reporte de episódio encontrado.
+                </div>
+              ) : (
+                <div className="border border-hairline md:overflow-x-auto">
+                  <table className="admin-table admin-table-responsive">
+                    <thead>
+                      <tr>
+                        <th>Anime / Episódio</th>
+                        <th>Motivo</th>
+                        <th>Status</th>
+                        <th>Criado em</th>
+                        <th>Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {epReports.map((report) => (
+                        <tr key={report.id}>
+                          <td data-label="Anime / Episódio">
+                            {report.episode ? (
+                              <span>
+                                {report.episode.anime.title}{" "}
+                                <code className="text-caption text-mist">
+                                  ({report.episode.anime.slug})
+                                </code>{" "}
+                                — EP {report.episode.number}
+                              </span>
+                            ) : (
+                              <code className="text-caption text-mist">
+                                {report.targetId}
+                              </code>
+                            )}
+                          </td>
+                          <td data-label="Motivo">
+                            {EPISODE_REASON_LABELS[report.reason] ??
+                              report.reason}
+                          </td>
+                          <td data-label="Status">
+                            {report.status === "PENDING" ? (
+                              <span className="badge badge-signal">
+                                <span className="badge-dot bg-signal" />
+                                Pendente
+                              </span>
+                            ) : report.status === "RESOLVED" ? (
+                              <span className="badge badge-ice">
+                                <span className="badge-dot bg-ice" />
+                                Resolvido
+                              </span>
+                            ) : (
+                              <span className="badge badge-muted">
+                                <span className="badge-dot bg-mist" />
+                                Rejeitado
+                              </span>
+                            )}
+                          </td>
+                          <td
+                            data-label="Criado em"
+                            className="text-caption text-mist"
+                          >
+                            {new Date(report.createdAt).toLocaleString("pt-BR")}
+                          </td>
+                          <td data-label="Ações">
+                            {report.status === "PENDING" ? (
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleEpisodeReportAction(
+                                      report.id,
+                                      "resolve",
+                                    )
+                                  }
+                                  disabled={epActioning === report.id}
+                                  className="btn-ice btn-sm"
+                                >
+                                  Resolver
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleEpisodeReportAction(
+                                      report.id,
+                                      "dismiss",
+                                    )
+                                  }
+                                  disabled={epActioning === report.id}
+                                  className="btn-ghost btn-sm"
+                                >
+                                  Rejeitar
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-caption text-mist">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {epTotalPages > 1 && (
+              <div className="mt-3 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEpPage((p) => Math.max(1, p - 1))}
+                  disabled={epPage <= 1 || epReportsLoading}
+                  className="btn-ghost btn-sm"
+                >
+                  Anterior
+                </button>
+                <span className="font-mono text-caption text-mist tabular-nums">
+                  {epPage} / {epTotalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEpPage((p) => Math.min(epTotalPages, p + 1))
+                  }
+                  disabled={epPage >= epTotalPages || epReportsLoading}
+                  className="btn-ghost btn-sm"
+                >
+                  Próxima
+                </button>
+              </div>
+            )}
+          </section>
     </>
   );
 }

@@ -569,9 +569,24 @@ export interface PrivacySettings {
 
 /** Moderation report. */
 export type ReportTargetType =
-  "COMMENT" | "CHAT_MESSAGE" | "USER" | "ANIME" | "POST" | "POST_COMMENT";
+  | "COMMENT"
+  | "CHAT_MESSAGE"
+  | "ROOM_MESSAGE"
+  | "USER"
+  | "ANIME"
+  | "EPISODE"
+  | "POST"
+  | "POST_COMMENT";
 export type ReportReason =
-  "SPAM" | "HARASSMENT" | "NSFW" | "SPOILER" | "ILLEGAL" | "OTHER";
+  | "SPAM"
+  | "HARASSMENT"
+  | "NSFW"
+  | "SPOILER"
+  | "ILLEGAL"
+  | "VIDEO_NOT_LOADING"
+  | "WRONG_AUDIO_SUBTITLE"
+  | "WRONG_EPISODE"
+  | "OTHER";
 export type ReportStatusType = "PENDING" | "RESOLVED" | "DISMISSED";
 export type ModerationActionType = "WARN" | "MUTE" | "BAN" | "DELETE_CONTENT";
 
@@ -591,6 +606,11 @@ export interface ReportItem {
   notes: string | null;
   status: ReportStatusType;
   moderationNote: string | null;
+  episode?: {
+    id: string;
+    number: number;
+    anime: { title: string; slug: string };
+  } | null;
   resolvedAt: string | null;
   createdAt: string;
   updatedAt: string;

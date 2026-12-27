@@ -1225,6 +1225,18 @@
       height: 70dvh;
     }
   }
+  @media (min-width: 1024px) {
+    [data-cinema="true"] .video-frame {
+      height: 85vh;
+      max-height: 85vh;
+    }
+    @supports (height: 85dvh) {
+      [data-cinema="true"] .video-frame {
+        height: 85dvh;
+        max-height: 85dvh;
+      }
+    }
+  }
 
   /* ===== Modo Cinema =====
      Tela cheia sem remontar o player (o nó DOM persiste, o iframe/vídeo

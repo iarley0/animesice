@@ -1,0 +1,6 @@
+-- AlterEnum: add EPISODE target type and episode playback report reasons
+ALTER TYPE "ReportTargetType" ADD VALUE IF NOT EXISTS 'EPISODE';
+
+ALTER TYPE "ReportReason" ADD VALUE IF NOT EXISTS 'VIDEO_NOT_LOADING';
+ALTER TYPE "ReportReason" ADD VALUE IF NOT EXISTS 'WRONG_AUDIO_SUBTITLE';
+ALTER TYPE "ReportReason" ADD VALUE IF NOT EXISTS 'WRONG_EPISODE';

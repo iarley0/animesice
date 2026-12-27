@@ -5,12 +5,23 @@ import Link from "@/runtime/link";
 import Image from "@/runtime/image";
 import dynamic from "@/runtime/dynamic";
 import { api, ApiError, type StreamSource } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { safeImageSrc } from "@/lib/url";
 import { resolveAsyncSource } from "@/lib/resolve-async-source";
 import type { Episode, Anime } from "@/types";
 import { CommentSection } from "@/features/social/comments";
 import { CreateRoomButton } from "@/components/common/CreateRoomButton";
 import { AdSlot } from "@/components/ads/AdSlot";
+import { FOCUSABLE } from "@/components/common/Modal";
+import { useToast } from "@/components/common/ToastProvider";
+
+const ISSUE_REPORT_REASONS = [
+  { value: "VIDEO_NOT_LOADING", label: "Vídeo não carrega" },
+  { value: "WRONG_AUDIO_SUBTITLE", label: "Áudio/Legenda errada" },
+  { value: "WRONG_EPISODE", label: "Episódio incorreto" },
+] as const;
+
+const MAX_SOURCE_CHIPS = 5;
 
 const VideoPlayer = dynamic(
   () => import("@/components/common/VideoPlayer").then((m) => m.VideoPlayer),
@@ -38,13 +49,48 @@ interface WatchClientProps {
     | null;
 }
 
+const CINEMA_STORAGE_KEY = "animesice:watch:cinema";
+const LIGHTS_OFF_STORAGE_KEY = "animesice:watch:lights-off";
+
+function readWatchBool(key: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(key) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function writeWatchBool(key: string, value: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, value ? "true" : "false");
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
 export function WatchClient({
   slug,
   number,
   initialEpisode,
   initialSource: initialSourceProp,
 }: WatchClientProps) {
+  const { user } = useAuth();
+  const { toast } = useToast();
   const episode = initialEpisode;
+  const [episodes, setEpisodes] = useState<Episode[]>([]);
+  const [episodesStatus, setEpisodesStatus] = useState<
+    "loading" | "ready" | "error"
+  >("loading");
+  const [episodesRetry, setEpisodesRetry] = useState(0);
+  const [watchedEpisodes, setWatchedEpisodes] = useState<Set<number>>(
+    () => new Set(),
+  );
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(true);
+  const [cinemaMode, setCinemaMode] = useState(false);
+  const [lightsOff, setLightsOff] = useState(false);
   const [adjacent, setAdjacent] = useState<{
     previous: number | null;
     next: number | null;
@@ -67,29 +113,185 @@ export function WatchClient({
   // Episódios já aquecidos nesta visita — evita repetir a requisição.
   const warmedEpisodes = useRef(new Set<number>());
   const [playbackStarted, setPlaybackStarted] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [reportSubmitted, setReportSubmitted] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const mobileDialogRef = useRef<HTMLDivElement | null>(null);
+  const drawerToggleRef = useRef<HTMLButtonElement | null>(null);
+  const prevDrawerOpenRef = useRef(false);
+  const cinemaModeRef = useRef(cinemaMode);
+  const lightsOffRef = useRef(lightsOff);
+
+  useEffect(() => {
+    cinemaModeRef.current = cinemaMode;
+  }, [cinemaMode]);
+
+  useEffect(() => {
+    lightsOffRef.current = lightsOff;
+  }, [lightsOff]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onChange = () => setIsDesktop(mq.matches);
+    onChange();
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  useEffect(() => {
+    setWatchedEpisodes(new Set());
+  }, [slug]);
+
+  useEffect(() => {
+    setCinemaMode(readWatchBool(CINEMA_STORAGE_KEY));
+    setLightsOff(readWatchBool(LIGHTS_OFF_STORAGE_KEY));
+  }, []);
+
+  const toggleCinemaMode = useCallback(() => {
+    const next = !cinemaModeRef.current;
+    cinemaModeRef.current = next;
+    writeWatchBool(CINEMA_STORAGE_KEY, next);
+    setCinemaMode(next);
+  }, []);
+
+  const toggleLightsOff = useCallback(() => {
+    const next = !lightsOffRef.current;
+    lightsOffRef.current = next;
+    writeWatchBool(LIGHTS_OFF_STORAGE_KEY, next);
+    setLightsOff(next);
+  }, []);
+
+  const handleEpisodeCompleted = useCallback((epNum: number) => {
+    setWatchedEpisodes((prev) => {
+      if (prev.has(epNum)) return prev;
+      const next = new Set(prev);
+      next.add(epNum);
+      return next;
+    });
+  }, []);
+
+  const handleTimeUpdate = useCallback((currentTime: number) => {
+    resumeAt.current = currentTime;
+    if (currentTime > 0) setPlaybackStarted(true);
+  }, []);
+
+  const mobileSheetOpen = drawerOpen && !isDesktop;
+
+  useEffect(() => {
+    if (prevDrawerOpenRef.current && !drawerOpen && isDesktop) {
+      drawerToggleRef.current?.focus();
+    }
+    prevDrawerOpenRef.current = drawerOpen;
+  }, [drawerOpen, isDesktop]);
+
+  useEffect(() => {
+    if (!mobileSheetOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const dialog = mobileDialogRef.current;
+    const timer = window.setTimeout(() => {
+      dialog?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
+    }, 20);
+    return () => {
+      window.clearTimeout(timer);
+      document.body.style.overflow = previousOverflow;
+      previouslyFocused?.focus();
+    };
+  }, [mobileSheetOpen]);
+
+  useEffect(() => {
+    if (!drawerOpen && !lightsOff) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (drawerOpen) {
+          setDrawerOpen(false);
+        } else if (lightsOff) {
+          lightsOffRef.current = false;
+          setLightsOff(false);
+          writeWatchBool(LIGHTS_OFF_STORAGE_KEY, false);
+        }
+        return;
+      }
+      if (event.key === "Tab" && mobileSheetOpen && mobileDialogRef.current) {
+        const focusable = Array.from(
+          mobileDialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE),
+        ).filter(
+          (element) =>
+            element.tabIndex >= 0 &&
+            !element.hasAttribute("disabled") &&
+            !element.closest("[hidden], [inert], [aria-hidden='true']") &&
+            element.getClientRects().length > 0,
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+        if (!active || !mobileDialogRef.current.contains(active)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        } else if (event.shiftKey) {
+          if (active === first) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else if (active === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [drawerOpen, lightsOff, mobileSheetOpen]);
 
   useEffect(() => {
     let cancelled = false;
-    setAdjacent(null);
+    setEpisodes([]);
+    setEpisodesStatus("loading");
     api
       .getEpisodes(slug)
-      .then((episodes) => {
+      .then((list) => {
         if (cancelled) return;
-        const numbers = [...new Set(episodes.map((ep) => ep.number))].sort(
-          (a, b) => a - b,
-        );
-        setAdjacent({
-          previous: numbers.filter((value) => value < number).at(-1) ?? null,
-          next: numbers.find((value) => value > number) ?? null,
-        });
+        const sorted = [...list].sort((a, b) => a.number - b.number);
+        const seen = new Set<number>();
+        const unique: Episode[] = [];
+        for (const ep of sorted) {
+          if (seen.has(ep.number)) continue;
+          seen.add(ep.number);
+          unique.push(ep);
+        }
+        setEpisodes(unique);
+        setEpisodesStatus("ready");
       })
       .catch(() => {
-        if (!cancelled) setAdjacent({ previous: null, next: null });
+        if (!cancelled) {
+          setEpisodes([]);
+          setEpisodesStatus("error");
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [slug, number]);
+  }, [slug, episodesRetry]);
+
+  useEffect(() => {
+    if (episodesStatus === "loading") {
+      setAdjacent(null);
+      return;
+    }
+    if (episodesStatus === "error") {
+      setAdjacent({ previous: null, next: null });
+      return;
+    }
+    const numbers = episodes.map((ep) => ep.number);
+    setAdjacent({
+      previous: numbers.filter((value) => value < number).at(-1) ?? null,
+      next: numbers.find((value) => value > number) ?? null,
+    });
+  }, [episodes, episodesStatus, number]);
 
   /**
    * Tenta extração assíncrona com SSE (primário) e fallback para polling.
@@ -214,7 +416,7 @@ export function WatchClient({
         selectedSourceId ?? source?.selectedSourceId ?? null;
       const fallback = failedSourceId
         ? availableSources.find((s) => s.id !== failedSourceId)
-        : undefined;
+        : availableSources[0];
       if (!fallback) {
         setSourceError("Não foi possível reproduzir este episódio no momento.");
         return;
@@ -222,6 +424,7 @@ export function WatchClient({
       recoveryAttempts.current += 1;
       resumeAt.current = currentTime;
       setSelectedSourceId(fallback.id);
+      toast(`Trocando para ${fallback.label}…`, "success");
       void loadSourceAsync(false, fallback.id);
     },
     [
@@ -230,7 +433,70 @@ export function WatchClient({
       loadingSource,
       selectedSourceId,
       source,
+      toast,
     ],
+  );
+
+  const nextAvailableSource = (() => {
+    if (availableSources.length < 2) return null;
+    const activeId = selectedSourceId ?? source?.selectedSourceId ?? null;
+    const currentIndex = activeId
+      ? availableSources.findIndex((s) => s.id === activeId)
+      : -1;
+    const nextIndex = (currentIndex + 1) % availableSources.length;
+    return availableSources[nextIndex] ?? null;
+  })();
+
+  const handleSelectSource = useCallback(
+    (nextSourceId: string | null) => {
+      recoveryAttempts.current = 0;
+      setSelectedSourceId(nextSourceId);
+      void loadSourceAsync(false, nextSourceId);
+    },
+    [loadSourceAsync],
+  );
+
+  const handleSwitchToNextSource = useCallback(() => {
+    if (!nextAvailableSource) return;
+    if (typeof document !== "undefined") {
+      const videoEl = document.querySelector("video");
+      if (videoEl && Number.isFinite(videoEl.currentTime)) {
+        resumeAt.current = videoEl.currentTime;
+      }
+    }
+    recoveryAttempts.current = 0;
+    setSelectedSourceId(nextAvailableSource.id);
+    toast(`Trocando para ${nextAvailableSource.label}…`, "success");
+    void loadSourceAsync(false, nextAvailableSource.id);
+  }, [loadSourceAsync, nextAvailableSource, toast]);
+
+  const handleReportIssue = useCallback(
+    async (reason: (typeof ISSUE_REPORT_REASONS)[number]["value"]) => {
+      if (!user) {
+        setReportError("Faça login para reportar um problema.");
+        return;
+      }
+      setReportSubmitting(true);
+      setReportError(null);
+      try {
+        await api.createReport({
+          targetType: "EPISODE",
+          targetId: episode.id,
+          reason,
+        });
+        setReportSubmitted(true);
+        toast("Problema reportado. Obrigado pelo aviso!", "success");
+      } catch (e) {
+        setReportError(
+          e instanceof ApiError
+            ? e.message
+            : "Não foi possível enviar o reporte. Tente novamente.",
+        );
+      } finally {
+        setReportSubmitting(false);
+      }
+    },
+    [episode.id, toast, user],
   );
 
   useEffect(() => {
@@ -239,11 +505,25 @@ export function WatchClient({
   }, [slug, number, initialSourceProp]);
 
   useEffect(() => {
-    let active = true;
     recoveryAttempts.current = 0;
     resumeAt.current = 0;
     setPlaybackStarted(false);
-    // Retoma de onde o usuário parou de assistir (minutagem salva)
+    setReportOpen(false);
+    setReportSubmitted(false);
+    setReportError(null);
+    void loadSourceAsync();
+    return () => {
+      asyncAbortRef.current?.abort();
+    };
+  }, [loadSourceAsync, slug, number]);
+
+  useEffect(() => {
+    const hasRoleCookie =
+      typeof document !== "undefined" && document.cookie.includes("role=");
+    if (!hasRoleCookie) return;
+    let active = true;
+    // Retoma de onde o usuário parou de assistir (minutagem salva) sem aguardar
+    // o idle callback do AuthProvider para não perder o evento loadedmetadata.
     api
       .getContinueWatching(20)
       .then((items) => {
@@ -261,12 +541,42 @@ export function WatchClient({
         }
       })
       .catch(() => {});
-    void loadSourceAsync();
     return () => {
       active = false;
-      asyncAbortRef.current?.abort();
     };
-  }, [loadSourceAsync, slug, number]);
+  }, [slug, number]);
+
+  useEffect(() => {
+    if (!user) {
+      setWatchedEpisodes(new Set());
+      return;
+    }
+    let active = true;
+    // Nota: GET /watch-history retorna os 100 registros mais recentes globalmente
+    // (sem filtro por animeSlug no backend).
+    api
+      .getWatchHistory(1, 100)
+      .then((res) => {
+        if (!active || !res?.data) return;
+        const done = new Set<number>();
+        for (const entry of res.data) {
+          if (entry.anime?.slug === slug && entry.completed) {
+            done.add(entry.episode.number);
+          }
+        }
+        if (done.size > 0) {
+          setWatchedEpisodes((prev) => {
+            const merged = new Set(prev);
+            done.forEach((n) => merged.add(n));
+            return merged;
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user, slug, number]);
 
   useEffect(() => {
     const navigation = performance.getEntriesByType("navigation")[0] as
@@ -310,11 +620,30 @@ export function WatchClient({
   }, [playbackStarted, adjacent?.next, slug]);
 
   if (!episode) {
-    return <p className="text-body-sm text-mist">Carregando...</p>;
+    return (
+      <div className="mx-auto max-w-shelf px-4 py-6">
+        <p className="text-body-sm text-mist">Carregando...</p>
+      </div>
+    );
   }
 
   return (
-    <>
+    <div
+      className={`mx-auto w-full px-4 py-6 ${
+        cinemaMode ? "max-w-[96rem]" : "max-w-shelf"
+      }`}
+      data-cinema={cinemaMode ? "true" : undefined}
+    >
+      {lightsOff && (
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={toggleLightsOff}
+          aria-label="Sair do modo luzes apagadas"
+          className="fixed inset-0 z-[60] cursor-pointer bg-black/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ice"
+        />
+      )}
+
       <p className="mb-3">
         <Link
           href={`/animes/${slug}`}
@@ -331,9 +660,50 @@ export function WatchClient({
         EP {episode.number}
       </p>
 
-      <div className="mt-4">
-        {availableSources.length > 0 && (
-          <div className="mb-3 flex flex-wrap items-center gap-3">
+      <div className={`relative mt-4 flex flex-wrap items-center justify-between gap-3 ${lightsOff ? "z-[70]" : ""}`}>
+        {availableSources.length > 0 && availableSources.length <= MAX_SOURCE_CHIPS ? (
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Selecionar servidor"
+            data-testid="source-chips"
+          >
+            <span className="font-mono text-caption uppercase tracking-wider text-mist">
+              Servidor
+            </span>
+            <button
+              type="button"
+              onClick={() => handleSelectSource(null)}
+              aria-pressed={selectedSourceId === null}
+              className={`min-h-9 cursor-pointer rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+                selectedSourceId === null
+                  ? "border-ice/60 bg-ice/15 text-ice"
+                  : "border-hairline bg-panel text-mist hover:border-ice/30 hover:text-snow"
+              }`}
+            >
+              Automático
+            </button>
+            {availableSources.map((server) => {
+              const active = selectedSourceId === server.id;
+              return (
+                <button
+                  key={server.id}
+                  type="button"
+                  onClick={() => handleSelectSource(server.id)}
+                  aria-pressed={active}
+                  className={`min-h-9 cursor-pointer rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+                    active
+                      ? "border-ice/60 bg-ice/15 text-ice"
+                      : "border-hairline bg-panel text-mist hover:border-ice/30 hover:text-snow"
+                  }`}
+                >
+                  {server.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : availableSources.length > MAX_SOURCE_CHIPS ? (
+          <div className="flex flex-wrap items-center gap-3">
             <label
               htmlFor="episode-stream-source"
               className="font-mono text-caption uppercase tracking-wider text-mist"
@@ -343,12 +713,7 @@ export function WatchClient({
             <select
               id="episode-stream-source"
               value={selectedSourceId ?? ""}
-              onChange={(event) => {
-                const nextSourceId = event.target.value || null;
-                recoveryAttempts.current = 0;
-                setSelectedSourceId(nextSourceId);
-                void loadSourceAsync(false, nextSourceId);
-              }}
+              onChange={(event) => handleSelectSource(event.target.value || null)}
               className="min-h-11 rounded-md border border-hairline bg-panel px-3 font-sans text-body-sm text-snow outline-none transition-colors focus-visible:border-ice focus-visible:ring-2 focus-visible:ring-ice/40"
             >
               <option value="">Automático</option>
@@ -359,68 +724,238 @@ export function WatchClient({
               ))}
             </select>
           </div>
+        ) : (
+          <span />
         )}
-        {sourceError ? (
-          <div
-            className="flex aspect-video flex-col items-center justify-center gap-3 rounded-md border border-signal/30 bg-panel px-6 text-center"
-            data-testid="episode-player-error"
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleCinemaMode}
+            aria-pressed={cinemaMode}
+            className={`hidden min-h-11 cursor-pointer items-center gap-1.5 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice lg:inline-flex ${
+              cinemaMode
+                ? "border-ice/50 bg-ice/10 text-ice"
+                : "border-hairline bg-panel text-mist hover:border-ice/30 hover:text-snow"
+            }`}
           >
-            <p className="text-body-sm text-signal">{sourceError}</p>
+            Modo cinema
+          </button>
+          <button
+            type="button"
+            onClick={toggleLightsOff}
+            aria-pressed={lightsOff}
+            className={`inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+              lightsOff
+                ? "border-ice/50 bg-ice/10 text-ice"
+                : "border-hairline bg-panel text-mist hover:border-ice/30 hover:text-snow"
+            }`}
+          >
+            {lightsOff ? "Acender luzes" : "Apagar luzes"}
+          </button>
+        </div>
+      </div>
+
+      <div
+        className={`relative mt-3 ${lightsOff ? "z-[70]" : ""} ${
+          drawerOpen && isDesktop
+            ? "lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-start lg:gap-4"
+            : ""
+        }`}
+      >
+        <div className="min-w-0">
+          {sourceError ? (
+            <div
+              className="flex aspect-video flex-col items-center justify-center gap-3 rounded-md border border-signal/30 bg-panel px-6 text-center"
+              data-testid="episode-player-error"
+            >
+              <p className="text-body-sm text-signal">{sourceError}</p>
+              <button
+                type="button"
+                className="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-ice/40 px-4 font-mono text-caption text-ice transition-colors hover:bg-ice/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                onClick={() => void loadSourceAsync(false, selectedSourceId)}
+              >
+                Tentar novamente
+              </button>
+            </div>
+          ) : loadingSource ? (
+            <EpisodePlayerShell
+              posterUrl={
+                episode.thumbnailUrl
+                  ? safeImageSrc(
+                      episode.thumbnailUrl,
+                      episode.anime.slug,
+                      episode.number,
+                    )
+                  : safeImageSrc(episode.anime.coverImage, episode.anime.slug)
+              }
+              title={episode.anime.title}
+            />
+          ) : source ? (
+            <VideoPlayer
+              src={source.src}
+              embedUrl={source.embedUrl}
+              posterUrl={source.thumbnailUrl ?? episode.thumbnailUrl ?? undefined}
+              animeSlug={slug}
+              episodeNumber={episode.number}
+              malId={episode.anime.malId}
+              anilistId={episode.anime.anilistId}
+              nextEpisode={adjacent?.next}
+              animeTitle={episode.anime.title}
+              getStartAt={getStartAt}
+              onPlaybackError={recoverPlayback}
+              onEpisodeCompleted={handleEpisodeCompleted}
+              onTimeUpdate={handleTimeUpdate}
+            />
+          ) : (
+            <p className="text-body-sm text-mist">
+              Vídeo não disponível para este episódio.
+            </p>
+          )}
+
+          {/* Compact episode controls immediately below the player */}
+          <EpisodeControlBar
+            slug={slug}
+            currentNumber={episode.number}
+            totalEpisodes={episodes.length}
+            episodesStatus={episodesStatus}
+            adjacent={adjacent}
+            drawerOpen={drawerOpen}
+            toggleRef={drawerToggleRef}
+            onToggleDrawer={() => setDrawerOpen((open) => !open)}
+          />
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-panel px-3 py-2">
             <button
               type="button"
-              className="rounded-md border border-ice/40 px-4 py-2 font-mono text-caption text-ice transition-colors hover:bg-ice/10"
-              onClick={() => void loadSourceAsync(false, selectedSourceId)}
+              onClick={() => {
+                setReportOpen((open) => !open);
+                setReportError(null);
+              }}
+              aria-expanded={reportOpen}
+              className="cursor-pointer font-mono text-caption text-mist transition-colors hover:text-snow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
             >
-              Tentar novamente
+              Reportar problema
             </button>
+
+            {reportSubmitted && !reportOpen && nextAvailableSource && (
+              <button
+                type="button"
+                onClick={handleSwitchToNextSource}
+                className="inline-flex min-h-9 cursor-pointer items-center rounded-md border border-ice/50 bg-ice/10 px-3 font-mono text-caption text-ice transition-colors hover:bg-ice/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+              >
+                Testar próxima fonte
+              </button>
+            )}
           </div>
-        ) : loadingSource ? (
-          <EpisodePlayerShell
-            posterUrl={
-              episode.thumbnailUrl
-                ? safeImageSrc(
-                    episode.thumbnailUrl,
-                    episode.anime.slug,
-                    episode.number,
-                  )
-                : safeImageSrc(episode.anime.coverImage, episode.anime.slug)
-            }
-            title={episode.anime.title}
-          />
-        ) : source ? (
-          <VideoPlayer
-            src={source.src}
-            embedUrl={source.embedUrl}
-            posterUrl={source.thumbnailUrl ?? episode.thumbnailUrl ?? undefined}
-            animeSlug={slug}
-            episodeNumber={episode.number}
-            malId={episode.anime.malId}
-            anilistId={episode.anime.anilistId}
-            nextEpisode={adjacent?.next}
-            animeTitle={episode.anime.title}
-            getStartAt={getStartAt}
-            onPlaybackError={recoverPlayback}
-            onTimeUpdate={(currentTime) => {
-              resumeAt.current = currentTime;
-              if (!playbackStarted && currentTime > 0) setPlaybackStarted(true);
-            }}
-          />
-        ) : (
-          <p className="text-body-sm text-mist">
-            Vídeo não disponível para este episódio.
-          </p>
+
+          {reportOpen && (
+            <div
+              className="mt-2 rounded-md border border-hairline bg-panel p-3"
+              data-testid="episode-report-panel"
+            >
+              {reportSubmitted ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-body-sm text-ice">
+                    Reporte enviado para moderação.
+                  </p>
+                  {nextAvailableSource && (
+                    <button
+                      type="button"
+                      onClick={handleSwitchToNextSource}
+                      className="inline-flex min-h-9 cursor-pointer items-center rounded-md border border-ice/50 bg-ice/10 px-3 font-mono text-caption text-ice transition-colors hover:bg-ice/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                    >
+                      Testar próxima fonte
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="font-mono text-caption uppercase tracking-wider text-mist">
+                    Qual o problema com este episódio?
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {ISSUE_REPORT_REASONS.map((item) => (
+                      <button
+                        key={item.value}
+                        type="button"
+                        disabled={reportSubmitting}
+                        onClick={() => void handleReportIssue(item.value)}
+                        className="inline-flex min-h-9 cursor-pointer items-center rounded-md border border-hairline bg-ink/40 px-3 font-sans text-body-sm text-snow transition-colors hover:border-signal/50 hover:text-signal disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                  {reportError && (
+                    <p className="text-caption text-signal">{reportError}</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Desktop collapsible side panel */}
+        {drawerOpen && isDesktop && (
+          <aside
+            aria-label="Lista de episódios"
+            data-lenis-prevent
+            className="max-h-[32rem] overflow-y-auto overscroll-contain rounded-md border border-hairline bg-panel p-3"
+          >
+            <EpisodeDrawerList
+              slug={slug}
+              episodes={episodes}
+              status={episodesStatus}
+              currentNumber={episode.number}
+              watchedEpisodes={watchedEpisodes}
+              onRetry={() => setEpisodesRetry((r) => r + 1)}
+              onClose={() => setDrawerOpen(false)}
+            />
+          </aside>
         )}
       </div>
 
-      <AdSlot className="mt-4" />
+      {/* Mobile bottom sheet */}
+      {mobileSheetOpen && (
+        <div className="fixed inset-0 z-[100]">
+          <button
+            type="button"
+            tabIndex={-1}
+            onClick={() => setDrawerOpen(false)}
+            aria-label="Fechar painel de episódios"
+            className="fixed inset-0 cursor-pointer bg-black/60"
+          />
+          <div
+            ref={mobileDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Lista de episódios"
+            data-lenis-prevent
+            className="fixed inset-x-0 bottom-0 z-10 max-h-[70dvh] overflow-y-auto overscroll-contain rounded-t-xl border-t border-hairline bg-panel p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
+          >
+            <EpisodeDrawerList
+              slug={slug}
+              episodes={episodes}
+              status={episodesStatus}
+              currentNumber={episode.number}
+              watchedEpisodes={watchedEpisodes}
+              onRetry={() => setEpisodesRetry((r) => r + 1)}
+              onClose={() => setDrawerOpen(false)}
+              onSelectEpisode={() => setDrawerOpen(false)}
+            />
+          </div>
+        </div>
+      )}
 
-      <CreateRoomButton animeSlug={slug} episodeNumber={episode.number} />
+      <div className={cinemaMode ? "mx-auto max-w-shelf" : ""}>
+        <AdSlot className="mt-4" />
 
-      <CommentSection episodeId={episode.id} title="Discussão do episódio" />
+        <CreateRoomButton animeSlug={slug} episodeNumber={episode.number} />
 
-      {/* Navegação de episódios — Peak-End Rule: melhor experiência no fim */}
-      <EpisodeNavigation slug={slug} adjacent={adjacent} />
-    </>
+        <CommentSection episodeId={episode.id} title="Discussão do episódio" />
+      </div>
+    </div>
   );
 }
 
@@ -460,30 +995,31 @@ function EpisodePlayerShell({
   );
 }
 
-/**
- * EpisodeNavigation — navegação entre episódios com visual atraente.
- * Peak-End Rule: usuários lembram do fim da experiência.
- * Lei de Proximidade: botões agrupados por função (anterior/próximo).
- */
-function EpisodeNavigation({
+function EpisodeControlBar({
   slug,
+  currentNumber,
+  totalEpisodes,
+  episodesStatus,
   adjacent,
+  drawerOpen,
+  toggleRef,
+  onToggleDrawer,
 }: {
   slug: string;
+  currentNumber: number;
+  totalEpisodes: number;
+  episodesStatus: "loading" | "ready" | "error";
   adjacent: { previous: number | null; next: number | null } | null;
+  drawerOpen: boolean;
+  toggleRef: React.RefObject<HTMLButtonElement | null>;
+  onToggleDrawer: () => void;
 }) {
   const prefetched = useRef(new Set<number>());
 
-  /**
-   * Prefetch de stream source ao hover: aquece o cache do backend
-   * para que a próxima navegação já tenha o vídeo pronto.
-   */
   const prefetchEpisode = useCallback(
     (episodeNumber: number) => {
       if (prefetched.current.has(episodeNumber)) return;
       prefetched.current.add(episodeNumber);
-      // Fire-and-forget: não bloqueia o UI. Guardar a fonte resolvida deixa o
-      // clique instantâneo, em vez de apenas aquecer o backend.
       api
         .streamSourceAsync(slug, episodeNumber)
         .then((res) => {
@@ -496,92 +1032,158 @@ function EpisodeNavigation({
     [slug],
   );
 
-  if (adjacent && adjacent.previous === null && adjacent.next === null)
-    return null;
+  const isLoading = episodesStatus === "loading" || adjacent === null;
+  const isError = episodesStatus === "error";
 
   return (
-    <div className="reveal mt-6 border-t border-hairline pt-6">
-      <h3 className="mb-4 font-mono text-caption uppercase tracking-wider text-mist">
-        Navegar entre episódios
-      </h3>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {/* Episódio anterior */}
-        {adjacent?.previous != null ? (
-          <Link
-            href={`/animes/${slug}/${adjacent.previous}`}
-            onMouseEnter={() => prefetchEpisode(adjacent.previous!)}
-            className="group flex items-center gap-3 rounded-md border border-hairline bg-panel p-3 transition-[border-color,background-color] duration-200 hover:border-ice/40 hover:bg-ice/5"
-          >
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="shrink-0 text-mist transition-colors group-hover:text-ice"
-            >
-              <path d="M15 18l-6-6 6-6" />
-            </svg>
-            <div className="min-w-0">
-              <p className="font-mono text-caption text-mist">
-                Episódio anterior
-              </p>
-              <p className="truncate font-sans text-body-sm font-medium text-snow transition-colors group-hover:text-ice">
-                EP {adjacent.previous}
-              </p>
-            </div>
-          </Link>
-        ) : (
-          <div />
-        )}
+    <nav
+      aria-label="Navegação de episódios"
+      className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-panel p-2"
+    >
+      {adjacent?.previous != null ? (
+        <Link
+          href={`/animes/${slug}/${adjacent.previous}`}
+          onMouseEnter={() => prefetchEpisode(adjacent.previous!)}
+          aria-label={`Episódio anterior: EP ${adjacent.previous}`}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-hairline px-2.5 font-mono text-caption text-snow transition-colors hover:border-ice/50 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice sm:px-3"
+        >
+          <span aria-hidden="true">‹</span>
+          <span>EP {adjacent.previous}</span>
+        </Link>
+      ) : (
+        <span className="inline-flex min-h-11 items-center px-2.5 font-mono text-caption text-mist/50 sm:px-3">
+          {isLoading ? "Carregando…" : isError ? "—" : "Início"}
+        </span>
+      )}
 
-        {/* Próximo episódio */}
-        {adjacent === null ? (
-          <div className="flex items-center justify-center rounded-md border border-hairline bg-panel p-3">
-            <div className="h-4 w-4 animate-spin rounded-full border-2 border-ice border-t-transparent" />
-            <span className="ml-2 font-mono text-caption text-mist">
-              Verificando...
-            </span>
-          </div>
-        ) : adjacent.next != null ? (
-          <Link
-            href={`/animes/${slug}/${adjacent.next}`}
-            onMouseEnter={() => prefetchEpisode(adjacent.next!)}
-            className="group flex items-center justify-end gap-3 rounded-md border border-hairline bg-panel p-3 transition-[border-color,background-color] duration-200 hover:border-ice/40 hover:bg-ice/5"
-          >
-            <div className="min-w-0 text-right">
-              <p className="font-mono text-caption text-mist">
-                Próximo episódio
-              </p>
-              <p className="truncate font-sans text-body-sm font-medium text-snow transition-colors group-hover:text-ice">
-                EP {adjacent.next}
-              </p>
-            </div>
-            <svg
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="shrink-0 text-mist transition-colors group-hover:text-ice"
-            >
-              <path d="M9 18l6-6-6-6" />
-            </svg>
-          </Link>
-        ) : (
-          <div className="flex items-center justify-center rounded-md border border-hairline bg-panel p-3">
-            <span className="font-mono text-caption text-mist">
-              Último episódio
-            </span>
-          </div>
-        )}
+      <button
+        ref={toggleRef}
+        type="button"
+        onClick={onToggleDrawer}
+        aria-expanded={drawerOpen}
+        aria-label={
+          drawerOpen
+            ? "Ocultar lista de episódios"
+            : "Abrir lista de episódios"
+        }
+        className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-ice/40 bg-ice/10 px-2.5 font-mono text-caption font-medium text-ice transition-colors hover:bg-ice/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice sm:px-3"
+      >
+        <span>
+          EP {currentNumber}
+          {totalEpisodes > 0 ? ` / ${totalEpisodes}` : ""}
+        </span>
+        <span aria-hidden="true">{drawerOpen ? "▾" : "▸"}</span>
+      </button>
+
+      {adjacent?.next != null ? (
+        <Link
+          href={`/animes/${slug}/${adjacent.next}`}
+          onMouseEnter={() => prefetchEpisode(adjacent.next!)}
+          aria-label={`Próximo episódio: EP ${adjacent.next}`}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-hairline px-2.5 font-mono text-caption text-snow transition-colors hover:border-ice/50 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice sm:px-3"
+        >
+          <span>EP {adjacent.next}</span>
+          <span aria-hidden="true">›</span>
+        </Link>
+      ) : (
+        <span className="inline-flex min-h-11 items-center px-2.5 font-mono text-caption text-mist/50 sm:px-3">
+          {isLoading ? "Carregando…" : isError ? "—" : "Fim"}
+        </span>
+      )}
+    </nav>
+  );
+}
+
+function EpisodeDrawerList({
+  slug,
+  episodes,
+  status,
+  currentNumber,
+  watchedEpisodes,
+  onRetry,
+  onClose,
+  onSelectEpisode,
+}: {
+  slug: string;
+  episodes: Episode[];
+  status: "loading" | "ready" | "error";
+  currentNumber: number;
+  watchedEpisodes: Set<number>;
+  onRetry: () => void;
+  onClose: () => void;
+  onSelectEpisode?: () => void;
+}) {
+  const currentRef = useRef<HTMLAnchorElement | null>(null);
+
+  useEffect(() => {
+    currentRef.current?.scrollIntoView({ block: "nearest" });
+  }, [currentNumber, episodes.length]);
+
+  return (
+    <div>
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="font-mono text-caption uppercase tracking-wider text-mist">
+          Episódios ({episodes.length})
+        </h2>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fechar lista de episódios"
+          className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md border border-hairline text-mist transition-colors hover:border-ice/40 hover:text-snow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+        >
+          ×
+        </button>
       </div>
+      {status === "loading" ? (
+        <p className="text-body-sm text-mist">Carregando episódios…</p>
+      ) : status === "error" ? (
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-body-sm text-signal">
+            Não foi possível carregar os episódios.
+          </p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-ice/40 px-3 font-mono text-caption text-ice transition-colors hover:bg-ice/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+          >
+            Tentar novamente
+          </button>
+        </div>
+      ) : episodes.length === 0 ? (
+        <p className="text-body-sm text-mist">Nenhum episódio encontrado.</p>
+      ) : (
+        <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-3">
+          {episodes.map((ep) => {
+            const isCurrent = ep.number === currentNumber;
+            const isWatched = watchedEpisodes.has(ep.number);
+            return (
+              <li key={ep.id}>
+                <Link
+                  ref={isCurrent ? currentRef : undefined}
+                  href={`/animes/${slug}/${ep.number}`}
+                  onClick={onSelectEpisode}
+                  aria-current={isCurrent ? "page" : undefined}
+                  aria-label={`Episódio ${ep.number}${isCurrent ? " (atual)" : ""}${isWatched ? " (assistido)" : ""}`}
+                  className={`flex min-h-11 items-center justify-center gap-1 rounded-md border px-2 font-mono text-caption tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+                    isCurrent
+                      ? "border-ice/70 bg-ice/15 font-semibold text-ice"
+                      : isWatched
+                        ? "border-ice/25 bg-ice/5 text-mist hover:border-ice/50 hover:text-snow"
+                        : "border-hairline bg-ink/40 text-snow hover:border-ice/40 hover:text-ice"
+                  }`}
+                >
+                  <span>{ep.number}</span>
+                  {isWatched && !isCurrent && (
+                    <span aria-hidden="true" className="text-[10px] text-ice">
+                      ✓
+                    </span>
+                  )}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

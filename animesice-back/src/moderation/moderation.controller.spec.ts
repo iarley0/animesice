@@ -47,12 +47,44 @@ describe('ModerationController', () => {
     expect(moderationService.createReport).toHaveBeenCalledWith('admin-1', dto);
   });
 
+  it('deve configurar rate limit específico no endpoint POST /report', () => {
+    const limit = Reflect.getMetadata(
+      'THROTTLER:LIMITdefault',
+      ModerationController.prototype.createReport,
+    );
+    const ttl = Reflect.getMetadata(
+      'THROTTLER:TTLdefault',
+      ModerationController.prototype.createReport,
+    );
+    expect(limit).toBe(5);
+    expect(ttl).toBe(60_000);
+  });
+
   it('deve listar denúncias (admin)', async () => {
     await controller.listReports('2', '10', 'PENDING');
     expect(moderationService.listReports).toHaveBeenCalledWith(
       2,
       10,
       'PENDING',
+      undefined,
+      undefined,
+    );
+  });
+
+  it('deve repassar targetType e reason ao listar denúncias', async () => {
+    await controller.listReports(
+      '1',
+      '20',
+      'PENDING',
+      'EPISODE',
+      'VIDEO_NOT_LOADING',
+    );
+    expect(moderationService.listReports).toHaveBeenCalledWith(
+      1,
+      20,
+      'PENDING',
+      'EPISODE',
+      'VIDEO_NOT_LOADING',
     );
   });
 
@@ -61,6 +93,8 @@ describe('ModerationController', () => {
     expect(moderationService.listReports).toHaveBeenCalledWith(
       1,
       20,
+      undefined,
+      undefined,
       undefined,
     );
   });

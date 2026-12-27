@@ -131,7 +131,7 @@ export default function WatchPage({
   };
 
   return (
-    <div className="mx-auto max-w-shelf px-4 py-6">
+    <div>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: escapeJsonLd(jsonLd) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: escapeJsonLd(videoJsonLd) }} />
 
