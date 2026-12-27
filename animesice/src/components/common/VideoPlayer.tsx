@@ -303,34 +303,53 @@ function NativeVideoPlayer({
   const [fatalError, setFatalError] = useState(false);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [watchToast, setWatchToast] = useState(0);
+  const [autoSkipToast, setAutoSkipToast] = useState(false);
   const [nextEpisodeCountdown, setNextEpisodeCountdown] = useState<number | null>(null);
-  const [autoNext, setAutoNext] = useState<boolean>(true);
-  const [autoSkipOp, setAutoSkipOp] = useState<boolean>(false);
+  const [autoNext, setAutoNext] = useState<boolean>(() =>
+    readBoolPref(AUTO_NEXT_STORAGE_KEY, true),
+  );
+  const [autoSkipOp, setAutoSkipOp] = useState<boolean>(() =>
+    readBoolPref(AUTO_SKIP_OP_STORAGE_KEY, false),
+  );
   const skipSegmentsRef = useRef<SkipSegment[]>([]);
   const fetchedSkipKeyRef = useRef<string | null>(null);
   const autoSkippedRef = useRef<Set<string>>(new Set());
   const [activeSkip, setActiveSkip] = useState<SkipSegment | null>(null);
+  const autoNextRef = useRef(autoNext);
+  const autoSkipOpRef = useRef(autoSkipOp);
+  const nextEpisodeRef = useRef(nextEpisode);
+  const onEpisodeCompletedRef = useRef(onEpisodeCompleted);
+  const viewsSentKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
-    setAutoNext(readBoolPref(AUTO_NEXT_STORAGE_KEY, true));
-    setAutoSkipOp(readBoolPref(AUTO_SKIP_OP_STORAGE_KEY, false));
-  }, []);
+    autoNextRef.current = autoNext;
+  }, [autoNext]);
+
+  useEffect(() => {
+    autoSkipOpRef.current = autoSkipOp;
+  }, [autoSkipOp]);
+
+  useEffect(() => {
+    nextEpisodeRef.current = nextEpisode;
+  }, [nextEpisode]);
+
+  useEffect(() => {
+    onEpisodeCompletedRef.current = onEpisodeCompleted;
+  }, [onEpisodeCompleted]);
 
   const toggleAutoNext = useCallback(() => {
-    setAutoNext((prev) => {
-      const next = !prev;
-      writeBoolPref(AUTO_NEXT_STORAGE_KEY, next);
-      if (!next) setNextEpisodeCountdown(null);
-      return next;
-    });
+    const next = !autoNextRef.current;
+    autoNextRef.current = next;
+    writeBoolPref(AUTO_NEXT_STORAGE_KEY, next);
+    setAutoNext(next);
+    if (!next) setNextEpisodeCountdown(null);
   }, []);
 
   const toggleAutoSkipOp = useCallback(() => {
-    setAutoSkipOp((prev) => {
-      const next = !prev;
-      writeBoolPref(AUTO_SKIP_OP_STORAGE_KEY, next);
-      return next;
-    });
+    const next = !autoSkipOpRef.current;
+    autoSkipOpRef.current = next;
+    writeBoolPref(AUTO_SKIP_OP_STORAGE_KEY, next);
+    setAutoSkipOp(next);
   }, []);
 
   const syncActiveSkip = useCallback(() => {
@@ -426,16 +445,42 @@ function NativeVideoPlayer({
     syncActiveSkip();
   }, [activeSkip, syncActiveSkip]);
 
-  useEffect(() => {
-    if (!autoSkipOp || !activeSkip || activeSkip.type !== "op") return;
+  const tryAutoSkipOp = useCallback(() => {
+    if (!autoSkipOpRef.current) return;
     const video = videoRef.current;
-    if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return;
-    const key = `${activeSkip.type}:${activeSkip.start}:${activeSkip.end}`;
+    if (!video || video.paused || video.ended) return;
+    if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+    const segment = findActiveSkipSegment(
+      skipSegmentsRef.current,
+      video.currentTime,
+    );
+    if (!segment || segment.type !== "op") return;
+    const key = `${segment.type}:${segment.start}:${segment.end}`;
     if (autoSkippedRef.current.has(key)) return;
     autoSkippedRef.current.add(key);
-    video.currentTime = skipTargetTime(activeSkip, video.duration);
+    video.currentTime = skipTargetTime(segment, video.duration);
+    setAutoSkipToast(true);
     syncActiveSkip();
-  }, [autoSkipOp, activeSkip, syncActiveSkip]);
+  }, [syncActiveSkip]);
+
+  useEffect(() => {
+    if (!autoSkipOp || !activeSkip || activeSkip.type !== "op") return;
+    tryAutoSkipOp();
+  }, [autoSkipOp, activeSkip, tryAutoSkipOp]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const onPlaySkip = () => tryAutoSkipOp();
+    video.addEventListener("play", onPlaySkip);
+    return () => video.removeEventListener("play", onPlaySkip);
+  }, [tryAutoSkipOp, retryAttempt, fatalError]);
+
+  useEffect(() => {
+    if (!autoSkipToast) return;
+    const timer = window.setTimeout(() => setAutoSkipToast(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [autoSkipToast]);
 
   useEffect(() => {
     if (nextEpisodeCountdown === null || !animeSlug || nextEpisode == null) return;
@@ -584,8 +629,17 @@ function NativeVideoPlayer({
     const video = videoRef.current;
     if (!video || !animeSlug || episodeNumber == null) return;
 
-    let viewsSent = false;
+    const viewsKey = `${animeSlug}:${episodeNumber}`;
     let progressTimer: ReturnType<typeof setInterval> | null = null;
+
+    const startProgressTimer = () => {
+      if (progressTimer) return;
+      progressTimer = setInterval(() => {
+        if (video && video.duration > 0) {
+          sendProgress(video.currentTime, video.duration);
+        }
+      }, 15000);
+    };
 
     const sendProgress = async (
       progress: number,
@@ -609,18 +663,14 @@ function NativeVideoPlayer({
 
     function onPlay() {
       setNextEpisodeCountdown(null);
-      if (!viewsSent) {
-        viewsSent = true;
+      if (viewsSentKeyRef.current !== viewsKey) {
+        viewsSentKeyRef.current = viewsKey;
         fetch(`${API_URL}/episode/${animeSlug}/${episodeNumber}/views`, {
           method: "POST",
           credentials: "include",
         }).catch(() => {});
       }
-      progressTimer = setInterval(() => {
-        if (video && video.duration > 0) {
-          sendProgress(video.currentTime, video.duration);
-        }
-      }, 15000);
+      startProgressTimer();
     }
 
     function onPause() {
@@ -634,8 +684,10 @@ function NativeVideoPlayer({
     }
 
     function onEnded() {
-      if (episodeNumber != null) onEpisodeCompleted?.(episodeNumber);
-      if (autoNext && nextEpisode != null) setNextEpisodeCountdown(5);
+      if (episodeNumber != null) onEpisodeCompletedRef.current?.(episodeNumber);
+      if (autoNextRef.current && nextEpisodeRef.current != null) {
+        setNextEpisodeCountdown(5);
+      }
       if (progressTimer) {
         clearInterval(progressTimer);
         progressTimer = null;
@@ -649,13 +701,17 @@ function NativeVideoPlayer({
     video.addEventListener("pause", onPause);
     video.addEventListener("ended", onEnded);
 
+    if (!video.paused && !video.ended) {
+      startProgressTimer();
+    }
+
     return () => {
       video.removeEventListener("play", onPlay);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("ended", onEnded);
       if (progressTimer) clearInterval(progressTimer);
     };
-  }, [animeSlug, episodeNumber, nextEpisode, autoNext, user, retryAttempt, onEpisodeCompleted]);
+  }, [animeSlug, episodeNumber, user, retryAttempt]);
 
   const retry = useCallback(() => {
     setFatalError(false);
@@ -679,90 +735,99 @@ function NativeVideoPlayer({
   return (
     <div className="space-y-2">
       <div className="relative">
-      {animeSlug && nextEpisode != null && (
-        <Link
-          href={`/animes/${animeSlug}/${nextEpisode}`}
-          aria-label={`Pular para o episódio ${nextEpisode}`}
-          className="absolute right-3 top-3 z-10 inline-flex min-h-11 items-center gap-2 rounded-md border border-white/20 bg-ink/85 px-3 font-mono text-caption font-medium text-snow shadow-lg backdrop-blur-sm transition-colors hover:border-ice/60 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
-        >
-          Próximo episódio
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
+        {animeSlug && nextEpisode != null && (
+          <Link
+            href={`/animes/${animeSlug}/${nextEpisode}`}
+            aria-label={`Pular para o episódio ${nextEpisode}`}
+            className="absolute right-3 top-3 z-10 inline-flex min-h-11 items-center gap-2 rounded-md border border-white/20 bg-ink/85 px-3 font-mono text-caption font-medium text-snow shadow-lg backdrop-blur-sm transition-colors hover:border-ice/60 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
           >
-            <path d="m9 18 6-6-6-6" />
-          </svg>
-        </Link>
-      )}
-      <video
-        ref={videoRef}
-        controls
-        playsInline
-        preload="metadata"
-        poster={safePoster}
-        aria-label={
-          animeTitle && episodeNumber != null
-            ? `${animeTitle} — Episódio ${episodeNumber}`
-            : "Player de vídeo"
-        }
-        className="video-frame"
-        onTimeUpdate={(event) =>
-          onTimeUpdate?.(event.currentTarget.currentTime)
-        }
-      />
-      {activeSkip && (
-        <button
-          type="button"
-          onClick={handleSkip}
-          className="absolute bottom-16 right-3 z-20 inline-flex min-h-11 items-center gap-2 rounded-md border border-ice/50 bg-ink/90 px-4 font-mono text-caption font-semibold text-snow shadow-lg backdrop-blur-sm transition-colors motion-reduce:transition-none hover:border-ice hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice sm:bottom-20"
-        >
-          {skipSegmentLabel(activeSkip.type)}
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <polygon points="5 4 15 12 5 20 5 4" />
-            <line x1="19" y1="5" x2="19" y2="19" />
-          </svg>
-        </button>
-      )}
-      {nextEpisodeCountdown !== null && nextEpisode != null && (
-        <div className="absolute inset-x-3 top-1/2 z-10 mx-auto flex w-fit -translate-y-1/2 flex-col items-center gap-2 rounded-lg border border-hairline bg-ink/90 px-5 py-4 text-center shadow-xl backdrop-blur-sm">
-          <p className="text-body-sm text-snow">
-            Próximo episódio em {nextEpisodeCountdown}…
-          </p>
+            Próximo episódio
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </Link>
+        )}
+        <video
+          ref={videoRef}
+          controls
+          playsInline
+          preload="metadata"
+          poster={safePoster}
+          aria-label={
+            animeTitle && episodeNumber != null
+              ? `${animeTitle} — Episódio ${episodeNumber}`
+              : "Player de vídeo"
+          }
+          className="video-frame"
+          onTimeUpdate={(event) =>
+            onTimeUpdate?.(event.currentTarget.currentTime)
+          }
+        />
+        {activeSkip && (
           <button
             type="button"
-            onClick={() => setNextEpisodeCountdown(null)}
-            className="min-h-11 rounded-md border border-white/20 px-4 font-mono text-caption text-mist transition-colors hover:border-ice/60 hover:text-snow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+            onClick={handleSkip}
+            className="absolute bottom-16 right-3 z-20 inline-flex min-h-11 items-center gap-2 rounded-md border border-ice/50 bg-ink/90 px-4 font-mono text-caption font-semibold text-snow shadow-lg backdrop-blur-sm transition-colors motion-reduce:transition-none hover:border-ice hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice sm:bottom-20"
           >
-            Cancelar
+            {skipSegmentLabel(activeSkip.type)}
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <polygon points="5 4 15 12 5 20 5 4" />
+              <line x1="19" y1="5" x2="19" y2="19" />
+            </svg>
           </button>
-        </div>
-      )}
-      {watchToast > 0 && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="pointer-events-none absolute right-3 bottom-3 rounded-full border border-hairline bg-panel/90 px-3 py-1.5 text-body-sm text-snow shadow-lg"
-        >
-          +{watchToast} Cristais por assistir
-        </div>
-      )}
+        )}
+        {nextEpisodeCountdown !== null && nextEpisode != null && (
+          <div className="absolute inset-x-3 top-1/2 z-10 mx-auto flex w-fit -translate-y-1/2 flex-col items-center gap-2 rounded-lg border border-hairline bg-ink/90 px-5 py-4 text-center shadow-xl backdrop-blur-sm">
+            <p className="text-body-sm text-snow">
+              Próximo episódio em {nextEpisodeCountdown}…
+            </p>
+            <button
+              type="button"
+              onClick={() => setNextEpisodeCountdown(null)}
+              className="min-h-11 rounded-md border border-white/20 px-4 font-mono text-caption text-mist transition-colors hover:border-ice/60 hover:text-snow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+            >
+              Cancelar
+            </button>
+          </div>
+        )}
+        {autoSkipToast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none absolute left-3 top-3 z-20 rounded-full border border-ice/40 bg-ink/90 px-3 py-1.5 font-mono text-caption text-ice shadow-lg backdrop-blur-sm"
+          >
+            Abertura pulada automaticamente
+          </div>
+        )}
+        {watchToast > 0 && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none absolute right-3 bottom-3 rounded-full border border-hairline bg-panel/90 px-3 py-1.5 text-body-sm text-snow shadow-lg"
+          >
+            +{watchToast} Cristais por assistir
+          </div>
+        )}
       </div>
       <div
         className="flex flex-wrap items-center gap-2"
@@ -778,7 +843,7 @@ function NativeVideoPlayer({
               ? "Desativar reprodução automática do próximo episódio"
               : "Ativar reprodução automática do próximo episódio"
           }
-          className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+          className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
             autoNext
               ? "border-ice/50 bg-ice/10 text-ice"
               : "border-hairline bg-panel text-mist hover:border-ice/30 hover:text-snow"
@@ -799,7 +864,7 @@ function NativeVideoPlayer({
               ? "Desativar avanço automático de OP"
               : "Ativar avanço automático de OP"
           }
-          className={`inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+          className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
             autoSkipOp
               ? "border-ice/50 bg-ice/10 text-ice"
               : "border-hairline bg-panel text-mist hover:border-ice/30 hover:text-snow"
