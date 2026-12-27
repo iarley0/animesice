@@ -20,6 +20,7 @@ import {
 import { MeusanimesScrapeSource } from './meusanimes.source';
 import { ScrapeQueueService } from './scrape-queue.service';
 import { resolveInitialLayer } from './hybrid-router';
+import { parseHostAllowlist } from './blood-egress-policy';
 import { AnimesonlineScrapeSource } from './animesonline.source';
 import { TopanimesScrapeSource } from './topanimes.source';
 import { AnimesorionScrapeSource } from './animesorion.source';
@@ -312,10 +313,11 @@ export class ScrapeService implements OnModuleInit {
         domain = source.id;
       }
       const layer = resolveInitialLayer(domain, {
-        bloodAllowlist: new Set(),
-        chromiumPinnedHosts: new Set(
-          HEADFUL_ONLY_TOKEN_RE.test(episodeUrl) ? [domain] : [],
-        ),
+        bloodAllowlist: parseHostAllowlist(process.env.BLOOD_ALLOWED_HOSTS),
+        chromiumPinnedHosts: new Set([
+          ...parseHostAllowlist(process.env.CHROMIUM_PINNED_HOSTS),
+          ...(HEADFUL_ONLY_TOKEN_RE.test(episodeUrl) ? [domain] : []),
+        ]),
       });
       await this.scrapeQueue
         .enqueue({ url: episodeUrl, domain, layer })

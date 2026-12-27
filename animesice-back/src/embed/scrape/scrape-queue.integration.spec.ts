@@ -9,6 +9,11 @@ import {
 import { detectWafOrBlock } from './waf-detector';
 
 const REDIS_URL = process.env.REDIS_TEST_URL;
+if (!REDIS_URL && process.env.CI === 'true') {
+  throw new Error(
+    'REDIS_TEST_URL is required when CI=true (no silent skip for Redis IT).',
+  );
+}
 const describeWithRedis = REDIS_URL ? describe : describe.skip;
 
 describeWithRedis('ScrapeQueueService live Redis integration', () => {

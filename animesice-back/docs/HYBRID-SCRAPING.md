@@ -3,7 +3,7 @@
 ## Overview
 
 - **Blood Browser**: pinned to `v0.1.5` (`blood-browser-linux-x64.gz`, SHA-256 `5d3ba08d47319c514fd0c03e876e7c497ab8a7a3a1da11097b04530f11faa352`).
-- **Queues (BullMQ/Redis)**: strictly `scrape:http` (concurrency `12`), `scrape:blood` (concurrency `6`), `scrape:chromium` (concurrency `1`).
+- **Queues (BullMQ/Redis)**: strictly `scrape-http` (concurrency `12`), `scrape-blood` (concurrency `6`), `scrape-chromium` (concurrency `1`). (BullMQ v6 disallows `:` in queue names.)
 - **Watchtower**: existing PostgreSQL-backed queue is preserved untouched (no migration).
 - **Incremental cache**: PostgreSQL `ScrapeUrlCache` stores `etag`, `lastModified`, `contentHash`, `entityStatus`, `lastCheckedAt`, and `expiresAt`. TTLs: `airing` = `45m`, `upcoming` = `24h`, `finished` = `14d`. On `304 Not Modified`, only `lastCheckedAt` and `expiresAt` are updated and parsing/writes are skipped.
 - **Circuit breaker**: Redis-backed per domain with threshold `5`, cooldown `15m`, half-open single probe, and rate-limit jitter `±20%`.
