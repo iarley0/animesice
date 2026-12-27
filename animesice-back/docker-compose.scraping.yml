@@ -10,9 +10,10 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    user: "999:1000"
     read_only: true
     tmpfs:
-      - /data:size=64m,noexec,nosuid
+      - /data:size=64m,noexec,nosuid,uid=999,gid=1000
     cap_drop:
       - ALL
     security_opt:
