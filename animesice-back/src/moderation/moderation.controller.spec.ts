@@ -66,6 +66,25 @@ describe('ModerationController', () => {
       2,
       10,
       'PENDING',
+      undefined,
+      undefined,
+    );
+  });
+
+  it('deve repassar targetType e reason ao listar denúncias', async () => {
+    await controller.listReports(
+      '1',
+      '20',
+      'PENDING',
+      'EPISODE',
+      'VIDEO_NOT_LOADING',
+    );
+    expect(moderationService.listReports).toHaveBeenCalledWith(
+      1,
+      20,
+      'PENDING',
+      'EPISODE',
+      'VIDEO_NOT_LOADING',
     );
   });
 
@@ -74,6 +93,8 @@ describe('ModerationController', () => {
     expect(moderationService.listReports).toHaveBeenCalledWith(
       1,
       20,
+      undefined,
+      undefined,
       undefined,
     );
   });

@@ -6,7 +6,13 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
 import { NotificationService } from '@/notification/notification.service';
-import { ReportStatus, ContentStatus, NotificationType } from '@prisma/client';
+import {
+  ReportStatus,
+  ReportTargetType,
+  ReportReason,
+  ContentStatus,
+  NotificationType,
+} from '@prisma/client';
 import {
   CreateReportDto,
   ResolveReportDto,
@@ -48,9 +54,28 @@ export class ModerationService {
     const skip = (page - 1) * safeLimit;
 
     const where: Record<string, unknown> = {};
-    if (status) where.status = status;
-    if (targetType) where.targetType = targetType;
-    if (reason) where.reason = reason;
+    if (status) {
+      if (!Object.values(ReportStatus).includes(status as ReportStatus)) {
+        throw new BadRequestException('Status de denúncia inválido.');
+      }
+      where.status = status;
+    }
+    if (targetType) {
+      if (
+        !Object.values(ReportTargetType).includes(
+          targetType as ReportTargetType,
+        )
+      ) {
+        throw new BadRequestException('Tipo de alvo inválido.');
+      }
+      where.targetType = targetType;
+    }
+    if (reason) {
+      if (!Object.values(ReportReason).includes(reason as ReportReason)) {
+        throw new BadRequestException('Motivo de denúncia inválido.');
+      }
+      where.reason = reason;
+    }
 
     const [reports, total] = await this.prisma.$transaction([
       this.prisma.report.findMany({
