@@ -21,6 +21,7 @@ import { MeusanimesScrapeSource } from './meusanimes.source';
 import { ScrapeQueueService } from './scrape-queue.service';
 import { resolveInitialLayer } from './hybrid-router';
 import { parseHostAllowlist } from './blood-egress-policy';
+import { fetchWithBloodCdp } from './blood-cdp-client';
 import { AnimesonlineScrapeSource } from './animesonline.source';
 import { TopanimesScrapeSource } from './topanimes.source';
 import { AnimesorionScrapeSource } from './animesorion.source';
@@ -279,7 +280,22 @@ export class ScrapeService implements OnModuleInit {
       };
       this.scrapeQueue.start(redisUrl, {
         http: runFetch,
-        blood: runFetch,
+        blood: async (job) => {
+          const cdpUrl = process.env.BLOOD_CDP_URL;
+          const token = process.env.BLOOD_BROWSER_TOKEN;
+          if (cdpUrl && token) {
+            await fetchWithBloodCdp(job.data.url, {
+              cdpUrl,
+              token,
+              egress: {
+                allowlist: parseHostAllowlist(process.env.BLOOD_ALLOWED_HOSTS),
+                allowLocalhost:
+                  process.env.BLOOD_ALLOW_LOCALHOST_FIXTURES === 'true',
+              },
+            });
+          }
+          return runFetch(job);
+        },
         chromium: runFetch,
       });
     }
