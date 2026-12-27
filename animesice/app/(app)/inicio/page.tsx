@@ -1,6 +1,5 @@
 import { Season } from "@/features/profile/components/Season";
 import Link from "@/runtime/link";
-import { AdSlot } from "@/components/ads/AdSlot";
 import { DeferredPersonalizedRails } from "@/components/common/DeferredPersonalizedRails";
 import { CatalogSections, LatestSection, RecentSection, TrendingHeroSection, TrendingSection } from "@/components/home/HomeSections";
 import { LatestChaptersSection } from "@/features/manga/LatestChaptersSection";
@@ -85,7 +84,7 @@ export default function HomePage({ data }: PageProps<HomeData>) {
       <CatalogSections animes={data.animes} />
       {/* Publicidade entre blocos de conteúdo — nunca no topo, para não
           empurrar o catálogo para fora da primeira dobra. */}
-      <AdSlot className="mb-8" />
+
       <TrendingSection trending={data.trending ?? []} />
       <RecentSection recent={data.recent} />
     </div>

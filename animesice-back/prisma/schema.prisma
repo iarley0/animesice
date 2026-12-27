@@ -615,6 +615,7 @@ model Anime {
   gachaRelationSources    GachaAnimeRelationCandidate[] @relation("GachaRelationSource")
   gachaRelationTargets    GachaAnimeRelationCandidate[] @relation("GachaRelationTarget")
   gachaSetWishlists       GachaSetWishlist[]
+  affiliateOffers         AffiliateOffer[]
   createdAt               DateTime                      @default(now())
   updatedAt               DateTime                      @updatedAt
 
@@ -2713,4 +2714,37 @@ model AnimeAlias {
   @@unique([animeId, locale, normalizedTitle])
   @@index([animeId, locale])
   @@index([locale, title])
+}
+
+enum AffiliateProvider {
+  AMAZON
+  SHOPEE
+}
+
+enum AffiliatePlacement {
+  CATALOG
+  MANGA_READER
+  BOTH
+}
+
+model AffiliateOffer {
+  id           String             @id @default(cuid())
+  animeId      String?
+  anime        Anime?             @relation(fields: [animeId], references: [id], onDelete: Cascade)
+  provider     AffiliateProvider
+  placement    AffiliatePlacement @default(BOTH)
+  title        String
+  subtitle     String?
+  badge        String?
+  imageUrl     String
+  affiliateUrl String
+  priority     Int                @default(0)
+  active       Boolean            @default(true)
+  clicks       Int                @default(0)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@index([active, placement, animeId])
+  @@index([priority(sort: Desc), createdAt(sort: Desc)])
+  @@index([provider])
 }
