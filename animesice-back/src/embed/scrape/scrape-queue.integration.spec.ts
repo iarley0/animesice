@@ -164,11 +164,11 @@ describeWithRedis('ScrapeQueueService live Redis integration', () => {
       ],
     }).compile();
 
+    await moduleRef.init();
     const service = moduleRef.get(ScrapeService);
     const queues = moduleRef.get(ScrapeQueueService);
     const waitSpy = jest.spyOn(queues, 'enqueueAndWait');
 
-    service.onModuleInit();
     try {
       expect(queues.isStarted()).toBe(true);
       const res = await service.scrapeEpisodeVideo(
