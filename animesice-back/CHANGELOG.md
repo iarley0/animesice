@@ -1,3 +1,10 @@
+# [1.97.0](https://github.com/iarley0/animesice/compare/back-v1.96.0...back-v1.97.0) (2026-12-27)
+
+
+### Features
+
+* **streaming:** hide extractor names with generic Player N labels ([2bd146d](https://github.com/iarley0/animesice/commit/2bd146d77bf91999bffb373a586eb7ca37c373e3))
+
 # [1.96.0](https://github.com/iarley0/animesice/compare/back-v1.95.0...back-v1.96.0) (2026-12-27)
 
 
