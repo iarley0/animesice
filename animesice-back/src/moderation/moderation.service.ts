@@ -6,7 +6,13 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '@/prisma/prisma.service';
 import { NotificationService } from '@/notification/notification.service';
-import { ReportStatus, ContentStatus, NotificationType } from '@prisma/client';
+import {
+  ReportStatus,
+  ReportTargetType,
+  ReportReason,
+  ContentStatus,
+  NotificationType,
+} from '@prisma/client';
 import {
   CreateReportDto,
   ResolveReportDto,
@@ -37,12 +43,39 @@ export class ModerationService {
     });
   }
 
-  async listReports(page = 1, limit = 20, status?: string) {
+  async listReports(
+    page = 1,
+    limit = 20,
+    status?: string,
+    targetType?: string,
+    reason?: string,
+  ) {
     const safeLimit = Math.min(Math.max(limit, 1), 100);
     const skip = (page - 1) * safeLimit;
 
     const where: Record<string, unknown> = {};
-    if (status) where.status = status;
+    if (status) {
+      if (!Object.values(ReportStatus).includes(status as ReportStatus)) {
+        throw new BadRequestException('Status de denúncia inválido.');
+      }
+      where.status = status;
+    }
+    if (targetType) {
+      if (
+        !Object.values(ReportTargetType).includes(
+          targetType as ReportTargetType,
+        )
+      ) {
+        throw new BadRequestException('Tipo de alvo inválido.');
+      }
+      where.targetType = targetType;
+    }
+    if (reason) {
+      if (!Object.values(ReportReason).includes(reason as ReportReason)) {
+        throw new BadRequestException('Motivo de denúncia inválido.');
+      }
+      where.reason = reason;
+    }
 
     const [reports, total] = await this.prisma.$transaction([
       this.prisma.report.findMany({
@@ -58,8 +91,33 @@ export class ModerationService {
       this.prisma.report.count({ where }),
     ]);
 
+    const episodeIds = reports
+      .filter((r) => r.targetType === 'EPISODE')
+      .map((r) => r.targetId);
+    let episodeMap = new Map<
+      string,
+      { id: string; number: number; anime: { title: string; slug: string } }
+    >();
+    if (episodeIds.length > 0) {
+      const episodes = await this.prisma.episode.findMany({
+        where: { id: { in: episodeIds } },
+        select: {
+          id: true,
+          number: true,
+          anime: { select: { title: true, slug: true } },
+        },
+      });
+      episodeMap = new Map(episodes.map((ep) => [ep.id, ep]));
+    }
+
+    const enriched = reports.map((r) =>
+      r.targetType === 'EPISODE'
+        ? { ...r, episode: episodeMap.get(r.targetId) ?? null }
+        : r,
+    );
+
     return {
-      data: reports,
+      data: enriched,
       meta: {
         total,
         page,
@@ -293,6 +351,12 @@ export class ModerationService {
         break;
       case 'ANIME':
         exists = !!(await this.prisma.anime.findUnique({
+          where: { id: targetId },
+          select: { id: true },
+        }));
+        break;
+      case 'EPISODE':
+        exists = !!(await this.prisma.episode.findUnique({
           where: { id: targetId },
           select: { id: true },
         }));

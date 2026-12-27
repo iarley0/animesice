@@ -94,9 +94,13 @@ export async function clickCentered(locator: Locator) {
  * Sessão simulada: cookie `role` (não-httpOnly) + /user/me — o mesmo
  * contrato que o AuthProvider do frontend espera.
  */
-export async function loginAs(page: Page) {
+export async function loginAs(
+  page: Page,
+  options?: { role?: "USER" | "ADMIN" | "SUPERADMIN" },
+) {
+  const role = options?.role ?? "USER";
   await page.context().addCookies([
-    { name: "role", value: "USER", url: appOrigin },
+    { name: "role", value: role, url: appOrigin },
   ]);
   await page.route(
     new RegExp(`//localhost:${mockBackendPort}/(?:api/)?user/me$`),
@@ -112,7 +116,7 @@ export async function loginAs(page: Page) {
         avatar: null,
         bio: null,
         myAnimeList: null,
-        role: "USER",
+        role,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       }),
