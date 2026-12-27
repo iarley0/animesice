@@ -45,12 +45,10 @@ test("viewer switches servers, ignores stale results, and resumes playback time"
     });
     const autoChip = serverGroup.getByRole("button", { name: "Automático" });
     const animesOnlineChip = serverGroup.getByRole("button", {
-      name: "animesonline",
-      exact: false,
+      name: "Animes Online",
     });
     const topAnimesChip = serverGroup.getByRole("button", {
-      name: "topanimes",
-      exact: false,
+      name: "Top Animes",
     });
     const video = page.locator("video");
     await expect(autoChip).toHaveAttribute("aria-pressed", "true");
@@ -156,4 +154,62 @@ test("viewer switches servers, ignores stale results, and resumes playback time"
       .get(`${mockBackendUrl}/__e2e/release-source?anime=${animeSlug}`)
       .catch(() => null);
   }
+});
+
+test("renders native select when more than 5 sources are available and supports episode issue reporting", async ({
+  page,
+}, testInfo) => {
+  const animeSlug = `server-select-many-${testInfo.project.name}`;
+  const manySources = [1, 2, 3, 4, 5, 6].map((i) => ({
+    id: `srv-${i}`,
+    label: `Servidor ${i}`,
+  }));
+
+  await page.route("**/api/stream-source**", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        src: `${mockBackendUrl}/__e2e/video/auto.mp4`,
+        availableSources: manySources,
+        selectedSourceId: "srv-1",
+      }),
+    });
+  });
+
+  const postedReports: Array<{ targetType?: string; reason?: string }> = [];
+  await page.route("**/report", async (route) => {
+    const body = route.request().postDataJSON() as {
+      targetType?: string;
+      reason?: string;
+    };
+    postedReports.push(body);
+    await route.fulfill({
+      status: 201,
+      contentType: "application/json",
+      body: JSON.stringify({ id: "rep-1", ...body }),
+    });
+  });
+
+  await page.goto(`/animes/${animeSlug}/1`);
+  await expect(
+    page.getByRole("combobox", { name: "Servidor" }),
+  ).toBeVisible();
+  await expect(page.getByTestId("source-chips")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Reportar problema" }).click();
+  await expect(
+    page.getByRole("button", { name: "Vídeo não carrega" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Áudio/Legenda errada" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Episódio incorreto" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Vídeo não carrega" }).click();
+  await expect(
+    page.getByRole("button", { name: "Testar próxima fonte" }),
+  ).toHaveCount(1);
 });
