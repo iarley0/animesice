@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
-import { AffiliatesController } from './affiliates.controller';
+import {
+  AdminAffiliatesController,
+  AffiliatesController,
+} from './affiliates.controller';
 import { AffiliatesService } from './affiliates.service';
 
 @Module({
-  controllers: [AffiliatesController],
+  controllers: [AffiliatesController, AdminAffiliatesController],
   providers: [AffiliatesService],
   exports: [AffiliatesService],
 })

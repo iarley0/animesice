@@ -3,6 +3,7 @@ import { AffiliatePlacement, Prisma } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import {
   AdminAffiliateListQueryDto,
+  AffiliateStatsDto,
   CreateAffiliateOfferDto,
   PublicAffiliateQueryDto,
   UpdateAffiliateOfferDto,
@@ -10,36 +11,35 @@ import {
 
 const ANIME_SUMMARY_SELECT = {
   id: true,
-  slug: true,
   title: true,
-  coverImage: true,
+  slug: true,
 } satisfies Prisma.AnimeSelect;
 
 const PUBLIC_OFFER_SELECT = {
   id: true,
-  title: true,
-  description: true,
-  url: true,
-  imageUrl: true,
+  animeId: true,
   provider: true,
   placement: true,
-  ctaLabel: true,
-  animeId: true,
+  title: true,
+  subtitle: true,
+  badge: true,
+  imageUrl: true,
+  affiliateUrl: true,
 } satisfies Prisma.AffiliateOfferSelect;
 
 const ADMIN_OFFER_SELECT = {
   id: true,
-  title: true,
-  description: true,
-  url: true,
-  imageUrl: true,
+  animeId: true,
   provider: true,
   placement: true,
-  animeId: true,
-  ctaLabel: true,
-  active: true,
+  title: true,
+  subtitle: true,
+  badge: true,
+  imageUrl: true,
+  affiliateUrl: true,
   priority: true,
-  clickCount: true,
+  active: true,
+  clicks: true,
   createdAt: true,
   updatedAt: true,
   anime: {
@@ -54,7 +54,7 @@ export class AffiliatesService {
   async getPublicOffers(query: PublicAffiliateQueryDto) {
     const limit = Math.min(Math.max(query.limit ?? 1, 1), 4);
     const placementFilter: Prisma.AffiliateOfferWhereInput = query.placement
-      ? { placement: { in: [query.placement, AffiliatePlacement.GLOBAL] } }
+      ? { placement: { in: [query.placement, AffiliatePlacement.BOTH] } }
       : {};
 
     let resolvedAnimeId = query.animeId ?? null;
@@ -73,14 +73,14 @@ export class AffiliatesService {
 
     const results: Array<{
       id: string;
-      title: string;
-      description: string | null;
-      url: string;
-      imageUrl: string | null;
+      animeId: string | null;
       provider: string;
       placement: string;
-      ctaLabel: string | null;
-      animeId: string | null;
+      title: string;
+      subtitle: string | null;
+      badge: string | null;
+      imageUrl: string;
+      affiliateUrl: string;
     }> = [];
 
     if (resolvedAnimeId) {
@@ -122,7 +122,7 @@ export class AffiliatesService {
         active: true,
       },
       data: {
-        clickCount: {
+        clicks: {
           increment: 1,
         },
       },
@@ -131,8 +131,8 @@ export class AffiliatesService {
 
   async listAdmin(query: AdminAffiliateListQueryDto) {
     const page = Math.max(query.page ?? 1, 1);
-    const limit = Math.min(Math.max(query.limit ?? 20, 1), 50);
-    const skip = (page - 1) * limit;
+    const pageSize = Math.min(Math.max(query.pageSize ?? 20, 1), 50);
+    const skip = (page - 1) * pageSize;
 
     const where: Prisma.AffiliateOfferWhereInput = {};
     if (query.provider) where.provider = query.provider;
@@ -141,7 +141,7 @@ export class AffiliatesService {
     if (query.search) {
       where.OR = [
         { title: { contains: query.search, mode: 'insensitive' } },
-        { description: { contains: query.search, mode: 'insensitive' } },
+        { subtitle: { contains: query.search, mode: 'insensitive' } },
         {
           anime: {
             title: { contains: query.search, mode: 'insensitive' },
@@ -162,7 +162,7 @@ export class AffiliatesService {
       this.prisma.affiliateOffer.findMany({
         where,
         skip,
-        take: limit,
+        take: pageSize,
         orderBy,
         select: ADMIN_OFFER_SELECT,
       }),
@@ -174,24 +174,24 @@ export class AffiliatesService {
       meta: {
         total,
         page,
-        limit,
-        totalPages: Math.max(1, Math.ceil(total / limit)),
+        pageSize,
+        totalPages: Math.max(1, Math.ceil(total / pageSize)),
       },
     };
   }
 
-  async getAdminStats() {
+  async getAdminStats(): Promise<AffiliateStatsDto> {
     const [total, active, clicksAgg, byProvider] =
       await this.prisma.$transaction([
         this.prisma.affiliateOffer.count(),
         this.prisma.affiliateOffer.count({ where: { active: true } }),
         this.prisma.affiliateOffer.aggregate({
-          _sum: { clickCount: true },
+          _sum: { clicks: true },
         }),
         this.prisma.affiliateOffer.groupBy({
           by: ['provider'],
           _count: { id: true },
-          _sum: { clickCount: true },
+          _sum: { clicks: true },
           orderBy: { provider: 'asc' },
         }),
       ]);
@@ -200,14 +200,14 @@ export class AffiliatesService {
       total,
       active,
       inactive: total - active,
-      totalClicks: clicksAgg._sum.clickCount ?? 0,
+      totalClicks: clicksAgg._sum.clicks ?? 0,
       byProvider: byProvider.map((entry) => ({
         provider: entry.provider,
         count:
           typeof entry._count === 'object' && entry._count
             ? (entry._count.id ?? 0)
             : 0,
-        clicks: entry._sum?.clickCount ?? 0,
+        clicks: entry._sum?.clicks ?? 0,
       })),
     };
   }
@@ -225,16 +225,16 @@ export class AffiliatesService {
 
     return this.prisma.affiliateOffer.create({
       data: {
-        title: dto.title,
-        description: dto.description ?? null,
-        url: dto.url,
-        imageUrl: dto.imageUrl ?? null,
-        provider: dto.provider,
-        placement: dto.placement,
         animeId: dto.animeId ?? null,
-        ctaLabel: dto.ctaLabel ?? null,
-        active: dto.active ?? true,
+        provider: dto.provider,
+        placement: dto.placement ?? AffiliatePlacement.BOTH,
+        title: dto.title,
+        subtitle: dto.subtitle ?? null,
+        badge: dto.badge ?? null,
+        imageUrl: dto.imageUrl,
+        affiliateUrl: dto.affiliateUrl,
         priority: dto.priority ?? 0,
+        active: dto.active ?? true,
       },
       select: ADMIN_OFFER_SELECT,
     });
@@ -260,15 +260,15 @@ export class AffiliatesService {
     }
 
     const data: Prisma.AffiliateOfferUpdateInput = {};
-    if (dto.title !== undefined) data.title = dto.title;
-    if (dto.description !== undefined) data.description = dto.description;
-    if (dto.url !== undefined) data.url = dto.url;
-    if (dto.imageUrl !== undefined) data.imageUrl = dto.imageUrl;
     if (dto.provider !== undefined) data.provider = dto.provider;
     if (dto.placement !== undefined) data.placement = dto.placement;
-    if (dto.ctaLabel !== undefined) data.ctaLabel = dto.ctaLabel;
-    if (dto.active !== undefined) data.active = dto.active;
+    if (dto.title !== undefined) data.title = dto.title;
+    if (dto.subtitle !== undefined) data.subtitle = dto.subtitle;
+    if (dto.badge !== undefined) data.badge = dto.badge;
+    if (dto.imageUrl !== undefined) data.imageUrl = dto.imageUrl;
+    if (dto.affiliateUrl !== undefined) data.affiliateUrl = dto.affiliateUrl;
     if (dto.priority !== undefined) data.priority = dto.priority;
+    if (dto.active !== undefined) data.active = dto.active;
     if (dto.animeId !== undefined) {
       data.anime = dto.animeId
         ? { connect: { id: dto.animeId } }
@@ -282,7 +282,7 @@ export class AffiliatesService {
     });
   }
 
-  async remove(id: string) {
+  async remove(id: string): Promise<void> {
     const existing = await this.prisma.affiliateOffer.findUnique({
       where: { id },
       select: { id: true },
@@ -292,6 +292,5 @@ export class AffiliatesService {
     }
 
     await this.prisma.affiliateOffer.delete({ where: { id } });
-    return { deleted: true, id };
   }
 }

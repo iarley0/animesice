@@ -1,23 +1,23 @@
 -- CreateEnum
-CREATE TYPE "AffiliateProvider" AS ENUM ('AMAZON', 'SHOPEE', 'MERCADO_LIVRE', 'CUSTOM');
+CREATE TYPE "AffiliateProvider" AS ENUM ('AMAZON', 'SHOPEE');
 
 -- CreateEnum
-CREATE TYPE "AffiliatePlacement" AS ENUM ('ANIME_DETAIL', 'MANGA_READER', 'GLOBAL');
+CREATE TYPE "AffiliatePlacement" AS ENUM ('CATALOG', 'MANGA_READER', 'BOTH');
 
 -- CreateTable
 CREATE TABLE "AffiliateOffer" (
     "id" TEXT NOT NULL,
-    "title" TEXT NOT NULL,
-    "description" TEXT,
-    "url" TEXT NOT NULL,
-    "imageUrl" TEXT,
-    "provider" "AffiliateProvider" NOT NULL DEFAULT 'AMAZON',
-    "placement" "AffiliatePlacement" NOT NULL DEFAULT 'ANIME_DETAIL',
     "animeId" TEXT,
-    "ctaLabel" TEXT,
-    "active" BOOLEAN NOT NULL DEFAULT true,
+    "provider" "AffiliateProvider" NOT NULL,
+    "placement" "AffiliatePlacement" NOT NULL DEFAULT 'BOTH',
+    "title" TEXT NOT NULL,
+    "subtitle" TEXT,
+    "badge" TEXT,
+    "imageUrl" TEXT NOT NULL,
+    "affiliateUrl" TEXT NOT NULL,
     "priority" INTEGER NOT NULL DEFAULT 0,
-    "clickCount" INTEGER NOT NULL DEFAULT 0,
+    "active" BOOLEAN NOT NULL DEFAULT true,
+    "clicks" INTEGER NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -34,4 +34,4 @@ CREATE INDEX "AffiliateOffer_priority_createdAt_idx" ON "AffiliateOffer"("priori
 CREATE INDEX "AffiliateOffer_provider_idx" ON "AffiliateOffer"("provider");
 
 -- AddForeignKey
-ALTER TABLE "AffiliateOffer" ADD CONSTRAINT "AffiliateOffer_animeId_fkey" FOREIGN KEY ("animeId") REFERENCES "Anime"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "AffiliateOffer" ADD CONSTRAINT "AffiliateOffer_animeId_fkey" FOREIGN KEY ("animeId") REFERENCES "Anime"("id") ON DELETE CASCADE ON UPDATE CASCADE;

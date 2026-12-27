@@ -19,9 +19,9 @@ export function AffiliateCard({
   preview = false,
   className = "",
 }: AffiliateCardProps) {
-  const providerLabel = AFFILIATE_PROVIDER_LABELS[offer.provider] ?? "Parceiro";
+  const providerLabel = AFFILIATE_PROVIDER_LABELS[offer.provider] ?? "Amazon";
   const ctaText =
-    offer.ctaLabel?.trim() ||
+    offer.badge?.trim() ||
     AFFILIATE_PROVIDER_DEFAULT_CTA[offer.provider] ||
     "Ver oferta";
 
@@ -47,7 +47,9 @@ export function AffiliateCard({
     }
   }, [offer.id, preview]);
 
-  const safeHref = offer.url.startsWith("https://") ? offer.url : "#";
+  const safeHref = offer.affiliateUrl.startsWith("https://")
+    ? offer.affiliateUrl
+    : "#";
 
   return (
     <aside
@@ -80,9 +82,9 @@ export function AffiliateCard({
           {offer.title}
         </h3>
 
-        {offer.description && (
+        {offer.subtitle && (
           <p className="mt-1 line-clamp-2 text-body-sm text-mist">
-            {offer.description}
+            {offer.subtitle}
           </p>
         )}
       </div>

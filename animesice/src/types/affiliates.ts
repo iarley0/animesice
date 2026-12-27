@@ -1,34 +1,29 @@
-export type AffiliateProvider =
-  | "AMAZON"
-  | "SHOPEE"
-  | "MERCADO_LIVRE"
-  | "CUSTOM";
+export type AffiliateProvider = "AMAZON" | "SHOPEE";
 
-export type AffiliatePlacement = "ANIME_DETAIL" | "MANGA_READER" | "GLOBAL";
+export type AffiliatePlacement = "CATALOG" | "MANGA_READER" | "BOTH";
 
 export interface AffiliateAnimeSummary {
   id: string;
-  slug: string;
   title: string;
-  coverImage: string | null;
+  slug: string;
 }
 
 export interface AffiliateOfferPublic {
   id: string;
-  title: string;
-  description: string | null;
-  url: string;
-  imageUrl: string | null;
+  animeId: string | null;
   provider: AffiliateProvider;
   placement: AffiliatePlacement;
-  ctaLabel: string | null;
-  animeId: string | null;
+  title: string;
+  subtitle: string | null;
+  badge: string | null;
+  imageUrl: string;
+  affiliateUrl: string;
 }
 
 export interface AffiliateOfferAdmin extends AffiliateOfferPublic {
-  active: boolean;
   priority: number;
-  clickCount: number;
+  active: boolean;
+  clicks: number;
   createdAt: string;
   updatedAt: string;
   anime: AffiliateAnimeSummary | null;
@@ -51,22 +46,22 @@ export interface AffiliateAdminListResponse {
   meta: {
     total: number;
     page: number;
-    limit: number;
+    pageSize: number;
     totalPages: number;
   };
 }
 
 export interface CreateAffiliateOfferPayload {
-  title: string;
-  description?: string | null;
-  url: string;
-  imageUrl?: string | null;
-  provider: AffiliateProvider;
-  placement: AffiliatePlacement;
   animeId?: string | null;
-  ctaLabel?: string | null;
-  active?: boolean;
+  provider: AffiliateProvider;
+  placement?: AffiliatePlacement;
+  title: string;
+  subtitle?: string | null;
+  badge?: string | null;
+  imageUrl: string;
+  affiliateUrl: string;
   priority?: number;
+  active?: boolean;
 }
 
 export type UpdateAffiliateOfferPayload = Partial<CreateAffiliateOfferPayload>;
@@ -74,19 +69,15 @@ export type UpdateAffiliateOfferPayload = Partial<CreateAffiliateOfferPayload>;
 export const AFFILIATE_PROVIDER_LABELS: Record<AffiliateProvider, string> = {
   AMAZON: "Amazon",
   SHOPEE: "Shopee",
-  MERCADO_LIVRE: "Mercado Livre",
-  CUSTOM: "Parceiro",
 };
 
 export const AFFILIATE_PROVIDER_DEFAULT_CTA: Record<AffiliateProvider, string> = {
   AMAZON: "Ver na Amazon",
   SHOPEE: "Ver na Shopee",
-  MERCADO_LIVRE: "Ver no Mercado Livre",
-  CUSTOM: "Ver oferta",
 };
 
 export const AFFILIATE_PLACEMENT_LABELS: Record<AffiliatePlacement, string> = {
-  ANIME_DETAIL: "Página do anime",
+  CATALOG: "Catálogo / Anime",
   MANGA_READER: "Leitor de mangá",
-  GLOBAL: "Global (fallback)",
+  BOTH: "Ambos",
 };

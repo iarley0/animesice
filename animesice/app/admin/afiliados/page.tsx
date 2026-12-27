@@ -19,12 +19,12 @@ import {
 
 interface FormState {
   title: string;
-  description: string;
-  url: string;
+  subtitle: string;
+  badge: string;
+  affiliateUrl: string;
   imageUrl: string;
   provider: AffiliateProvider;
   placement: AffiliatePlacement;
-  ctaLabel: string;
   priority: string;
   active: boolean;
   anime: AffiliateAnimeSummary | null;
@@ -32,12 +32,12 @@ interface FormState {
 
 const EMPTY_FORM: FormState = {
   title: "",
-  description: "",
-  url: "",
+  subtitle: "",
+  badge: "",
+  affiliateUrl: "",
   imageUrl: "",
   provider: "AMAZON",
-  placement: "ANIME_DETAIL",
-  ctaLabel: "",
+  placement: "BOTH",
   priority: "0",
   active: true,
   anime: null,
@@ -97,7 +97,7 @@ export default function AdminAfiliadosPage() {
     try {
       const params = new URLSearchParams();
       params.set("page", String(page));
-      params.set("limit", "20");
+      params.set("pageSize", "20");
       if (search) params.set("search", search);
       if (providerFilter) params.set("provider", providerFilter);
       if (placementFilter) params.set("placement", placementFilter);
@@ -106,8 +106,8 @@ export default function AdminAfiliadosPage() {
       }
 
       const [listRes, statsRes] = await Promise.all([
-        request<AffiliateAdminListResponse>(`/affiliates/admin?${params.toString()}`),
-        request<AffiliateStatsResponse>("/affiliates/admin/stats"),
+        request<AffiliateAdminListResponse>(`/admin/affiliates?${params.toString()}`),
+        request<AffiliateStatsResponse>("/admin/affiliates/stats"),
       ]);
       setItems(listRes.data);
       setTotalPages(Math.max(1, listRes.meta.totalPages));
@@ -142,9 +142,8 @@ export default function AdminAfiliadosPage() {
           setAnimeResults(
             list.map((a) => ({
               id: a.id,
-              slug: a.slug,
               title: a.title,
-              coverImage: a.coverImage ?? null,
+              slug: a.slug,
             })),
           );
         })
@@ -167,12 +166,12 @@ export default function AdminAfiliadosPage() {
     setEditingId(offer.id);
     setForm({
       title: offer.title,
-      description: offer.description ?? "",
-      url: offer.url,
-      imageUrl: offer.imageUrl ?? "",
+      subtitle: offer.subtitle ?? "",
+      badge: offer.badge ?? "",
+      affiliateUrl: offer.affiliateUrl,
+      imageUrl: offer.imageUrl,
       provider: offer.provider,
       placement: offer.placement,
-      ctaLabel: offer.ctaLabel ?? "",
       priority: String(offer.priority ?? 0),
       active: offer.active,
       anime: offer.anime,
@@ -186,18 +185,18 @@ export default function AdminAfiliadosPage() {
   const handleSave = async () => {
     setFormError(null);
     const title = form.title.trim();
-    const url = form.url.trim();
+    const affiliateUrl = form.affiliateUrl.trim();
     const imageUrl = form.imageUrl.trim();
     if (title.length < 2) {
       setFormError("Informe um título com pelo menos 2 caracteres.");
       return;
     }
-    if (!isHttpsUrl(url)) {
+    if (!isHttpsUrl(affiliateUrl)) {
       setFormError("A URL da oferta deve começar com https://");
       return;
     }
-    if (imageUrl && !isHttpsUrl(imageUrl)) {
-      setFormError("A URL da imagem deve começar com https://");
+    if (!isHttpsUrl(imageUrl)) {
+      setFormError("A URL da imagem é obrigatória e deve começar com https://");
       return;
     }
     const parsedPriority = Number.parseInt(form.priority, 10);
@@ -206,27 +205,27 @@ export default function AdminAfiliadosPage() {
       : 0;
 
     const payload: CreateAffiliateOfferPayload = {
-      title,
-      description: form.description.trim() || null,
-      url,
-      imageUrl: imageUrl || null,
+      animeId: form.anime?.id ?? null,
       provider: form.provider,
       placement: form.placement,
-      ctaLabel: form.ctaLabel.trim() || null,
-      animeId: form.anime?.id ?? null,
-      active: form.active,
+      title,
+      subtitle: form.subtitle.trim() || null,
+      badge: form.badge.trim() || null,
+      imageUrl,
+      affiliateUrl,
       priority,
+      active: form.active,
     };
 
     setSaving(true);
     try {
       if (editingId) {
-        await request(`/affiliates/admin/${encodeURIComponent(editingId)}`, {
+        await request(`/admin/affiliates/${encodeURIComponent(editingId)}`, {
           method: "PATCH",
           body: JSON.stringify(payload),
         });
       } else {
-        await request("/affiliates/admin", {
+        await request("/admin/affiliates", {
           method: "POST",
           body: JSON.stringify(payload),
         });
@@ -251,13 +250,12 @@ export default function AdminAfiliadosPage() {
       ),
     );
     try {
-      await request(`/affiliates/admin/${encodeURIComponent(offer.id)}`, {
+      await request(`/admin/affiliates/${encodeURIComponent(offer.id)}`, {
         method: "PATCH",
         body: JSON.stringify({ active: nextActive }),
       });
       await loadData();
     } catch (e) {
-      // Rollback optimistic toggle
       setItems((prev) =>
         prev.map((item) =>
           item.id === offer.id ? { ...item, active: offer.active } : item,
@@ -277,7 +275,7 @@ export default function AdminAfiliadosPage() {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      await request(`/affiliates/admin/${encodeURIComponent(deleteTarget.id)}`, {
+      await request(`/admin/affiliates/${encodeURIComponent(deleteTarget.id)}`, {
         method: "DELETE",
       });
       setDeleteTarget(null);
@@ -294,16 +292,18 @@ export default function AdminAfiliadosPage() {
   const previewOffer = useMemo(
     () => ({
       id: editingId ?? "preview",
-      title: form.title.trim() || "Título da oferta de afiliado",
-      description:
-        form.description.trim() ||
-        "Descrição curta da recomendação exibida no catálogo ou leitor.",
-      url: isHttpsUrl(form.url.trim()) ? form.url.trim() : "https://example.com",
-      imageUrl: isHttpsUrl(form.imageUrl.trim()) ? form.imageUrl.trim() : null,
+      animeId: form.anime?.id ?? null,
       provider: form.provider,
       placement: form.placement,
-      ctaLabel: form.ctaLabel.trim() || null,
-      animeId: form.anime?.id ?? null,
+      title: form.title.trim() || "Título da oferta de afiliado",
+      subtitle:
+        form.subtitle.trim() ||
+        "Descrição curta da recomendação exibida no catálogo ou leitor.",
+      badge: form.badge.trim() || null,
+      imageUrl: isHttpsUrl(form.imageUrl.trim()) ? form.imageUrl.trim() : "",
+      affiliateUrl: isHttpsUrl(form.affiliateUrl.trim())
+        ? form.affiliateUrl.trim()
+        : "https://example.com",
     }),
     [editingId, form],
   );
@@ -458,7 +458,7 @@ export default function AdminAfiliadosPage() {
                     {AFFILIATE_PLACEMENT_LABELS[offer.placement]}
                   </span>
                   <span className="font-mono text-[11px] text-mist tabular-nums">
-                    · {offer.clickCount} cliques
+                    · {offer.clicks} cliques
                   </span>
                 </div>
                 <h2 className="mt-1 truncate font-display text-display-sm text-snow">
@@ -576,14 +576,14 @@ export default function AdminAfiliadosPage() {
               </div>
 
               <div className="sm:col-span-2">
-                <label htmlFor="aff-desc" className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist">
-                  Descrição (opcional)
+                <label htmlFor="aff-subtitle" className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist">
+                  Subtítulo (opcional)
                 </label>
                 <textarea
-                  id="aff-desc"
+                  id="aff-subtitle"
                   rows={2}
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                  value={form.subtitle}
+                  onChange={(e) => setForm({ ...form, subtitle: e.target.value })}
                   className="field"
                 />
               </div>
@@ -595,8 +595,8 @@ export default function AdminAfiliadosPage() {
                 <input
                   id="aff-url"
                   type="url"
-                  value={form.url}
-                  onChange={(e) => setForm({ ...form, url: e.target.value })}
+                  value={form.affiliateUrl}
+                  onChange={(e) => setForm({ ...form, affiliateUrl: e.target.value })}
                   className="field"
                   placeholder="https://www.amazon.com.br/..."
                 />
@@ -604,7 +604,7 @@ export default function AdminAfiliadosPage() {
 
               <div className="sm:col-span-2">
                 <label htmlFor="aff-image" className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist">
-                  URL da imagem (HTTPS, opcional)
+                  URL da imagem (HTTPS, obrigatória)
                 </label>
                 <input
                   id="aff-image"
@@ -657,14 +657,14 @@ export default function AdminAfiliadosPage() {
               </div>
 
               <div>
-                <label htmlFor="aff-cta" className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist">
-                  Texto do botão (opcional)
+                <label htmlFor="aff-badge" className="mb-1 block font-mono text-caption uppercase tracking-wider text-mist">
+                  Badge / texto do botão (opcional)
                 </label>
                 <input
-                  id="aff-cta"
+                  id="aff-badge"
                   type="text"
-                  value={form.ctaLabel}
-                  onChange={(e) => setForm({ ...form, ctaLabel: e.target.value })}
+                  value={form.badge}
+                  onChange={(e) => setForm({ ...form, badge: e.target.value })}
                   className="field"
                   placeholder="Padrão do parceiro"
                 />

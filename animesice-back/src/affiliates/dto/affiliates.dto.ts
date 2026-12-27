@@ -77,8 +77,8 @@ export class AdminAffiliateListQueryDto {
   active?: boolean;
 
   @IsOptional()
-  @IsIn(['createdAt', 'updatedAt', 'priority', 'clickCount', 'title'])
-  sortBy?: 'createdAt' | 'updatedAt' | 'priority' | 'clickCount' | 'title' =
+  @IsIn(['createdAt', 'updatedAt', 'priority', 'clicks', 'title'])
+  sortBy?: 'createdAt' | 'updatedAt' | 'priority' | 'clicks' | 'title' =
     'priority';
 
   @IsOptional()
@@ -96,10 +96,36 @@ export class AdminAffiliateListQueryDto {
   @IsInt()
   @Min(1)
   @Max(50)
-  limit?: number = 20;
+  pageSize?: number = 20;
+}
+
+export class AffiliateStatsDto {
+  total!: number;
+  active!: number;
+  inactive!: number;
+  totalClicks!: number;
+  byProvider!: Array<{
+    provider: AffiliateProvider;
+    count: number;
+    clicks: number;
+  }>;
 }
 
 export class CreateAffiliateOfferDto {
+  @IsOptional()
+  @Transform(emptyToNull)
+  @ValidateIf((_, value: unknown) => value !== null && value !== undefined)
+  @IsString()
+  @MaxLength(120)
+  animeId?: string | null;
+
+  @IsEnum(AffiliateProvider)
+  provider!: AffiliateProvider;
+
+  @IsOptional()
+  @IsEnum(AffiliatePlacement)
+  placement?: AffiliatePlacement = AffiliatePlacement.BOTH;
+
   @IsString()
   @MinLength(2)
   @MaxLength(120)
@@ -111,7 +137,23 @@ export class CreateAffiliateOfferDto {
   @ValidateIf((_, value: unknown) => value !== null && value !== undefined)
   @IsString()
   @MaxLength(320)
-  description?: string | null;
+  subtitle?: string | null;
+
+  @IsOptional()
+  @Transform(emptyToNull)
+  @ValidateIf((_, value: unknown) => value !== null && value !== undefined)
+  @IsString()
+  @MaxLength(60)
+  badge?: string | null;
+
+  @IsString()
+  @Transform(trimString)
+  @IsUrl(
+    { protocols: ['https'], require_protocol: true },
+    { message: 'A URL da imagem deve usar HTTPS.' },
+  )
+  @MaxLength(1024)
+  imageUrl!: string;
 
   @IsString()
   @Transform(trimString)
@@ -120,24 +162,21 @@ export class CreateAffiliateOfferDto {
     { message: 'A URL da oferta deve usar HTTPS.' },
   )
   @MaxLength(1024)
-  url!: string;
+  affiliateUrl!: string;
 
   @IsOptional()
-  @Transform(emptyToNull)
-  @ValidateIf((_, value: unknown) => value !== null && value !== undefined)
-  @IsUrl(
-    { protocols: ['https'], require_protocol: true },
-    { message: 'A URL da imagem deve usar HTTPS.' },
-  )
-  @MaxLength(1024)
-  imageUrl?: string | null;
+  @Type(() => Number)
+  @IsInt()
+  @Min(-100)
+  @Max(1000)
+  priority?: number = 0;
 
-  @IsEnum(AffiliateProvider)
-  provider!: AffiliateProvider;
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean = true;
+}
 
-  @IsEnum(AffiliatePlacement)
-  placement!: AffiliatePlacement;
-
+export class UpdateAffiliateOfferDto {
   @IsOptional()
   @Transform(emptyToNull)
   @ValidateIf((_, value: unknown) => value !== null && value !== undefined)
@@ -146,25 +185,13 @@ export class CreateAffiliateOfferDto {
   animeId?: string | null;
 
   @IsOptional()
-  @Transform(emptyToNull)
-  @ValidateIf((_, value: unknown) => value !== null && value !== undefined)
-  @IsString()
-  @MaxLength(60)
-  ctaLabel?: string | null;
+  @IsEnum(AffiliateProvider)
+  provider?: AffiliateProvider;
 
   @IsOptional()
-  @IsBoolean()
-  active?: boolean = true;
+  @IsEnum(AffiliatePlacement)
+  placement?: AffiliatePlacement;
 
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(-100)
-  @Max(1000)
-  priority?: number = 0;
-}
-
-export class UpdateAffiliateOfferDto {
   @IsOptional()
   @IsString()
   @MinLength(2)
@@ -177,7 +204,24 @@ export class UpdateAffiliateOfferDto {
   @ValidateIf((_, value: unknown) => value !== null && value !== undefined)
   @IsString()
   @MaxLength(320)
-  description?: string | null;
+  subtitle?: string | null;
+
+  @IsOptional()
+  @Transform(emptyToNull)
+  @ValidateIf((_, value: unknown) => value !== null && value !== undefined)
+  @IsString()
+  @MaxLength(60)
+  badge?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @Transform(trimString)
+  @IsUrl(
+    { protocols: ['https'], require_protocol: true },
+    { message: 'A URL da imagem deve usar HTTPS.' },
+  )
+  @MaxLength(1024)
+  imageUrl?: string;
 
   @IsOptional()
   @IsString()
@@ -187,43 +231,7 @@ export class UpdateAffiliateOfferDto {
     { message: 'A URL da oferta deve usar HTTPS.' },
   )
   @MaxLength(1024)
-  url?: string;
-
-  @IsOptional()
-  @Transform(emptyToNull)
-  @ValidateIf((_, value: unknown) => value !== null && value !== undefined)
-  @IsUrl(
-    { protocols: ['https'], require_protocol: true },
-    { message: 'A URL da imagem deve usar HTTPS.' },
-  )
-  @MaxLength(1024)
-  imageUrl?: string | null;
-
-  @IsOptional()
-  @IsEnum(AffiliateProvider)
-  provider?: AffiliateProvider;
-
-  @IsOptional()
-  @IsEnum(AffiliatePlacement)
-  placement?: AffiliatePlacement;
-
-  @IsOptional()
-  @Transform(emptyToNull)
-  @ValidateIf((_, value: unknown) => value !== null && value !== undefined)
-  @IsString()
-  @MaxLength(120)
-  animeId?: string | null;
-
-  @IsOptional()
-  @Transform(emptyToNull)
-  @ValidateIf((_, value: unknown) => value !== null && value !== undefined)
-  @IsString()
-  @MaxLength(60)
-  ctaLabel?: string | null;
-
-  @IsOptional()
-  @IsBoolean()
-  active?: boolean;
+  affiliateUrl?: string;
 
   @IsOptional()
   @Type(() => Number)
@@ -231,4 +239,8 @@ export class UpdateAffiliateOfferDto {
   @Min(-100)
   @Max(1000)
   priority?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  active?: boolean;
 }

@@ -39,42 +39,40 @@ export class AffiliatesController {
   async trackClick(@Param('id') id: string): Promise<void> {
     await this.service.trackClick(id);
   }
+}
 
-  @Get('admin')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN', 'SUPERADMIN')
+@Controller('admin/affiliates')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('ADMIN', 'SUPERADMIN')
+export class AdminAffiliatesController {
+  constructor(private readonly service: AffiliatesService) {}
+
+  @Get()
   listAdmin(@Query() query: AdminAffiliateListQueryDto) {
     return this.service.listAdmin(query);
   }
 
-  @Get('admin/stats')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN', 'SUPERADMIN')
+  @Get('stats')
   getStats() {
     return this.service.getAdminStats();
   }
 
-  @Post('admin')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN', 'SUPERADMIN')
+  @Post()
   @Audit('CREATE_AFFILIATE_OFFER', 'AffiliateOffer')
   create(@Body() dto: CreateAffiliateOfferDto) {
     return this.service.create(dto);
   }
 
-  @Patch('admin/:id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN', 'SUPERADMIN')
+  @Patch(':id')
   @Audit('UPDATE_AFFILIATE_OFFER', 'AffiliateOffer')
   update(@Param('id') id: string, @Body() dto: UpdateAffiliateOfferDto) {
     return this.service.update(id, dto);
   }
 
-  @Delete('admin/:id')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('ADMIN', 'SUPERADMIN')
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
   @Audit('DELETE_AFFILIATE_OFFER', 'AffiliateOffer')
-  remove(@Param('id') id: string) {
-    return this.service.remove(id);
+  async remove(@Param('id') id: string): Promise<void> {
+    await this.service.remove(id);
   }
 }

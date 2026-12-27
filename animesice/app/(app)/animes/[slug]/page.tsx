@@ -415,7 +415,7 @@ export default function AnimeDetailPage({
           )}
 
           <AffiliateSlot
-            placement="ANIME_DETAIL"
+            placement="CATALOG"
             animeId={anime.id}
             animeSlug={anime.slug}
             limit={1}
