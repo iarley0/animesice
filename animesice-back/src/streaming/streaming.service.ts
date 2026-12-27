@@ -381,13 +381,6 @@ export class StreamingService implements OnModuleDestroy {
       select: { sourceId: true, pageUrl: true },
       orderBy: { sourceId: 'asc' },
     });
-    const labels: Record<string, string> = {
-      animesdigital: 'Animes Digital',
-      animesonline: 'Animes Online',
-      animesorion: 'Animes Orion',
-      meusanimes: 'Meus Animes',
-      topanimes: 'Top Animes',
-    };
     const supported = rows.filter(({ sourceId, pageUrl }) => {
       const conflict = episodeUrlIdentityConflict(
         pageUrl,
@@ -407,12 +400,12 @@ export class StreamingService implements OnModuleDestroy {
       supported.map(async ({ sourceId, pageUrl }) =>
         (await this.scrapeService.isSourceDisabled(sourceId, pageUrl))
           ? null
-          : { id: sourceId, label: labels[sourceId] ?? sourceId },
+          : sourceId,
       ),
     );
-    return available.filter(
-      (source): source is AvailableStreamSource => source !== null,
-    );
+    return available
+      .filter((sourceId): sourceId is string => sourceId !== null)
+      .map((id, index) => ({ id, label: `Player ${index + 1}` }));
   }
 
   /**

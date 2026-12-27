@@ -1286,7 +1286,7 @@ describe('StreamingService.getSource', () => {
     );
 
     expect(result.availableSources).toEqual([
-      { id: 'topanimes', label: 'Top Animes' },
+      { id: 'topanimes', label: 'Player 1' },
     ]);
   });
 
@@ -1498,7 +1498,7 @@ describe('StreamingService.getSourceAsync & Job Lease Lifecycle', () => {
     await flush();
 
     expect(submitted?.availableSources).toEqual([
-      { id: 'animesonline', label: 'Animes Online' },
+      { id: 'animesonline', label: 'Player 1' },
     ]);
     expect([...jobRows.values()][0]).toMatchObject({
       sourceId: 'animesonline',
