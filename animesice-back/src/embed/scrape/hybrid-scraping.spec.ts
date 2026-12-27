@@ -41,7 +41,10 @@ describe('hybrid scraping primitives', () => {
     });
 
     it('trips circuit breaker on 429 without escalating layer', () => {
-      const res = detectWafOrBlock({ statusCode: 429, body: 'Too many requests' });
+      const res = detectWafOrBlock({
+        statusCode: 429,
+        body: 'Too many requests',
+      });
       expect(res.blocked).toBe(true);
       expect(res.wafReason).toBe('rate_limited_429');
       expect(res.shouldEscalate).toBe(false);
@@ -67,7 +70,10 @@ describe('hybrid scraping primitives', () => {
 
     it('returns non-blocked for healthy HTML', () => {
       expect(
-        detectWafOrBlock({ statusCode: 200, body: '<html><body>ok</body></html>' }),
+        detectWafOrBlock({
+          statusCode: 200,
+          body: '<html><body>ok</body></html>',
+        }),
       ).toEqual({
         blocked: false,
         wafReason: null,
@@ -106,7 +112,9 @@ describe('hybrid scraping primitives', () => {
       const t0 = 10_000;
       await breaker.recordFailure('example.org', t0);
       expect(await breaker.recordFailure('example.org', t0)).toBe('open');
-      expect(await breaker.recordFailure('example.org', t0 + 5_000)).toBe('open');
+      expect(await breaker.recordFailure('example.org', t0 + 5_000)).toBe(
+        'open',
+      );
       const snap = await store.get('example.org');
       expect(snap?.openedAt).toBe(t0);
     });
@@ -129,7 +137,8 @@ describe('hybrid scraping primitives', () => {
       const store = new Map<string, ScrapeUrlCacheEntry>();
       let lastUpdateData: Partial<ScrapeUrlCacheEntry> | null = null;
       const repo: ScrapeUrlCacheRepository = {
-        findUnique: ({ where }) => Promise.resolve(store.get(where.url) ?? null),
+        findUnique: ({ where }) =>
+          Promise.resolve(store.get(where.url) ?? null),
         update: ({ where, data }) => {
           lastUpdateData = data;
           const prev = store.get(where.url)!;
@@ -156,7 +165,11 @@ describe('hybrid scraping primitives', () => {
       });
 
       const t1 = new Date('2026-12-27T01:00:00.000Z');
-      const res = await cache.markNotModified('https://example.org/ep/1', 'airing', t1);
+      const res = await cache.markNotModified(
+        'https://example.org/ep/1',
+        'airing',
+        t1,
+      );
       expect(res.skippedParsing).toBe(true);
       expect(lastUpdateData).toEqual({
         lastCheckedAt: t1,
@@ -170,7 +183,9 @@ describe('hybrid scraping primitives', () => {
 
     it('blocks metadata, localhost, private IPs, and non-http schemes', () => {
       expect(
-        evaluateBloodEgressUrl('http://169.254.169.254/latest/meta-data/', { allowlist }).allowed,
+        evaluateBloodEgressUrl('http://169.254.169.254/latest/meta-data/', {
+          allowlist,
+        }).allowed,
       ).toBe(false);
       expect(
         evaluateBloodEgressUrl('http://127.0.0.1:3000/', { allowlist }).allowed,
@@ -182,13 +197,17 @@ describe('hybrid scraping primitives', () => {
         evaluateBloodEgressUrl('file:///etc/passwd', { allowlist }).allowed,
       ).toBe(false);
       expect(
-        evaluateBloodEgressUrl('https://unreviewed.example.org/ep/1', { allowlist }).allowed,
+        evaluateBloodEgressUrl('https://unreviewed.example.org/ep/1', {
+          allowlist,
+        }).allowed,
       ).toBe(false);
     });
 
     it('allows reviewed hosts and optional localhost fixture mode', () => {
       expect(
-        evaluateBloodEgressUrl('https://reviewed.example.org/ep/1', { allowlist }).allowed,
+        evaluateBloodEgressUrl('https://reviewed.example.org/ep/1', {
+          allowlist,
+        }).allowed,
       ).toBe(true);
       expect(
         evaluateBloodEgressUrl('http://127.0.0.1:4100/ep/1', {
@@ -206,20 +225,44 @@ describe('hybrid scraping primitives', () => {
         chromiumPinnedHosts: new Set(['ip-bound.example.org']),
       };
       expect(resolveInitialLayer('default.example.org', policy)).toBe('http');
-      expect(resolveInitialLayer('ip-bound.example.org', policy)).toBe('chromium');
-      expect(resolveNextLayer('http', 'default.example.org', policy, true)).toBeNull();
-      expect(resolveNextLayer('http', 'blood.example.org', policy, true)).toBe('blood');
-      expect(resolveNextLayer('blood', 'ip-bound.example.org', policy, true)).toBe('chromium');
+      expect(resolveInitialLayer('ip-bound.example.org', policy)).toBe(
+        'chromium',
+      );
+      expect(
+        resolveNextLayer('http', 'default.example.org', policy, true),
+      ).toBeNull();
+      expect(resolveNextLayer('http', 'blood.example.org', policy, true)).toBe(
+        'blood',
+      );
+      expect(
+        resolveNextLayer('blood', 'ip-bound.example.org', policy, true),
+      ).toBe('chromium');
     });
 
     it('exposes approved queue names and concurrencies (12/6/1)', () => {
       const queues = new ScrapeQueueService();
       expect(queues.getAllQueueConfigs()).toEqual([
-        { layer: 'http', name: SCRAPE_QUEUE_NAMES.http, concurrency: SCRAPE_QUEUE_CONCURRENCY.http },
-        { layer: 'blood', name: SCRAPE_QUEUE_NAMES.blood, concurrency: SCRAPE_QUEUE_CONCURRENCY.blood },
-        { layer: 'chromium', name: SCRAPE_QUEUE_NAMES.chromium, concurrency: SCRAPE_QUEUE_CONCURRENCY.chromium },
+        {
+          layer: 'http',
+          name: SCRAPE_QUEUE_NAMES.http,
+          concurrency: SCRAPE_QUEUE_CONCURRENCY.http,
+        },
+        {
+          layer: 'blood',
+          name: SCRAPE_QUEUE_NAMES.blood,
+          concurrency: SCRAPE_QUEUE_CONCURRENCY.blood,
+        },
+        {
+          layer: 'chromium',
+          name: SCRAPE_QUEUE_NAMES.chromium,
+          concurrency: SCRAPE_QUEUE_CONCURRENCY.chromium,
+        },
       ]);
-      expect(SCRAPE_QUEUE_CONCURRENCY).toEqual({ http: 12, blood: 6, chromium: 1 });
+      expect(SCRAPE_QUEUE_CONCURRENCY).toEqual({
+        http: 12,
+        blood: 6,
+        chromium: 1,
+      });
     });
 
     it('formats structured scrape log JSON with all required fields', () => {

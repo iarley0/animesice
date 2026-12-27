@@ -74,7 +74,9 @@ export class UrlCacheService {
     url: string,
     entityStatus: ScrapeEntityStatus,
     now = new Date(),
-  ): Promise<Omit<NotModifiedResult, 'entry'> & { entry: ScrapeUrlCacheEntry | null }> {
+  ): Promise<
+    Omit<NotModifiedResult, 'entry'> & { entry: ScrapeUrlCacheEntry | null }
+  > {
     const existing = await this.repo.findUnique({ where: { url } });
     if (!existing) {
       return { skippedParsing: true, entry: null };

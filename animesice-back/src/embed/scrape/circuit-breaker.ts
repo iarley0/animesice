@@ -49,7 +49,12 @@ export class InMemoryCircuitStore implements CircuitStore {
 
 export interface RedisLike {
   get(key: string): Promise<string | null>;
-  set(key: string, value: string, mode?: string, duration?: number): Promise<unknown>;
+  set(
+    key: string,
+    value: string,
+    mode?: string,
+    duration?: number,
+  ): Promise<unknown>;
 }
 
 export class RedisCircuitStore implements CircuitStore {
@@ -74,7 +79,12 @@ export class RedisCircuitStore implements CircuitStore {
 
   async set(domain: string, snapshot: CircuitSnapshot): Promise<void> {
     const key = `${this.prefix}${domain.toLowerCase()}`;
-    await this.redis.set(key, JSON.stringify(snapshot), 'PX', CIRCUIT_COOLDOWN_MS * 4);
+    await this.redis.set(
+      key,
+      JSON.stringify(snapshot),
+      'PX',
+      CIRCUIT_COOLDOWN_MS * 4,
+    );
   }
 }
 
