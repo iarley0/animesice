@@ -294,10 +294,18 @@ test("Testar próxima fonte switches source, activates next chip, and preserves 
     const url = new URL(route.request().url());
     const sourceId = url.searchParams.get("sourceId") || "src-1";
     const payload = buildPayload(sourceId);
+    if (route.request().headers().accept?.includes("text/event-stream")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: `event: source\ndata: ${JSON.stringify(payload)}\n\n`,
+      });
+      return;
+    }
     await route.fulfill({
       status: 200,
-      contentType: "text/event-stream",
-      body: `data: ${JSON.stringify({ status: "done", ...payload })}\n\n`,
+      contentType: "application/json",
+      body: JSON.stringify(payload),
     });
   });
   await page.route("**/report", async (route) => {
@@ -314,6 +322,12 @@ test("Testar próxima fonte switches source, activates next chip, and preserves 
     "src",
     `${mockBackendUrl}/__e2e/video/src-1.mp4`,
   );
+  await expect
+    .poll(() => video.evaluate((el: HTMLVideoElement) => el.duration))
+    .toBeGreaterThan(2);
+  await expect
+    .poll(() => video.evaluate((el: HTMLVideoElement) => el.seekable.length))
+    .toBeGreaterThan(0);
   await video.evaluate((el: HTMLVideoElement) => {
     el.pause();
     el.currentTime = 2;
@@ -387,15 +401,23 @@ test("automatic recoverPlayback falls back from null selectedSourceId with toast
   await page.route("**/stream/source**", async (route) => {
     const url = new URL(route.request().url());
     const sourceId = url.searchParams.get("sourceId");
+    const payload = {
+      src: `${mockBackendUrl}/__e2e/video/${sourceId || "auto"}.mp4`,
+      availableSources: sources,
+      selectedSourceId: sourceId ?? null,
+    };
+    if (route.request().headers().accept?.includes("text/event-stream")) {
+      await route.fulfill({
+        status: 200,
+        contentType: "text/event-stream",
+        body: `event: source\ndata: ${JSON.stringify(payload)}\n\n`,
+      });
+      return;
+    }
     await route.fulfill({
       status: 200,
-      contentType: "text/event-stream",
-      body: `data: ${JSON.stringify({
-        status: "done",
-        src: `${mockBackendUrl}/__e2e/video/${sourceId || "auto"}.mp4`,
-        availableSources: sources,
-        selectedSourceId: sourceId ?? null,
-      })}\n\n`,
+      contentType: "application/json",
+      body: JSON.stringify(payload),
     });
   });
 
@@ -405,6 +427,12 @@ test("automatic recoverPlayback falls back from null selectedSourceId with toast
     "src",
     `${mockBackendUrl}/__e2e/video/auto.mp4`,
   );
+  await expect
+    .poll(() => video.evaluate((el: HTMLVideoElement) => el.duration))
+    .toBeGreaterThan(2);
+  await expect
+    .poll(() => video.evaluate((el: HTMLVideoElement) => el.seekable.length))
+    .toBeGreaterThan(0);
   await video.evaluate((el: HTMLVideoElement) => {
     el.pause();
     el.currentTime = 2;
