@@ -868,7 +868,7 @@ function NativeVideoPlayer({
           type="button"
           onClick={toggleAutoSkipOp}
           aria-pressed={autoSkipOp}
-          aria-label="OP automático: pular abertura automaticamente"
+          aria-label="OP automático: avançar abertura automaticamente"
           className={`inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
             autoSkipOp
               ? "border-ice/50 bg-ice/10 text-ice"

@@ -362,8 +362,10 @@ test("episode drawer handles error/retry, watched state, single DOM mount, Escap
     "aria-pressed",
     "true",
   );
-  // Clicking the lights-off backdrop exits lights-off mode
-  await page.getByRole("button", { name: "Sair do modo luzes apagadas" }).click();
+  // Clicking the dimmed backdrop area outside the player exits lights-off mode
+  await page
+    .getByRole("button", { name: "Sair do modo luzes apagadas" })
+    .click({ position: { x: 10, y: 10 } });
   expect(
     await page.evaluate(() => localStorage.getItem("animesice:watch:lights-off")),
   ).toBe("false");
