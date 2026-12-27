@@ -81,6 +81,23 @@ describe('hybrid scraping primitives', () => {
         shouldTripCircuit: false,
       });
     });
+
+    it('returns non-blocked for 204 No Content and trips on bare 403', () => {
+      expect(detectWafOrBlock({ statusCode: 204, body: '' })).toEqual({
+        blocked: false,
+        wafReason: null,
+        shouldEscalate: false,
+        shouldTripCircuit: false,
+      });
+      expect(
+        detectWafOrBlock({ statusCode: 403, body: 'Forbidden' }),
+      ).toMatchObject({
+        blocked: true,
+        wafReason: 'forbidden_403',
+        shouldEscalate: true,
+        shouldTripCircuit: true,
+      });
+    });
   });
 
   describe('DomainCircuitBreaker', () => {
@@ -175,6 +192,13 @@ describe('hybrid scraping primitives', () => {
         lastCheckedAt: t1,
         expiresAt: new Date(t1.getTime() + SCRAPE_CACHE_TTL_MS.airing),
       });
+
+      const missing = await cache.markNotModified(
+        'https://example.org/ep/missing',
+        'airing',
+        t1,
+      );
+      expect(missing).toEqual({ skippedParsing: true, entry: null });
     });
   });
 

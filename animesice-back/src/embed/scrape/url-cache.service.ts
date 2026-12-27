@@ -36,6 +36,52 @@ export interface ScrapeUrlCacheRepository {
   }): Promise<ScrapeUrlCacheEntry>;
 }
 
+/**
+ * Real Prisma adapter for `ScrapeUrlCache` table.
+ * Accepts any PrismaService-like delegate exposing `scrapeUrlCache`.
+ */
+export interface PrismaScrapeUrlCacheClient {
+  scrapeUrlCache: {
+    findUnique(args: {
+      where: { url: string };
+    }): Promise<ScrapeUrlCacheEntry | null>;
+    update(args: {
+      where: { url: string };
+      data: Partial<ScrapeUrlCacheEntry>;
+    }): Promise<ScrapeUrlCacheEntry>;
+    upsert(args: {
+      where: { url: string };
+      create: ScrapeUrlCacheEntry;
+      update: Partial<ScrapeUrlCacheEntry>;
+    }): Promise<ScrapeUrlCacheEntry>;
+  };
+}
+
+export class PrismaUrlCacheRepository implements ScrapeUrlCacheRepository {
+  constructor(private readonly prisma: PrismaScrapeUrlCacheClient) {}
+
+  findUnique(args: {
+    where: { url: string };
+  }): Promise<ScrapeUrlCacheEntry | null> {
+    return this.prisma.scrapeUrlCache.findUnique(args);
+  }
+
+  update(args: {
+    where: { url: string };
+    data: Partial<ScrapeUrlCacheEntry>;
+  }): Promise<ScrapeUrlCacheEntry> {
+    return this.prisma.scrapeUrlCache.update(args);
+  }
+
+  upsert(args: {
+    where: { url: string };
+    create: ScrapeUrlCacheEntry;
+    update: Partial<ScrapeUrlCacheEntry>;
+  }): Promise<ScrapeUrlCacheEntry> {
+    return this.prisma.scrapeUrlCache.upsert(args);
+  }
+}
+
 export function computeExpiresAt(
   entityStatus: ScrapeEntityStatus,
   now = new Date(),

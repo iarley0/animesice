@@ -55,7 +55,54 @@ export interface RedisLike {
     mode?: string,
     duration?: number,
   ): Promise<unknown>;
+  eval?(
+    script: string,
+    numKeys: number,
+    ...args: Array<string | number>
+  ): Promise<unknown>;
 }
+
+/**
+ * Atomic Redis Lua script for half-open single-probe claim with lease TTL.
+ * Returns 1 if the caller is allowed to proceed, 0 otherwise.
+ */
+export const ATOMIC_CLAIM_LUA = `
+local key = KEYS[1]
+local now = tonumber(ARGV[1])
+local cooldown = tonumber(ARGV[2])
+local leaseTtl = tonumber(ARGV[3])
+local raw = redis.call('GET', key)
+if not raw then
+  return 1
+end
+local ok, snap = pcall(cjson.decode, raw)
+if not ok or not snap then
+  return 1
+end
+if snap.state == 'closed' then
+  return 1
+end
+if snap.state == 'open' then
+  if snap.openedAt and (now - snap.openedAt >= cooldown) then
+    snap.state = 'half-open'
+    snap.probeInFlight = true
+    snap.probeLeaseUntil = now + leaseTtl
+    redis.call('SET', key, cjson.encode(snap), 'PX', cooldown * 4)
+    return 1
+  end
+  return 0
+end
+if snap.state == 'half-open' then
+  if snap.probeInFlight and snap.probeLeaseUntil and snap.probeLeaseUntil > now then
+    return 0
+  end
+  snap.probeInFlight = true
+  snap.probeLeaseUntil = now + leaseTtl
+  redis.call('SET', key, cjson.encode(snap), 'PX', cooldown * 4)
+  return 1
+end
+return 1
+`;
 
 export class RedisCircuitStore implements CircuitStore {
   private readonly prefix: string;

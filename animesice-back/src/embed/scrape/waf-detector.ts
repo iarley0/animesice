@@ -140,7 +140,12 @@ export function detectWafOrBlock(input: WafDetectionInput): WafDetectionResult {
     };
   }
 
-  if (status >= 200 && status < 300 && body.trim().length === 0) {
+  if (
+    status !== 204 &&
+    status >= 200 &&
+    status < 300 &&
+    body.trim().length === 0
+  ) {
     return {
       blocked: true,
       wafReason: 'empty_body',
