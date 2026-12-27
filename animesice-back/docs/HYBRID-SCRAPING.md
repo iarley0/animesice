@@ -15,9 +15,9 @@ Default strategy for all hosts is **HTTP**. No host is added to `BLOOD_ALLOWED_H
 
 | Strategy | Policy Env | Current Hosts | Evidence |
 | --- | --- | --- | --- |
-| HTTP | default | all adapters in `src/embed/scrape/` | Default safe path (`extractHttp`) |
-| Blood Browser (CDP) | `BLOOD_ALLOWED_HOSTS` | *(empty until reviewed)* | Requires explicit review & allowlist entry |
-| Chromium local (IP/Xvfb) | `CHROMIUM_PINNED_HOSTS` | *(empty until pinned)* | Flows requiring local Xvfb or IP-bound tokens |
+| HTTP | default | `animesbrasil.me`, `animesdigital.org`, `animesorion.cc`, `animexhd.xyz`, `animy.net`, `meusanimes.blog`, `neotoons.com.br`, `api.neotoons.com.br`, `topanimes.net` | Active source adapters in `src/embed/scrape/*.source.ts` |
+| Blood Browser (CDP) | `BLOOD_ALLOWED_HOSTS` | *(empty until host-level WAF evidence is reviewed)* | Requires explicit review & allowlist entry; egress proxy (`blood-egress-proxy.ts`) denies all unlisted hosts |
+| Chromium local (IP/Xvfb) | `CHROMIUM_PINNED_HOSTS` | *(empty until IP-bound/Xvfb flow is pinned)* | Flows requiring local Xvfb or IP-bound token extraction (`blogger.com`, `youtube-nocookie.com` remain on existing `extractPlayerVideo` flow) |
 
 ## CDP Egress Policy Limits
 
