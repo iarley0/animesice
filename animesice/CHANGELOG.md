@@ -1,3 +1,23 @@
+# [1.47.0](https://github.com/iarley0/animesice/compare/front-v1.46.0...front-v1.47.0) (2026-12-27)
+
+### Bug Fixes
+
+* **e2e:** support optional role parameter in loginAs helper ([3b6ae46](https://github.com/iarley0/animesice/commit/3b6ae46f046c233c1762ada9d359f724f0e42ea0))
+* **watch:** address code review findings for player and episode drawer ([65edc8c](https://github.com/iarley0/animesice/commit/65edc8c4ffcbf10dd0db7d022319242b89a843b1))
+* **watch:** address PR [#35](https://github.com/iarley0/animesice/issues/35) review findings and expand e2e coverage ([8864ebb](https://github.com/iarley0/animesice/commit/8864ebbde8a00ceabfcc4cbe8b9f7dc58feda384))
+* **watch:** capture live video currentTime on Testar próxima fonte click ([dc77ff9](https://github.com/iarley0/animesice/commit/dc77ff9a151bf9f5cbde31771f408d6fe53c3d7e))
+* **watch:** disambiguate auto-skip toggle, remove cinema overflow, reset/update watched state ([68fc804](https://github.com/iarley0/animesice/commit/68fc8045e2f6957e746a4cfefc40b4dd7146a134))
+* **watch:** disambiguate OP auto-skip aria-label and click backdrop outside player ([f9a0bd5](https://github.com/iarley0/animesice/commit/f9a0bd5913d9a0ce6ce7471b0af5445ed11f4e2c))
+* **watch:** guard native player setup on fatal error and scope lights-off z-index ([c4105ef](https://github.com/iarley0/animesice/commit/c4105ef2fbc3ff5967ce62ea95dac965e2a4b819))
+* **watch:** harden player controls and episode drawer ([32c90fa](https://github.com/iarley0/animesice/commit/32c90fa612753e9e9fdf6f7c1226dac103d7981a))
+* **watch:** resolve QA blockers (prettier, duplicate button, null fallback, e2e chips) ([00c80c8](https://github.com/iarley0/animesice/commit/00c80c8d23e52ce24510de42920f52a0c328ebca))
+
+### Features
+
+* **watch:** add compact episode controls, drawer, cinema/lights-off, and player toggles ([d046eba](https://github.com/iarley0/animesice/commit/d046eba3b7bac4a26f7b810a80e557a37fdbe2fc))
+* **watch:** Sprint 1.2 watch reliability and episode issue reporting ([493de23](https://github.com/iarley0/animesice/commit/493de236e9b5cf53850835b2d667562608dbe697))
+* **watchtower:** add Episode Reports section using existing moderation API ([d9bc4ed](https://github.com/iarley0/animesice/commit/d9bc4ed09015a8151a549de626850993aa3a8a95))
+
 # [1.46.0](https://github.com/iarley0/animesice/compare/front-v1.45.0...front-v1.46.0) (2026-12-27)
 
 ### Bug Fixes
