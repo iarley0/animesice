@@ -1,6 +1,11 @@
 # Isolated Redis + Blood Browser stack for hybrid scraping and layered E2E.
 # Hardened: non-root, read_only, tmpfs, cap_drop ALL, no-new-privileges, 256m limit,
 # no host ports published, no secrets or persistent volumes.
+#
+# Network isolation:
+# - `redis` sits on `scrape-redis` (internal only).
+# - `blood-browser` sits on `scrape-blood` (internal CDP) + `scrape-egress` (outbound),
+#   so the browser CANNOT reach Redis.
 services:
   redis:
     image: redis:7-alpine
@@ -13,14 +18,24 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
-    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "192mb", "--maxmemory-policy", "allkeys-lru"]
+    # BullMQ requires noeviction so job keys are never silently dropped.
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 192mb
+      - --maxmemory-policy
+      - noeviction
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 10s
       timeout: 3s
       retries: 5
     networks:
-      - scrape-internal
+      - scrape-redis
 
   blood-browser:
     build:
@@ -37,11 +52,13 @@ services:
       - no-new-privileges:true
     mem_limit: 256m
     networks:
-      - scrape-internal
+      - scrape-blood
       - scrape-egress
 
 networks:
-  scrape-internal:
+  scrape-redis:
+    internal: true
+  scrape-blood:
     internal: true
   scrape-egress:
     driver: bridge

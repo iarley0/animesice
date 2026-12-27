@@ -139,6 +139,11 @@ export class DomainCircuitBreaker {
       probeInFlight: false,
     };
 
+    if (snap.state === 'open') {
+      // Do not renew openedAt for in-flight failures when already OPEN.
+      return 'open';
+    }
+
     if (snap.state === 'half-open') {
       await this.store.set(domain, {
         state: 'open',

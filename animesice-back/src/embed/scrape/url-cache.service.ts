@@ -68,12 +68,17 @@ export class UrlCacheService {
   /**
    * 304 Not Modified: atualiza SOMENTE lastCheckedAt e expiresAt,
    * pulando parsing e gravação de conteúdo.
+   * Se não houver registro prévio, retorna `entry: null` sem falhar (P2025).
    */
   async markNotModified(
     url: string,
     entityStatus: ScrapeEntityStatus,
     now = new Date(),
-  ): Promise<NotModifiedResult> {
+  ): Promise<Omit<NotModifiedResult, 'entry'> & { entry: ScrapeUrlCacheEntry | null }> {
+    const existing = await this.repo.findUnique({ where: { url } });
+    if (!existing) {
+      return { skippedParsing: true, entry: null };
+    }
     const expiresAt = computeExpiresAt(entityStatus, now);
     const entry = await this.repo.update({
       where: { url },

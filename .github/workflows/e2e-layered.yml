@@ -22,15 +22,13 @@ jobs:
         working-directory: animesice-back
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - uses: oven-sh/setup-bun@v2
+          submodules: recursive
+      - uses: ./.github/actions/node-setup
         with:
-          bun-version: 1.4.5
-      - run: npm ci
-      - run: npm run test:e2e:api
-      - run: npm run test:e2e:backend:fast
+          working-directory: animesice-back
+      - run: bun x playwright test --config playwright.config.ts --project=api
+      - run: bun x playwright test --config playwright.config.ts --project=backend-fast
 
   frontend-fast:
     name: Frontend Fast E2E
@@ -40,11 +38,21 @@ jobs:
         working-directory: animesice
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
       - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run bundle
+      - run: cargo build --release --locked -p animesice --manifest-path ../Cargo.toml
       - run: bun run test:e2e:fast
+        env:
+          CI: 'true'
 
   full-e2e:
     name: Full E2E (main / nightly)
@@ -52,13 +60,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-      - uses: oven-sh/setup-bun@v2
+          submodules: recursive
+      - uses: ./.github/actions/node-setup
         with:
-          bun-version: 1.4.5
+          working-directory: animesice-back
       - working-directory: animesice-back
-        run: npm ci && npm run test:e2e:backend:full
+        run: bun x playwright test --config playwright.config.ts --project=backend-full
       - working-directory: animesice
-        run: bun install --frozen-lockfile && bunx playwright install --with-deps chromium && bun run test:e2e:full
+        run: bun install --frozen-lockfile && bunx playwright install --with-deps chromium && bun run bundle && cargo build --release --locked -p animesice --manifest-path ../Cargo.toml && bun run test:e2e:full
+        env:
+          CI: 'true'

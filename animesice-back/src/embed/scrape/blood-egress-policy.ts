@@ -1,10 +1,11 @@
+import { isBlockedHostname } from '../../common/ssrf';
+
 /**
  * Real egress & URL validation policy for remote CDP (Blood Browser) navigation.
  *
- * Existing HTTP fetch/proxy SSRF checks do NOT automatically govern a browser
- * navigating over CDP (redirects, subresources, metadata endpoints, file://).
- * Always validate the target URL and enforce an explicit reviewed host allowlist
- * before instructing Blood Browser to navigate.
+ * Reuses `src/common/ssrf.ts` (`isBlockedHostname` / `net.BlockList`) for private,
+ * reserved, multicast, link-local, metadata, and IPv4/IPv6 checks, and enforces
+ * an explicit reviewed host allowlist before instructing Blood Browser to navigate.
  */
 
 export interface EgressPolicyOptions {
@@ -20,39 +21,8 @@ export interface EgressDecision {
   normalizedHost?: string;
 }
 
-const BLOCKED_EXACT_HOSTS = new Set([
-  '169.254.169.254', // AWS/GCP/Azure link-local metadata
-  'metadata.google.internal',
-  'metadata.azure.internal',
-  '0.0.0.0',
-]);
-
-function isPrivateOrLinkLocalIpv4(host: string): boolean {
-  const parts = host.split('.');
-  if (parts.length !== 4) return false;
-  const nums = parts.map((p) => Number(p));
-  if (nums.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
-  const [a, b] = nums;
-  if (a === 10) return true;
-  if (a === 127) return true;
-  if (a === 0) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
-  return false;
-}
-
 function isLocalhostHost(host: string): boolean {
   return host === 'localhost' || host === '127.0.0.1' || host === '::1';
-}
-
-function isBlockedIpv6(host: string): boolean {
-  const h = host.replace(/^\[|\]$/g, '').toLowerCase();
-  if (h === '::1' || h === '::') return true;
-  if (h.startsWith('fc') || h.startsWith('fd')) return true; // ULA
-  if (h.startsWith('fe80:')) return true; // link-local
-  return false;
 }
 
 export function evaluateBloodEgressUrl(
@@ -70,11 +40,7 @@ export function evaluateBloodEgressUrl(
     return { allowed: false, reason: `blocked_scheme:${parsed.protocol}` };
   }
 
-  const host = parsed.hostname.toLowerCase();
-
-  if (BLOCKED_EXACT_HOSTS.has(host)) {
-    return { allowed: false, reason: 'blocked_metadata_host' };
-  }
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
 
   if (options.allowLocalhost && isLocalhostHost(host)) {
     return { allowed: true, normalizedHost: host };
@@ -84,8 +50,16 @@ export function evaluateBloodEgressUrl(
     return { allowed: false, reason: 'blocked_localhost' };
   }
 
-  if (isPrivateOrLinkLocalIpv4(host) || isBlockedIpv6(host)) {
-    return { allowed: false, reason: 'blocked_private_ip' };
+  if (isBlockedHostname(host)) {
+    return { allowed: false, reason: 'blocked_private_or_reserved' };
+  }
+
+  // Handle IPv4-mapped IPv6 literals (e.g. ::ffff:127.0.0.1)
+  if (host.startsWith('::ffff:')) {
+    const mapped = host.slice('::ffff:'.length);
+    if (isBlockedHostname(mapped)) {
+      return { allowed: false, reason: 'blocked_private_or_reserved' };
+    }
   }
 
   if (!options.allowlist.has(host)) {

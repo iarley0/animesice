@@ -88,10 +88,7 @@ export function detectWafOrBlock(input: WafDetectionInput): WafDetectionResult {
     };
   }
 
-  if (
-    body.includes('ddos-guard') ||
-    server.includes('ddos-guard')
-  ) {
+  if (body.includes('ddos-guard') || server.includes('ddos-guard')) {
     return {
       blocked: true,
       wafReason: 'ddos_guard',
@@ -100,7 +97,10 @@ export function detectWafOrBlock(input: WafDetectionInput): WafDetectionResult {
     };
   }
 
-  if (body.includes('akamai') && (status === 403 || body.includes('access denied'))) {
+  if (
+    body.includes('akamai') &&
+    (status === 403 || body.includes('access denied'))
+  ) {
     return {
       blocked: true,
       wafReason: 'akamai_bot',

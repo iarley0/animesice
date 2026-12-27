@@ -100,6 +100,17 @@ describe('hybrid scraping primitives', () => {
       expect(await breaker.canExecute(domain, tAfter + 20)).toBe(true);
     });
 
+    it('does not renew openedAt on in-flight failure while already OPEN', async () => {
+      const store = new InMemoryCircuitStore();
+      const breaker = new DomainCircuitBreaker(store, 2, CIRCUIT_COOLDOWN_MS);
+      const t0 = 10_000;
+      await breaker.recordFailure('example.org', t0);
+      expect(await breaker.recordFailure('example.org', t0)).toBe('open');
+      expect(await breaker.recordFailure('example.org', t0 + 5_000)).toBe('open');
+      const snap = await store.get('example.org');
+      expect(snap?.openedAt).toBe(t0);
+    });
+
     it('applies +/-20% jitter to rate limit delay', () => {
       expect(applyRateLimitJitter(1000, () => 0)).toBe(800);
       expect(applyRateLimitJitter(1000, () => 0.5)).toBe(1000);
