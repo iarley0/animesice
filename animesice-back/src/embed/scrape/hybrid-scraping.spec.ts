@@ -4,6 +4,7 @@ import {
 } from './blood-egress-policy';
 import {
   ATOMIC_CLAIM_LUA,
+  ATOMIC_RECORD_FAILURE_LUA,
   CIRCUIT_COOLDOWN_MS,
   CIRCUIT_FAILURE_THRESHOLD,
   DomainCircuitBreaker,
@@ -100,6 +101,33 @@ describe('hybrid scraping primitives', () => {
         shouldTripCircuit: true,
       });
     });
+
+    it('classifies akamai, generic captcha, 503, and 200 empty_body', () => {
+      expect(
+        detectWafOrBlock({ statusCode: 403, body: 'Akamai Access Denied' }),
+      ).toMatchObject({ wafReason: 'akamai_bot', shouldTripCircuit: true });
+      expect(
+        detectWafOrBlock({
+          statusCode: 200,
+          body: '<div class="g-recaptcha">',
+        }),
+      ).toMatchObject({
+        wafReason: 'captcha_generic',
+        shouldTripCircuit: true,
+      });
+      expect(
+        detectWafOrBlock({ statusCode: 503, body: 'Unavailable' }),
+      ).toMatchObject({
+        wafReason: 'service_unavailable_503',
+        shouldEscalate: false,
+        shouldTripCircuit: true,
+      });
+      expect(detectWafOrBlock({ statusCode: 200, body: '   ' })).toMatchObject({
+        wafReason: 'empty_body',
+        shouldEscalate: true,
+        shouldTripCircuit: false,
+      });
+    });
   });
 
   describe('DomainCircuitBreaker', () => {
@@ -156,6 +184,21 @@ describe('hybrid scraping primitives', () => {
       expect(first).toBe(true);
       expect(second).toBe(false);
       expect(evalCalls[0]?.[0]).toBe(ATOMIC_CLAIM_LUA);
+    });
+
+    it('invokes ATOMIC_RECORD_FAILURE_LUA via redis.eval', async () => {
+      const evalCalls: Array<unknown[]> = [];
+      const redisStore = new RedisCircuitStore({
+        get: () => Promise.resolve(null),
+        set: () => Promise.resolve('OK'),
+        eval: (...args) => {
+          evalCalls.push(args);
+          return Promise.resolve('open');
+        },
+      });
+      const breaker = new DomainCircuitBreaker(redisStore);
+      expect(await breaker.recordFailure('example.org', 9_000)).toBe('open');
+      expect(evalCalls[0]?.[0]).toBe(ATOMIC_RECORD_FAILURE_LUA);
     });
 
     it('applies +/-20% jitter to rate limit delay', () => {
