@@ -1,3 +1,15 @@
+# [1.94.0](https://github.com/iarley0/animesice/compare/back-v1.93.0...back-v1.94.0) (2026-12-27)
+
+
+### Bug Fixes
+
+* **donations:** allow configuring prompt delay and cooldown ([fd8271c](https://github.com/iarley0/animesice/commit/fd8271cb0f60b2c79af01e81624ba77240e55b3e))
+
+
+### Features
+
+* **donations:** replace modal with discreet support prompt ([b38b13e](https://github.com/iarley0/animesice/commit/b38b13edaa1e28f2e10402ded6e4ed1e933c5180))
+
 # [1.93.0](https://github.com/iarley0/animesice/compare/back-v1.92.0...back-v1.93.0) (2026-12-26)
 
 
