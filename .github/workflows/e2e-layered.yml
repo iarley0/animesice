@@ -104,6 +104,7 @@ jobs:
           set -e
           TOKEN="$(openssl rand -hex 24)"
           echo "::add-mask::$TOKEN"
+          echo "BLOOD_CI_TOKEN=$TOKEN" >> "$GITHUB_ENV"
           docker network create blood-ci-net
           docker run -d --rm --name blood-ci-proxy --network blood-ci-net \
             --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges:true --memory 128m \
@@ -114,11 +115,45 @@ jobs:
             --read-only --tmpfs /tmp:size=128m,noexec,nosuid,nodev --cap-drop ALL --security-opt no-new-privileges:true --memory 256m \
             -e "BLOOD_BROWSER_TOKEN=$TOKEN" \
             animesice-blood-browser:v0.1.5 serve --cdp --host=0.0.0.0 --port=9222 --no-first-page --proxy-server=http://blood-ci-proxy:3128
-          sleep 3
+          for i in $(seq 1 15); do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $TOKEN" http://127.0.0.1:9222/json/version || true)
+            if [ "$CODE" = "200" ]; then break; fi
+            sleep 1
+          done
           UNAUTH=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9222/json/version)
           AUTH=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $TOKEN" http://127.0.0.1:9222/json/version)
           echo "UNAUTH_STATUS=$UNAUTH AUTH_STATUS=$AUTH"
           test "$UNAUTH" = "401"
           test "$AUTH" = "200"
+      - name: Run Playwright connectOverCDP metadata block assertion
+        working-directory: animesice-back
+        run: |
+          bun install --frozen-lockfile --cwd ..
+          node --input-type=module -e '
+            import { chromium } from "playwright";
+            const token = process.env.BLOOD_CI_TOKEN;
+            const res = await fetch("http://127.0.0.1:9222/json/version", { headers: { Authorization: `Bearer ${token}` } });
+            const info = await res.json();
+            const ws = info.webSocketDebuggerUrl.replace("0.0.0.0:9222", "127.0.0.1:9222");
+            const browser = await chromium.connectOverCDP(ws, { headers: { Authorization: `Bearer ${token}` } });
+            const ctx = browser.contexts()[0] ?? await browser.newContext();
+            const page = await ctx.newPage();
+            try {
+              let blocked = false;
+              try {
+                await page.goto("http://169.254.169.254/latest/meta-data/", { timeout: 10000 });
+              } catch (err) {
+                console.log("METADATA_BLOCKED=" + String(err.message).split("\n")[0]);
+                blocked = true;
+              }
+              if (!blocked) throw new Error("Expected metadata navigation to be blocked");
+            } finally {
+              await page.close().catch(() => undefined);
+              await browser.close().catch(() => undefined);
+            }
+          '
+      - name: Cleanup Blood CI containers and network
+        if: always()
+        run: |
           docker rm -f blood-ci-browser blood-ci-proxy >/dev/null 2>&1 || true
           docker network rm blood-ci-net >/dev/null 2>&1 || true
