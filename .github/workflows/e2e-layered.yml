@@ -40,6 +40,7 @@ jobs:
       - name: Run live Redis ScrapeQueueService integration test
         env:
           NODE_OPTIONS: --experimental-vm-modules
+          REQUIRE_REDIS_TEST: 'true'
           REDIS_TEST_URL: redis://127.0.0.1:6379
         run: bun x jest --config jest.config.mjs src/embed/scrape/scrape-queue.integration.spec.ts
       - run: bun x playwright test --config playwright.config.ts --project=api
