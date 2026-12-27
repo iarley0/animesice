@@ -1,3 +1,9 @@
+# [1.49.0](https://github.com/iarley0/animesice/compare/front-v1.48.2...front-v1.49.0) (2026-12-27)
+
+### Features
+
+* **anime:** personalized watch CTA, consolidated editorial cards, and safe audio switch ([4bedc9f](https://github.com/iarley0/animesice/commit/4bedc9ff4eb97be249b1eaf280125244f0fadfbf))
+
 ## [1.48.2](https://github.com/iarley0/animesice/compare/front-v1.48.1...front-v1.48.2) (2026-12-27)
 
 ## [1.48.1](https://github.com/iarley0/animesice/compare/front-v1.48.0...front-v1.48.1) (2026-12-27)
