@@ -48,6 +48,10 @@ export class ScrapeQueueService implements OnModuleDestroy {
     }
   }
 
+  isStarted(): boolean {
+    return this.connection !== null;
+  }
+
   getQueueConfig(layer: ScrapeLayer): { name: string; concurrency: number } {
     return (
       this.configs.get(layer) ?? {

@@ -18,6 +18,8 @@ import {
   ScrapeEpisodeResult,
 } from './scrape-source.interface';
 import { MeusanimesScrapeSource } from './meusanimes.source';
+import { ScrapeQueueService } from './scrape-queue.service';
+import { resolveInitialLayer } from './hybrid-router';
 import { AnimesonlineScrapeSource } from './animesonline.source';
 import { TopanimesScrapeSource } from './topanimes.source';
 import { AnimesorionScrapeSource } from './animesorion.source';
@@ -186,6 +188,7 @@ export class ScrapeService implements OnModuleInit {
     @Optional() private readonly neotoons?: NeotoonsScrapeSource,
     @Optional() private readonly animesbrasil?: AnimesbrasilScrapeSource,
     @Optional() private readonly kairou?: KairouScrapeSource,
+    @Optional() private readonly scrapeQueue?: ScrapeQueueService,
   ) {
     this.sources = [
       meusanimes,
@@ -300,6 +303,28 @@ export class ScrapeService implements OnModuleInit {
     const cacheKey = this.cacheKey(source.id, episodeUrl, audio);
     const now = Date.now();
     const entry = this.cache.get(cacheKey);
+
+    if (this.scrapeQueue?.isStarted()) {
+      let domain: string;
+      try {
+        domain = new URL(episodeUrl).hostname.toLowerCase();
+      } catch {
+        domain = source.id;
+      }
+      const layer = resolveInitialLayer(domain, {
+        bloodAllowlist: new Set(),
+        chromiumPinnedHosts: new Set(
+          HEADFUL_ONLY_TOKEN_RE.test(episodeUrl) ? [domain] : [],
+        ),
+      });
+      await this.scrapeQueue
+        .enqueue({ url: episodeUrl, domain, layer })
+        .catch((err) =>
+          dbg(
+            `[SCRAPE-QUEUE] enqueue skipped: ${err instanceof Error ? err.message : String(err)}`,
+          ),
+        );
+    }
 
     // Hit fresco: serve direto (sem consumir slot de chromium, sem health).
     if (!forceRefresh && entry && now < entry.expiresAt) {

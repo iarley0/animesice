@@ -17,6 +17,16 @@ jobs:
   backend-api-and-fast:
     name: Backend API & Fast E2E
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 3s
+          --health-retries 5
     defaults:
       run:
         working-directory: animesice-back
@@ -27,6 +37,11 @@ jobs:
       - uses: ./.github/actions/node-setup
         with:
           working-directory: animesice-back
+      - name: Run live Redis ScrapeQueueService integration test
+        env:
+          NODE_OPTIONS: --experimental-vm-modules
+          REDIS_TEST_URL: redis://127.0.0.1:6379
+        run: bun x jest --config jest.config.mjs src/embed/scrape/scrape-queue.integration.spec.ts
       - run: bun x playwright test --config playwright.config.ts --project=api
       - run: bun x playwright test --config playwright.config.ts --project=backend-fast
 
