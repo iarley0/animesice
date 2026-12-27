@@ -11,6 +11,7 @@ import { AnimesorionScrapeSource } from '@/embed/scrape/animesorion.source';
 import { AnimyScrapeSource } from '@/embed/scrape/animy.source';
 import { NeotoonsScrapeSource } from '@/embed/scrape/neotoons.source';
 import { AnimesbrasilScrapeSource } from '@/embed/scrape/animesbrasil.source';
+import { KairouScrapeSource } from '@/embed/scrape/kairou.source';
 import { PrismaModule } from '@/prisma/prisma.module';
 import { WatchtowerModule } from '@/watchtower/watchtower.module';
 import { MetricsService } from '@/metrics/metrics.service';
@@ -36,6 +37,7 @@ import { MetricsService } from '@/metrics/metrics.service';
     AnimyScrapeSource,
     NeotoonsScrapeSource,
     AnimesbrasilScrapeSource,
+    KairouScrapeSource,
     ScrapeService,
     MetricsService,
   ],

@@ -1,0 +1,68 @@
+import type { Page } from 'playwright';
+import { KairouScrapeSource } from './kairou.source';
+
+jest.mock('./extract', () => ({
+  extractVideoElements: jest.fn(),
+  extractAllIframes: jest.fn(),
+  keepVideoUrls: jest.fn((urls: string[]) =>
+    urls.filter((u) => /\.(?:mp4|m3u8)(?:$|\?|#)/i.test(u)),
+  ),
+}));
+
+import { extractAllIframes, extractVideoElements } from './extract';
+
+const mockedExtractVideoElements = extractVideoElements as jest.MockedFunction<
+  typeof extractVideoElements
+>;
+const mockedExtractAllIframes = extractAllIframes as jest.MockedFunction<
+  typeof extractAllIframes
+>;
+
+describe('KairouScrapeSource', () => {
+  const source = new KairouScrapeSource();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('reconhece URLs do kairou.space', () => {
+    expect(source.supports('https://www.kairou.space/anime/21-one-piece')).toBe(
+      true,
+    );
+    expect(source.supports('https://kairou.space/anime/21-one-piece')).toBe(
+      true,
+    );
+    expect(source.supports('https://example.com/anime/21-one-piece')).toBe(
+      false,
+    );
+  });
+
+  it('gera templateUrls removendo sufixos de audio', () => {
+    expect(
+      source.templateUrls({
+        animeSlug: '21-one-piece-dublado',
+        episodeNumber: 1,
+      }),
+    ).toEqual([
+      'https://www.kairou.space/anime/21-one-piece-dublado',
+      'https://www.kairou.space/anime/21-one-piece',
+    ]);
+  });
+
+  it('extrai videos validos e iframes da pagina', async () => {
+    mockedExtractVideoElements.mockResolvedValue([
+      'https://cdn.kairou.space/stream/ep1.m3u8',
+      'https://cdn.kairou.space/poster.jpg',
+    ]);
+    mockedExtractAllIframes.mockResolvedValue([
+      'https://player.example.com/embed/123',
+    ]);
+
+    const result = await source.extract({} as Page);
+    expect(result).toEqual({
+      videos: ['https://cdn.kairou.space/stream/ep1.m3u8'],
+      iframes: ['https://player.example.com/embed/123'],
+      cloudflare: false,
+    });
+  });
+});
