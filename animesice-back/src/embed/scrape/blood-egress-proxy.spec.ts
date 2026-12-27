@@ -99,6 +99,61 @@ describe('Blood egress proxy', () => {
         },
       );
       expect(allowed).toEqual({ status: 200, body: 'fixture-ok' });
+
+      // Redirect hop to disallowed metadata/unlisted host is blocked with 403 by the proxy.
+      const redirector = http.createServer((_req, res) => {
+        res.writeHead(302, {
+          location: 'http://169.254.169.254/latest/meta-data/',
+        });
+        res.end();
+      });
+      await new Promise<void>((resolve) =>
+        redirector.listen(0, '127.0.0.1', resolve),
+      );
+      const redirPort = (redirector.address() as { port: number }).port;
+      try {
+        const hop1 = await new Promise<{ status: number; location?: string }>(
+          (resolve, reject) => {
+            const req = http.request(
+              {
+                host: '127.0.0.1',
+                port: proxyPort,
+                path: `http://127.0.0.1:${redirPort}/start`,
+                method: 'GET',
+              },
+              (res) => {
+                res.resume();
+                resolve({
+                  status: res.statusCode ?? 0,
+                  location: res.headers.location,
+                });
+              },
+            );
+            req.on('error', reject);
+            req.end();
+          },
+        );
+        expect(hop1.status).toBe(302);
+        const hop2 = await new Promise<number>((resolve, reject) => {
+          const req = http.request(
+            {
+              host: '127.0.0.1',
+              port: proxyPort,
+              path: hop1.location,
+              method: 'GET',
+            },
+            (res) => {
+              res.resume();
+              resolve(res.statusCode ?? 0);
+            },
+          );
+          req.on('error', reject);
+          req.end();
+        });
+        expect(hop2).toBe(403);
+      } finally {
+        redirector.close();
+      }
     } finally {
       proxy.close();
       fixture.close();
