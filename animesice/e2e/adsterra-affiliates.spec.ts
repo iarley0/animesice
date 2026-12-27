@@ -17,6 +17,16 @@ const MOCK_AFFILIATE = {
   affiliateUrl: "https://www.amazon.com.br/dp/B0EXAMPLE",
 };
 
+const MOCK_ADMIN_OFFER = {
+  ...MOCK_AFFILIATE,
+  priority: 10,
+  active: true,
+  clicks: 4,
+  createdAt: "2026-12-27T12:00:00.000Z",
+  updatedAt: "2026-12-27T12:00:00.000Z",
+  anime: null,
+};
+
 async function blockThirdPartyAds(page: Page) {
   await page.route("**/*", (route) => {
     const url = route.request().url();
@@ -120,18 +130,23 @@ test.describe("Adsterra gating and Monetag removal", () => {
     await page.goto("/admin");
     await expect(page.locator("script[data-adsterra]")).toHaveCount(0);
   });
+});
 
-  test("affiliate API returns mocked card responsively without overflow when not adfree", async ({
+test.describe("AffiliateCard and Admin Afiliados", () => {
+  test("renders AffiliateCard from matched API mock without horizontal overflow", async ({
     page,
   }) => {
     await blockThirdPartyAds(page);
-    await page.route("**/api/affiliates**", (route) =>
-      route.fulfill({
+    let affiliateMockMatched = false;
+
+    await page.route("**/api/affiliates**", (route) => {
+      affiliateMockMatched = true;
+      return route.fulfill({
         status: 200,
         contentType: "application/json",
         body: JSON.stringify([MOCK_AFFILIATE]),
-      }),
-    );
+      });
+    });
     await page.route("**/m.media-amazon.com/**", (route) =>
       route.fulfill({
         status: 200,
@@ -141,9 +156,121 @@ test.describe("Adsterra gating and Monetag removal", () => {
     );
 
     await page.goto("/animes/frieren");
+
+    const card = page.locator("aside", {
+      hasText: MOCK_AFFILIATE.title,
+    });
+    await expect(card).toBeVisible();
+    expect(affiliateMockMatched).toBe(true);
+    await expect(card).toContainText("Link de afiliado");
+    await expect(card.locator('a[rel="sponsored noopener noreferrer"]')).toHaveText(
+      /Ver na Amazon/,
+    );
+
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 1,
     );
     expect(overflow).toBe(false);
+  });
+
+  test("admin Afiliados create, preview, and active toggle flow", async ({
+    page,
+  }) => {
+    await blockThirdPartyAds(page);
+    let postBody: Record<string, unknown> | null = null;
+    let patchBody: Record<string, unknown> | null = null;
+
+    await page.route("**/api/user/me", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: "admin-1",
+          email: "admin@animesice.app",
+          name: "Admin",
+          userName: "admin",
+          role: "ADMIN",
+        }),
+      }),
+    );
+
+    await page.route("**/api/admin/affiliates/stats", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          total: 1,
+          active: 1,
+          inactive: 0,
+          totalClicks: 4,
+          byProvider: [{ provider: "AMAZON", count: 1, clicks: 4 }],
+        }),
+      }),
+    );
+
+    await page.route("**/api/admin/affiliates**", (route) => {
+      const method = route.request().method();
+      const url = route.request().url();
+      if (url.includes("/stats")) return route.continue();
+
+      if (method === "GET") {
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({
+            data: [MOCK_ADMIN_OFFER],
+            meta: { total: 1, page: 1, pageSize: 20, totalPages: 1 },
+          }),
+        });
+      }
+      if (method === "POST") {
+        postBody = route.request().postDataJSON() as Record<string, unknown>;
+        return route.fulfill({
+          status: 201,
+          contentType: "application/json",
+          body: JSON.stringify({ ...MOCK_ADMIN_OFFER, id: "aff-new-2", ...postBody }),
+        });
+      }
+      if (method === "PATCH") {
+        patchBody = route.request().postDataJSON() as Record<string, unknown>;
+        return route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ ...MOCK_ADMIN_OFFER, ...patchBody }),
+        });
+      }
+      return route.continue();
+    });
+
+    await page.goto("/admin/afiliados");
+    await expect(page.getByRole("heading", { name: "Afiliados" })).toBeVisible();
+    await expect(page.getByText(MOCK_ADMIN_OFFER.title)).toBeVisible();
+
+    // Exercise active toggle switch
+    const toggle = page.getByRole("switch", {
+      name: `Desativar ${MOCK_ADMIN_OFFER.title}`,
+    });
+    await toggle.click();
+    await expect.poll(() => patchBody).toEqual({ active: false });
+
+    // Exercise create form & live preview
+    await page.getByRole("button", { name: "Nova oferta" }).click();
+    await page.getByLabel("Título").fill("Box Naruto Vol. 1");
+    await page
+      .getByLabel("URL de afiliado (HTTPS)")
+      .fill("https://www.amazon.com.br/dp/B0NARUTO");
+    await page
+      .getByLabel("URL da imagem (HTTPS, obrigatória)")
+      .fill("https://m.media-amazon.com/images/I/naruto.jpg");
+
+    const preview = page.locator("aside", { hasText: "Box Naruto Vol. 1" });
+    await expect(preview).toBeVisible();
+    await expect(preview).toContainText("Link de afiliado");
+
+    await page.getByRole("button", { name: "Criar oferta" }).click();
+    await expect.poll(() => postBody?.title).toBe("Box Naruto Vol. 1");
+    await expect.poll(() => postBody?.affiliateUrl).toBe(
+      "https://www.amazon.com.br/dp/B0NARUTO",
+    );
   });
 });
