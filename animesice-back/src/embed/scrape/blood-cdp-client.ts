@@ -49,7 +49,15 @@ export async function fetchWithBloodCdp(
     throw new Error('Blood CDP /json/version missing webSocketDebuggerUrl');
   }
 
-  const browser = await chromium.connectOverCDP(info.webSocketDebuggerUrl, {
+  // Rewrite wildcard bind address (0.0.0.0) from /json/version to cdpUrl's host.
+  const cdpHost = new URL(base);
+  const wsParsed = new URL(info.webSocketDebuggerUrl);
+  if (wsParsed.hostname === '0.0.0.0' || wsParsed.hostname === '::') {
+    wsParsed.hostname = cdpHost.hostname;
+    if (cdpHost.port) wsParsed.port = cdpHost.port;
+  }
+
+  const browser = await chromium.connectOverCDP(wsParsed.toString(), {
     headers: { Authorization: `Bearer ${options.token}` },
   });
 

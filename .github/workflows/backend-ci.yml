@@ -64,6 +64,16 @@ jobs:
   unit-tests:
     name: Unit tests
     runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 3s
+          --health-retries 5
     defaults:
       run:
         working-directory: animesice-back
@@ -77,6 +87,9 @@ jobs:
         with:
           working-directory: animesice-back
       - name: Run unit tests with coverage
+        env:
+          REQUIRE_REDIS_TEST: 'true'
+          REDIS_TEST_URL: redis://127.0.0.1:6379
         run: bun run dotenv run -f .env.test -- bun run test:unit --coverage --detectOpenHandles --forceExit
       - name: Upload coverage artifact
         uses: actions/upload-artifact@v7
