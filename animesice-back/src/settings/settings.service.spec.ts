@@ -361,68 +361,23 @@ describe('SettingsService.getSiteSettings', () => {
     expect(result.maintenanceMode).toBe(false);
   });
 
-  it('retorna defaults e faz clamping/validação dos campos do Monetag', async () => {
-    const { prisma, svc } = makeMocks();
-    prisma.siteSetting.findMany.mockResolvedValueOnce([]);
-    const defaults = await svc.getSiteSettings();
-    expect(defaults.monetagZone).toBe('12367722');
-    expect(defaults.monetagCooldownSeconds).toBe(120);
-    expect(defaults.monetagDelayMs).toBe(1200);
-    expect(defaults.monetagEnabledInStandalone).toBe(true);
-
-    prisma.siteSetting.findMany.mockResolvedValueOnce([
-      { key: 'MONETAG_ZONE', value: 'invalid' },
-      { key: 'MONETAG_COOLDOWN_SECONDS', value: '9999' },
-      { key: 'MONETAG_DELAY_MS', value: '-50' },
-      { key: 'MONETAG_ENABLED_IN_STANDALONE', value: 'false' },
-    ]);
-    const clamped = await svc.getSiteSettings();
-    expect(clamped.monetagZone).toBe('12367722');
-    expect(clamped.monetagCooldownSeconds).toBe(3600);
-    expect(clamped.monetagDelayMs).toBe(0);
-    expect(clamped.monetagEnabledInStandalone).toBe(false);
-
-    prisma.siteSetting.findMany.mockResolvedValueOnce([
-      { key: 'MONETAG_ZONE', value: '12345678901234567' },
-      { key: 'MONETAG_COOLDOWN_SECONDS', value: '120abc' },
-      { key: 'MONETAG_DELAY_MS', value: '1200.5' },
-    ]);
-    const malformed = await svc.getSiteSettings();
-    expect(malformed.monetagZone).toBe('12367722');
-    expect(malformed.monetagCooldownSeconds).toBe(120);
-    expect(malformed.monetagDelayMs).toBe(1200);
-    expect(prisma.siteSetting.findMany).toHaveBeenCalledWith({
-      where: {
-        key: {
-          in: expect.arrayContaining([
-            'SITE_NAME',
-            'MONETAG_ZONE',
-            'MONETAG_COOLDOWN_SECONDS',
-            'MONETAG_DELAY_MS',
-            'MONETAG_ENABLED_IN_STANDALONE',
-          ]),
-        },
-      },
-    });
-  });
-
   it('cacheia getPublicSiteSettings e invalida após updateSiteSettings', async () => {
     const { prisma, svc } = makeMocks();
     prisma.siteSetting.findMany.mockResolvedValue([
-      { key: 'MONETAG_ZONE', value: '11111111' },
+      { key: 'SITE_NAME', value: 'Site A' },
     ]);
     const first = await svc.getPublicSiteSettings();
     const second = await svc.getPublicSiteSettings();
-    expect(first.monetagZone).toBe('11111111');
-    expect(second.monetagZone).toBe('11111111');
+    expect(first.siteName).toBe('Site A');
+    expect(second.siteName).toBe('Site A');
     expect(prisma.siteSetting.findMany).toHaveBeenCalledTimes(1);
 
     prisma.siteSetting.findMany.mockResolvedValue([
-      { key: 'MONETAG_ZONE', value: '22222222' },
+      { key: 'SITE_NAME', value: 'Site B' },
     ]);
-    await svc.updateSiteSettings({ monetagZone: '22222222' });
+    await svc.updateSiteSettings({ siteName: 'Site B' });
     const afterUpdate = await svc.getPublicSiteSettings();
-    expect(afterUpdate.monetagZone).toBe('22222222');
+    expect(afterUpdate.siteName).toBe('Site B');
     expect(prisma.siteSetting.findMany).toHaveBeenCalledTimes(3);
   });
 
@@ -438,15 +393,15 @@ describe('SettingsService.getSiteSettings', () => {
     const staleRead = svc.getPublicSiteSettings();
 
     prisma.siteSetting.findMany.mockResolvedValue([
-      { key: 'MONETAG_ZONE', value: '22222222' },
+      { key: 'SITE_NAME', value: 'Site B' },
     ]);
-    await svc.updateSiteSettings({ monetagZone: '22222222' });
+    await svc.updateSiteSettings({ siteName: 'Site B' });
 
-    resolveInFlight([{ key: 'MONETAG_ZONE', value: '11111111' }]);
+    resolveInFlight([{ key: 'SITE_NAME', value: 'Site A' }]);
     await staleRead;
 
     const fresh = await svc.getPublicSiteSettings();
-    expect(fresh.monetagZone).toBe('22222222');
+    expect(fresh.siteName).toBe('Site B');
   });
 });
 
@@ -459,37 +414,21 @@ describe('SettingsService.updateSiteSettings', () => {
       siteDescription: 'Nova Desc',
       registrationOpen: true,
       maintenanceMode: false,
-      monetagZone: '12367722',
-      monetagCooldownSeconds: 180,
-      monetagDelayMs: 1500,
-      monetagEnabledInStandalone: false,
     });
     expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
     const sqlArg = prisma.$executeRaw.mock.calls[0][1] as { values: unknown[] };
     expect(sqlArg.values).toEqual(
       expect.arrayContaining([
-        'MONETAG_ZONE',
-        '12367722',
-        'MONETAG_COOLDOWN_SECONDS',
-        '180',
-        'MONETAG_DELAY_MS',
-        '1500',
-        'MONETAG_ENABLED_IN_STANDALONE',
+        'SITE_NAME',
+        'Novo Nome',
+        'SITE_DESCRIPTION',
+        'Nova Desc',
+        'REGISTRATION_OPEN',
+        'true',
+        'MAINTENANCE_MODE',
         'false',
       ]),
     );
-  });
-
-  it('ignora campos Monetag nulos sem lançar erro', async () => {
-    const { prisma, svc } = makeMocks();
-    prisma.siteSetting.findMany.mockResolvedValue([]);
-    await svc.updateSiteSettings({
-      monetagZone: null as unknown as string,
-      monetagCooldownSeconds: null as unknown as number,
-      monetagDelayMs: null as unknown as number,
-      monetagEnabledInStandalone: null as unknown as boolean,
-    });
-    expect(prisma.$executeRaw).not.toHaveBeenCalled();
   });
 
   it('não executa upsert quando dto vazio', async () => {

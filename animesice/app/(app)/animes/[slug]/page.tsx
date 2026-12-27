@@ -3,7 +3,7 @@ import type { Anime } from "@/types";
 import { safeImageSrc, upgradeImageUrl, escapeJsonLd, isOptimizableImageUrl } from "@/lib/url";
 import { buildAlternateNames, formatAnimeAliases } from "@/lib/anime-aliases";
 import { AdaptiveImage } from "@/components/common/AdaptiveImage";
-import { AdSlot } from "@/components/ads/AdSlot";
+import { AffiliateSlot } from "@/features/affiliates/AffiliateSlot";
 import { blur } from "@/lib/blur";
 
 import { isOnAir } from "@/lib/status";
@@ -413,11 +413,16 @@ export default function AnimeDetailPage({
               </dl>
             </section>
           )}
+
+          <AffiliateSlot
+            placement="ANIME_DETAIL"
+            animeId={anime.id}
+            animeSlug={anime.slug}
+            limit={1}
+            className="mt-6"
+          />
         </div>
       </div>
-
-
-      <AdSlot className="mt-10" />
 
       {/* Avaliação */}
       <section className="mt-10 border-y border-hairline py-6">

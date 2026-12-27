@@ -4,6 +4,7 @@ import { SiteIntro } from "@/components/animesice/SiteIntro";
 import { CompensationModal } from "@/components/common/CompensationModal";
 import { DonationModal } from "@/features/donations/DonationModal";
 import { AdblockWallModal } from "@/features/adblock/AdblockWallModal";
+import { AdsterraManager } from "@/components/ads/AdsterraManager";
 
 export default function RootLayout({
   children,
@@ -19,6 +20,7 @@ export default function RootLayout({
         <CompensationModal />
         <DonationModal />
         <AdblockWallModal />
+        <AdsterraManager />
       </AuthProvider>
     </>
   );

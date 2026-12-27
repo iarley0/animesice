@@ -11,7 +11,6 @@ import { resolveAsyncSource } from "@/lib/resolve-async-source";
 import type { Episode, Anime } from "@/types";
 import { CommentSection } from "@/features/social/comments";
 import { CreateRoomButton } from "@/components/common/CreateRoomButton";
-import { AdSlot } from "@/components/ads/AdSlot";
 import { FOCUSABLE } from "@/components/common/Modal";
 import { useToast } from "@/components/common/ToastProvider";
 
@@ -949,8 +948,6 @@ export function WatchClient({
       )}
 
       <div className={cinemaMode ? "mx-auto max-w-shelf" : ""}>
-        <AdSlot className="mt-4" />
-
         <CreateRoomButton animeSlug={slug} episodeNumber={episode.number} />
 
         <CommentSection episodeId={episode.id} title="Discussão do episódio" />

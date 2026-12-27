@@ -4,10 +4,6 @@ import {
   IsBoolean,
   IsNotEmpty,
   ValidateIf,
-  IsInt,
-  Min,
-  Max,
-  Matches,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
@@ -92,46 +88,4 @@ export class UpdateSiteSettingsDto {
   @IsOptional()
   @IsBoolean()
   maintenanceMode?: boolean;
-
-  @ApiProperty({
-    required: false,
-    description: 'Zona do Monetag (apenas dígitos)',
-  })
-  @ValidateIf((_, value: unknown) => value !== undefined)
-  @IsString()
-  @Matches(/^\d{1,16}$/, {
-    message: 'monetagZone deve conter apenas dígitos (1 a 16).',
-  })
-  monetagZone?: string;
-
-  @ApiProperty({
-    required: false,
-    description: 'Cooldown do Monetag em segundos (0-3600)',
-  })
-  @ValidateIf((_, value: unknown) => value !== undefined)
-  @Type(() => Object)
-  @IsInt()
-  @Min(0)
-  @Max(3600)
-  monetagCooldownSeconds?: number;
-
-  @ApiProperty({
-    required: false,
-    description: 'Atraso inicial do Monetag em ms (0-10000)',
-  })
-  @ValidateIf((_, value: unknown) => value !== undefined)
-  @Type(() => Object)
-  @IsInt()
-  @Min(0)
-  @Max(10000)
-  monetagDelayMs?: number;
-
-  @ApiProperty({
-    required: false,
-    description: 'Habilitar Monetag em modo PWA/standalone',
-  })
-  @ValidateIf((_, value: unknown) => value !== undefined)
-  @Type(() => Object)
-  @IsBoolean()
-  monetagEnabledInStandalone?: boolean;
 }

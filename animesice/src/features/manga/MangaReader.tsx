@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "@/runtime/navigation";
 import { API_URL, ApiError, request } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { AffiliateSlot } from "@/features/affiliates/AffiliateSlot";
 import type { Manga, MangaEntry } from "./types";
 import "./MangaReader.css";
 
@@ -692,6 +693,9 @@ export default function MangaReader({
             </div>
           );
         })}
+      </div>
+      <div className="mx-auto max-w-3xl px-4 pb-24 pt-6">
+        <AffiliateSlot placement="MANGA_READER" limit={1} />
       </div>
       <nav
         className="manga-reader-navigation fixed inset-x-0 bottom-0 z-30 grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-hairline bg-panel/95 px-2 text-snow md:flex md:flex-wrap md:justify-center md:gap-x-3 md:gap-y-1 md:px-4"

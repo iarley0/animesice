@@ -46,6 +46,7 @@ import { VipModule } from '@/vip/vip.module';
 import { SeasonsModule } from '@/seasons/seasons.module';
 import { SeasonalEventsModule } from '@/seasonal-events/seasonal-events.module';
 import { AnimeClubsModule } from '@/anime-clubs/anime-clubs.module';
+import { AffiliatesModule } from '@/affiliates/affiliates.module';
 import { MaintenanceInterceptor } from '@/common/interceptors/maintenance.interceptor';
 
 @Module({
@@ -102,6 +103,7 @@ import { MaintenanceInterceptor } from '@/common/interceptors/maintenance.interc
     SeasonsModule,
     SeasonalEventsModule,
     AnimeClubsModule,
+    AffiliatesModule,
   ],
   controllers: [AppController, MetricsController],
   providers: [

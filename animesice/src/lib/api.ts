@@ -3161,10 +3161,6 @@ export interface SiteSettings {
   siteDescription: string;
   registrationOpen: boolean;
   maintenanceMode: boolean;
-  monetagZone: string;
-  monetagCooldownSeconds: number;
-  monetagDelayMs: number;
-  monetagEnabledInStandalone: boolean;
 }
 
 export interface AuditLogItem {
