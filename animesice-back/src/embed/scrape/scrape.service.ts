@@ -271,8 +271,9 @@ export class ScrapeService implements OnModuleInit {
     if (redisUrl && this.scrapeQueue && !this.scrapeQueue.isStarted()) {
       this.scrapeQueue.start(redisUrl, async (job) => {
         const src = await this.resolveSource(job.data.url, job.data.sourceId);
-        const key = this.cacheKey(src.id, job.data.url);
-        return this.fetchAndCache(job.data.url, src, key);
+        const audioType = job.data.audio as AudioType | undefined;
+        const key = this.cacheKey(src.id, job.data.url, audioType);
+        return this.fetchAndCache(job.data.url, src, key, audioType);
       });
     }
   }
@@ -313,36 +314,6 @@ export class ScrapeService implements OnModuleInit {
     const now = Date.now();
     const entry = this.cache.get(cacheKey);
 
-    if (this.scrapeQueue?.isStarted()) {
-      let domain: string;
-      try {
-        domain = new URL(episodeUrl).hostname.toLowerCase();
-      } catch {
-        domain = source.id;
-      }
-      const layer = resolveInitialLayer(domain, {
-        bloodAllowlist: parseHostAllowlist(process.env.BLOOD_ALLOWED_HOSTS),
-        chromiumPinnedHosts: new Set([
-          ...parseHostAllowlist(process.env.CHROMIUM_PINNED_HOSTS),
-          ...(HEADFUL_ONLY_TOKEN_RE.test(episodeUrl) ? [domain] : []),
-        ]),
-      });
-      try {
-        const workerResult =
-          await this.scrapeQueue.enqueueAndWait<ScrapeEpisodeResult>({
-            url: episodeUrl,
-            domain,
-            layer,
-            sourceId: source.id,
-          });
-        return this.wrapResult(workerResult, episodeUrl, wrap);
-      } catch (err) {
-        dbg(
-          `[SCRAPE-QUEUE] enqueueAndWait failed, falling back to local path: ${err instanceof Error ? err.message : String(err)}`,
-        );
-      }
-    }
-
     // Hit fresco: serve direto (sem consumir slot de chromium, sem health).
     if (!forceRefresh && entry && now < entry.expiresAt) {
       dbg(
@@ -366,6 +337,32 @@ export class ScrapeService implements OnModuleInit {
           ),
       );
       return this.wrapResult(entry.result, episodeUrl, wrap);
+    }
+
+    // Miss (ou stale além da janela): extração via BullMQ quando ativo.
+    if (this.scrapeQueue?.isStarted()) {
+      let domain: string;
+      try {
+        domain = new URL(episodeUrl).hostname.toLowerCase();
+      } catch {
+        domain = source.id;
+      }
+      const layer = resolveInitialLayer(domain, {
+        bloodAllowlist: parseHostAllowlist(process.env.BLOOD_ALLOWED_HOSTS),
+        chromiumPinnedHosts: new Set([
+          ...parseHostAllowlist(process.env.CHROMIUM_PINNED_HOSTS),
+          ...(HEADFUL_ONLY_TOKEN_RE.test(episodeUrl) ? [domain] : []),
+        ]),
+      });
+      const workerResult =
+        await this.scrapeQueue.enqueueAndWait<ScrapeEpisodeResult>({
+          url: episodeUrl,
+          domain,
+          layer,
+          sourceId: source.id,
+          audio,
+        });
+      return this.wrapResult(workerResult, episodeUrl, wrap);
     }
 
     // Miss (ou stale além da janela): extração real com single-flight por chave.
