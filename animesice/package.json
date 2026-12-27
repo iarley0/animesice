@@ -22,6 +22,8 @@
     "predev": "bun run check:gacha-foils && bun run check:roll-anim-config && bun run check:roll-anim-source && bun run check:event-theme && bun run check:ampulheta",
     "start": "../target/release/animesice",
     "test:e2e": "playwright test",
+    "test:e2e:fast": "playwright test --project=fast",
+    "test:e2e:full": "playwright test --project=full",
     "test:donations": "node scripts/test-donations-logic.mjs",
     "test:vip": "node scripts/test-vip-logic.mjs",
     "lint": "eslint .",

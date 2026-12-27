@@ -23,6 +23,15 @@ export default defineConfig({
   },
   projects: [
     {
+      name: "fast",
+      grepInvert: /@full|@media|@visual/,
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "full",
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
     },

@@ -2748,3 +2748,20 @@ model AffiliateOffer {
   @@index([priority(sort: Desc), createdAt(sort: Desc)])
   @@index([provider])
 }
+
+model ScrapeUrlCache {
+  id            String   @id @default(cuid())
+  url           String   @unique
+  domain        String
+  etag          String?
+  lastModified  String?
+  contentHash   String?
+  entityStatus  String   @default("airing")
+  lastCheckedAt DateTime @default(now())
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([domain, expiresAt])
+  @@index([entityStatus])
+}

@@ -1,0 +1,47 @@
+# Isolated Redis + Blood Browser stack for hybrid scraping and layered E2E.
+# Hardened: non-root, read_only, tmpfs, cap_drop ALL, no-new-privileges, 256m limit,
+# no host ports published, no secrets or persistent volumes.
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /data:size=64m,noexec,nosuid
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "192mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - scrape-internal
+
+  blood-browser:
+    build:
+      context: .
+      dockerfile: docker/blood-browser.Dockerfile
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=128m,noexec,nosuid,nodev
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    networks:
+      - scrape-internal
+      - scrape-egress
+
+networks:
+  scrape-internal:
+    internal: true
+  scrape-egress:
+    driver: bridge
