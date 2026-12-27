@@ -16,7 +16,7 @@ import { SpotlightCard } from "@/components/core/SpotlightCard";
 import { RelatedSimilarSections } from "@/components/common/RelatedSimilarSections";
 import { PageTitle } from "@/components/ui/PageTitle";
 import { ShareButtons } from "@/components/common/ShareButtons";
-import { PrefetchEpisodeLink } from "@/components/common/PrefetchEpisodeLink";
+import { AnimeWatchCta } from "@/components/common/AnimeWatchCta";
 import Image from "@/runtime/image";
 import { SITE_URL } from "@/lib/site";
 
@@ -31,10 +31,25 @@ export default function AnimeDetailPage({
   const anime = data.anime;
 
   const episodes = (anime.episodes ?? []).slice().sort((a, b) => a.number - b.number);
+  const episodeNumbers = episodes.map((ep) => ep.number);
   const localizedAliases = formatAnimeAliases(anime);
   const alternateNames = buildAlternateNames(anime);
   const ongoing = isOnAir(anime.status);
   const dub = anime.audio === "DUBLADO";
+  const audioCounterpart =
+    anime.audioCounterpart && anime.audioCounterpart.audio !== anime.audio
+      ? anime.audioCounterpart
+      : null;
+  const secondaryEditorial = {
+    whereToWatch: anime.editorialWhereToWatch,
+    seasonsInfo: anime.editorialSeasonsInfo,
+    dubbingInfo: anime.editorialDubbingInfo,
+  };
+  const hasSecondaryEditorial = Boolean(
+    secondaryEditorial.whereToWatch ||
+      secondaryEditorial.seasonsInfo ||
+      secondaryEditorial.dubbingInfo,
+  );
   // upgradeImageUrl: sobe a resolução quando a fonte oferece (MAL l / AniList
   // extraLarge); cover vira fallback do banner p/ nunca ficar sem arte.
   const banner =
@@ -121,6 +136,26 @@ export default function AnimeDetailPage({
             <span className="font-mono text-caption uppercase tracking-wider text-mist">
               {dub ? "Dublado" : "Legendado"}
             </span>
+            {audioCounterpart && (
+              <div
+                className="inline-flex items-center border border-hairline bg-panel/60 p-0.5 font-mono text-[11px] uppercase tracking-wider"
+                role="group"
+                aria-label="Selecionar áudio"
+              >
+                <span
+                  aria-current="page"
+                  className="bg-ice px-2 py-0.5 font-medium text-ink"
+                >
+                  {dub ? "Dublado" : "Legendado"}
+                </span>
+                <Link
+                  href={`/animes/${audioCounterpart.slug}`}
+                  className="px-2 py-0.5 text-mist transition-colors hover:text-ice"
+                >
+                  {audioCounterpart.audio === "DUBLADO" ? "Dublado" : "Legendado"}
+                </Link>
+              </div>
+            )}
             {anime.format && (
               <span className="font-mono text-caption uppercase tracking-wider text-mist">
                 · {anime.format}
@@ -282,18 +317,7 @@ export default function AnimeDetailPage({
 
           <div className="mt-5 grid grid-cols-2 gap-2 sm:gap-3 lg:flex lg:flex-wrap lg:items-stretch">
             {episodes.length > 0 && (
-              <PrefetchEpisodeLink
-                href={`/animes/${slug}/${episodes[0].number}`}
-                animeSlug={slug}
-                episodeNumber={episodes[0].number}
-                prefetch
-                className="btn-ice col-span-2"
-              >
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
-                  <path d="M3 2l9 5-9 5z" />
-                </svg>
-                Assistir ep. 1
-              </PrefetchEpisodeLink>
+              <AnimeWatchCta slug={slug} episodeNumbers={episodeNumbers} />
             )}
             <FavoriteButton slug={slug} />
             <AnimeListButton slug={slug} />
@@ -319,101 +343,6 @@ export default function AnimeDetailPage({
               {anime.editorialSynopsis || anime.synopsis || "Sem sinopse disponível."}
             </p>
           </section>
-
-          <section className="mt-5 border border-hairline bg-panel/50 p-4">
-            <h2 className="mb-2 font-sans text-caption font-semibold uppercase tracking-wider text-mist">
-              Onde assistir
-            </h2>
-            <p className="text-body-sm text-snow">
-              {anime.editorialWhereToWatch || "Assista no AnimesIce"}
-            </p>
-            {episodes.length > 0 && (
-                <PrefetchEpisodeLink
-                  href={`/animes/${slug}/${episodes[0].number}`}
-                  animeSlug={slug}
-                  episodeNumber={episodes[0].number}
-                  prefetch
-                  className="btn-primary mt-3 inline-flex"
-                >
-                <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
-                  <path d="M3 2l9 5-9 5z" />
-                </svg>
-                Assistir agora
-              </PrefetchEpisodeLink>
-            )}
-          </section>
-
-          {(anime.editorialSeasonsInfo || anime.year || anime.season || anime.format) && (
-            <section className="mt-5 border border-hairline bg-panel/50 p-4">
-              <h2 className="mb-2 font-sans text-caption font-semibold uppercase tracking-wider text-mist">
-                Temporadas
-              </h2>
-              <p className="text-body-sm text-snow">
-                {anime.editorialSeasonsInfo ||
-                  [anime.year, anime.season && (anime.season === "WINTER" ? "Inverno" : anime.season === "SPRING" ? "Primavera" : anime.season === "SUMMER" ? "Verão" : "Outono"), anime.format]
-                    .filter(Boolean)
-                    .join(" · ") ||
-                  "Informação não disponível."}
-              </p>
-            </section>
-          )}
-
-          {(anime.editorialDubbingInfo || anime.audio) && (
-            <section className="mt-5 border border-hairline bg-panel/50 p-4">
-              <h2 className="mb-2 font-sans text-caption font-semibold uppercase tracking-wider text-mist">
-                Dublagem
-              </h2>
-              <p className="text-body-sm text-snow">
-                {anime.editorialDubbingInfo ||
-                  (dub ? "Disponível dublado em português" : "Disponível legendado")}
-              </p>
-            </section>
-          )}
-
-          {episodes.length > 0 && (
-            <section className="mt-6 border border-hairline bg-panel/50 p-4">
-              <h2 className="mb-3 font-sans text-caption font-semibold uppercase tracking-wider text-mist">
-                Informações rápidas
-              </h2>
-              <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <dt className="font-mono text-caption text-mist">Total de episódios</dt>
-                  <dd className="font-mono text-body-sm font-medium text-snow">{episodes.length} episódios</dd>
-                </div>
-                {anime.year && (
-                  <div>
-                    <dt className="font-mono text-caption text-mist">Ano de lançamento</dt>
-                    <dd className="font-mono text-body-sm font-medium text-snow">{anime.year}</dd>
-                  </div>
-                )}
-                {anime.audio && (
-                  <div>
-                    <dt className="font-mono text-caption text-mist">Áudio</dt>
-                    <dd className="font-mono text-body-sm font-medium text-snow">{dub ? "Dublado em português" : "Legendado"}</dd>
-                  </div>
-                )}
-                {anime.status && (
-                  <div>
-                    <dt className="font-mono text-caption text-mist">Status</dt>
-                    <dd className="font-mono text-body-sm font-medium text-snow">{ongoing ? "No ar (em lançamento)" : "Finalizado"}</dd>
-                  </div>
-                )}
-                {anime.studios && anime.studios.length > 0 && (
-                  <div>
-                    <dt className="font-mono text-caption text-mist">Estúdio</dt>
-                    <dd className="font-mono text-body-sm font-medium text-snow">{anime.studios.join(", ")}</dd>
-                  </div>
-                )}
-                {anime.ageRating && (
-                  <div>
-                    <dt className="font-mono text-caption text-mist">Classificação indicativa</dt>
-                    <dd className="font-mono text-body-sm font-medium text-snow">{anime.ageRating}</dd>
-                  </div>
-                )}
-              </dl>
-            </section>
-          )}
-
           <AffiliateSlot
             placement="CATALOG"
             animeId={anime.id}
@@ -483,6 +412,40 @@ export default function AnimeDetailPage({
           </SpotlightCard>
         )}
       </section>
+
+      {hasSecondaryEditorial && (
+        <details className="mt-8 border border-hairline bg-panel/40 p-4">
+          <summary className="cursor-pointer font-sans text-caption font-semibold uppercase tracking-wider text-mist transition-colors hover:text-ice">
+            Informações e detalhes
+          </summary>
+          <div className="mt-4 space-y-4 text-body-sm text-snow">
+            {secondaryEditorial.whereToWatch && (
+              <section>
+                <h2 className="mb-1 font-sans text-caption font-semibold uppercase tracking-wider text-mist">
+                  Onde assistir
+                </h2>
+                <p className="text-mist">{secondaryEditorial.whereToWatch}</p>
+              </section>
+            )}
+            {secondaryEditorial.seasonsInfo && (
+              <section>
+                <h2 className="mb-1 font-sans text-caption font-semibold uppercase tracking-wider text-mist">
+                  Temporadas
+                </h2>
+                <p className="text-mist">{secondaryEditorial.seasonsInfo}</p>
+              </section>
+            )}
+            {secondaryEditorial.dubbingInfo && (
+              <section>
+                <h2 className="mb-1 font-sans text-caption font-semibold uppercase tracking-wider text-mist">
+                  Dublagem
+                </h2>
+                <p className="text-mist">{secondaryEditorial.dubbingInfo}</p>
+              </section>
+            )}
+          </div>
+        </details>
+      )}
 
       <RelatedSimilarSections related={data.related} similar={data.similar} />
 

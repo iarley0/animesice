@@ -56,6 +56,12 @@ export interface Episode {
   updatedAt: string;
 }
 
+export interface AudioCounterpart {
+  slug: string;
+  title: string;
+  audio: "LEGENDADO" | "DUBLADO";
+}
+
 export interface Anime {
   id: string;
   slug: string;
@@ -86,6 +92,7 @@ export interface Anime {
   editorialWhereToWatch?: string | null;
   editorialDubbingInfo?: string | null;
   editorialSeasonsInfo?: string | null;
+  audioCounterpart?: AudioCounterpart | null;
   genres?: Genre[];
   episodes?: Episode[];
   animeSchedules?: AnimeSchedule[];
