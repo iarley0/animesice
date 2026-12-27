@@ -579,7 +579,7 @@ export function WatchClient({
         EP {episode.number}
       </p>
 
-      <div className="relative z-[70] mt-4 flex flex-wrap items-center justify-between gap-3">
+      <div className={`relative mt-4 flex flex-wrap items-center justify-between gap-3 ${lightsOff ? "z-[70]" : ""}`}>
         {availableSources.length > 0 ? (
           <div className="flex flex-wrap items-center gap-3">
             <label

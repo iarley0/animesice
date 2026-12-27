@@ -525,9 +525,9 @@ function NativeVideoPlayer({
   }, [safeSrc, animeSlug, episodeNumber]);
 
   useEffect(() => {
+    if (fatalError) return;
     const video = videoRef.current;
     if (!video) return;
-    setFatalError(false);
 
     let recoveryRequested = false;
     const requestRecovery = () => {
@@ -634,7 +634,7 @@ function NativeVideoPlayer({
       video.removeAttribute("src");
       video.load();
     };
-  }, [safeSrc, isM3u8, getStartAt, retryAttempt]);
+  }, [safeSrc, isM3u8, getStartAt, retryAttempt, fatalError]);
 
   useEffect(() => {
     const video = videoRef.current;
