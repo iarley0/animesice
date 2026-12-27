@@ -1,3 +1,5 @@
+## [1.48.1](https://github.com/iarley0/animesice/compare/front-v1.48.0...front-v1.48.1) (2026-12-27)
+
 # [1.48.0](https://github.com/iarley0/animesice/compare/front-v1.47.0...front-v1.48.0) (2026-12-27)
 
 ### Bug Fixes
