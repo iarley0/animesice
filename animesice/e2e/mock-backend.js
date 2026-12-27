@@ -218,6 +218,49 @@ const server = http.createServer((req, res) => {
       genres: [], episodes: [{ id: 'ep-1', number: 1 }], rating: 8,
     });
   }
+  if (req.method === 'GET' && p === '/api/anime/sprint-1-3-e2e') {
+    return json(res, {
+      id: 'anime-s13',
+      slug: 'sprint-1-3-e2e',
+      title: 'Sprint 1.3 Teste',
+      status: 'FINALIZADO',
+      audio: 'LEGENDADO',
+      format: 'TV',
+      rating: 8.5,
+      genres: [{ id: 'g1', name: 'Ação', slug: 'acao' }],
+      synopsis: 'Sinopse de teste para Sprint 1.3.',
+      editorialWhereToWatch: 'Disponível no AnimesIce.',
+      editorialSeasonsInfo: 'Temporada única com 8 episódios.',
+      editorialDubbingInfo: 'Versão dublada disponível.',
+      audioCounterpart: {
+        slug: 'sprint-1-3-e2e-dublado',
+        title: 'Sprint 1.3 Teste Dublado',
+        audio: 'DUBLADO',
+      },
+      episodes: Array.from({ length: 8 }, (_, idx) => ({
+        id: `s13-ep-${idx + 1}`,
+        number: idx + 1,
+        videoUrl: `https://example.com/ep-${idx + 1}.m3u8`,
+      })),
+    });
+  }
+  if (req.method === 'GET' && p === '/api/anime/sprint-1-3-ambiguous') {
+    return json(res, {
+      id: 'anime-s13-amb',
+      slug: 'sprint-1-3-ambiguous',
+      title: 'Sprint 1.3 Ambíguo',
+      status: 'FINALIZADO',
+      audio: 'LEGENDADO',
+      format: 'TV',
+      rating: 7.5,
+      genres: [],
+      audioCounterpart: null,
+      episodes: [{ id: 's13-amb-ep-1', number: 1 }],
+    });
+  }
+  if (req.method === 'GET' && (p === '/api/watch-history/continue' || p === '/watch-history/continue')) {
+    return json(res, []);
+  }
   // Catálogo paginado fake — usado pelo spec de paginação do /buscar.
   // Sem filtros retorna [] (comportamento anterior, outros specs dependem).
   const HAS_FILTER = ['search', 'genres', 'status', 'audio', 'format', 'year', 'season', 'sort'].some(
