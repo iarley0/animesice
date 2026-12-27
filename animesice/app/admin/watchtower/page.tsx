@@ -465,9 +465,11 @@ export default function AdminWatchtowerPage() {
               </button>
             </div>
           </section>
+        </>
+      )}
 
-          {/* Reportes de Episódio */}
-          <section className="mt-6" data-testid="watchtower-episode-reports">
+      {/* Reportes de Episódio (sempre visível para SUPERADMIN mesmo se status falhar) */}
+      <section className="mt-6" data-testid="watchtower-episode-reports">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="shelf-label">Reportes de Episódio</h2>
               <button
@@ -638,8 +640,6 @@ export default function AdminWatchtowerPage() {
               </div>
             )}
           </section>
-        </>
-      )}
     </>
   );
 }
