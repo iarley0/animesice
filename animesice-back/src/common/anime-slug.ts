@@ -81,6 +81,68 @@ export function preferSeasonRecord<
   return false;
 }
 
+export interface AudioPairRecord {
+  id?: string;
+  slug: string;
+  title: string;
+  audio: 'LEGENDADO' | 'DUBLADO';
+  anilistId?: number | null;
+}
+
+export interface AudioCounterpart {
+  slug: string;
+  title: string;
+  audio: 'LEGENDADO' | 'DUBLADO';
+}
+
+export function normalizeTitleForAudioPair(
+  title: string | null | undefined,
+): string {
+  const stripped = (title ?? '').replace(
+    /(^|[^\p{L}\p{N}])(dublado|legendado)([^\p{L}\p{N}]|$)/giu,
+    '$1$3',
+  );
+  return normalizeAnimeTitle(stripped);
+}
+
+export function audioCounterpartSlugCandidates(
+  slug: string,
+  audio: 'LEGENDADO' | 'DUBLADO',
+): string[] {
+  const normalized = normalizeSeasonSlug(slug);
+  if (audio === 'LEGENDADO') {
+    const base = normalized.replace(/-legendado$/, '');
+    return seasonSlugCandidates(`${base}-dublado`);
+  }
+  const base = normalized.replace(/-dublado$/, '');
+  if (base === normalized) return [];
+  return seasonSlugCandidates(base);
+}
+
+export function resolveAudioCounterpart(
+  anime: AudioPairRecord,
+  candidates: AudioPairRecord[],
+): AudioCounterpart | null {
+  const baseTitle = normalizeTitleForAudioPair(anime.title);
+  if (!baseTitle) return null;
+
+  const matches = candidates.filter((candidate) => {
+    if (anime.id && candidate.id === anime.id) return false;
+    if (candidate.slug === anime.slug) return false;
+    if (candidate.audio === anime.audio) return false;
+    if (hasConflictingExternalId(anime, candidate)) return false;
+    return normalizeTitleForAudioPair(candidate.title) === baseTitle;
+  });
+
+  if (matches.length !== 1) return null;
+  const match = matches[0]!;
+  return {
+    slug: match.slug,
+    title: match.title,
+    audio: match.audio,
+  };
+}
+
 export function selectSeasonRecord<
   T extends {
     slug: string;

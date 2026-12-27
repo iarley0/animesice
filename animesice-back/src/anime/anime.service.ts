@@ -17,7 +17,12 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
 import { CatalogSearchEngine } from '@animesice/catalog-search-napi';
-import { seasonSlugCandidates, selectSeasonRecord } from '@/common/anime-slug';
+import {
+  audioCounterpartSlugCandidates,
+  resolveAudioCounterpart,
+  seasonSlugCandidates,
+  selectSeasonRecord,
+} from '@/common/anime-slug';
 import { toApiAliasLocale } from '@/common/anime-title';
 import {
   ADULT_AGE_RATING,
@@ -670,8 +675,38 @@ export class AnimeService {
       throw new NotFoundException('Anime não encontrado.');
     }
 
+    const counterpartCandidates = audioCounterpartSlugCandidates(
+      anime.slug,
+      anime.audio,
+    );
+    const audioCounterpart =
+      counterpartCandidates.length > 0
+        ? resolveAudioCounterpart(
+            anime,
+            await this.prisma.anime.findMany({
+              where: {
+                slug: { in: counterpartCandidates },
+                published: true,
+                audio:
+                  anime.audio === AudioType.DUBLADO
+                    ? AudioType.LEGENDADO
+                    : AudioType.DUBLADO,
+                id: { not: anime.id },
+              },
+              select: {
+                id: true,
+                slug: true,
+                title: true,
+                audio: true,
+                anilistId: true,
+              },
+            }),
+          )
+        : null;
+
     return {
       ...anime,
+      audioCounterpart,
       aliases: (anime.aliases ?? []).map((alias) => ({
         ...alias,
         locale: toApiAliasLocale(alias.locale),

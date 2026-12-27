@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import { AnimeAliasLocale } from '@prisma/client';
+import { AnimeAliasLocale, AudioType } from '@prisma/client';
 import { CatalogSearchEngine } from '@animesice/catalog-search-napi';
 import { AnimeService } from '@/anime/anime.service';
 import { DEFAULT_PAGE_SIZE } from '@/common/constants';
@@ -148,9 +148,12 @@ describe('AnimeService (busca/filtros/paginação)', () => {
 
   it('findBySlug inclui genres/episodes (asc)/schedules e filtra published', async () => {
     const { svc, prisma } = build();
-    prisma.anime.findMany.mockResolvedValue([
+    prisma.anime.findMany.mockResolvedValueOnce([
       {
         id: 'a1',
+        slug: 'x',
+        title: 'Anime X',
+        audio: AudioType.LEGENDADO,
         genres: [],
         episodes: [],
         animeSchedules: [],
