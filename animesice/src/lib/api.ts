@@ -1518,9 +1518,18 @@ export const api = {
 
   // --- Moderation ---
   createReport: (body: {
-    targetType: "COMMENT" | "ROOM_MESSAGE" | "USER" | "ANIME";
+    targetType: "COMMENT" | "ROOM_MESSAGE" | "USER" | "ANIME" | "EPISODE";
     targetId: string;
-    reason: "SPAM" | "HARASSMENT" | "NSFW" | "SPOILER" | "ILLEGAL" | "OTHER";
+    reason:
+      | "SPAM"
+      | "HARASSMENT"
+      | "NSFW"
+      | "SPOILER"
+      | "ILLEGAL"
+      | "VIDEO_NOT_LOADING"
+      | "WRONG_AUDIO_SUBTITLE"
+      | "WRONG_EPISODE"
+      | "OTHER";
     notes?: string;
   }) => request(`/report`, { method: "POST", body: JSON.stringify(body) }),
 

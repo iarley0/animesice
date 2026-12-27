@@ -13,6 +13,15 @@ import { CommentSection } from "@/features/social/comments";
 import { CreateRoomButton } from "@/components/common/CreateRoomButton";
 import { AdSlot } from "@/components/ads/AdSlot";
 import { FOCUSABLE } from "@/components/common/Modal";
+import { useToast } from "@/components/common/ToastProvider";
+
+const ISSUE_REPORT_REASONS = [
+  { value: "VIDEO_NOT_LOADING", label: "Vídeo não carrega" },
+  { value: "WRONG_AUDIO_SUBTITLE", label: "Áudio/Legenda errada" },
+  { value: "WRONG_EPISODE", label: "Episódio incorreto" },
+] as const;
+
+const MAX_SOURCE_CHIPS = 5;
 
 const VideoPlayer = dynamic(
   () => import("@/components/common/VideoPlayer").then((m) => m.VideoPlayer),
@@ -68,6 +77,7 @@ export function WatchClient({
   initialSource: initialSourceProp,
 }: WatchClientProps) {
   const { user } = useAuth();
+  const { toast } = useToast();
   const episode = initialEpisode;
   const [episodes, setEpisodes] = useState<Episode[]>([]);
   const [episodesStatus, setEpisodesStatus] = useState<
@@ -103,6 +113,10 @@ export function WatchClient({
   // Episódios já aquecidos nesta visita — evita repetir a requisição.
   const warmedEpisodes = useRef(new Set<number>());
   const [playbackStarted, setPlaybackStarted] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [reportSubmitted, setReportSubmitted] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
   const mobileDialogRef = useRef<HTMLDivElement | null>(null);
   const drawerToggleRef = useRef<HTMLButtonElement | null>(null);
   const prevDrawerOpenRef = useRef(false);
@@ -410,6 +424,7 @@ export function WatchClient({
       recoveryAttempts.current += 1;
       resumeAt.current = currentTime;
       setSelectedSourceId(fallback.id);
+      toast(`Trocando para ${fallback.label}…`, "success");
       void loadSourceAsync(false, fallback.id);
     },
     [
@@ -418,7 +433,64 @@ export function WatchClient({
       loadingSource,
       selectedSourceId,
       source,
+      toast,
     ],
+  );
+
+  const nextAvailableSource = (() => {
+    if (availableSources.length < 2) return null;
+    const activeId = selectedSourceId ?? source?.selectedSourceId ?? null;
+    const currentIndex = activeId
+      ? availableSources.findIndex((s) => s.id === activeId)
+      : -1;
+    const nextIndex = (currentIndex + 1) % availableSources.length;
+    return availableSources[nextIndex] ?? null;
+  })();
+
+  const handleSelectSource = useCallback(
+    (nextSourceId: string | null) => {
+      recoveryAttempts.current = 0;
+      setSelectedSourceId(nextSourceId);
+      void loadSourceAsync(false, nextSourceId);
+    },
+    [loadSourceAsync],
+  );
+
+  const handleSwitchToNextSource = useCallback(() => {
+    if (!nextAvailableSource) return;
+    recoveryAttempts.current = 0;
+    setSelectedSourceId(nextAvailableSource.id);
+    toast(`Trocando para ${nextAvailableSource.label}…`, "success");
+    void loadSourceAsync(false, nextAvailableSource.id);
+  }, [loadSourceAsync, nextAvailableSource, toast]);
+
+  const handleReportIssue = useCallback(
+    async (reason: (typeof ISSUE_REPORT_REASONS)[number]["value"]) => {
+      if (!user) {
+        setReportError("Faça login para reportar um problema.");
+        return;
+      }
+      setReportSubmitting(true);
+      setReportError(null);
+      try {
+        await api.createReport({
+          targetType: "EPISODE",
+          targetId: episode.id,
+          reason,
+        });
+        setReportSubmitted(true);
+        toast("Problema reportado. Obrigado pelo aviso!", "success");
+      } catch (e) {
+        setReportError(
+          e instanceof ApiError
+            ? e.message
+            : "Não foi possível enviar o reporte. Tente novamente.",
+        );
+      } finally {
+        setReportSubmitting(false);
+      }
+    },
+    [episode.id, toast, user],
   );
 
   useEffect(() => {
@@ -430,6 +502,9 @@ export function WatchClient({
     recoveryAttempts.current = 0;
     resumeAt.current = 0;
     setPlaybackStarted(false);
+    setReportOpen(false);
+    setReportSubmitted(false);
+    setReportError(null);
     void loadSourceAsync();
     return () => {
       asyncAbortRef.current?.abort();
@@ -580,7 +655,48 @@ export function WatchClient({
       </p>
 
       <div className={`relative mt-4 flex flex-wrap items-center justify-between gap-3 ${lightsOff ? "z-[70]" : ""}`}>
-        {availableSources.length > 0 ? (
+        {availableSources.length > 0 && availableSources.length <= MAX_SOURCE_CHIPS ? (
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Selecionar servidor"
+            data-testid="source-chips"
+          >
+            <span className="font-mono text-caption uppercase tracking-wider text-mist">
+              Servidor
+            </span>
+            <button
+              type="button"
+              onClick={() => handleSelectSource(null)}
+              aria-pressed={selectedSourceId === null}
+              className={`min-h-9 cursor-pointer rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+                selectedSourceId === null
+                  ? "border-ice/60 bg-ice/15 text-ice"
+                  : "border-hairline bg-panel text-mist hover:border-ice/30 hover:text-snow"
+              }`}
+            >
+              Automático
+            </button>
+            {availableSources.map((server) => {
+              const active = selectedSourceId === server.id;
+              return (
+                <button
+                  key={server.id}
+                  type="button"
+                  onClick={() => handleSelectSource(server.id)}
+                  aria-pressed={active}
+                  className={`min-h-9 cursor-pointer rounded-md border px-3 font-mono text-caption transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+                    active
+                      ? "border-ice/60 bg-ice/15 text-ice"
+                      : "border-hairline bg-panel text-mist hover:border-ice/30 hover:text-snow"
+                  }`}
+                >
+                  {server.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : availableSources.length > MAX_SOURCE_CHIPS ? (
           <div className="flex flex-wrap items-center gap-3">
             <label
               htmlFor="episode-stream-source"
@@ -591,12 +707,7 @@ export function WatchClient({
             <select
               id="episode-stream-source"
               value={selectedSourceId ?? ""}
-              onChange={(event) => {
-                const nextSourceId = event.target.value || null;
-                recoveryAttempts.current = 0;
-                setSelectedSourceId(nextSourceId);
-                void loadSourceAsync(false, nextSourceId);
-              }}
+              onChange={(event) => handleSelectSource(event.target.value || null)}
               className="min-h-11 rounded-md border border-hairline bg-panel px-3 font-sans text-body-sm text-snow outline-none transition-colors focus-visible:border-ice focus-visible:ring-2 focus-visible:ring-ice/40"
             >
               <option value="">Automático</option>
@@ -707,6 +818,76 @@ export function WatchClient({
             toggleRef={drawerToggleRef}
             onToggleDrawer={() => setDrawerOpen((open) => !open)}
           />
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-panel px-3 py-2">
+            <button
+              type="button"
+              onClick={() => {
+                setReportOpen((open) => !open);
+                setReportError(null);
+              }}
+              aria-expanded={reportOpen}
+              className="cursor-pointer font-mono text-caption text-mist transition-colors hover:text-snow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+            >
+              Reportar problema
+            </button>
+
+            {reportSubmitted && nextAvailableSource && (
+              <button
+                type="button"
+                onClick={handleSwitchToNextSource}
+                className="inline-flex min-h-9 cursor-pointer items-center rounded-md border border-ice/50 bg-ice/10 px-3 font-mono text-caption text-ice transition-colors hover:bg-ice/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+              >
+                Testar próxima fonte
+              </button>
+            )}
+          </div>
+
+          {reportOpen && (
+            <div
+              className="mt-2 rounded-md border border-hairline bg-panel p-3"
+              data-testid="episode-report-panel"
+            >
+              {reportSubmitted ? (
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-body-sm text-ice">
+                    Reporte enviado para moderação.
+                  </p>
+                  {nextAvailableSource && (
+                    <button
+                      type="button"
+                      onClick={handleSwitchToNextSource}
+                      className="inline-flex min-h-9 cursor-pointer items-center rounded-md border border-ice/50 bg-ice/10 px-3 font-mono text-caption text-ice transition-colors hover:bg-ice/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                    >
+                      Testar próxima fonte
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="font-mono text-caption uppercase tracking-wider text-mist">
+                    Qual o problema com este episódio?
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {ISSUE_REPORT_REASONS.map((item) => (
+                      <button
+                        key={item.value}
+                        type="button"
+                        disabled={reportSubmitting}
+                        onClick={() => void handleReportIssue(item.value)}
+                        className="inline-flex min-h-9 cursor-pointer items-center rounded-md border border-hairline bg-ink/40 px-3 font-sans text-body-sm text-snow transition-colors hover:border-signal/50 hover:text-signal disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                  {reportError && (
+                    <p className="text-caption text-signal">{reportError}</p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Desktop collapsible side panel */}

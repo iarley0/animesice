@@ -47,6 +47,19 @@ describe('ModerationController', () => {
     expect(moderationService.createReport).toHaveBeenCalledWith('admin-1', dto);
   });
 
+  it('deve configurar rate limit específico no endpoint POST /report', () => {
+    const limit = Reflect.getMetadata(
+      'THROTTLER:LIMITdefault',
+      ModerationController.prototype.createReport,
+    );
+    const ttl = Reflect.getMetadata(
+      'THROTTLER:TTLdefault',
+      ModerationController.prototype.createReport,
+    );
+    expect(limit).toBe(5);
+    expect(ttl).toBe(60_000);
+  });
+
   it('deve listar denúncias (admin)', async () => {
     await controller.listReports('2', '10', 'PENDING');
     expect(moderationService.listReports).toHaveBeenCalledWith(

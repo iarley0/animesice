@@ -41,6 +41,9 @@ function makePrisma() {
   const anime = {
     findUnique: jest.fn(async () => null) as jest.Mock,
   };
+  const episode = {
+    findUnique: jest.fn(async () => null) as jest.Mock,
+  };
   const postComment = {
     findUnique: jest.fn(async () => null) as jest.Mock,
     updateMany: jest.fn(async () => ({ count: 0 })) as jest.Mock,
@@ -53,6 +56,7 @@ function makePrisma() {
     post,
     roomMessage,
     anime,
+    episode,
     postComment,
     $transaction: jest.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
   };
@@ -76,6 +80,7 @@ describe('ModerationService', () => {
       'ROOM_MESSAGE',
       'USER',
       'ANIME',
+      'EPISODE',
       'POST',
       'POST_COMMENT',
     ] as const)('deve criar denúncia para alvo %s', async (targetType) => {
@@ -84,6 +89,7 @@ describe('ModerationService', () => {
       prisma.roomMessage.findUnique.mockResolvedValue({ id: 't1' });
       prisma.user.findUnique.mockResolvedValue({ id: 't1' });
       prisma.anime.findUnique.mockResolvedValue({ id: 't1' });
+      prisma.episode.findUnique.mockResolvedValue({ id: 't1' });
       prisma.post.findUnique.mockResolvedValue({ id: 't1' });
       prisma.postComment.findUnique.mockResolvedValue({ id: 't1' });
       prisma.report.create.mockResolvedValue({ id: 'r1' });
@@ -100,6 +106,36 @@ describe('ModerationService', () => {
             reporterId: 'user-1',
             targetType,
             targetId: 't1',
+          }),
+        }),
+      );
+    });
+
+    it.each([
+      'VIDEO_NOT_LOADING',
+      'WRONG_AUDIO_SUBTITLE',
+      'WRONG_EPISODE',
+    ] as const)('deve criar denúncia de episódio com motivo %s', async (reason) => {
+      const { svc, prisma } = build();
+      prisma.episode.findUnique.mockResolvedValue({ id: 'ep-1' });
+      prisma.report.create.mockResolvedValue({ id: 'r-ep-1', reason });
+      const result = await svc.createReport('user-1', {
+        targetType: 'EPISODE',
+        targetId: 'ep-1',
+        reason,
+      } as any);
+      expect(result).toEqual({ id: 'r-ep-1', reason });
+      expect(prisma.episode.findUnique).toHaveBeenCalledWith({
+        where: { id: 'ep-1' },
+        select: { id: true },
+      });
+      expect(prisma.report.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            reporterId: 'user-1',
+            targetType: 'EPISODE',
+            targetId: 'ep-1',
+            reason,
           }),
         }),
       );

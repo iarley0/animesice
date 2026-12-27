@@ -19,6 +19,9 @@ const REASON_LABELS: Record<string, string> = {
   NSFW: "NSFW",
   SPOILER: "Spoiler",
   ILLEGAL: "Ilegal",
+  VIDEO_NOT_LOADING: "Vídeo não carrega",
+  WRONG_AUDIO_SUBTITLE: "Áudio/Legenda errada",
+  WRONG_EPISODE: "Episódio incorreto",
   OTHER: "Outro",
 };
 
@@ -28,6 +31,7 @@ const TARGET_LABELS: Record<string, string> = {
   ROOM_MESSAGE: "Sala",
   USER: "Usuário",
   ANIME: "Anime",
+  EPISODE: "Episódio",
   POST: "Post",
   POST_COMMENT: "Comentário de Post",
 };
