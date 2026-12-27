@@ -483,8 +483,15 @@ function NativeVideoPlayer({
   }, [autoSkipToast]);
 
   useEffect(() => {
+    setNextEpisodeCountdown(null);
+    setAutoSkipToast(false);
+    setWatchToast(0);
+  }, [animeSlug, episodeNumber]);
+
+  useEffect(() => {
     if (nextEpisodeCountdown === null || !animeSlug || nextEpisode == null) return;
     if (nextEpisodeCountdown === 0) {
+      setNextEpisodeCountdown(null);
       router.push(`/animes/${animeSlug}/${nextEpisode}`);
       return;
     }
@@ -512,6 +519,10 @@ function NativeVideoPlayer({
   useEffect(() => {
     onPlaybackErrorRef.current = onPlaybackError;
   }, [onPlaybackError]);
+
+  useEffect(() => {
+    setFatalError(false);
+  }, [safeSrc, animeSlug, episodeNumber]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -711,7 +722,7 @@ function NativeVideoPlayer({
       video.removeEventListener("ended", onEnded);
       if (progressTimer) clearInterval(progressTimer);
     };
-  }, [animeSlug, episodeNumber, user, retryAttempt]);
+  }, [animeSlug, episodeNumber, user, retryAttempt, fatalError]);
 
   const retry = useCallback(() => {
     setFatalError(false);

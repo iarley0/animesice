@@ -1225,14 +1225,16 @@
       height: 70dvh;
     }
   }
-  [data-cinema="true"] .video-frame {
-    height: 85vh;
-    max-height: 85vh;
-  }
-  @supports (height: 85dvh) {
+  @media (min-width: 1024px) {
     [data-cinema="true"] .video-frame {
-      height: 85dvh;
-      max-height: 85dvh;
+      height: 85vh;
+      max-height: 85vh;
+    }
+    @supports (height: 85dvh) {
+      [data-cinema="true"] .video-frame {
+        height: 85dvh;
+        max-height: 85dvh;
+      }
     }
   }
 

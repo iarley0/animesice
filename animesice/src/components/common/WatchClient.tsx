@@ -78,11 +78,7 @@ export function WatchClient({
     () => new Set(),
   );
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [isDesktop, setIsDesktop] = useState(() =>
-    typeof window !== "undefined"
-      ? window.matchMedia("(min-width: 1024px)").matches
-      : true,
-  );
+  const [isDesktop, setIsDesktop] = useState(true);
   const [cinemaMode, setCinemaMode] = useState(false);
   const [lightsOff, setLightsOff] = useState(false);
   const [adjacent, setAdjacent] = useState<{
@@ -108,6 +104,8 @@ export function WatchClient({
   const warmedEpisodes = useRef(new Set<number>());
   const [playbackStarted, setPlaybackStarted] = useState(false);
   const mobileDialogRef = useRef<HTMLDivElement | null>(null);
+  const drawerToggleRef = useRef<HTMLButtonElement | null>(null);
+  const prevDrawerOpenRef = useRef(false);
   const cinemaModeRef = useRef(cinemaMode);
   const lightsOffRef = useRef(lightsOff);
 
@@ -168,13 +166,20 @@ export function WatchClient({
   const mobileSheetOpen = drawerOpen && !isDesktop;
 
   useEffect(() => {
+    if (prevDrawerOpenRef.current && !drawerOpen && isDesktop) {
+      drawerToggleRef.current?.focus();
+    }
+    prevDrawerOpenRef.current = drawerOpen;
+  }, [drawerOpen, isDesktop]);
+
+  useEffect(() => {
     if (!mobileSheetOpen) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const previouslyFocused = document.activeElement as HTMLElement | null;
     const dialog = mobileDialogRef.current;
     const timer = window.setTimeout(() => {
-      dialog?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
+      dialog?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
     }, 20);
     return () => {
       window.clearTimeout(timer);
@@ -209,12 +214,16 @@ export function WatchClient({
         if (focusable.length === 0) return;
         const first = focusable[0];
         const last = focusable[focusable.length - 1];
-        if (event.shiftKey) {
-          if (document.activeElement === first) {
+        const active = document.activeElement;
+        if (!active || !mobileDialogRef.current.contains(active)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        } else if (event.shiftKey) {
+          if (active === first) {
             event.preventDefault();
             last.focus();
           }
-        } else if (document.activeElement === last) {
+        } else if (active === last) {
           event.preventDefault();
           first.focus();
         }
@@ -226,7 +235,7 @@ export function WatchClient({
 
   useEffect(() => {
     let cancelled = false;
-    setAdjacent(null);
+    setEpisodes([]);
     setEpisodesStatus("loading");
     api
       .getEpisodes(slug)
@@ -242,23 +251,33 @@ export function WatchClient({
         }
         setEpisodes(unique);
         setEpisodesStatus("ready");
-        const numbers = unique.map((ep) => ep.number);
-        setAdjacent({
-          previous: numbers.filter((value) => value < number).at(-1) ?? null,
-          next: numbers.find((value) => value > number) ?? null,
-        });
       })
       .catch(() => {
         if (!cancelled) {
           setEpisodes([]);
           setEpisodesStatus("error");
-          setAdjacent({ previous: null, next: null });
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [slug, number, episodesRetry]);
+  }, [slug, episodesRetry]);
+
+  useEffect(() => {
+    if (episodesStatus === "loading") {
+      setAdjacent(null);
+      return;
+    }
+    if (episodesStatus === "error") {
+      setAdjacent({ previous: null, next: null });
+      return;
+    }
+    const numbers = episodes.map((ep) => ep.number);
+    setAdjacent({
+      previous: numbers.filter((value) => value < number).at(-1) ?? null,
+      next: numbers.find((value) => value > number) ?? null,
+    });
+  }, [episodes, episodesStatus, number]);
 
   /**
    * Tenta extração assíncrona com SSE (primário) e fallback para polling.
@@ -418,9 +437,12 @@ export function WatchClient({
   }, [loadSourceAsync, slug, number]);
 
   useEffect(() => {
-    if (!user) return;
+    const hasRoleCookie =
+      typeof document !== "undefined" && document.cookie.includes("role=");
+    if (!hasRoleCookie) return;
     let active = true;
-    // Retoma de onde o usuário parou de assistir (minutagem salva)
+    // Retoma de onde o usuário parou de assistir (minutagem salva) sem aguardar
+    // o idle callback do AuthProvider para não perder o evento loadedmetadata.
     api
       .getContinueWatching(20)
       .then((items) => {
@@ -438,6 +460,17 @@ export function WatchClient({
         }
       })
       .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [slug, number]);
+
+  useEffect(() => {
+    if (!user) {
+      setWatchedEpisodes(new Set());
+      return;
+    }
+    let active = true;
     // Nota: GET /watch-history retorna os 100 registros mais recentes globalmente
     // (sem filtro por animeSlug no backend).
     api
@@ -506,7 +539,11 @@ export function WatchClient({
   }, [playbackStarted, adjacent?.next, slug]);
 
   if (!episode) {
-    return <p className="text-body-sm text-mist">Carregando...</p>;
+    return (
+      <div className="mx-auto max-w-shelf px-4 py-6">
+        <p className="text-body-sm text-mist">Carregando...</p>
+      </div>
+    );
   }
 
   return (
@@ -542,7 +579,7 @@ export function WatchClient({
         EP {episode.number}
       </p>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="relative z-[70] mt-4 flex flex-wrap items-center justify-between gap-3">
         {availableSources.length > 0 ? (
           <div className="flex flex-wrap items-center gap-3">
             <label
@@ -574,7 +611,7 @@ export function WatchClient({
           <span />
         )}
 
-        <div className="relative z-[70] flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={toggleCinemaMode}
@@ -620,7 +657,7 @@ export function WatchClient({
               <p className="text-body-sm text-signal">{sourceError}</p>
               <button
                 type="button"
-                className="cursor-pointer rounded-md border border-ice/40 px-4 py-2 font-mono text-caption text-ice transition-colors hover:bg-ice/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                className="inline-flex min-h-11 cursor-pointer items-center rounded-md border border-ice/40 px-4 font-mono text-caption text-ice transition-colors hover:bg-ice/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
                 onClick={() => void loadSourceAsync(false, selectedSourceId)}
               >
                 Tentar novamente
@@ -669,6 +706,7 @@ export function WatchClient({
             episodesStatus={episodesStatus}
             adjacent={adjacent}
             drawerOpen={drawerOpen}
+            toggleRef={drawerToggleRef}
             onToggleDrawer={() => setDrawerOpen((open) => !open)}
           />
         </div>
@@ -708,6 +746,7 @@ export function WatchClient({
             role="dialog"
             aria-modal="true"
             aria-label="Lista de episódios"
+            data-lenis-prevent
             className="fixed inset-x-0 bottom-0 z-10 max-h-[70dvh] overflow-y-auto overscroll-contain rounded-t-xl border-t border-hairline bg-panel p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-2xl"
           >
             <EpisodeDrawerList
@@ -778,6 +817,7 @@ function EpisodeControlBar({
   episodesStatus,
   adjacent,
   drawerOpen,
+  toggleRef,
   onToggleDrawer,
 }: {
   slug: string;
@@ -786,6 +826,7 @@ function EpisodeControlBar({
   episodesStatus: "loading" | "ready" | "error";
   adjacent: { previous: number | null; next: number | null } | null;
   drawerOpen: boolean;
+  toggleRef: React.RefObject<HTMLButtonElement | null>;
   onToggleDrawer: () => void;
 }) {
   const prefetched = useRef(new Set<number>());
@@ -807,29 +848,31 @@ function EpisodeControlBar({
   );
 
   const isLoading = episodesStatus === "loading" || adjacent === null;
+  const isError = episodesStatus === "error";
 
   return (
     <nav
       aria-label="Navegação de episódios"
-      className="mt-3 flex items-center justify-between gap-2 rounded-md border border-hairline bg-panel p-2"
+      className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-panel p-2"
     >
       {adjacent?.previous != null ? (
         <Link
           href={`/animes/${slug}/${adjacent.previous}`}
           onMouseEnter={() => prefetchEpisode(adjacent.previous!)}
           aria-label={`Episódio anterior: EP ${adjacent.previous}`}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-hairline px-3 font-mono text-caption text-snow transition-colors hover:border-ice/50 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-hairline px-2.5 font-mono text-caption text-snow transition-colors hover:border-ice/50 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice sm:px-3"
         >
           <span aria-hidden="true">‹</span>
           <span>EP {adjacent.previous}</span>
         </Link>
       ) : (
-        <span className="inline-flex min-h-11 items-center px-3 font-mono text-caption text-mist/50">
-          {isLoading ? "Carregando…" : "Início"}
+        <span className="inline-flex min-h-11 items-center px-2.5 font-mono text-caption text-mist/50 sm:px-3">
+          {isLoading ? "Carregando…" : isError ? "—" : "Início"}
         </span>
       )}
 
       <button
+        ref={toggleRef}
         type="button"
         onClick={onToggleDrawer}
         aria-expanded={drawerOpen}
@@ -838,7 +881,7 @@ function EpisodeControlBar({
             ? "Ocultar lista de episódios"
             : "Abrir lista de episódios"
         }
-        className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-ice/40 bg-ice/10 px-3 font-mono text-caption font-medium text-ice transition-colors hover:bg-ice/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+        className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md border border-ice/40 bg-ice/10 px-2.5 font-mono text-caption font-medium text-ice transition-colors hover:bg-ice/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice sm:px-3"
       >
         <span>
           EP {currentNumber}
@@ -852,14 +895,14 @@ function EpisodeControlBar({
           href={`/animes/${slug}/${adjacent.next}`}
           onMouseEnter={() => prefetchEpisode(adjacent.next!)}
           aria-label={`Próximo episódio: EP ${adjacent.next}`}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-hairline px-3 font-mono text-caption text-snow transition-colors hover:border-ice/50 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-md border border-hairline px-2.5 font-mono text-caption text-snow transition-colors hover:border-ice/50 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice sm:px-3"
         >
           <span>EP {adjacent.next}</span>
           <span aria-hidden="true">›</span>
         </Link>
       ) : (
-        <span className="inline-flex min-h-11 items-center px-3 font-mono text-caption text-mist/50">
-          {isLoading ? "Carregando…" : "Fim"}
+        <span className="inline-flex min-h-11 items-center px-2.5 font-mono text-caption text-mist/50 sm:px-3">
+          {isLoading ? "Carregando…" : isError ? "—" : "Fim"}
         </span>
       )}
     </nav>

@@ -132,6 +132,56 @@ test("auto-next persists, prevents countdown when off, and cancels active countd
   await expect(page.getByText(/Próximo episódio em/)).toBeVisible();
   await autoNextBtn.click();
   await expect(page.getByText(/Próximo episódio em/)).toBeHidden();
+
+  // Reload persistence for auto-next and OP automático UI toggle
+  await page.reload();
+  await expect(page.getByRole("button", { name: /reprodução automática/i })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  const autoSkipBtn = page.getByRole("button", { name: /avanço automático de op/i });
+  await expect(autoSkipBtn).toHaveAttribute("aria-pressed", "false");
+  await autoSkipBtn.click();
+  await expect(autoSkipBtn).toHaveAttribute("aria-pressed", "true");
+  expect(
+    await page.evaluate(() => localStorage.getItem("animesice:player:auto-skip-op")),
+  ).toBe("true");
+});
+
+test("auto-next countdown navigates EP 1 to EP 2 once without cascading to EP 3", async ({ page }) => {
+  await blockAds(page);
+  await loginAs(page);
+  await page.addInitScript((s) => {
+    const src = new URL("/icons/crystal_animation_h264.mp4", location.origin).href;
+    for (const ep of [1, 2, 3]) {
+      sessionStorage.setItem(`src:v2:${s}:${ep}`, JSON.stringify({ source: { src }, ts: Date.now() }));
+    }
+  }, SLUG);
+  await page.route(`**/anime/${SLUG}/episodes*`, (route) =>
+    route.fulfill({
+      json: [
+        { id: "ep-1", number: 1, title: "EP 1", views: 0 },
+        { id: "ep-2", number: 2, title: "EP 2", views: 0 },
+        { id: "ep-3", number: 3, title: "EP 3", views: 0 },
+      ],
+    }),
+  );
+
+  await page.clock.install();
+  await page.goto(`/animes/${SLUG}/1`);
+  await expect(page.locator("video")).toBeVisible();
+  await expect(page.getByText("EP 1 / 3")).toBeVisible();
+
+  await page.locator("video").evaluate((el: HTMLVideoElement) => el.dispatchEvent(new Event("ended")));
+  await expect(page.getByText(/Próximo episódio em/)).toBeVisible();
+
+  // Advance past the 5s countdown to trigger navigation to EP 2
+  await page.clock.runFor(5_500);
+  await expect(page).toHaveURL(new RegExp(`/animes/${SLUG}/2$`));
+
+  // Wait longer to confirm it does not cascade into EP 3
+  await page.clock.runFor(6_000);
+  await expect(page).toHaveURL(new RegExp(`/animes/${SLUG}/2$`));
 });
 
 test("auto-skip OP does not jump while paused, skips once on play, and does not loop", async ({ page }) => {
@@ -242,10 +292,15 @@ test("episode drawer handles error/retry, watched state, single DOM mount, Escap
   );
   await expect(page.getByRole("link", { name: "Episódio 2 (assistido)" })).toBeVisible();
 
-  // Mobile sheet locks body scroll and renders as modal dialog
+  // Mobile sheet locks body scroll, renders as modal dialog, and traps Tab focus
   if (testInfo.project.name === "mobile-chrome") {
-    await expect(page.getByRole("dialog", { name: "Lista de episódios" })).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: "Lista de episódios" });
+    await expect(dialog).toBeVisible();
     expect(await page.evaluate(() => document.body.style.overflow)).toBe("hidden");
+    await page.keyboard.press("Tab");
+    expect(
+      await dialog.evaluate((el) => el.contains(document.activeElement)),
+    ).toBe(true);
   }
 
   // Escape closes drawer and restores body scroll
@@ -255,13 +310,22 @@ test("episode drawer handles error/retry, watched state, single DOM mount, Escap
     expect(await page.evaluate(() => document.body.style.overflow)).toBe("");
   }
 
-  // Cinema & Lights-off persistence
+  // Completing EP 1 marks it watched immediately in the drawer
   const video = page.locator("video");
+  await video.evaluate((el: HTMLVideoElement) => el.dispatchEvent(new Event("ended")));
+  await toggleDrawer.click();
+  await expect(page.getByRole("link", { name: "Episódio 1 (atual) (assistido)" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Cinema & Lights-off persistence + no horizontal overflow
   const beforeBox = await video.boundingBox();
   await cinemaBtn.click();
   await expect(page.locator('[data-cinema="true"]')).toBeVisible();
   const afterBox = await video.boundingBox();
   expect((afterBox?.height ?? 0)).toBeGreaterThanOrEqual((beforeBox?.height ?? 0));
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBe(true);
   expect(
     await page.evaluate(() => localStorage.getItem("animesice:watch:cinema")),
   ).toBe("true");
@@ -270,6 +334,14 @@ test("episode drawer handles error/retry, watched state, single DOM mount, Escap
   expect(
     await page.evaluate(() => localStorage.getItem("animesice:watch:lights-off")),
   ).toBe("true");
+
+  // Reload preserves cinema and lights-off preferences
+  await page.reload();
+  await expect(page.locator('[data-cinema="true"]')).toBeVisible();
+  await expect(page.getByRole("button", { name: /acender as luzes/i })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   await page.keyboard.press("Escape");
   expect(
     await page.evaluate(() => localStorage.getItem("animesice:watch:lights-off")),
