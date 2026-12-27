@@ -1,11 +1,13 @@
-# Isolated Redis + Blood Browser stack for hybrid scraping and layered E2E.
+# Isolated Redis + Egress Proxy + Blood Browser stack for hybrid scraping & layered E2E.
 # Hardened: non-root, read_only, tmpfs, cap_drop ALL, no-new-privileges, 256m limit,
-# no host ports published, no secrets or persistent volumes.
+# no host ports published, no secrets committed, no persistent volumes.
 #
 # Network isolation:
 # - `redis` sits on `scrape-redis` (internal only).
-# - `blood-browser` sits on `scrape-blood` (internal CDP) + `scrape-egress` (outbound),
-#   so the browser CANNOT reach Redis.
+# - `blood-browser` sits ONLY on `scrape-blood` (internal only, NO direct internet!)
+#   and MUST route all page requests through `egress-proxy:3128`.
+# - `egress-proxy` bridges `scrape-blood` -> `scrape-egress` enforcing host allowlist
+#   and blocking metadata/LAN/private/reserved IPs on HTTP and HTTPS CONNECT.
 services:
   redis:
     image: redis:7-alpine
@@ -19,7 +21,6 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
-    # BullMQ requires noeviction so job keys are never silently dropped.
     command:
       - redis-server
       - --save
@@ -38,6 +39,32 @@ services:
     networks:
       - scrape-redis
 
+  egress-proxy:
+    image: node:22-alpine
+    restart: unless-stopped
+    user: "1000:1000"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    environment:
+      EGRESS_PROXY_PORT: "3128"
+      BLOOD_ALLOWED_HOSTS: ${BLOOD_ALLOWED_HOSTS:-}
+      BLOOD_ALLOW_LOCALHOST_FIXTURES: ${BLOOD_ALLOW_LOCALHOST_FIXTURES:-false}
+    volumes:
+      - ./docker/egress-proxy.mjs:/app/egress-proxy.mjs:ro
+    command: ["node", "/app/egress-proxy.mjs"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3128/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - scrape-blood
+      - scrape-egress
+
   blood-browser:
     build:
       context: .
@@ -52,12 +79,21 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 256m
+    depends_on:
+      egress-proxy:
+        condition: service_healthy
     environment:
       # Ephemeral service auth token; MUST be injected at runtime, never committed.
       BLOOD_BROWSER_TOKEN: ${BLOOD_BROWSER_TOKEN:?BLOOD_BROWSER_TOKEN must be injected at runtime}
+    command:
+      - serve
+      - --cdp
+      - --host=0.0.0.0
+      - --port=9222
+      - --no-first-page
+      - --proxy-server=http://egress-proxy:3128
     networks:
       - scrape-blood
-      - scrape-egress
 
 networks:
   scrape-redis:
