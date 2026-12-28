@@ -19,6 +19,15 @@ describe('Blood egress proxy', () => {
       host: 'example.org',
       port: 443,
     });
+    expect(parseConnectTarget('example.org')).toEqual({
+      host: 'example.org',
+      port: 443,
+    });
+    expect(parseConnectTarget('[::1]')).toEqual({
+      host: '::1',
+      port: 443,
+    });
+    expect(parseConnectTarget('example.org:invalid')).toBeNull();
     expect(parseConnectTarget('[::1]:99999')).toBeNull();
   });
 
