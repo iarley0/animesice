@@ -23,6 +23,24 @@ export default defineConfig({
   },
   projects: [
     {
+      name: "fast",
+      grepInvert: /@full|@media|@visual/,
+      testIgnore: [
+        "**/crystal-video-sources.spec.ts",
+        "**/episode-watch-controls.spec.ts",
+        "**/episode-stream-endpoint.spec.ts",
+        "**/episode-stream-source-selection.spec.ts",
+        "**/gacha-box-reveal.spec.ts",
+        "**/gacha-foil-gems.spec.ts",
+        "**/zz-capture.spec.ts",
+      ],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "full",
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
     },

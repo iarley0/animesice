@@ -1,0 +1,161 @@
+name: E2E (Layered)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: e2e-layered-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-api-and-fast:
+    name: Backend API & Fast E2E
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 3s
+          --health-retries 5
+    defaults:
+      run:
+        working-directory: animesice-back
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/node-setup
+        with:
+          working-directory: animesice-back
+      - name: Run live Redis ScrapeQueueService integration test
+        env:
+          NODE_OPTIONS: --experimental-vm-modules
+          REQUIRE_REDIS_TEST: 'true'
+          REDIS_TEST_URL: redis://127.0.0.1:6379
+        run: bun x jest --config jest.config.mjs src/embed/scrape/scrape-queue.integration.spec.ts
+      - run: bun x playwright test --config playwright.config.ts --project=api
+      - run: bun x playwright test --config playwright.config.ts --project=backend-fast
+
+  frontend-fast:
+    name: Frontend Fast E2E
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: animesice
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - run: bun run bundle
+      - run: cargo build --release --locked -p animesice --manifest-path ../Cargo.toml
+      - run: bun run test:e2e:fast
+        env:
+          CI: 'true'
+
+  full-e2e:
+    name: Full E2E (main / nightly)
+    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: ./.github/actions/node-setup
+        with:
+          working-directory: animesice-back
+      - working-directory: animesice-back
+        run: bun x playwright test --config playwright.config.ts --project=backend-full
+      - working-directory: animesice
+        run: bun install --frozen-lockfile && bunx playwright install --with-deps chromium && bun run bundle && cargo build --release --locked -p animesice --manifest-path ../Cargo.toml && bun run test:e2e:full
+        env:
+          CI: 'true'
+
+  blood-cdp-smoke:
+    name: Blood v0.1.5 CDP + Egress Proxy Smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Build pinned Blood Browser v0.1.5 image
+        run: docker build -f animesice-back/docker/blood-browser.Dockerfile -t animesice-blood-browser:v0.1.5 animesice-back
+      - name: Verify authenticated CDP, Playwright connectOverCDP, and egress metadata block
+        working-directory: animesice-back
+        run: |
+          set -e
+          TOKEN="$(openssl rand -hex 24)"
+          echo "::add-mask::$TOKEN"
+          echo "BLOOD_CI_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+          docker network create blood-ci-net
+          docker run -d --rm --name blood-ci-proxy --network blood-ci-net \
+            --user 1000:1000 --read-only --cap-drop ALL --security-opt no-new-privileges:true --memory 128m \
+            -e EGRESS_PROXY_PORT=3128 -e BLOOD_ALLOWED_HOSTS="" -e BLOOD_ALLOW_LOCALHOST_FIXTURES=false \
+            -v "$PWD/docker/egress-proxy.mjs:/app/egress-proxy.mjs:ro" \
+            node:22-alpine node /app/egress-proxy.mjs
+          docker run -d --rm --name blood-ci-browser --network blood-ci-net -p 127.0.0.1:9222:9222 \
+            --read-only --tmpfs /tmp:size=128m,noexec,nosuid,nodev --cap-drop ALL --security-opt no-new-privileges:true --memory 256m \
+            -e "BLOOD_BROWSER_TOKEN=$TOKEN" \
+            animesice-blood-browser:v0.1.5 serve --cdp --host=0.0.0.0 --port=9222 --no-first-page --proxy-server=http://blood-ci-proxy:3128
+          for i in $(seq 1 15); do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $TOKEN" http://127.0.0.1:9222/json/version || true)
+            if [ "$CODE" = "200" ]; then break; fi
+            sleep 1
+          done
+          UNAUTH=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:9222/json/version)
+          AUTH=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $TOKEN" http://127.0.0.1:9222/json/version)
+          echo "UNAUTH_STATUS=$UNAUTH AUTH_STATUS=$AUTH"
+          test "$UNAUTH" = "401"
+          test "$AUTH" = "200"
+      - name: Run Playwright connectOverCDP metadata block assertion
+        working-directory: animesice-back
+        run: |
+          bun install --frozen-lockfile --cwd ..
+          node --input-type=module -e '
+            import { chromium } from "playwright";
+            const token = process.env.BLOOD_CI_TOKEN;
+            const res = await fetch("http://127.0.0.1:9222/json/version", { headers: { Authorization: `Bearer ${token}` } });
+            const info = await res.json();
+            const ws = info.webSocketDebuggerUrl.replace("0.0.0.0:9222", "127.0.0.1:9222");
+            const browser = await chromium.connectOverCDP(ws, { headers: { Authorization: `Bearer ${token}` } });
+            const ctx = browser.contexts()[0] ?? await browser.newContext();
+            const page = await ctx.newPage();
+            try {
+              let blocked = false;
+              try {
+                await page.goto("http://169.254.169.254/latest/meta-data/", { timeout: 10000 });
+              } catch (err) {
+                console.log("METADATA_BLOCKED=" + String(err.message).split("\n")[0]);
+                blocked = true;
+              }
+              if (!blocked) throw new Error("Expected metadata navigation to be blocked");
+            } finally {
+              await page.close().catch(() => undefined);
+              await browser.close().catch(() => undefined);
+            }
+          '
+      - name: Cleanup Blood CI containers and network
+        if: always()
+        run: |
+          docker rm -f blood-ci-browser blood-ci-proxy >/dev/null 2>&1 || true
+          docker network rm blood-ci-net >/dev/null 2>&1 || true

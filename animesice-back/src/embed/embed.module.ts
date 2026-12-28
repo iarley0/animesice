@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { EmbedService } from '@/embed/embed.service';
 import { EmbedController } from '@/embed/embed.controller';
 import { ScrapeService } from '@/embed/scrape/scrape.service';
+import { ScrapeQueueService } from '@/embed/scrape/scrape-queue.service';
 import { BrowserPool } from '@/embed/scrape/browser-pool.service';
 import { MeusanimesScrapeSource } from '@/embed/scrape/meusanimes.source';
 import { AnimesonlineScrapeSource } from '@/embed/scrape/animesonline.source';
@@ -39,8 +40,15 @@ import { MetricsService } from '@/metrics/metrics.service';
     AnimesbrasilScrapeSource,
     KairouScrapeSource,
     ScrapeService,
+    ScrapeQueueService,
     MetricsService,
   ],
-  exports: [EmbedService, ScrapeService, BrowserPool, MetricsService],
+  exports: [
+    EmbedService,
+    ScrapeService,
+    ScrapeQueueService,
+    BrowserPool,
+    MetricsService,
+  ],
 })
 export class EmbedModule {}
