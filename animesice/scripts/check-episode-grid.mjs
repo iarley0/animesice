@@ -26,7 +26,7 @@ assert.equal(fiftyOneBands.length, 2);
 assert.equal(fiftyOneBands[0].episodes.length, 50);
 assert.equal(fiftyOneBands[1].episodes.length, 1);
 assert.equal(fiftyOneBands[0].label, "1–50");
-assert.equal(fiftyOneBands[1].label, "51–51");
+assert.equal(fiftyOneBands[1].label, "51");
 
 // 1000+ anime: every band capped at <= 50 items
 const large = makeEpisodes(1120);
@@ -88,6 +88,38 @@ assert.deepEqual(
   }),
   { status: "in-progress", percent: null, minutesLabel: "< 1 min" },
 );
+assert.deepEqual(
+  getEpisodeProgressState({
+    episodeNumber: 5,
+    progress: 300,
+    duration: 0,
+    completed: false,
+  }),
+  { status: "in-progress", percent: null, minutesLabel: "5 min" },
+);
+assert.deepEqual(
+  getEpisodeProgressState({
+    episodeNumber: 6,
+    progress: 300,
+    duration: -10,
+    completed: false,
+  }),
+  { status: "in-progress", percent: null, minutesLabel: "5 min" },
+);
+assert.deepEqual(
+  getEpisodeProgressState({
+    episodeNumber: 7,
+    progress: 1600,
+    duration: 1400,
+    completed: false,
+  }),
+  { status: "in-progress", percent: 100, minutesLabel: "26 min" },
+);
+
+// Episode number 0 (special/prologue)
+const withZero = buildEpisodeBands([{ number: 0 }, { number: 1 }]);
+assert.equal(withZero[0].label, "0–1");
+assert.equal(findBandIndexForEpisode(withZero, "0"), 0);
 
 // Verify misleading "Ver todos" link is removed from anime detail page
 const pageSource = readFileSync(
@@ -95,6 +127,9 @@ const pageSource = readFileSync(
   "utf8",
 );
 assert.equal(pageSource.includes("Ver todos"), false);
-assert.equal(pageSource.includes("<EpisodeGrid slug={slug} episodes={episodes} />"), true);
+assert.equal(
+  pageSource.includes("<EpisodeGrid key={slug} slug={slug} episodes={episodes} />"),
+  true,
+);
 
 console.log("check-episode-grid: PASS");

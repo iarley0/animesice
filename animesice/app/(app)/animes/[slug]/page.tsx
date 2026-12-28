@@ -360,7 +360,7 @@ export default function AnimeDetailPage({
       </section>
 
       {/* Episódios */}
-      <EpisodeGrid slug={slug} episodes={episodes} />
+      <EpisodeGrid key={slug} slug={slug} episodes={episodes} />
 
       {hasSecondaryEditorial && (
         <details className="mt-8 border border-hairline bg-panel/40 p-4">

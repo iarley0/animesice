@@ -577,34 +577,39 @@ describe('WatchHistoryService', () => {
   describe('getAnimeHistory', () => {
     it('deve retornar histórico apenas do usuário autenticado e do anime solicitado', async () => {
       const { svc, prisma } = build();
-      prisma.anime.findUnique.mockResolvedValue({ id: 'a1' });
+      prisma.anime.findMany.mockResolvedValue([
+        { id: 'a1', slug: 'anime-slug' },
+      ]);
       prisma.watchHistory.findMany.mockResolvedValue([
-        {
-          progress: 720,
-          duration: 1440,
-          completed: false,
-          episode: { number: 3 },
-        },
         {
           progress: 1400,
           duration: null,
           completed: true,
           episode: { number: 1 },
         },
+        {
+          progress: 720,
+          duration: 1440,
+          completed: false,
+          episode: { number: 3 },
+        },
       ]);
 
       const result = await svc.getAnimeHistory('u1', 'anime-slug');
 
-      expect(prisma.anime.findUnique).toHaveBeenCalledWith({
-        where: { slug: 'anime-slug' },
-        select: { id: true },
+      expect(prisma.anime.findMany).toHaveBeenCalledWith({
+        where: { slug: { in: expect.arrayContaining(['anime-slug']) } },
+        select: { id: true, slug: true },
       });
       expect(prisma.watchHistory.findMany).toHaveBeenCalledWith({
         where: {
           userId: 'u1',
           episode: { animeId: 'a1' },
         },
-        orderBy: { episode: { number: 'asc' } },
+        orderBy: [
+          { episode: { number: 'asc' } },
+          { episode: { season: 'asc' } },
+        ],
         select: {
           progress: true,
           duration: true,
@@ -613,18 +618,43 @@ describe('WatchHistoryService', () => {
         },
       });
       expect(result).toEqual([
-        { episodeNumber: 3, progress: 720, duration: 1440, completed: false },
         { episodeNumber: 1, progress: 1400, duration: null, completed: true },
+        { episodeNumber: 3, progress: 720, duration: 1440, completed: false },
       ]);
     });
 
     it('deve retornar lista vazia quando o usuário não tem histórico no anime', async () => {
       const { svc, prisma } = build();
-      prisma.anime.findUnique.mockResolvedValue({ id: 'a1' });
+      prisma.anime.findMany.mockResolvedValue([
+        { id: 'a1', slug: 'anime-slug' },
+      ]);
       prisma.watchHistory.findMany.mockResolvedValue([]);
 
       const result = await svc.getAnimeHistory('u1', 'anime-slug');
 
+      expect(result).toEqual([]);
+    });
+
+    it('deve resolver alias de temporada ao buscar histórico do anime', async () => {
+      const { svc, prisma } = build();
+      prisma.anime.findMany.mockResolvedValue([
+        { id: 'a2', slug: 'naruto-2' },
+      ]);
+      prisma.watchHistory.findMany.mockResolvedValue([]);
+
+      const result = await svc.getAnimeHistory('u1', 'naruto-season-2');
+
+      expect(prisma.anime.findMany).toHaveBeenCalledWith({
+        where: {
+          slug: { in: expect.arrayContaining(['naruto-season-2', 'naruto-2']) },
+        },
+        select: { id: true, slug: true },
+      });
+      expect(prisma.watchHistory.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { userId: 'u1', episode: { animeId: 'a2' } },
+        }),
+      );
       expect(result).toEqual([]);
     });
 

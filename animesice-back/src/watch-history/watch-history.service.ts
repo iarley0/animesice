@@ -6,6 +6,7 @@ import { CrystalAccountingService } from '@/gacha/crystal-accounting.service';
 import { dayStart } from '@/gacha/economy/economy.rules';
 import { economyConfig } from '@/gacha/economy/economy.config';
 import { isUserPaidVipActive, readVipPerksConfig } from '@/vip/vip.entitlement';
+import { seasonSlugCandidates, selectSeasonRecord } from '@/common/anime-slug';
 
 /** Drip em bloco para enxugar o ledger (1 bloco ≈ 100s de reprodução). */
 const WATCH_CREDIT_CHUNK = 5;
@@ -264,10 +265,12 @@ export class WatchHistoryService {
       completed: boolean;
     }>
   > {
-    const anime = await this.prisma.anime.findUnique({
-      where: { slug: animeSlug },
-      select: { id: true },
+    const candidates = seasonSlugCandidates(animeSlug);
+    const matches = await this.prisma.anime.findMany({
+      where: { slug: { in: candidates } },
+      select: { id: true, slug: true },
     });
+    const anime = selectSeasonRecord(matches, animeSlug);
 
     if (!anime) {
       throw new NotFoundException('Anime não encontrado.');
@@ -278,7 +281,7 @@ export class WatchHistoryService {
         userId,
         episode: { animeId: anime.id },
       },
-      orderBy: { episode: { number: 'asc' } },
+      orderBy: [{ episode: { number: 'asc' } }, { episode: { season: 'asc' } }],
       select: {
         progress: true,
         duration: true,
