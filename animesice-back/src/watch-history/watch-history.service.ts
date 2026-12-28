@@ -268,7 +268,7 @@ export class WatchHistoryService {
     const candidates = seasonSlugCandidates(animeSlug);
     const matches = await this.prisma.anime.findMany({
       where: { slug: { in: candidates } },
-      select: { id: true, slug: true },
+      select: { id: true, slug: true, title: true, anilistId: true },
     });
     const anime = selectSeasonRecord(matches, animeSlug);
 
