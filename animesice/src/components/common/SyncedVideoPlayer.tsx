@@ -381,7 +381,7 @@ function EmbedPlayer({
           });
           postToBridge({ command: "getState" });
         }}
-        className="watch-party-media block aspect-video w-full max-h-[70dvh] bg-black"
+        className="watch-party-media block aspect-video w-full max-h-[70dvh] bg-black lg:max-h-[min(70dvh,calc(100dvh-17rem))]"
         style={{ border: 0 }}
       />
       {showGuestEmbedControls && (
@@ -1009,7 +1009,7 @@ function NativeSyncedPlayer({
             ? `${animeTitle} — Episódio ${episodeNumber}`
             : "Player de vídeo"
         }
-        className="watch-party-media block aspect-video w-full max-h-[70dvh] bg-black object-contain"
+        className="watch-party-media block aspect-video w-full max-h-[70dvh] bg-black object-contain lg:max-h-[min(70dvh,calc(100dvh-17rem))]"
         onClick={!canControl ? handleGuestSurfaceClick : undefined}
       />
 
