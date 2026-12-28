@@ -193,7 +193,7 @@ export function EpisodeGrid({
           {showBands && (
             <div
               className="mb-3 flex flex-wrap gap-1.5"
-              role="tablist"
+              role="group"
               aria-label="Faixas de episódios"
             >
               {bands.map((band) => {
@@ -202,8 +202,7 @@ export function EpisodeGrid({
                   <button
                     key={`${order}-${band.index}`}
                     type="button"
-                    role="tab"
-                    aria-selected={selected}
+                    aria-pressed={selected}
                     onClick={() => {
                       setActiveBand(band.index);
                       setJumpError(null);
