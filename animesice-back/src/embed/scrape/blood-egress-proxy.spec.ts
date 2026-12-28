@@ -217,6 +217,24 @@ describe('Blood egress proxy', () => {
         s.on('error', reject);
       });
       expect(resp).toBe('HTTP/1.1 403 Forbidden');
+
+      const getResp = await new Promise<number>((resolve, reject) => {
+        const req = http.request(
+          {
+            host: '127.0.0.1',
+            port: proxyPort,
+            path: 'http://127.0.0.1:4199/blocked',
+            method: 'GET',
+          },
+          (res) => {
+            res.resume();
+            resolve(res.statusCode ?? 0);
+          },
+        );
+        req.on('error', reject);
+        req.end();
+      });
+      expect(getResp).toBe(403);
     } finally {
       proxy.close();
     }
