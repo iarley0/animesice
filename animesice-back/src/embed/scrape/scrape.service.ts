@@ -284,7 +284,7 @@ export class ScrapeService implements OnModuleInit {
           const cdpUrl = process.env.BLOOD_CDP_URL;
           const token = process.env.BLOOD_BROWSER_TOKEN;
           if (cdpUrl && token) {
-            await fetchWithBloodCdp(job.data.url, {
+            const prefetched = await fetchWithBloodCdp(job.data.url, {
               cdpUrl,
               token,
               egress: {
@@ -293,6 +293,27 @@ export class ScrapeService implements OnModuleInit {
                   process.env.BLOOD_ALLOW_LOCALHOST_FIXTURES === 'true',
               },
             });
+            const src = await this.resolveSource(
+              job.data.url,
+              job.data.sourceId,
+            );
+            const audioType = job.data.audio as AudioType | undefined;
+            if (src.extractHttp) {
+              const extracted = await src.extractHttp({
+                episodeUrl: job.data.url,
+                ua: UA_DESKTOP,
+                audio: audioType,
+                prefetched,
+              });
+              const key = this.cacheKey(src.id, job.data.url, audioType);
+              const now = Date.now();
+              this.cache.set(key, {
+                result: extracted,
+                fetchedAt: now,
+                expiresAt: now + this.CACHE_TTL_MS,
+              });
+              return extracted;
+            }
           }
           return runFetch(job);
         },
