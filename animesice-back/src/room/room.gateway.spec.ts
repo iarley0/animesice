@@ -1327,7 +1327,16 @@ describe('RoomGateway', () => {
     (gateway as any).userMap.set(socket.id, 'u-prog');
     (gateway as any).roomParticipants.set(
       'r-active',
-      new Map([[socket.id, makeParticipant({ roomSlug: 'active-room', userId: 'u-prog', socketId: socket.id })]]),
+      new Map([
+        [
+          socket.id,
+          makeParticipant({
+            roomSlug: 'active-room',
+            userId: 'u-prog',
+            socketId: socket.id,
+          }),
+        ],
+      ]),
     );
     await gateway.handleSaveProgress(socket, {
       slug: 'active-room',
