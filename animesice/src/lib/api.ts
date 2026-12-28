@@ -23,6 +23,7 @@ import type {
   CheckFavoriteResponse,
   ToggleLikeResponse,
   ContinueWatchingItem,
+  AnimeWatchHistoryEntry,
   WatchHistoryItem,
   NotificationItem,
   NotificationListResponse,
@@ -1165,7 +1166,7 @@ export const api = {
     ),
 
   getAnimeWatchHistory: (slug: string, signal?: AbortSignal) =>
-    request<import("@/types").AnimeWatchHistoryEntry[]>(
+    request<AnimeWatchHistoryEntry[]>(
       `/watch-history/anime/${encodeURIComponent(slug)}`,
       signal ? { signal } : undefined,
     ),

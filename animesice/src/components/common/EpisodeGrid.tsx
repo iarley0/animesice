@@ -40,6 +40,7 @@ export function EpisodeGrid({
 
     let active = true;
     const ac = new AbortController();
+    setHistoryMap(new Map());
     api
       .getAnimeWatchHistory(slug, ac.signal)
       .then((entries) => {
@@ -79,11 +80,17 @@ export function EpisodeGrid({
     if (nextOrder === order) return;
     setOrder(nextOrder);
     setActiveBand(0);
+    setHighlightedEp(null);
     setJumpError(null);
   }
 
   function handleJump(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (jumpQuery.trim() === "") {
+      setJumpError(null);
+      setHighlightedEp(null);
+      return;
+    }
     const targetBand = findBandIndexForEpisode(bands, jumpQuery);
     if (targetBand === -1) {
       setJumpError("Episódio não encontrado.");
@@ -129,7 +136,6 @@ export function EpisodeGrid({
                   if (jumpError) setJumpError(null);
                 }}
                 placeholder="Ir para ep."
-                aria-label="Ir para episódio"
                 className="w-28 border border-hairline bg-panel px-2.5 py-1 font-mono text-caption text-snow placeholder:text-mist focus:border-ice focus:outline-none"
               />
               <button

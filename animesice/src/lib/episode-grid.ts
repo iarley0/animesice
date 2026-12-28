@@ -34,12 +34,14 @@ export function buildEpisodeBands<T extends { number: number }>(
 ): EpisodeBand<T>[] {
   if (episodes.length === 0) return [];
   if (episodes.length <= bandSize) {
+    const start = episodes[0].number;
+    const end = episodes[episodes.length - 1].number;
     return [
       {
         index: 0,
-        label: `${episodes[0].number}–${episodes[episodes.length - 1].number}`,
-        start: episodes[0].number,
-        end: episodes[episodes.length - 1].number,
+        label: start === end ? `${start}` : `${start}–${end}`,
+        start,
+        end,
         episodes: episodes.slice(),
       },
     ];
@@ -52,7 +54,7 @@ export function buildEpisodeBands<T extends { number: number }>(
     const end = slice[slice.length - 1].number;
     bands.push({
       index: bands.length,
-      label: `${start}–${end}`,
+      label: start === end ? `${start}` : `${start}–${end}`,
       start,
       end,
       episodes: slice,
