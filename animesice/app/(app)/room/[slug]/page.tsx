@@ -723,7 +723,7 @@ export default function RoomPage({
   }
 
   return (
-    <div className="mx-auto max-w-shelf space-y-4 px-4 py-6">
+    <div className="mx-auto max-w-shelf space-y-3 px-4 py-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3">
           <Link
