@@ -202,6 +202,29 @@ describe('hybrid scraping primitives', () => {
       expect(evalCalls[0]?.[0]).toBe(ATOMIC_RECORD_FAILURE_LUA);
     });
 
+    it('reopens from half-open on failure and handles malformed Redis JSON', async () => {
+      const store = new InMemoryCircuitStore();
+      const breaker = new DomainCircuitBreaker(store, 1, 100);
+      expect(await breaker.canExecute('fresh.org', 0)).toBe(true);
+      expect(await breaker.recordFailure('fresh.org', 10)).toBe('open');
+      expect(await breaker.canExecute('fresh.org', 200)).toBe(true);
+      expect(await breaker.recordFailure('fresh.org', 210)).toBe('open');
+
+      const badRedis = new RedisCircuitStore({
+        get: () => Promise.resolve('{not-json'),
+        set: () => Promise.resolve('OK'),
+      });
+      expect(await badRedis.get('x.org')).toBeNull();
+      await expect(
+        badRedis.set('x.org', {
+          state: 'closed',
+          failures: 0,
+          openedAt: null,
+          probeInFlight: false,
+        }),
+      ).resolves.toBeUndefined();
+    });
+
     it('applies +/-20% jitter to rate limit delay', () => {
       expect(applyRateLimitJitter(1000, () => 0)).toBe(800);
       expect(applyRateLimitJitter(1000, () => 0.5)).toBe(1000);
