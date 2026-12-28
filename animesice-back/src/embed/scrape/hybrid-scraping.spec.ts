@@ -288,6 +288,19 @@ describe('hybrid scraping primitives', () => {
         t1,
       );
       expect(missing).toEqual({ skippedParsing: true, entry: null });
+
+      const savedUpcoming = await cache.saveMetadata({
+        url: 'https://example.org/ep/upcoming',
+        domain: 'EXAMPLE.ORG',
+        entityStatus: 'upcoming',
+      });
+      expect(savedUpcoming.domain).toBe('example.org');
+      expect(savedUpcoming.etag).toBeNull();
+      expect(savedUpcoming.lastModified).toBeNull();
+      expect(savedUpcoming.contentHash).toBeNull();
+      expect(await cache.get('https://example.org/ep/upcoming')).toEqual(
+        savedUpcoming,
+      );
     });
   });
 
@@ -395,6 +408,15 @@ describe('hybrid scraping primitives', () => {
       expect(
         resolveNextLayer('blood', 'ip-bound.example.org', policy, true),
       ).toBe('chromium');
+      expect(
+        resolveNextLayer('blood', 'default.example.org', policy, true),
+      ).toBeNull();
+      expect(
+        resolveNextLayer('chromium', 'ip-bound.example.org', policy, true),
+      ).toBeNull();
+      expect(
+        resolveNextLayer('http', 'blood.example.org', policy, false),
+      ).toBeNull();
     });
 
     it('exposes approved queue names and concurrencies (12/6/1)', () => {
