@@ -8,7 +8,7 @@ import { UpdateProgressDto } from '@/watch-history/dto/update-progress.dto';
 
 function makePrisma() {
   const prisma: {
-    anime: { findUnique: jest.Mock };
+    anime: { findUnique: jest.Mock; findMany: jest.Mock };
     episode: { findFirst: jest.Mock };
     watchHistory: {
       upsert: jest.Mock;
@@ -25,6 +25,7 @@ function makePrisma() {
   } = {
     anime: {
       findUnique: jest.fn(async () => null),
+      findMany: jest.fn(async () => []),
     },
     episode: {
       findFirst: jest.fn(async () => null),
@@ -578,7 +579,7 @@ describe('WatchHistoryService', () => {
     it('deve retornar histórico apenas do usuário autenticado e do anime solicitado', async () => {
       const { svc, prisma } = build();
       prisma.anime.findMany.mockResolvedValue([
-        { id: 'a1', slug: 'anime-slug' },
+        { id: 'a1', slug: 'anime-slug', title: 'Anime', anilistId: null },
       ]);
       prisma.watchHistory.findMany.mockResolvedValue([
         {
@@ -599,7 +600,7 @@ describe('WatchHistoryService', () => {
 
       expect(prisma.anime.findMany).toHaveBeenCalledWith({
         where: { slug: { in: expect.arrayContaining(['anime-slug']) } },
-        select: { id: true, slug: true },
+        select: { id: true, slug: true, title: true, anilistId: true },
       });
       expect(prisma.watchHistory.findMany).toHaveBeenCalledWith({
         where: {
@@ -626,7 +627,7 @@ describe('WatchHistoryService', () => {
     it('deve retornar lista vazia quando o usuário não tem histórico no anime', async () => {
       const { svc, prisma } = build();
       prisma.anime.findMany.mockResolvedValue([
-        { id: 'a1', slug: 'anime-slug' },
+        { id: 'a1', slug: 'anime-slug', title: 'Anime', anilistId: null },
       ]);
       prisma.watchHistory.findMany.mockResolvedValue([]);
 
@@ -638,7 +639,7 @@ describe('WatchHistoryService', () => {
     it('deve resolver alias de temporada ao buscar histórico do anime', async () => {
       const { svc, prisma } = build();
       prisma.anime.findMany.mockResolvedValue([
-        { id: 'a2', slug: 'naruto-2' },
+        { id: 'a2', slug: 'naruto-2', title: 'Naruto', anilistId: null },
       ]);
       prisma.watchHistory.findMany.mockResolvedValue([]);
 
@@ -648,7 +649,7 @@ describe('WatchHistoryService', () => {
         where: {
           slug: { in: expect.arrayContaining(['naruto-season-2', 'naruto-2']) },
         },
-        select: { id: true, slug: true },
+        select: { id: true, slug: true, title: true, anilistId: true },
       });
       expect(prisma.watchHistory.findMany).toHaveBeenCalledWith(
         expect.objectContaining({
