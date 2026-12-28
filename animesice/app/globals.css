@@ -1289,16 +1289,26 @@
   .guest-volume {
     -webkit-appearance: none;
     appearance: none;
+    height: 44px;
+    background: transparent;
+    cursor: pointer;
+  }
+  .guest-volume::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 2px;
     background: rgba(255, 255, 255, 0.25);
-    cursor: pointer;
+  }
+  .guest-volume::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.25);
   }
   .guest-volume::-webkit-slider-thumb {
     -webkit-appearance: none;
     appearance: none;
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
     border-radius: 50%;
     background: theme("colors.ice");
     border: none;
@@ -1308,21 +1318,24 @@
     transform: scale(1.2);
   }
   .guest-volume::-moz-range-thumb {
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     background: theme("colors.ice");
     border: none;
   }
 
-  /* Fullscreen do overlay de convidado: frame preenche a tela mantendo o
+  /* Fullscreen do player da Watch Party: frame preenche a tela mantendo o
      aspect ratio (letterbox) e o fundo fica preto puro. */
-  .watch-party-guest:fullscreen {
+  .watch-party-player:fullscreen,
+  .watch-party-player:-webkit-full-screen {
     background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
-  .watch-party-guest:-webkit-full-screen {
-    background: #000;
-  }
+  .watch-party-player:fullscreen .watch-party-media,
+  .watch-party-player:-webkit-full-screen .watch-party-media,
   .watch-party-guest:fullscreen .video-frame,
   .watch-party-guest:-webkit-full-screen .video-frame {
     height: 100%;

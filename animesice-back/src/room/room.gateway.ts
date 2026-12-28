@@ -434,7 +434,17 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
 
     try {
-      const room = await this.roomService.getRoomBySlug(data.slug);
+      const room = await this.roomService.getRoomBySlug(data.slug, {
+        allowEnded: true,
+      });
+      if (room.status === RoomStatus.ENDED || room.endedAt) {
+        client.emit('roomEnded', {
+          roomId: room.id,
+          slug: room.slug,
+          message: 'Esta sala foi encerrada.',
+        });
+        return;
+      }
       if (!client.rooms.has(`room:${room.id}`)) return;
       const message = await this.roomService.createMessage(
         room.id,
@@ -492,6 +502,11 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         skipAccessCheck: true,
       })
       .catch(() => undefined);
+    try {
+      await this.roomService.touchActivity(membership.roomId);
+    } catch {
+      // ignore activity update failures during progress saves
+    }
   }
 
   @SubscribeMessage('episodeEnded')
@@ -912,8 +927,14 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private extractToken(client: Socket): string | null {
     const cookieHeader = client.handshake.headers.cookie;
     if (typeof cookieHeader === 'string') {
-      const match = cookieHeader.match(/access_token=([^;]+)/);
-      if (match) return match[1] ?? null;
+      const match = cookieHeader.match(/(?:^|;\s*)access_token=([^;]+)/);
+      if (match?.[1]) {
+        try {
+          return decodeURIComponent(match[1]);
+        } catch {
+          return null;
+        }
+      }
     }
     const auth = client.handshake.auth;
     if (auth && typeof auth.token === 'string') return auth.token;

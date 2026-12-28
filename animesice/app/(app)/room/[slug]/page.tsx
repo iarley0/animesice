@@ -99,6 +99,11 @@ export default function RoomPage({
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [hostMenuOpen, setHostMenuOpen] = useState(false);
+  const [confirmMemberAction, setConfirmMemberAction] = useState<{
+    type: "kick" | "transferHost";
+    userId: string;
+  } | null>(null);
   const [isHost, setIsHost] = useState(false);
   const [queueItems, setQueueItems] = useState<RoomQueueItem[]>([]);
   const [copied, setCopied] = useState(false);
@@ -120,6 +125,30 @@ export default function RoomPage({
     null,
   );
   const roomLoaded = Boolean(room);
+  const [sourceRetryKey, setSourceRetryKey] = useState(0);
+  const handleRefreshSource = useCallback(
+    async (currentTime: number) => {
+      if (!episodeTarget) return;
+      if (currentTime > 0) setResumeAtSec(Math.floor(currentTime));
+      try {
+        const refreshed = await api.streamSource(
+          episodeTarget.animeSlug,
+          episodeTarget.episodeNumber,
+          true,
+        );
+        setSource(refreshed);
+        setSourceError(null);
+        api._sourceCache.set(
+          episodeTarget.animeSlug,
+          episodeTarget.episodeNumber,
+          refreshed,
+        );
+      } catch {
+        setSourceError("A fonte expirou e não pôde ser recarregada.");
+      }
+    },
+    [episodeTarget],
+  );
 
   const scrollChatToBottom = useCallback(
     (behavior: ScrollBehavior = "smooth") => {
@@ -148,7 +177,7 @@ export default function RoomPage({
   }, [slug]);
 
   useEffect(() => {
-    if (!slug) return;
+    if (!slug || authLoading) return;
     const sp =
       typeof window !== "undefined"
         ? new URLSearchParams(window.location.search)
@@ -214,7 +243,7 @@ export default function RoomPage({
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [slug, authLoading, user?.id]);
 
   useEffect(() => {
     if (!episodeTarget) return;
@@ -269,6 +298,8 @@ export default function RoomPage({
               if (!cancelled) setSourceError("Não foi possível obter o vídeo.");
             }
           }
+        } else if (!srcRes) {
+          setSourceError("Não foi possível obter o vídeo.");
         }
       })
       .catch((e) => {
@@ -287,10 +318,12 @@ export default function RoomPage({
       cancelled = true;
       ac.abort();
     };
-  }, [episodeTarget]);
+  }, [episodeTarget, sourceRetryKey]);
+
+  const userId = user?.id ?? null;
 
   useEffect(() => {
-    if (!slug || !user || !roomLoaded) return;
+    if (!slug || !userId || !roomLoaded) return;
 
     const apiUrl = process.env.PUBLIC_API_URL || "http://localhost:3001";
     const origin = apiUrl.replace(/\/api\/?$/, "");
@@ -417,7 +450,7 @@ export default function RoomPage({
         newHostId: string;
         host?: { userName: string | null; name: string | null } | null;
       }) => {
-        const amIHost = event.newHostId === user.id;
+        const amIHost = event.newHostId === userId;
         setIsHost(amIHost);
         const hostName =
           event.host?.userName ?? event.host?.name ?? "outro participante";
@@ -524,7 +557,7 @@ export default function RoomPage({
       socketRef.current = null;
       setSocket(null);
     };
-  }, [slug, user, roomLoaded]);
+  }, [slug, userId, roomLoaded]);
 
   useEffect(() => {
     if (shouldStickToBottomRef.current) {
@@ -654,7 +687,7 @@ export default function RoomPage({
       <div className="mx-auto max-w-shelf px-4 py-6">
         <p className="text-body-sm text-mist">
           <Link
-            href="/login"
+            href="/entrar"
             className="text-ice underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
           >
             Entre
@@ -755,13 +788,21 @@ export default function RoomPage({
       </div>
 
       {notice && (
-        <p
+        <div
           role="status"
           aria-live="polite"
-          className="rounded border border-ice/40 bg-ice/10 px-3 py-2 text-body-sm text-ice"
+          className="flex items-center justify-between gap-2 rounded border border-ice/40 bg-ice/10 px-3 py-2 text-body-sm text-ice"
         >
-          {notice}
-        </p>
+          <span>{notice}</span>
+          <button
+            type="button"
+            aria-label="Fechar aviso"
+            onClick={() => setNotice(null)}
+            className="min-h-11 min-w-11 shrink-0 rounded text-ice hover:bg-ice/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+          >
+            ×
+          </button>
+        </div>
       )}
       {realtimeError && (
         <p
@@ -797,19 +838,8 @@ export default function RoomPage({
               className="flex flex-wrap items-center gap-2 rounded-md border border-ice/30 bg-panel p-3"
             >
               <span className="mr-1 font-mono text-caption uppercase tracking-wider text-ice">
-                Controles do host:
+                Host:
               </span>
-              {roomStatus === "SCHEDULED" && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    socket?.emit("hostAction", { slug, action: "startRoom" })
-                  }
-                  className="btn-ice min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
-                >
-                  Iniciar sala agora
-                </button>
-              )}
               <button
                 type="button"
                 aria-pressed={controlLocked}
@@ -831,39 +861,62 @@ export default function RoomPage({
               </button>
               <button
                 type="button"
-                disabled={busyHostAction}
-                onClick={() => void handleToggleVisibility()}
-                className="btn-ghost min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                aria-expanded={hostMenuOpen}
+                onClick={() => setHostMenuOpen((open) => !open)}
+                className="btn-ghost min-h-11 sm:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
               >
-                {isPublic ? "Tornar somente convite" : "Tornar pública"}
+                {hostMenuOpen ? "Ocultar ações" : "Mais controles"}
               </button>
-              <button
-                type="button"
-                disabled={busyHostAction}
-                onClick={() => void handleGenerateInvite()}
-                className="btn-ghost min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+              <div
+                className={`${hostMenuOpen ? "flex" : "hidden"} w-full flex-wrap items-center gap-2 sm:flex sm:w-auto`}
               >
-                Gerar novo convite
-              </button>
-              <button
-                type="button"
-                disabled={busyHostAction}
-                onClick={() => void handleRevokeInvite()}
-                className="btn-ghost min-h-11 text-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
-              >
-                Revogar convite
-              </button>
-              {roomStatus !== "ENDED" && (
+                {roomStatus === "SCHEDULED" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      socket?.emit("hostAction", { slug, action: "startRoom" })
+                    }
+                    className="btn-ice min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                  >
+                    Iniciar sala agora
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() =>
-                    socket?.emit("hostAction", { slug, action: "endRoom" })
-                  }
+                  disabled={busyHostAction}
+                  onClick={() => void handleToggleVisibility()}
+                  className="btn-ghost min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                >
+                  {isPublic ? "Tornar somente convite" : "Tornar pública"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busyHostAction}
+                  onClick={() => void handleGenerateInvite()}
+                  className="btn-ghost min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                >
+                  Gerar novo convite
+                </button>
+                <button
+                  type="button"
+                  disabled={busyHostAction}
+                  onClick={() => void handleRevokeInvite()}
                   className="btn-ghost min-h-11 text-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
                 >
-                  Encerrar sala
+                  Revogar convite
                 </button>
-              )}
+                {roomStatus !== "ENDED" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      socket?.emit("hostAction", { slug, action: "endRoom" })
+                    }
+                    className="btn-ghost min-h-11 text-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                  >
+                    Encerrar sala
+                  </button>
+                )}
+              </div>
             </section>
           )}
 
@@ -875,32 +928,36 @@ export default function RoomPage({
               </p>
             )}
 
-          <div className="aspect-video w-full overflow-hidden rounded-md border border-hairline bg-black">
-            {episode && source && isProxyEmbed(source.src) ? (
-              <SyncedVideoPlayer
-                src={""}
-                embedUrl={source.src}
-                posterUrl={
-                  source.thumbnailUrl ?? episode.thumbnailUrl ?? undefined
-                }
-                animeSlug={room.animeSlug}
-                episodeNumber={room.episodeNumber}
-                animeTitle={episode.anime.title}
-                socket={socket}
-                roomSlug={slug}
-                isHost={isHost}
-                controlLocked={controlLocked}
-                resumeAtSec={resumeAtSec}
-              />
+          <div className="w-full overflow-hidden rounded-md border border-hairline bg-black">
+            {roomStatus === "ENDED" ? (
+              <div className="flex aspect-video w-full max-h-[70dvh] flex-col items-center justify-center gap-3 p-4 text-center">
+                <p className="text-body-sm font-medium text-snow">
+                  Esta sala foi encerrada.
+                </p>
+                <Link href="/sala" className="btn-ghost min-h-11 inline-flex items-center">
+                  Voltar às salas
+                </Link>
+              </div>
             ) : sourceError ? (
-              <div className="flex h-full items-center justify-center p-4 text-body-sm text-signal">
-                {sourceError}
+              <div className="flex aspect-video w-full max-h-[70dvh] flex-col items-center justify-center gap-3 p-4 text-center">
+                <p className="text-body-sm text-signal">{sourceError}</p>
+                <button
+                  type="button"
+                  onClick={() => setSourceRetryKey((k) => k + 1)}
+                  className="btn-ghost min-h-11"
+                >
+                  Tentar novamente
+                </button>
               </div>
             ) : loadingSource ? (
               <EpisodeLoadingState />
             ) : source ? (
               <SyncedVideoPlayer
-                src={source.src}
+                src={isProxyEmbed(source.src) ? "" : source.src}
+                embedUrl={
+                  source.embedUrl ??
+                  (isProxyEmbed(source.src) ? source.src : null)
+                }
                 posterUrl={
                   source.thumbnailUrl ?? episode?.thumbnailUrl ?? undefined
                 }
@@ -910,12 +967,23 @@ export default function RoomPage({
                 socket={socket}
                 roomSlug={slug}
                 isHost={isHost}
+                currentUserId={userId ?? undefined}
                 controlLocked={controlLocked}
                 resumeAtSec={resumeAtSec}
+                onPlaybackError={(t) => void handleRefreshSource(t)}
               />
             ) : (
-              <div className="flex h-full items-center justify-center p-4 text-body-sm text-mist">
-                Vídeo não disponível para esta sala.
+              <div className="flex aspect-video w-full max-h-[70dvh] flex-col items-center justify-center gap-3 p-4 text-center">
+                <p className="text-body-sm text-mist">
+                  Vídeo não disponível para esta sala.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setSourceRetryKey((k) => k + 1)}
+                  className="btn-ghost min-h-11"
+                >
+                  Tentar novamente
+                </button>
               </div>
             )}
           </div>
@@ -923,8 +991,8 @@ export default function RoomPage({
           {!isHost && (
             <p className="text-caption text-mist">
               {controlLocked
-                ? "Player travado pelo host. Seu vídeo sincroniza automaticamente."
-                : "Modo convidado · apenas leitura na fila e controles sincronizados."}
+                ? "Player travado pelo host. Toque no vídeo para ver os controles de áudio e tela cheia."
+                : "Player destravado pelo host · controles sincronizados com a sala."}
             </p>
           )}
 
@@ -942,7 +1010,7 @@ export default function RoomPage({
               {isHost ? (
                 <button
                   type="button"
-                  disabled={!pendingCount}
+                  disabled={!pendingCount || roomStatus === "ENDED"}
                   aria-label="Pular para o próximo episódio da fila"
                   onClick={() =>
                     socket?.emit("hostAction", { slug, action: "skip" })
@@ -981,7 +1049,7 @@ export default function RoomPage({
                         {QUEUE_STATUS_LABEL[item.status]}
                       </span>
                     </div>
-                    {isHost && (
+                    {isHost && roomStatus !== "ENDED" && (
                       <div className="flex flex-wrap items-center gap-1">
                         <button
                           type="button"
@@ -1024,7 +1092,7 @@ export default function RoomPage({
               </ol>
             )}
 
-            {isHost && (
+            {isHost && roomStatus !== "ENDED" && (
               <form
                 className="flex flex-wrap items-end gap-2 pt-2"
                 onSubmit={(e) => {
@@ -1144,35 +1212,72 @@ export default function RoomPage({
                     </div>
 
                     {isHost && !p.isHost && (
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          aria-label={`Transferir host para ${displayName}`}
-                          className="btn-ghost min-h-8 px-2 text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
-                          onClick={() =>
-                            socket?.emit("hostAction", {
-                              slug,
-                              action: "transferHost",
-                              userId: p.userId,
-                            })
-                          }
-                        >
-                          Passar host
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Remover ${displayName} da sala`}
-                          className="btn-ghost min-h-8 px-2 text-caption text-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
-                          onClick={() =>
-                            socket?.emit("hostAction", {
-                              slug,
-                              action: "kick",
-                              userId: p.userId,
-                            })
-                          }
-                        >
-                          Expulsar
-                        </button>
+                      <div className="flex flex-wrap items-center gap-1">
+                        {confirmMemberAction?.userId === p.userId ? (
+                          <>
+                            <button
+                              type="button"
+                              aria-label={
+                                confirmMemberAction.type === "kick"
+                                  ? `Confirmar remoção de ${displayName}`
+                                  : `Confirmar transferência de host para ${displayName}`
+                              }
+                              className={`min-h-11 px-2 text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice ${
+                                confirmMemberAction.type === "kick"
+                                  ? "btn-danger"
+                                  : "btn-ice"
+                              }`}
+                              onClick={() => {
+                                socket?.emit("hostAction", {
+                                  slug,
+                                  action: confirmMemberAction.type,
+                                  userId: p.userId,
+                                });
+                                setConfirmMemberAction(null);
+                              }}
+                            >
+                              {confirmMemberAction.type === "kick"
+                                ? "Confirmar expulsão"
+                                : "Confirmar host"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-ghost min-h-11 px-2 text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                              onClick={() => setConfirmMemberAction(null)}
+                            >
+                              Cancelar
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              aria-label={`Transferir host para ${displayName}`}
+                              className="btn-ghost min-h-11 px-2 text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                              onClick={() =>
+                                setConfirmMemberAction({
+                                  type: "transferHost",
+                                  userId: p.userId,
+                                })
+                              }
+                            >
+                              Passar host
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Remover ${displayName} da sala`}
+                              className="btn-ghost min-h-11 px-2 text-caption text-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                              onClick={() =>
+                                setConfirmMemberAction({
+                                  type: "kick",
+                                  userId: p.userId,
+                                })
+                              }
+                            >
+                              Expulsar
+                            </button>
+                          </>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1238,14 +1343,17 @@ export default function RoomPage({
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Mensagem..."
+                placeholder={
+                  roomStatus === "ENDED" ? "Sala encerrada" : "Mensagem..."
+                }
                 aria-label="Mensagem"
                 maxLength={500}
-                className="field min-h-11 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                disabled={roomStatus === "ENDED"}
+                className="field min-h-11 flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice disabled:opacity-50"
               />
               <button
                 type="submit"
-                disabled={!input.trim() || !connected}
+                disabled={!input.trim() || !connected || roomStatus === "ENDED"}
                 aria-label="Enviar mensagem"
                 className="btn-ice min-h-11 min-w-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
               >
