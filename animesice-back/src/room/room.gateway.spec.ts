@@ -1300,4 +1300,56 @@ describe('RoomGateway', () => {
       expect.objectContaining({ episodeNumber: 3, resumeAtSec: 0 }),
     );
   });
+
+  it('sendMessage bloqueia envio quando a sala está ENDED', async () => {
+    const socket = makeSocket({ rooms: new Set(['room:r-ended']) });
+    (gateway as any).userMap.set(socket.id, 'u-1');
+    mocks.moderationService.isUserSuspended.mockResolvedValueOnce(false);
+    mocks.roomService.getRoomBySlug.mockResolvedValueOnce({
+      id: 'r-ended',
+      slug: 'ended-room',
+      status: 'ENDED',
+      endedAt: new Date(),
+    });
+    await gateway.handleMessage(socket, {
+      slug: 'ended-room',
+      content: 'olá',
+    });
+    expect(mocks.roomService.createMessage).not.toHaveBeenCalled();
+    expect(socket.emit).toHaveBeenCalledWith(
+      'roomEnded',
+      expect.objectContaining({ slug: 'ended-room' }),
+    );
+  });
+
+  it('handleSaveProgress atualiza lastActivityAt via touchActivity', async () => {
+    const socket = makeSocket({ rooms: new Set(['room:r-active']) });
+    (gateway as any).userMap.set(socket.id, 'u-prog');
+    (gateway as any).roomParticipants.set(
+      'r-active',
+      new Map([[socket.id, makeParticipant({ roomSlug: 'active-room', userId: 'u-prog', socketId: socket.id })]]),
+    );
+    await gateway.handleSaveProgress(socket, {
+      slug: 'active-room',
+      episodeNumber: 1,
+      progressSec: 120,
+    });
+    expect(mocks.roomService.saveProgress).toHaveBeenCalled();
+    expect(mocks.roomService.touchActivity).toHaveBeenCalledWith('r-active');
+  });
+
+  it('extractToken ancora access_token e faz decodeURIComponent seguro', () => {
+    const fakeOnly = makeSocket({
+      handshake: { headers: { cookie: 'fake_access_token=bad' }, auth: {} },
+    });
+    expect((gateway as any).extractToken(fakeOnly)).toBeNull();
+
+    const encoded = makeSocket({
+      handshake: {
+        headers: { cookie: 'theme=dark; access_token=tok%2E123; other=1' },
+        auth: {},
+      },
+    });
+    expect((gateway as any).extractToken(encoded)).toBe('tok.123');
+  });
 });

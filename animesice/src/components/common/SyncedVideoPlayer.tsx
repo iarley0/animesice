@@ -5,6 +5,7 @@ import type Hls from "hls.js";
 import type { Socket } from "socket.io-client";
 import { safeImageSrc } from "@/lib/url";
 import { API_URL, isProxyEmbed } from "@/lib/api";
+import { formatPlaybackTime } from "@/lib/watch2gether";
 import { isYouTubeEmbed, isBloggerEmbed } from "@/components/common/VideoPlayer";
 
 interface SyncedVideoPlayerProps {
@@ -17,8 +18,10 @@ interface SyncedVideoPlayerProps {
   socket: Socket | null;
   roomSlug: string;
   isHost: boolean;
+  currentUserId?: string;
   controlLocked?: boolean;
   resumeAtSec?: number;
+  onPlaybackError?: (currentTime: number) => void;
 }
 
 interface PlayerSyncPayload {
@@ -27,10 +30,72 @@ interface PlayerSyncPayload {
   origin: string;
 }
 
+type FullscreenVideoElement = HTMLVideoElement & {
+  webkitEnterFullscreen?: () => void;
+  webkitExitFullscreen?: () => void;
+  webkitDisplayingFullscreen?: boolean;
+};
+
+type FullscreenContainerElement = HTMLDivElement & {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+};
+
+type FullscreenDocument = Document & {
+  webkitFullscreenElement?: Element | null;
+  webkitExitFullscreen?: () => Promise<void> | void;
+};
+
 const SYNC_TOLERANCE_SEC = 0.75;
 const SYNC_DEBOUNCE_MS = 500;
 const TIME_SYNC_INTERVAL_MS = 5000;
 const APPLYING_SYNC_GUARD_MS = 800;
+const GUEST_UI_HIDE_MS = 3500;
+
+function isDocumentFullscreen(video: HTMLVideoElement | null): boolean {
+  const doc = document as FullscreenDocument;
+  const v = video as FullscreenVideoElement | null;
+  return Boolean(
+    doc.fullscreenElement ||
+      doc.webkitFullscreenElement ||
+      v?.webkitDisplayingFullscreen,
+  );
+}
+
+function toggleElementFullscreen(
+  container: HTMLDivElement | null,
+  video: HTMLVideoElement | null,
+): void {
+  const doc = document as FullscreenDocument;
+  const v = video as FullscreenVideoElement | null;
+  const c = container as FullscreenContainerElement | null;
+
+  if (doc.fullscreenElement) {
+    void doc.exitFullscreen?.().catch(() => {});
+    return;
+  }
+  if (doc.webkitFullscreenElement) {
+    void doc.webkitExitFullscreen?.();
+    return;
+  }
+  if (v?.webkitDisplayingFullscreen) {
+    v.webkitExitFullscreen?.();
+    return;
+  }
+
+  if (c?.requestFullscreen) {
+    void c.requestFullscreen().catch(() => {
+      v?.webkitEnterFullscreen?.();
+    });
+    return;
+  }
+  if (c?.webkitRequestFullscreen) {
+    void c.webkitRequestFullscreen();
+    return;
+  }
+  if (v?.webkitEnterFullscreen) {
+    v.webkitEnterFullscreen();
+  }
+}
 
 export function SyncedVideoPlayer({
   src,
@@ -42,15 +107,17 @@ export function SyncedVideoPlayer({
   socket,
   roomSlug,
   isHost,
+  currentUserId,
   controlLocked = true,
   resumeAtSec = 0,
+  onPlaybackError,
 }: SyncedVideoPlayerProps) {
   if (
     (embedUrl && isBloggerEmbed(embedUrl)) ||
     (src && isBloggerEmbed(src))
   ) {
     return (
-      <div className="video-frame flex flex-col items-center justify-center gap-4 text-center">
+      <div className="flex aspect-video w-full max-h-[70dvh] flex-col items-center justify-center gap-4 bg-black px-6 text-center">
         <svg
           width="48"
           height="48"
@@ -61,18 +128,28 @@ export function SyncedVideoPlayer({
           strokeLinecap="round"
           strokeLinejoin="round"
           className="text-mist"
+          aria-hidden="true"
         >
           <circle cx="12" cy="12" r="10" />
           <polygon points="10 8 16 12 10 16 10 8" />
         </svg>
         <div>
-          <p className="text-body-sm text-snow font-medium">
+          <p className="text-body-sm font-medium text-snow">
             Vídeo indisponível no momento
           </p>
           <p className="mt-1 text-caption text-mist">
             A fonte está sendo re-extraída. Tente novamente em alguns segundos.
           </p>
         </div>
+        {onPlaybackError && (
+          <button
+            type="button"
+            onClick={() => onPlaybackError(0)}
+            className="btn-ghost min-h-11"
+          >
+            Tentar novamente
+          </button>
+        )}
       </div>
     );
   }
@@ -86,6 +163,7 @@ export function SyncedVideoPlayer({
         socket={socket}
         roomSlug={roomSlug}
         isHost={isHost}
+        controlLocked={controlLocked}
       />
     );
   }
@@ -99,6 +177,7 @@ export function SyncedVideoPlayer({
         socket={socket}
         roomSlug={roomSlug}
         isHost={isHost}
+        controlLocked={controlLocked}
       />
     );
   }
@@ -112,8 +191,10 @@ export function SyncedVideoPlayer({
       socket={socket}
       roomSlug={roomSlug}
       isHost={isHost}
+      currentUserId={currentUserId}
       controlLocked={controlLocked}
       resumeAtSec={resumeAtSec}
+      onPlaybackError={onPlaybackError}
     />
   );
 }
@@ -126,6 +207,7 @@ function EmbedPlayer({
   socket,
   roomSlug,
   isHost,
+  controlLocked,
 }: {
   embedUrl: string;
   animeSlug?: string;
@@ -134,16 +216,40 @@ function EmbedPlayer({
   socket: Socket | null;
   roomSlug: string;
   isHost: boolean;
+  controlLocked: boolean;
 }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const embedContainerRef = useRef<HTMLDivElement | null>(null);
   const lastSyncSentRef = useRef(0);
+  const bridgeReadyRef = useRef(false);
+  const isYt = isYouTubeEmbed(embedUrl);
   const [bridgeStatus, setBridgeStatus] = useState<
     "connecting" | "ready" | "unavailable"
-  >("connecting");
+  >(isYt ? "unavailable" : "connecting");
+  const [embedMuted, setEmbedMuted] = useState(false);
+  const [embedVolume, setEmbedVolume] = useState(100);
+  const [embedFullscreen, setEmbedFullscreen] = useState(false);
   const title =
     animeTitle && episodeNumber != null
-      ? `${animeTitle} — Episodio ${episodeNumber}`
-      : "Player de video";
+      ? `${animeTitle} — Episódio ${episodeNumber}`
+      : "Player de vídeo";
+
+  useEffect(() => {
+    bridgeReadyRef.current = false;
+    setBridgeStatus(isYt ? "unavailable" : "connecting");
+  }, [embedUrl, isYt]);
+
+  useEffect(() => {
+    const syncFullscreen = () => {
+      setEmbedFullscreen(isDocumentFullscreen(null));
+    };
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    document.addEventListener("webkitfullscreenchange", syncFullscreen);
+    return () => {
+      document.removeEventListener("fullscreenchange", syncFullscreen);
+      document.removeEventListener("webkitfullscreenchange", syncFullscreen);
+    };
+  }, []);
 
   useEffect(() => {
     if (!animeSlug || episodeNumber == null) return;
@@ -161,6 +267,7 @@ function EmbedPlayer({
   }, []);
 
   useEffect(() => {
+    if (isYt) return;
     const onMessage = (event: MessageEvent) => {
       if (
         event.source !== iframeRef.current?.contentWindow ||
@@ -169,8 +276,12 @@ function EmbedPlayer({
 
       const eventName = event.data.event as string;
       if (eventName === "bridge-ready" || eventName === "ready") {
+        bridgeReadyRef.current = true;
         setBridgeStatus("ready");
-        postToBridge({ command: "setRole", role: isHost ? "host" : "viewer" });
+        postToBridge({
+          command: "setRole",
+          role: isHost || !controlLocked ? "host" : "viewer",
+        });
         postToBridge({ command: "getState" });
         return;
       }
@@ -179,12 +290,24 @@ function EmbedPlayer({
         return;
       }
       if (eventName === "autoplay-blocked") {
+        bridgeReadyRef.current = true;
         setBridgeStatus("ready");
         return;
       }
+      if (eventName === "volume") {
+        if (typeof event.data.muted === "boolean") setEmbedMuted(event.data.muted);
+        if (Number.isFinite(event.data.volume)) {
+          setEmbedVolume(Math.round(Math.min(1, Math.max(0, event.data.volume)) * 100));
+        }
+        return;
+      }
       if (eventName !== "state" || !socket?.connected) return;
+      if (typeof event.data.muted === "boolean") setEmbedMuted(event.data.muted);
+      if (Number.isFinite(event.data.volume)) {
+        setEmbedVolume(Math.round(Math.min(1, Math.max(0, event.data.volume)) * 100));
+      }
 
-      if (!isHost) {
+      if (!isHost && controlLocked) {
         socket.emit("requestSync", { slug: roomSlug });
         return;
       }
@@ -201,21 +324,28 @@ function EmbedPlayer({
 
     window.addEventListener("message", onMessage);
     const unavailableTimer = window.setTimeout(() => {
-      setBridgeStatus((status) => status === "connecting" ? "unavailable" : status);
+      if (!bridgeReadyRef.current) {
+        setBridgeStatus("unavailable");
+      }
     }, 8000);
     return () => {
       window.removeEventListener("message", onMessage);
       window.clearTimeout(unavailableTimer);
     };
-  }, [isHost, postToBridge, roomSlug, socket]);
+  }, [controlLocked, isHost, isYt, postToBridge, roomSlug, socket]);
 
   useEffect(() => {
-    if (!socket) return;
+    if (isYt || !socket) return;
     const onPlayerSync = (data: PlayerSyncPayload) => {
-      if (!isHost) postToBridge({ command: "apply", ...data });
+      if (!isHost || !controlLocked) {
+        postToBridge({ command: "apply", ...data });
+      }
     };
     const requestSync = () => {
-      postToBridge({ command: "setRole", role: isHost ? "host" : "viewer" });
+      postToBridge({
+        command: "setRole",
+        role: isHost || !controlLocked ? "host" : "viewer",
+      });
       if (!isHost) socket.emit("requestSync", { slug: roomSlug });
     };
     socket.on("playerSync", onPlayerSync);
@@ -225,10 +355,15 @@ function EmbedPlayer({
       socket.off("playerSync", onPlayerSync);
       socket.off("connect", requestSync);
     };
-  }, [isHost, postToBridge, roomSlug, socket]);
+  }, [controlLocked, isHost, isYt, postToBridge, roomSlug, socket]);
+
+  const showGuestEmbedControls = !isHost && controlLocked;
 
   return (
-    <div className="relative">
+    <div
+      ref={embedContainerRef}
+      className="watch-party-player relative w-full bg-black"
+    >
       <iframe
         ref={iframeRef}
         src={embedUrl}
@@ -236,19 +371,84 @@ function EmbedPlayer({
         allowFullScreen
         allow="autoplay; fullscreen"
         onLoad={() => {
-          setBridgeStatus("connecting");
-          postToBridge({ command: "setRole", role: isHost ? "host" : "viewer" });
+          if (isYt) return;
+          if (!bridgeReadyRef.current) {
+            setBridgeStatus("connecting");
+          }
+          postToBridge({
+            command: "setRole",
+            role: isHost || !controlLocked ? "host" : "viewer",
+          });
           postToBridge({ command: "getState" });
         }}
-        className="video-frame"
+        className="watch-party-media block aspect-video w-full max-h-[70dvh] bg-black"
         style={{ border: 0 }}
       />
-      <div className="absolute bottom-2 right-2 rounded bg-black/70 px-2 py-1 text-caption text-mist">
-        {bridgeStatus === "ready"
-          ? isHost ? "Host · embed sincronizado" : "Embed sincronizado"
-          : bridgeStatus === "unavailable"
-            ? "Este player não oferece sincronização"
-            : "Conectando ao player..."}
+      {showGuestEmbedControls && (
+        <div className="absolute inset-x-0 bottom-0 z-10 flex items-center gap-1 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-2 pt-6 pb-1.5 sm:gap-2 sm:px-3 sm:pb-2">
+          {!isYt && bridgeStatus === "ready" && (
+            <>
+              <button
+                type="button"
+                aria-label={embedMuted ? "Ativar som" : "Silenciar"}
+                onClick={() => {
+                  const nextMuted = !embedMuted;
+                  setEmbedMuted(nextMuted);
+                  postToBridge({ command: "setMuted", muted: nextMuted });
+                }}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-snow motion-safe:transition-colors hover:bg-white/10 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+              >
+                {embedMuted ? <MutedIcon /> : <VolumeIcon />}
+              </button>
+              <div className="flex min-h-11 items-center">
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={embedMuted ? 0 : embedVolume}
+                  onChange={(e) => {
+                    const nextVal = Number(e.target.value);
+                    setEmbedVolume(nextVal);
+                    setEmbedMuted(nextVal === 0);
+                    postToBridge({ command: "setVolume", volume: nextVal / 100 });
+                  }}
+                  className="guest-volume w-16 sm:w-24"
+                  aria-label="Volume"
+                />
+              </div>
+              <button
+                type="button"
+                aria-label="Sincronizar reprodução com o host"
+                onClick={() => socket?.emit("requestSync", { slug: roomSlug })}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-snow motion-safe:transition-colors hover:bg-white/10 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+              >
+                <SyncIcon />
+              </button>
+            </>
+          )}
+          <span className="flex-1" />
+          <button
+            type="button"
+            aria-label={embedFullscreen ? "Sair da tela cheia" : "Tela cheia"}
+            onClick={() => toggleElementFullscreen(embedContainerRef.current, null)}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-snow motion-safe:transition-colors hover:bg-white/10 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+          >
+            {embedFullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
+          </button>
+        </div>
+      )}
+      <div className="pointer-events-none absolute top-2 right-2 rounded bg-black/75 px-2 py-1 text-caption text-mist">
+        {isYt
+          ? "YouTube · sem sincronização automática"
+          : bridgeStatus === "ready"
+            ? isHost
+              ? "Host · embed sincronizado"
+              : controlLocked
+                ? "Embed sincronizado"
+                : "Embed sincronizado · livre"
+            : bridgeStatus === "unavailable"
+              ? "Este player não oferece sincronização"
+              : "Conectando ao player..."}
       </div>
     </div>
   );
@@ -263,8 +463,10 @@ function NativeSyncedPlayer({
   socket,
   roomSlug,
   isHost,
+  currentUserId,
   controlLocked,
   resumeAtSec,
+  onPlaybackError,
 }: {
   src: string;
   posterUrl?: string;
@@ -274,9 +476,12 @@ function NativeSyncedPlayer({
   socket: Socket | null;
   roomSlug: string;
   isHost: boolean;
+  currentUserId?: string;
   controlLocked: boolean;
   resumeAtSec: number;
+  onPlaybackError?: (currentTime: number) => void;
 }) {
+  const canControl = isHost || !controlLocked;
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const videoContainerRef = useRef<HTMLDivElement | null>(null);
   const lastSyncSentRef = useRef<number>(0);
@@ -286,28 +491,57 @@ function NativeSyncedPlayer({
   const syncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSyncRef = useRef<PlayerSyncPayload | null>(null);
   const guestUiHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onPlaybackErrorRef = useRef(onPlaybackError);
+
   const [synced, setSynced] = useState(isHost);
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
-  const [audioUnlocked, setAudioUnlocked] = useState(false);
+  // Host starts with audio enabled (matches normal VideoPlayer). Guests start
+  // muted so browser autoplay policies do not block synced playback.
+  const [audioUnlocked, setAudioUnlocked] = useState(isHost);
   const [fatalError, setFatalError] = useState(false);
   const [retryAttempt, setRetryAttempt] = useState(0);
-  const [guestUiVisible, setGuestUiVisible] = useState(false);
-  const [guestMuted, setGuestMuted] = useState(true);
+
+  // Guest overlay state (mirrors native player feedback cleanly on PC & mobile)
+  const [guestUiVisible, setGuestUiVisible] = useState(true);
+  const [guestMuted, setGuestMuted] = useState(!isHost);
   const [guestVolume, setGuestVolume] = useState(100);
   const [guestFullscreen, setGuestFullscreen] = useState(false);
+  const [guestPlaying, setGuestPlaying] = useState(false);
+  const [guestCurrentTime, setGuestCurrentTime] = useState(0);
+  const [guestDuration, setGuestDuration] = useState(0);
 
   const safeSrc = safeImageSrc(src) ?? src;
   const safePoster = safeImageSrc(posterUrl, animeSlug, episodeNumber);
   const isM3u8 = safeSrc.toLowerCase().includes(".m3u8");
 
+  useEffect(() => {
+    onPlaybackErrorRef.current = onPlaybackError;
+  }, [onPlaybackError]);
+
+  useEffect(() => {
+    if (isHost) {
+      setAudioUnlocked(true);
+      setSynced(true);
+    }
+  }, [isHost]);
+
+  useEffect(() => {
+    setFatalError(false);
+    setGuestCurrentTime(0);
+    setGuestDuration(0);
+  }, [safeSrc, animeSlug, episodeNumber]);
+
   const sendSync = useCallback(
-    (currentTime: number, isPlaying: boolean) => {
-      if (!socket?.connected || !isHost) return;
+    (currentTime: number, isPlaying: boolean, immediate = false) => {
+      if (!socket?.connected || !canControl) return;
       const now = Date.now();
       if (
+        !immediate &&
         isPlaying === lastSyncPlayingRef.current &&
         now - lastSyncSentRef.current < SYNC_DEBOUNCE_MS
-      ) return;
+      ) {
+        return;
+      }
       lastSyncSentRef.current = now;
       lastSyncPlayingRef.current = isPlaying;
       socket.emit("playerSync", {
@@ -316,7 +550,7 @@ function NativeSyncedPlayer({
         isPlaying,
       });
     },
-    [socket, roomSlug, isHost],
+    [socket, roomSlug, canControl],
   );
 
   const applySync = useCallback((data: PlayerSyncPayload) => {
@@ -361,7 +595,6 @@ function NativeSyncedPlayer({
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    // Start muted so audio only plays after explicit user interaction.
     video.muted = !audioUnlocked;
   }, [audioUnlocked, retryAttempt]);
 
@@ -385,7 +618,17 @@ function NativeSyncedPlayer({
     if (!socket) return;
 
     const onPlayerSync = (data: PlayerSyncPayload) => {
-      if (isHost) return;
+      // Ignore echoed sync sent by this user.
+      if (currentUserId && data.origin === currentUserId) return;
+      // When locked, host ignores non-system sync updates.
+      if (
+        isHost &&
+        controlLocked &&
+        data.origin !== "host-left" &&
+        data.origin !== "room-ended"
+      ) {
+        return;
+      }
       applySync(data);
     };
 
@@ -402,20 +645,35 @@ function NativeSyncedPlayer({
       socket.off("playerSync", onPlayerSync);
       socket.off("connect", requestCurrentSync);
     };
-  }, [socket, roomSlug, isHost, applySync]);
+  }, [socket, roomSlug, isHost, controlLocked, currentUserId, applySync]);
 
   useEffect(() => {
+    if (fatalError) return;
     const video = videoRef.current;
     if (!video) return;
-    setFatalError(false);
 
-    const handleVideoError = () => setFatalError(true);
-    video.addEventListener("error", handleVideoError);
+    let recoveryRequested = false;
+    const requestRecovery = () => {
+      if (recoveryRequested) return;
+      recoveryRequested = true;
+      setFatalError(true);
+      onPlaybackErrorRef.current?.(video.currentTime || resumeAtSec || 0);
+    };
+
+    const metadataWatchdog = window.setTimeout(() => {
+      if (video.readyState === HTMLMediaElement.HAVE_NOTHING) requestRecovery();
+    }, 10_000);
+    const clearMetadataWatchdog = () => window.clearTimeout(metadataWatchdog);
+
+    video.addEventListener("loadedmetadata", clearMetadataWatchdog);
+    video.addEventListener("error", requestRecovery);
 
     if (!isM3u8) {
       video.src = safeSrc;
       return () => {
-        video.removeEventListener("error", handleVideoError);
+        clearMetadataWatchdog();
+        video.removeEventListener("loadedmetadata", clearMetadataWatchdog);
+        video.removeEventListener("error", requestRecovery);
         video.removeAttribute("src");
         video.load();
       };
@@ -424,7 +682,9 @@ function NativeSyncedPlayer({
     if (video.canPlayType("application/vnd.apple.mpegurl")) {
       video.src = safeSrc;
       return () => {
-        video.removeEventListener("error", handleVideoError);
+        clearMetadataWatchdog();
+        video.removeEventListener("loadedmetadata", clearMetadataWatchdog);
+        video.removeEventListener("error", requestRecovery);
         video.removeAttribute("src");
         video.load();
       };
@@ -460,7 +720,7 @@ function NativeSyncedPlayer({
               default:
                 hls?.destroy();
                 hls = null;
-                setFatalError(true);
+                requestRecovery();
                 break;
             }
           }
@@ -475,7 +735,9 @@ function NativeSyncedPlayer({
       });
 
     return () => {
-      video.removeEventListener("error", handleVideoError);
+      clearMetadataWatchdog();
+      video.removeEventListener("loadedmetadata", clearMetadataWatchdog);
+      video.removeEventListener("error", requestRecovery);
       destroyed = true;
       if (hls) {
         hls.destroy();
@@ -484,7 +746,7 @@ function NativeSyncedPlayer({
       video.removeAttribute("src");
       video.load();
     };
-  }, [safeSrc, isM3u8, retryAttempt]);
+  }, [safeSrc, isM3u8, retryAttempt, fatalError, resumeAtSec]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -507,12 +769,17 @@ function NativeSyncedPlayer({
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ progress: Math.floor(progress), duration: Math.floor(duration), completed }),
+          body: JSON.stringify({
+            progress: Math.floor(progress),
+            duration: Math.floor(duration),
+            completed,
+          }),
         });
       } catch {}
     }
 
     function onPlay() {
+      setGuestPlaying(true);
       if (!viewsSent) {
         viewsSent = true;
         fetch(`${API_URL}/episode/${animeSlug}/${episodeNumber}/views`, {
@@ -520,24 +787,29 @@ function NativeSyncedPlayer({
           credentials: "include",
         }).catch(() => {});
       }
-      progressTimer = setInterval(() => {
-        if (video && video.duration > 0) {
-          sendProgress(video.currentTime, video.duration);
-        }
-      }, 15000);
+      if (!progressTimer) {
+        progressTimer = setInterval(() => {
+          if (video && video.duration > 0) {
+            sendProgress(video.currentTime, video.duration);
+          }
+        }, 15000);
+      }
 
-      if (isHost) {
-        sendSync(video!.currentTime, true);
+      if (canControl && !isApplyingSyncRef.current) {
+        sendSync(video!.currentTime, true, true);
+      }
+      if (isHost && !timeSyncTimer) {
         timeSyncTimer = setInterval(() => {
           const v = videoRef.current;
           if (v && !v.paused) {
-            sendSync(v.currentTime, true);
+            sendSync(v.currentTime, true, false);
           }
         }, TIME_SYNC_INTERVAL_MS);
       }
     }
 
     function onPause() {
+      setGuestPlaying(false);
       if (progressTimer) {
         clearInterval(progressTimer);
         progressTimer = null;
@@ -549,20 +821,21 @@ function NativeSyncedPlayer({
       if (video && video.duration > 0) {
         sendProgress(video.currentTime, video.duration);
       }
-      if (isHost) {
-        sendSync(video!.currentTime, false);
+      if (canControl && !isApplyingSyncRef.current) {
+        sendSync(video!.currentTime, false, true);
       }
     }
 
     function onSeeked() {
       if (isApplyingSyncRef.current) return;
       const v = videoRef.current;
-      if (isHost && v) {
-        sendSync(v.currentTime, !v.paused);
+      if (canControl && v) {
+        sendSync(v.currentTime, !v.paused, true);
       }
     }
 
     function onEnded() {
+      setGuestPlaying(false);
       if (progressTimer) {
         clearInterval(progressTimer);
         progressTimer = null;
@@ -574,7 +847,7 @@ function NativeSyncedPlayer({
       if (video && video.duration > 0) {
         sendProgress(video.duration, video.duration, true);
       }
-      if (isHost && socket?.connected) {
+      if (canControl && socket?.connected) {
         socket.emit("episodeEnded", { slug: roomSlug, episodeNumber });
       }
     }
@@ -593,21 +866,27 @@ function NativeSyncedPlayer({
       if (timeSyncTimer) clearInterval(timeSyncTimer);
       if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
     };
-  }, [animeSlug, episodeNumber, isHost, roomSlug, sendSync, socket, retryAttempt]);
+  }, [animeSlug, episodeNumber, canControl, isHost, roomSlug, sendSync, socket, retryAttempt, fatalError]);
 
   const retry = useCallback(() => {
     setFatalError(false);
     setPlaybackBlocked(false);
     setSynced(isHost);
     pendingSyncRef.current = null;
+    if (onPlaybackErrorRef.current) {
+      onPlaybackErrorRef.current(videoRef.current?.currentTime || resumeAtSec || 0);
+    }
     setRetryAttempt((attempt) => attempt + 1);
-  }, [isHost]);
+  }, [isHost, resumeAtSec]);
 
   const scheduleGuestUiHide = useCallback(() => {
     if (guestUiHideTimerRef.current) clearTimeout(guestUiHideTimerRef.current);
     guestUiHideTimerRef.current = setTimeout(() => {
-      setGuestUiVisible(false);
-    }, 3000);
+      const video = videoRef.current;
+      if (video && !video.paused && !video.ended) {
+        setGuestUiVisible(false);
+      }
+    }, GUEST_UI_HIDE_MS);
   }, []);
 
   const showGuestUi = useCallback(() => {
@@ -615,44 +894,89 @@ function NativeSyncedPlayer({
     scheduleGuestUiHide();
   }, [scheduleGuestUiHide]);
 
+  const handleGuestSurfaceClick = useCallback(() => {
+    if (canControl) return;
+    if (guestUiVisible && guestPlaying) {
+      if (guestUiHideTimerRef.current) clearTimeout(guestUiHideTimerRef.current);
+      setGuestUiVisible(false);
+    } else {
+      showGuestUi();
+    }
+  }, [canControl, guestUiVisible, guestPlaying, showGuestUi]);
+
+  const handleGuestDoubleClick = useCallback(() => {
+    if (canControl) return;
+    toggleElementFullscreen(videoContainerRef.current, videoRef.current);
+  }, [canControl]);
+
   useEffect(() => {
-    if (isHost) return;
     const video = videoRef.current;
     if (!video) return;
+
     const syncVolume = () => {
       setGuestMuted(video.muted);
       setGuestVolume(Math.round((video.volume || 0) * 100));
+      if (!video.muted && video.volume > 0) {
+        setAudioUnlocked(true);
+      }
+    };
+    const syncTime = () => {
+      setGuestCurrentTime(Number.isFinite(video.currentTime) ? video.currentTime : 0);
+      setGuestDuration(Number.isFinite(video.duration) ? video.duration : 0);
     };
     const syncFullscreen = () => {
-      setGuestFullscreen(Boolean(document.fullscreenElement));
+      setGuestFullscreen(isDocumentFullscreen(video));
     };
+
     video.addEventListener("volumechange", syncVolume);
     video.addEventListener("loadedmetadata", syncVolume);
+    video.addEventListener("loadedmetadata", syncTime);
+    video.addEventListener("timeupdate", syncTime);
+    video.addEventListener("durationchange", syncTime);
+    video.addEventListener("webkitbeginfullscreen", syncFullscreen);
+    video.addEventListener("webkitendfullscreen", syncFullscreen);
     document.addEventListener("fullscreenchange", syncFullscreen);
+    document.addEventListener("webkitfullscreenchange", syncFullscreen);
     syncVolume();
+    syncTime();
+
     return () => {
       video.removeEventListener("volumechange", syncVolume);
       video.removeEventListener("loadedmetadata", syncVolume);
+      video.removeEventListener("loadedmetadata", syncTime);
+      video.removeEventListener("timeupdate", syncTime);
+      video.removeEventListener("durationchange", syncTime);
+      video.removeEventListener("webkitbeginfullscreen", syncFullscreen);
+      video.removeEventListener("webkitendfullscreen", syncFullscreen);
       document.removeEventListener("fullscreenchange", syncFullscreen);
+      document.removeEventListener("webkitfullscreenchange", syncFullscreen);
       if (guestUiHideTimerRef.current) clearTimeout(guestUiHideTimerRef.current);
     };
-  }, [isHost]);
+  }, [retryAttempt, fatalError]);
 
-  const blockGuestVideoClick = useCallback((e: React.MouseEvent) => {
-    if (isHost) return;
-    e.preventDefault();
-  }, [isHost]);
+  useEffect(() => {
+    if (canControl) return;
+    if (!guestPlaying) {
+      if (guestUiHideTimerRef.current) clearTimeout(guestUiHideTimerRef.current);
+      setGuestUiVisible(true);
+    } else {
+      scheduleGuestUiHide();
+    }
+  }, [canControl, guestPlaying, scheduleGuestUiHide]);
+
+  const progressPercent =
+    guestDuration > 0 ? Math.min(100, (guestCurrentTime / guestDuration) * 100) : 0;
 
   if (fatalError) {
     return (
       <div
-        className="video-frame flex flex-col items-center justify-center gap-3 text-center"
+        className="flex aspect-video w-full max-h-[70dvh] flex-col items-center justify-center gap-3 bg-black px-4 text-center"
         role="alert"
       >
         <p className="text-body-sm text-mist">
           A reprodução sincronizada foi interrompida.
         </p>
-        <button type="button" onClick={retry} className="btn-ghost">
+        <button type="button" onClick={retry} className="btn-ghost min-h-11">
           Tentar novamente
         </button>
       </div>
@@ -662,26 +986,38 @@ function NativeSyncedPlayer({
   return (
     <div
       ref={videoContainerRef}
-      className={`relative${!isHost ? " watch-party-guest" : ""}`}
-      onPointerMove={!isHost ? showGuestUi : undefined}
-      onPointerLeave={!isHost ? () => setGuestUiVisible(false) : undefined}
-      onClick={!isHost ? showGuestUi : undefined}
+      className={`watch-party-player relative w-full bg-black${!canControl ? " watch-party-guest" : ""}`}
+      onPointerMove={!canControl ? showGuestUi : undefined}
+      onPointerLeave={
+        !canControl
+          ? () => {
+              if (guestPlaying) setGuestUiVisible(false);
+            }
+          : undefined
+      }
+      onDoubleClick={!canControl ? handleGuestDoubleClick : undefined}
     >
       <video
         ref={videoRef}
-        controls={isHost}
+        controls={canControl}
         muted={!audioUnlocked}
         playsInline
         preload="metadata"
         poster={safePoster}
-        aria-label={animeTitle && episodeNumber != null ? `${animeTitle} — Episodio ${episodeNumber}` : "Player de video"}
-        className="video-frame aspect-video w-full"
-        onClick={!isHost ? blockGuestVideoClick : undefined}
+        aria-label={
+          animeTitle && episodeNumber != null
+            ? `${animeTitle} — Episódio ${episodeNumber}`
+            : "Player de vídeo"
+        }
+        className="watch-party-media block aspect-video w-full max-h-[70dvh] bg-black object-contain"
+        onClick={!canControl ? handleGuestSurfaceClick : undefined}
       />
+
       {!audioUnlocked && (
         <button
           type="button"
-          onClick={() => {
+          onClick={(e) => {
+            e.stopPropagation();
             setAudioUnlocked(true);
             const video = videoRef.current;
             if (video) {
@@ -690,98 +1026,167 @@ function NativeSyncedPlayer({
             }
           }}
           aria-label="Ativar áudio do player"
-          className="absolute top-2 left-2 inline-flex min-h-11 items-center gap-2 rounded border border-ice/50 bg-black/80 px-3 py-2 text-caption font-medium text-snow motion-safe:transition-colors hover:border-ice hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+          className="absolute top-2 left-2 z-20 inline-flex min-h-11 items-center gap-2 rounded border border-ice/50 bg-black/85 px-3 py-2 text-caption font-medium text-snow motion-safe:transition-colors hover:border-ice hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
         >
           <MutedIcon />
           Ativar áudio
         </button>
       )}
+
       {!isHost && playbackBlocked && (
         <button
           type="button"
-          onClick={() => {
-            videoRef.current?.play().then(() => {
-              setPlaybackBlocked(false);
-              socket?.emit("requestSync", { slug: roomSlug });
-            }).catch(() => {});
+          onClick={(e) => {
+            e.stopPropagation();
+            const video = videoRef.current;
+            if (!video) return;
+            video
+              .play()
+              .then(() => {
+                setPlaybackBlocked(false);
+                socket?.emit("requestSync", { slug: roomSlug });
+              })
+              .catch(() => {});
           }}
-          className="absolute inset-0 m-auto h-fit w-fit rounded bg-black/80 px-4 py-2 text-body-sm font-medium text-snow"
+          className="absolute inset-0 z-20 m-auto h-fit w-fit max-w-[90%] rounded-md border border-ice/60 bg-black/85 px-4 py-3 text-body-sm font-medium text-snow shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
         >
-          Clique para ativar a reprodução sincronizada
+          Toque para ativar a reprodução sincronizada
         </button>
       )}
-      {!isHost && (
+
+      {!canControl && (
         <div
-          className={`absolute inset-x-0 bottom-0 flex items-center gap-3 px-3 pb-3 motion-safe:transition-opacity motion-safe:duration-200 ${
+          className={`absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-2 pt-8 pb-1.5 motion-safe:transition-opacity motion-safe:duration-200 sm:px-3 sm:pb-2 ${
             guestUiVisible ? "opacity-100" : "pointer-events-none opacity-0"
           }`}
+          onClick={(e) => e.stopPropagation()}
         >
-          <button
-            type="button"
-            aria-label={guestMuted ? "Ativar som" : "Silenciar"}
-            onClick={() => {
-              const video = videoRef.current;
-              if (!video) return;
-              const nextMuted = !video.muted;
-              video.muted = nextMuted;
-              if (!nextMuted) setAudioUnlocked(true);
-            }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-black/70 text-snow motion-safe:transition-colors hover:bg-black/90 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+          {/* Read-only timeline showing sync position */}
+          <div
+            className="mb-1 h-1 w-full overflow-hidden rounded-full bg-white/25"
+            aria-hidden="true"
           >
-            {guestMuted ? <MutedIcon /> : <VolumeIcon />}
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={guestVolume}
-            onChange={(e) => {
-              const video = videoRef.current;
-              if (!video) return;
-              const volume = Number(e.target.value) / 100;
-              video.volume = volume;
-              if (volume === 0) {
-                video.muted = true;
-              } else {
-                video.muted = false;
-                setAudioUnlocked(true);
-              }
-            }}
-            className="guest-volume w-24"
-            aria-label="Volume"
-          />
-          <span className="flex-1" />
-          <button
-            type="button"
-            aria-label={guestFullscreen ? "Sair da tela cheia" : "Tela cheia"}
-            onClick={() => {
-              if (document.fullscreenElement) {
-                void document.exitFullscreen();
-              } else {
-                void videoContainerRef.current?.requestFullscreen?.();
-              }
-            }}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded bg-black/70 text-snow motion-safe:transition-colors hover:bg-black/90 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
-          >
-            {guestFullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
-          </button>
+            <div
+              className="h-full rounded-full bg-ice"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+
+          <div className="flex items-center gap-0.5 sm:gap-2">
+            <button
+              type="button"
+              aria-label="Sincronizar reprodução com o host"
+              onClick={() => {
+                socket?.emit("requestSync", { slug: roomSlug });
+                showGuestUi();
+              }}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-snow motion-safe:transition-colors hover:bg-white/10 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+            >
+              <SyncIcon />
+            </button>
+
+            <button
+              type="button"
+              aria-label={guestMuted ? "Ativar som" : "Silenciar"}
+              onClick={() => {
+                const video = videoRef.current;
+                if (!video) return;
+                const nextMuted = !video.muted;
+                video.muted = nextMuted;
+                if (!nextMuted) setAudioUnlocked(true);
+                showGuestUi();
+              }}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-snow motion-safe:transition-colors hover:bg-white/10 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+            >
+              {guestMuted ? <MutedIcon /> : <VolumeIcon />}
+            </button>
+
+            <div className="flex min-h-11 items-center">
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={guestMuted ? 0 : guestVolume}
+                onChange={(e) => {
+                  const video = videoRef.current;
+                  if (!video) return;
+                  const volume = Number(e.target.value) / 100;
+                  video.volume = volume;
+                  if (volume === 0) {
+                    video.muted = true;
+                  } else {
+                    video.muted = false;
+                    setAudioUnlocked(true);
+                  }
+                  showGuestUi();
+                }}
+                className="guest-volume w-14 sm:w-24"
+                aria-label="Volume"
+              />
+            </div>
+
+            <span className="ml-1 font-mono text-[11px] text-snow/90 tabular-nums sm:text-caption">
+              {formatPlaybackTime(guestCurrentTime)}
+              {guestDuration > 0 && (
+                <span className="hidden sm:inline">
+                  {` / ${formatPlaybackTime(guestDuration)}`}
+                </span>
+              )}
+            </span>
+
+            <span className="flex-1" />
+
+            <button
+              type="button"
+              aria-label={guestFullscreen ? "Sair da tela cheia" : "Tela cheia"}
+              onClick={() => {
+                toggleElementFullscreen(videoContainerRef.current, videoRef.current);
+                showGuestUi();
+              }}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded text-snow motion-safe:transition-colors hover:bg-white/10 hover:text-ice focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+            >
+              {guestFullscreen ? <FullscreenExitIcon /> : <FullscreenEnterIcon />}
+            </button>
+          </div>
         </div>
       )}
-      <div className="absolute top-2 right-2 flex items-center gap-2 rounded bg-black/70 px-2 py-1 text-caption">
+
+      <div className="pointer-events-none absolute top-2 right-2 z-20 flex items-center gap-2 rounded bg-black/75 px-2 py-1 text-caption">
         <span className={`h-2 w-2 rounded-full ${synced ? "bg-ice" : "bg-signal"}`} />
         <span className="text-mist">
           {isHost
             ? "Host"
             : controlLocked
               ? synced
-                ? "Sincronizado · Travado pelo host"
+                ? "Sincronizado · Travado"
                 : "Sincronizando..."
               : synced
-                ? "Sincronizado"
+                ? "Sincronizado · Livre"
                 : "Sincronizando..."}
         </span>
       </div>
     </div>
+  );
+}
+
+function SyncIcon() {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+      <path d="M3 3v5h5" />
+      <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+      <path d="M16 16h5v5" />
+    </svg>
   );
 }
 

@@ -5,6 +5,7 @@ import Link from "@/runtime/link";
 import { api, ApiError, type RoomInfo } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion";
+import { buildRoomShareUrl } from "@/lib/watch2gether";
 import type {
   CalendarScheduleItem,
   WeeklyCalendarResponse,
@@ -158,8 +159,8 @@ export function PersonalCalendar() {
     }
   }
 
-  function handleCopyRoomLink(slug: string, roomSlug: string) {
-    const link = `${window.location.origin}/sala/${roomSlug}`;
+  function handleCopyRoomLink(slug: string, room: RoomInfo) {
+    const link = buildRoomShareUrl(window.location.origin, room.slug, room.inviteToken);
     navigator.clipboard
       ?.writeText(link)
       .then(() => {
@@ -332,7 +333,11 @@ export function PersonalCalendar() {
                           {createdRoom ? (
                             <div className="flex flex-wrap items-center gap-2 pt-1">
                               <Link
-                                href={`/sala/${createdRoom.slug}`}
+                                href={
+                                  createdRoom.inviteToken
+                                    ? `/sala/${encodeURIComponent(createdRoom.slug)}?invite=${encodeURIComponent(createdRoom.inviteToken)}`
+                                    : `/sala/${encodeURIComponent(createdRoom.slug)}`
+                                }
                                 className="btn-ice px-2.5 py-1 text-caption"
                               >
                                 Abrir sala
@@ -341,10 +346,7 @@ export function PersonalCalendar() {
                                 type="button"
                                 className="btn-ghost px-2.5 py-1 text-caption"
                                 onClick={() =>
-                                  handleCopyRoomLink(
-                                    item.slug,
-                                    createdRoom.slug,
-                                  )
+                                  handleCopyRoomLink(item.slug, createdRoom)
                                 }
                               >
                                 {copiedSlug === item.slug

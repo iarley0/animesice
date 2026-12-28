@@ -211,6 +211,8 @@ describe('EmbedService (proxy HTML/mídia + anti-SSRF)', () => {
     expect(res.body).not.toContain('href="javascript:');
     expect(res.body).toContain('data-animesice-watch-party-bridge');
     expect(res.body).toContain("const TYPE = 'animesice:watch-party'");
+    expect(res.body).toContain("data.command === 'setMuted'");
+    expect(res.body).toContain("data.command === 'setVolume'");
 
     const [url, init] = (global.fetch as jest.Mock).mock.calls[0];
     expect(url).toBe('https://animefire.io/page');

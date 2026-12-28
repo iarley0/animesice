@@ -82,7 +82,12 @@ const WATCH_PARTY_BRIDGE = `<script data-animesice-watch-party-bridge>
   const report = (event = 'state') => {
     const video = player();
     if (!video) return send('unavailable');
-    send(event, { currentTime: Number.isFinite(video.currentTime) ? video.currentTime : 0, isPlaying: !video.paused && !video.ended });
+    send(event, {
+      currentTime: Number.isFinite(video.currentTime) ? video.currentTime : 0,
+      isPlaying: !video.paused && !video.ended,
+      muted: Boolean(video.muted),
+      volume: Number.isFinite(video.volume) ? video.volume : 1,
+    });
   };
   const configure = () => {
     const video = player();
@@ -90,6 +95,10 @@ const WATCH_PARTY_BRIDGE = `<script data-animesice-watch-party-bridge>
     video.dataset.animesiceBridge = '1';
     if (role !== 'host') video.controls = false;
     for (const event of ['play', 'pause', 'seeked', 'ended']) video.addEventListener(event, () => report());
+    video.addEventListener('volumechange', () => send('volume', {
+      muted: Boolean(video.muted),
+      volume: Number.isFinite(video.volume) ? video.volume : 1,
+    }));
     video.addEventListener('timeupdate', () => {
       if (role === 'host' && Date.now() - lastReport > 5000) { lastReport = Date.now(); report(); }
     });
@@ -102,6 +111,23 @@ const WATCH_PARTY_BRIDGE = `<script data-animesice-watch-party-bridge>
       const video = player();
       if (video) video.controls = role === 'host';
       configure();
+      return;
+    }
+    if (data.command === 'setMuted') {
+      const video = player();
+      if (video) {
+        video.muted = Boolean(data.muted);
+        send('volume', { muted: video.muted, volume: video.volume });
+      }
+      return;
+    }
+    if (data.command === 'setVolume') {
+      const video = player();
+      if (video && Number.isFinite(data.volume)) {
+        video.volume = Math.min(1, Math.max(0, data.volume));
+        if (video.volume > 0 && video.muted) video.muted = false;
+        send('volume', { muted: video.muted, volume: video.volume });
+      }
       return;
     }
     if (data.command === 'getState') { configure(); report(); return; }

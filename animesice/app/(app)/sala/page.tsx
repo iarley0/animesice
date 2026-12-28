@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "@/runtime/navigation";
 import Link from "@/runtime/link";
 import {
@@ -42,6 +42,13 @@ export default function Lobby() {
   const [notice, setNotice] = useState("");
   const [createdRoom, setCreatedRoom] = useState<RoomInfo | null>(null);
   const [isPublic, setIsPublic] = useState(true);
+  const createdBannerRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (createdRoom && !createdRoom.isPublic) {
+      createdBannerRef.current?.scrollIntoView({ block: "center" });
+    }
+  }, [createdRoom]);
 
   useEffect(() => {
     let live = true;
@@ -93,11 +100,18 @@ export default function Lobby() {
                 className="min-w-0 rounded-md border border-hairline bg-panel p-4 [overflow-wrap:anywhere] motion-safe:transition-colors hover:border-ice/40"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span
-                    className={`inline-flex items-center rounded border px-2 py-0.5 font-mono text-caption uppercase tracking-wider ${statusChipClass(room.status)}`}
-                  >
-                    {roomStatusLabel(room.status)}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`inline-flex items-center rounded border px-2 py-0.5 font-mono text-caption uppercase tracking-wider ${statusChipClass(room.status)}`}
+                    >
+                      {roomStatusLabel(room.status)}
+                    </span>
+                    {options?.resumeMode && room.isPublic === false && (
+                      <span className="inline-flex items-center rounded border border-hairline bg-ink px-2 py-0.5 font-mono text-caption text-mist">
+                        Privada · requer convite
+                      </span>
+                    )}
+                  </div>
                   <span className="font-mono text-caption text-mist tabular-nums">
                     {room.participants}/{room.maxParticipants} online
                     {room.queueCount && room.queueCount > 0
@@ -179,6 +193,7 @@ export default function Lobby() {
 
       {createdRoom && (
         <section
+          ref={createdBannerRef}
           aria-live="polite"
           className="rounded-md border border-ice/50 bg-ice/5 p-4 space-y-3"
         >
