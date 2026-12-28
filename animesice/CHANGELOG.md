@@ -1,3 +1,5 @@
+## [1.49.1](https://github.com/iarley0/animesice/compare/front-v1.49.0...front-v1.49.1) (2026-12-28)
+
 # [1.49.0](https://github.com/iarley0/animesice/compare/front-v1.48.2...front-v1.49.0) (2026-12-27)
 
 ### Features
