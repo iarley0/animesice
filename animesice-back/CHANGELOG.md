@@ -1,3 +1,11 @@
+## [1.98.1](https://github.com/iarley0/animesice/compare/back-v1.98.0...back-v1.98.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **watch2gether:** fix player controls clipping, mobile fullscreen, and room audit bugs ([6f807b9](https://github.com/iarley0/animesice/commit/6f807b90877be76b972aee0c026c13b2ecee2f0c))
+* **watch2gether:** keep player controls above the fold on 720p desktops ([f0dcd96](https://github.com/iarley0/animesice/commit/f0dcd9690c656aa35073b101b9125b448d22c2d1))
+
 # [1.98.0](https://github.com/iarley0/animesice/compare/back-v1.97.0...back-v1.98.0) (2026-12-28)
 
 
