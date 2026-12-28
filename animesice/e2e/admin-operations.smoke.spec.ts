@@ -72,7 +72,11 @@ test("uma falha do AniList não é exibida como zero descobertas", async ({ page
   );
   await page.goto("/admin/watchtower");
   await page.getByRole("button", { name: "Forçar descoberta" }).click();
-  await expect(page.getByRole("alert")).toContainText("Falha ao consultar a temporada no AniList.");
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "Falha ao consultar a temporada no AniList." }),
+  ).toBeVisible();
 });
 
 test("ADMIN não requisita dados restritos ao SUPERADMIN", async ({ page }) => {
