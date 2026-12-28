@@ -151,6 +151,7 @@ export const OPTIONAL_SOURCE_IDS = [
   'neotoons',
   'animesbrasil',
   'kairou',
+  'noeden',
 ] as const;
 
 /** Fontes mantidas apenas para reconhecimento histórico (nunca selecionadas automaticamente). */
@@ -212,6 +213,8 @@ export function sourceIdFromEpisodeUrl(episodeUrl: string): string | null {
     return 'animesbrasil';
   if (/^https?:\/\/(?:[^/?#]+\.)?kairou\.space(?:[/?#]|$)/i.test(lower))
     return 'kairou';
+  if (/^https?:\/\/(?:[^/?#]+\.)?noeden\.lol(?:[/?#]|$)/i.test(lower))
+    return 'noeden';
   return null;
 }
 
