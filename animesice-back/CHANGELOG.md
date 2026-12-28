@@ -1,3 +1,12 @@
+# [1.98.0](https://github.com/iarley0/animesice/compare/back-v1.97.0...back-v1.98.0) (2026-12-28)
+
+
+### Features
+
+* **anime:** personalized watch CTA, consolidated editorial cards, and safe audio switch ([4bedc9f](https://github.com/iarley0/animesice/commit/4bedc9ff4eb97be249b1eaf280125244f0fadfbf))
+* **scrape:** add kairou.space scrape source adapter ([de2bb32](https://github.com/iarley0/animesice/commit/de2bb3232dbdde4d392989431d7df17d3d00e550))
+* **watchtower:** recognize kairou.space in sourceIdFromEpisodeUrl ([22186fb](https://github.com/iarley0/animesice/commit/22186fb580d1a53852f4ab18742b948739f798fc))
+
 # [1.97.0](https://github.com/iarley0/animesice/compare/back-v1.96.0...back-v1.97.0) (2026-12-27)
 
 
