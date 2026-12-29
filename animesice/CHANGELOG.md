@@ -1,3 +1,14 @@
+# [1.50.0](https://github.com/iarley0/animesice/compare/front-v1.49.2...front-v1.50.0) (2026-12-29)
+
+### Bug Fixes
+
+* **episode-grid:** address PR [#42](https://github.com/iarley0/animesice/issues/42) review findings ([fa5b24b](https://github.com/iarley0/animesice/commit/fa5b24bd3bfa6adb0afcb5dbd561df410e658e16))
+* **episode-grid:** use accessible band button group ([ec74a08](https://github.com/iarley0/animesice/commit/ec74a08caa75fca3616d4df13999e00f7d93212e))
+
+### Features
+
+* **anime:** extract EpisodeGrid with 50-ep bands, jump, order, and per-anime watch history ([902c4c6](https://github.com/iarley0/animesice/commit/902c4c6b5c8e74b8f020800823cdaa9b630c37ee))
+
 ## [1.49.2](https://github.com/iarley0/animesice/compare/front-v1.49.1...front-v1.49.2) (2026-12-28)
 
 ### Bug Fixes
