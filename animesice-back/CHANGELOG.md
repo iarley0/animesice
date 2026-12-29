@@ -1,3 +1,17 @@
+# [1.99.0](https://github.com/iarley0/animesice/compare/back-v1.98.1...back-v1.99.0) (2026-12-29)
+
+
+### Bug Fixes
+
+* **episode-grid:** address PR [#42](https://github.com/iarley0/animesice/issues/42) review findings ([fa5b24b](https://github.com/iarley0/animesice/commit/fa5b24bd3bfa6adb0afcb5dbd561df410e658e16))
+* **episode-grid:** use accessible band button group ([ec74a08](https://github.com/iarley0/animesice/commit/ec74a08caa75fca3616d4df13999e00f7d93212e))
+* **watch-history:** select fields for selectSeasonRecord and mock anime.findMany ([9dface9](https://github.com/iarley0/animesice/commit/9dface97199545523ef6ce297cb5e900b50e02b2))
+
+
+### Features
+
+* **anime:** extract EpisodeGrid with 50-ep bands, jump, order, and per-anime watch history ([902c4c6](https://github.com/iarley0/animesice/commit/902c4c6b5c8e74b8f020800823cdaa9b630c37ee))
+
 ## [1.98.1](https://github.com/iarley0/animesice/compare/back-v1.98.0...back-v1.98.1) (2026-12-28)
 
 
