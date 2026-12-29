@@ -1,3 +1,5 @@
+## [1.50.1](https://github.com/iarley0/animesice/compare/front-v1.50.0...front-v1.50.1) (2026-12-29)
+
 # [1.50.0](https://github.com/iarley0/animesice/compare/front-v1.49.2...front-v1.50.0) (2026-12-29)
 
 ### Bug Fixes
