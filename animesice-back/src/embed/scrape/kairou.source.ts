@@ -111,25 +111,40 @@ export class KairouScrapeSource implements ScrapeSource {
     page: Page,
     episodeNumber: number,
   ): Promise<void> {
-    const n = String(episodeNumber);
-    const re = new RegExp(`\\b(?:epis[oó]dio|ep\\.?)\\s*0*${n}\\b`, 'i');
-    const candidates = [
-      page.getByRole('button', { name: re }).first(),
-      page.getByRole('link', { name: re }).first(),
-      page.locator('a,button,[role="button"]').filter({ hasText: re }).first(),
-      page.getByText(re).first(),
-    ];
-    for (const loc of candidates) {
-      try {
-        if (await loc.isVisible({ timeout: 300 }).catch(() => false)) {
-          await loc
-            .click({ timeout: 2000, force: true })
-            .catch(() => undefined);
-          return;
-        }
-      } catch {
-        /* seletor/DOM instável — tenta próximo */
+    try {
+      const n = String(episodeNumber);
+      const re = new RegExp(`\\b(?:epis[oó]dio|ep\\.?)\\s*0*${n}\\b`, 'i');
+      const p = page as unknown as Record<string, unknown>;
+      if (
+        typeof p.getByRole !== 'function' ||
+        typeof p.getByText !== 'function' ||
+        typeof p.locator !== 'function'
+      ) {
+        return;
       }
+      const candidates = [
+        page.getByRole('button', { name: re }).first(),
+        page.getByRole('link', { name: re }).first(),
+        page
+          .locator('a,button,[role="button"]')
+          .filter({ hasText: re })
+          .first(),
+        page.getByText(re).first(),
+      ];
+      for (const loc of candidates) {
+        try {
+          if (await loc.isVisible({ timeout: 300 }).catch(() => false)) {
+            await loc
+              .click({ timeout: 2000, force: true })
+              .catch(() => undefined);
+            return;
+          }
+        } catch {
+          /* seletor/DOM instável — tenta próximo */
+        }
+      }
+    } catch {
+      /* página mockada/DOM indisponível */
     }
   }
 }
