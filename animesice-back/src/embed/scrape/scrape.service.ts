@@ -18,6 +18,10 @@ import {
   ScrapeEpisodeResult,
 } from './scrape-source.interface';
 import { MeusanimesScrapeSource } from './meusanimes.source';
+import { ScrapeQueueService } from './scrape-queue.service';
+import { resolveInitialLayer } from './hybrid-router';
+import { parseHostAllowlist } from './blood-egress-policy';
+import { fetchWithBloodCdp } from './blood-cdp-client';
 import { AnimesonlineScrapeSource } from './animesonline.source';
 import { TopanimesScrapeSource } from './topanimes.source';
 import { AnimesorionScrapeSource } from './animesorion.source';
@@ -186,6 +190,7 @@ export class ScrapeService implements OnModuleInit {
     @Optional() private readonly neotoons?: NeotoonsScrapeSource,
     @Optional() private readonly animesbrasil?: AnimesbrasilScrapeSource,
     @Optional() private readonly kairou?: KairouScrapeSource,
+    @Optional() private readonly scrapeQueue?: ScrapeQueueService,
   ) {
     this.sources = [
       meusanimes,
@@ -263,6 +268,58 @@ export class ScrapeService implements OnModuleInit {
    */
   onModuleInit(): void {
     void this.refreshTrustedMediaHosts();
+    const redisUrl = process.env.REDIS_URL;
+    if (redisUrl && this.scrapeQueue && !this.scrapeQueue.isStarted()) {
+      const runFetch = async (job: {
+        data: { url: string; sourceId?: string; audio?: string };
+      }) => {
+        const src = await this.resolveSource(job.data.url, job.data.sourceId);
+        const audioType = job.data.audio as AudioType | undefined;
+        const key = this.cacheKey(src.id, job.data.url, audioType);
+        return this.fetchAndCache(job.data.url, src, key, audioType);
+      };
+      this.scrapeQueue.start(redisUrl, {
+        http: runFetch,
+        blood: async (job) => {
+          const cdpUrl = process.env.BLOOD_CDP_URL;
+          const token = process.env.BLOOD_BROWSER_TOKEN;
+          if (cdpUrl && token) {
+            const prefetched = await fetchWithBloodCdp(job.data.url, {
+              cdpUrl,
+              token,
+              egress: {
+                allowlist: parseHostAllowlist(process.env.BLOOD_ALLOWED_HOSTS),
+                allowLocalhost:
+                  process.env.BLOOD_ALLOW_LOCALHOST_FIXTURES === 'true',
+              },
+            });
+            const src = await this.resolveSource(
+              job.data.url,
+              job.data.sourceId,
+            );
+            const audioType = job.data.audio as AudioType | undefined;
+            if (src.extractHttp) {
+              const extracted = await src.extractHttp({
+                episodeUrl: job.data.url,
+                ua: UA_DESKTOP,
+                audio: audioType,
+                prefetched,
+              });
+              const key = this.cacheKey(src.id, job.data.url, audioType);
+              const now = Date.now();
+              this.cache.set(key, {
+                result: extracted,
+                fetchedAt: now,
+                expiresAt: now + this.CACHE_TTL_MS,
+              });
+              return extracted;
+            }
+          }
+          return runFetch(job);
+        },
+        chromium: runFetch,
+      });
+    }
   }
 
   /** Remove entradas depois da janela SWR, mesmo quando não são acessadas. */
@@ -324,6 +381,32 @@ export class ScrapeService implements OnModuleInit {
           ),
       );
       return this.wrapResult(entry.result, episodeUrl, wrap);
+    }
+
+    // Miss (ou stale além da janela): extração via BullMQ quando ativo.
+    if (this.scrapeQueue?.isStarted()) {
+      let domain: string;
+      try {
+        domain = new URL(episodeUrl).hostname.toLowerCase();
+      } catch {
+        domain = source.id;
+      }
+      const layer = resolveInitialLayer(domain, {
+        bloodAllowlist: parseHostAllowlist(process.env.BLOOD_ALLOWED_HOSTS),
+        chromiumPinnedHosts: new Set([
+          ...parseHostAllowlist(process.env.CHROMIUM_PINNED_HOSTS),
+          ...(HEADFUL_ONLY_TOKEN_RE.test(episodeUrl) ? [domain] : []),
+        ]),
+      });
+      const workerResult =
+        await this.scrapeQueue.enqueueAndWait<ScrapeEpisodeResult>({
+          url: episodeUrl,
+          domain,
+          layer,
+          sourceId: source.id,
+          audio,
+        });
+      return this.wrapResult(workerResult, episodeUrl, wrap);
     }
 
     // Miss (ou stale além da janela): extração real com single-flight por chave.

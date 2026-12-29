@@ -26,6 +26,12 @@ export interface HttpExtractContext {
   ua: string;
   /** Áudio esperado pelo anime; adapters podem rejeitar opções incompatíveis. */
   audio?: AudioType;
+  /** HTML pré-buscado por camada superior (ex.: Blood CDP) para evitar fetch duplicado. */
+  prefetched?: {
+    statusCode: number | null;
+    html: string;
+    finalUrl: string;
+  };
 }
 
 /** Contexto p/ resolução de URLs candidatas de um episódio numa fonte. */
