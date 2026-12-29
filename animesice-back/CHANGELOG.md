@@ -1,3 +1,12 @@
+## [1.99.1](https://github.com/iarley0/animesice/compare/back-v1.99.0...back-v1.99.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **scrape:** guard kairou extraction for mocked pages ([23fb91a](https://github.com/iarley0/animesice/commit/23fb91a7dcd22adb91c84e5fd72941783cb1ea18))
+* **scrape:** harden kairou page guards for unit mocks ([5ecdce9](https://github.com/iarley0/animesice/commit/5ecdce94a65c3d9909bbd733822273a58eb7d26c))
+* **scrape:** support kairou episode urls and selection ([49ea72c](https://github.com/iarley0/animesice/commit/49ea72ce94e07351968242bd91bd7a445741c4d0))
+
 # [1.99.0](https://github.com/iarley0/animesice/compare/back-v1.98.1...back-v1.99.0) (2026-12-29)
 
 
