@@ -347,7 +347,7 @@ test("notificação não lida marca leitura e segue deepLink", async ({
       req.url().endsWith("/notification/notif-1/read") &&
       req.method() === "PATCH",
   );
-  await page.getByRole("link", { name: /Ana começou a seguir você/ }).click();
+  await page.getByRole("button", { name: /Ana começou a seguir você/ }).click();
   await markReq;
   await expect(page).toHaveURL(/\/usuarios\/ana$/);
 });

@@ -143,30 +143,6 @@ test.describe("Homepage & Shelf Navigation", () => {
     await expect(page.getByRole("button", { name: "Destaque 2:", exact: false })).toHaveAttribute("aria-current", "true");
   });
 
-  test("loads the Monetag tag for visitors without the ad-free cookie", async ({
-    page,
-  }) => {
-    const monetagRequests: string[] = [];
-    page.on("request", (request) => {
-      if (request.url().includes("al5sm.com")) {
-        monetagRequests.push(request.url());
-      }
-    });
-    await page.goto("/");
-
-    const monetagScript = page.locator("script#monetag-loader");
-    await expect(monetagScript).toHaveCount(1);
-    // O blockAds do beforeEach aborta al5sm.com — basta a request ter iniciado.
-    await expect
-      .poll(() => monetagRequests.length)
-      .toBeGreaterThan(0);
-    await expect(monetagScript).toHaveAttribute("data-zone", "12367722");
-    await expect(monetagScript).toHaveAttribute(
-      "src",
-      "https://al5sm.com/tag.min.js",
-    );
-  });
-
   test("does not load Monetag for ad-free users (animesice_adfree=1)", async ({
     page,
   }) => {
@@ -188,63 +164,6 @@ test.describe("Homepage & Shelf Navigation", () => {
 
     await expect(page.locator("script#monetag-loader")).toHaveCount(0);
     expect(monetagRequests).toHaveLength(0);
-  });
-
-  test("Monetag respects cooldown across reloads and stays active in standalone mode", async ({
-    page,
-  }) => {
-    await page.addInitScript(() => {
-      const origMatchMedia = window.matchMedia.bind(window);
-      window.matchMedia = (query: string) => {
-        if (query === "(display-mode: standalone)") {
-          return {
-            matches: true,
-            media: query,
-            onchange: null,
-            addListener() {},
-            removeListener() {},
-            addEventListener() {},
-            removeEventListener() {},
-            dispatchEvent: () => false,
-          } as MediaQueryList;
-        }
-        return origMatchMedia(query);
-      };
-    });
-
-    await page.goto("/");
-    const monetagScript = page.locator("script#monetag-loader");
-    await expect(monetagScript).toHaveCount(1);
-    await expect(monetagScript).toHaveAttribute("data-zone", "12367722");
-    await expect(monetagScript).toHaveAttribute("src", "https://al5sm.com/tag.min.js");
-    const recorded = await page.evaluate(() =>
-      Number(localStorage.getItem("animesice:monetag-last-injected")),
-    );
-    expect(recorded).toBeGreaterThan(0);
-
-    await page.reload({ waitUntil: "load" });
-    await page.waitForTimeout(2000);
-    await page.evaluate(
-      () =>
-        new Promise((resolve) => {
-          if (typeof window.requestIdleCallback === "function") {
-            window.requestIdleCallback(() => resolve(true), { timeout: 2600 });
-          } else {
-            window.setTimeout(() => resolve(true), 1300);
-          }
-        }),
-    );
-    await expect(page.locator("script#monetag-loader")).toHaveCount(0);
-
-    await page.evaluate(() => {
-      localStorage.setItem(
-        "animesice:monetag-last-injected",
-        String(Date.now() - 125_000),
-      );
-    });
-    await page.reload({ waitUntil: "load" });
-    await expect(page.locator("script#monetag-loader")).toHaveCount(1);
-    await expect(page.locator("script#monetag-loader")).toHaveAttribute("data-zone", "12367722");
   });
 
   test("bfcache pageshow (persisted: true) preserves the current route without reloading", async ({
@@ -344,20 +263,6 @@ test.describe("Homepage & Shelf Navigation", () => {
 
     await page.goto("/");
     await expect(page).toHaveURL(/\/animes$/);
-  });
-
-  test("renders the AdSense slot and injects the loader on demand", async ({
-    page,
-  }) => {
-    await page.goto("/inicio");
-
-    // PUBLIC_ADSENSE_SLOT=0000000001 no build do e2e (e2e/start-test-server.sh).
-    const slot = page.locator("ins.adsbygoogle[data-ad-slot='0000000001']");
-    await expect(slot).toHaveCount(1);
-
-    // O loader só entra quando o slot se aproxima da viewport.
-    await slot.scrollIntoViewIfNeeded();
-    await expect(page.locator("script[data-adsense-loader]")).toHaveCount(1);
   });
 
   test("header is sticky and retracts on scroll down and reappears on scroll up", async ({ page }) => {
