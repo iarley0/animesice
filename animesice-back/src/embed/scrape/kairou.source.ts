@@ -15,12 +15,29 @@ const KAIROU_HOST = 'https://www.kairou.space';
 export const KAIROU_HOST_RE =
   /^https?:\/\/(?:[^/?#]+\.)?kairou\.space(?:[/?#]|$)/i;
 
+function parseEpisodeNumber(url: string): number | null {
+  const m = url.match(/\/(?:episodio|ep)\/(\d+)(?:[/?#]|$)/i);
+  if (m) return Number(m[1]);
+  try {
+    const u = new URL(url);
+    const ep = u.searchParams.get('ep') ?? u.searchParams.get('episode');
+    if (ep && /^\d+$/.test(ep)) return Number(ep);
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
 /**
- * Adapter kairou.space — SPA React/Vite com rotas `/anime/<id-slug>`.
+ * Adapter kairou.space — SPA React/Vite.
  *
- * Usa o fluxo Playwright (`BrowserPool` + `waitForPlayerReady` + fallback
- * `extractEpisodeMedia` do `ScrapeService`) porque o HTML inicial da página
- * não contém os elementos de player nem as URLs de mídia.
+ * Rotas públicas observadas:
+ *  - página do anime: `/anime/<id-slug>`
+ *  - episódio (SPA):  `/anime/<id-slug>/episodio/<n>`
+ *
+ * O player carrega mídia dinamicamente após interação; a extração usa o fluxo
+ * Playwright (`waitForPlayerReady` + sniff de requests de mídia no ScrapeService)
+ * e, quando a URL alvo é a página do anime, tenta abrir o episódio solicitado.
  */
 @Injectable()
 export class KairouScrapeSource implements ScrapeSource {
@@ -41,13 +58,33 @@ export class KairouScrapeSource implements ScrapeSource {
     return `${KAIROU_HOST}/anime/${animeSlug}`;
   }
 
+  episodeUrl(
+    animeSlug: string,
+    episodeNumber: number,
+    _season: number = 1,
+  ): string {
+    return `${KAIROU_HOST}/anime/${animeSlug}/episodio/${episodeNumber}`;
+  }
+
   templateUrls(query: EpisodeUrlQuery): string[] {
-    return this.slugVariants(query.animeSlug).map((slug) =>
+    const ep = query.episodeNumber;
+    return this.slugVariants(query.animeSlug).flatMap((slug) => [
+      this.episodeUrl(slug, ep),
       this.animeUrl(slug),
-    );
+    ]);
   }
 
   async extract(page: Page): Promise<ScrapeEpisodeResult> {
+    const episodeNumber = parseEpisodeNumber(page.url());
+
+    // Em SPA, garante que o episódio alvo seja selecionado para disparar o
+    // player/playback session (inclusive quando caímos na página do anime).
+    if (episodeNumber != null) {
+      await this.trySelectEpisode(page, episodeNumber);
+      // dá tempo da SPA montar o player após a seleção
+      await page.waitForTimeout(1500).catch(() => undefined);
+    }
+
     const [videoEls, iframes] = await Promise.all([
       extractVideoElements(page),
       extractAllIframes(page),
@@ -58,5 +95,31 @@ export class KairouScrapeSource implements ScrapeSource {
       iframes,
       cloudflare: false,
     };
+  }
+
+  private async trySelectEpisode(
+    page: Page,
+    episodeNumber: number,
+  ): Promise<void> {
+    const n = String(episodeNumber);
+    const re = new RegExp(`\\b(?:epis[oó]dio|ep\\.?)\\s*0*${n}\\b`, 'i');
+    const candidates = [
+      page.getByRole('button', { name: re }).first(),
+      page.getByRole('link', { name: re }).first(),
+      page.locator('a,button,[role="button"]').filter({ hasText: re }).first(),
+      page.getByText(re).first(),
+    ];
+    for (const loc of candidates) {
+      try {
+        if (await loc.isVisible({ timeout: 300 }).catch(() => false)) {
+          await loc
+            .click({ timeout: 2000, force: true })
+            .catch(() => undefined);
+          return;
+        }
+      } catch {
+        /* seletor/DOM instável — tenta próximo */
+      }
+    }
   }
 }

@@ -287,6 +287,7 @@ const SOURCE_URL_TEMPLATES: Record<
     `https://neotoons.com.br/animes/${slug}/assistir?ep=${ep}&temporada=${season}`,
   animesbrasil: (slug, ep) =>
     `https://animesbrasil.me/episodio/${slug}-episodio-${ep}`,
+  kairou: (slug, ep) => `https://www.kairou.space/anime/${slug}/episodio/${ep}`,
 };
 
 /** Helper: backoff p/ próxima tentativa. */

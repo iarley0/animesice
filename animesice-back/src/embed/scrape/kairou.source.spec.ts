@@ -37,14 +37,16 @@ describe('KairouScrapeSource', () => {
     );
   });
 
-  it('gera templateUrls removendo sufixos de audio', () => {
+  it('gera templateUrls removendo sufixos de audio e apontando para episodio', () => {
     expect(
       source.templateUrls({
         animeSlug: '21-one-piece-dublado',
-        episodeNumber: 1,
+        episodeNumber: 5,
       }),
     ).toEqual([
+      'https://www.kairou.space/anime/21-one-piece-dublado/episodio/5',
       'https://www.kairou.space/anime/21-one-piece-dublado',
+      'https://www.kairou.space/anime/21-one-piece/episodio/5',
       'https://www.kairou.space/anime/21-one-piece',
     ]);
   });
