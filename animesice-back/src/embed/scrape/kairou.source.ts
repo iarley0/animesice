@@ -28,6 +28,11 @@ function parseEpisodeNumber(url: string): number | null {
   return null;
 }
 
+function pageUrlOf(page: Page): string {
+  const maybe = page as Page & { url?: () => string };
+  return typeof maybe.url === 'function' ? maybe.url() : '';
+}
+
 /**
  * Adapter kairou.space — SPA React/Vite.
  *
@@ -75,14 +80,19 @@ export class KairouScrapeSource implements ScrapeSource {
   }
 
   async extract(page: Page): Promise<ScrapeEpisodeResult> {
-    const episodeNumber = parseEpisodeNumber(page.url());
+    const episodeNumber = parseEpisodeNumber(pageUrlOf(page));
 
     // Em SPA, garante que o episódio alvo seja selecionado para disparar o
     // player/playback session (inclusive quando caímos na página do anime).
     if (episodeNumber != null) {
       await this.trySelectEpisode(page, episodeNumber);
       // dá tempo da SPA montar o player após a seleção
-      await page.waitForTimeout(1500).catch(() => undefined);
+      const maybe = page as Page & {
+        waitForTimeout?: (ms: number) => Promise<void>;
+      };
+      if (typeof maybe.waitForTimeout === 'function') {
+        await maybe.waitForTimeout(1500).catch(() => undefined);
+      }
     }
 
     const [videoEls, iframes] = await Promise.all([

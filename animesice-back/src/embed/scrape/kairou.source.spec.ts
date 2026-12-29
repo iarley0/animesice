@@ -60,7 +60,11 @@ describe('KairouScrapeSource', () => {
       'https://player.example.com/embed/123',
     ]);
 
-    const result = await source.extract({} as Page);
+    const page = {
+      url: () => 'https://www.kairou.space/anime/21-one-piece/episodio/1',
+    } as unknown as Page;
+
+    const result = await source.extract(page);
     expect(result).toEqual({
       videos: ['https://cdn.kairou.space/stream/ep1.m3u8'],
       iframes: ['https://player.example.com/embed/123'],
