@@ -6,6 +6,7 @@ import Image from "@/runtime/image";
 import dynamic from "@/runtime/dynamic";
 import { api, ApiError, type StreamSource } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { getLocalEpisodeProgress } from "@/lib/local-watch-history";
 import { safeImageSrc } from "@/lib/url";
 import { resolveAsyncSource } from "@/lib/resolve-async-source";
 import type { Episode, Anime } from "@/types";
@@ -519,7 +520,18 @@ export function WatchClient({
   useEffect(() => {
     const hasRoleCookie =
       typeof document !== "undefined" && document.cookie.includes("role=");
-    if (!hasRoleCookie) return;
+    if (!hasRoleCookie) {
+      const localEntry = getLocalEpisodeProgress(slug, number);
+      if (
+        localEntry &&
+        !localEntry.completed &&
+        localEntry.progress > 0 &&
+        resumeAt.current === 0
+      ) {
+        resumeAt.current = localEntry.progress;
+      }
+      return;
+    }
     let active = true;
     // Retoma de onde o usuário parou de assistir (minutagem salva) sem aguardar
     // o idle callback do AuthProvider para não perder o evento loadedmetadata.
@@ -801,6 +813,7 @@ export function WatchClient({
               anilistId={episode.anime.anilistId}
               nextEpisode={adjacent?.next}
               animeTitle={episode.anime.title}
+              animeCoverImage={episode.anime.coverImage}
               getStartAt={getStartAt}
               onPlaybackError={recoverPlayback}
               onEpisodeCompleted={handleEpisodeCompleted}
