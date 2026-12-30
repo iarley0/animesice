@@ -803,10 +803,16 @@ describe('AnimeService catalog search rollout', () => {
 
 describe('AnimeService (MyAnimeList calendar)', () => {
   const originalClientId = process.env.MAL_CLIENT_ID;
+  const originalSiteMode = process.env.SITE_MODE;
   const originalFetch = global.fetch;
 
   afterEach(() => {
     process.env.MAL_CLIENT_ID = originalClientId;
+    if (originalSiteMode === undefined) {
+      delete process.env.SITE_MODE;
+    } else {
+      process.env.SITE_MODE = originalSiteMode;
+    }
     global.fetch = originalFetch;
     jest.restoreAllMocks();
   });
@@ -965,6 +971,145 @@ describe('AnimeService (MyAnimeList calendar)', () => {
       })) as any;
       process.env.MAL_CLIENT_ID = 'id';
     }
+  });
+
+  it('matches catalog animes by malId, deduplicates ids, and returns slug/anilistId', async () => {
+    process.env.MAL_CLIENT_ID = 'id';
+    delete process.env.SITE_MODE;
+    const payload = {
+      data: [
+        {
+          node: {
+            id: 100,
+            title: 'Cataloged',
+            broadcast: { day_of_the_week: 'sunday', start_time: '00:30' },
+          },
+        },
+        {
+          node: {
+            id: 100,
+            title: 'Cataloged Duplicate',
+            broadcast: { day_of_the_week: 'monday', start_time: '12:00' },
+          },
+        },
+        {
+          node: {
+            id: 200,
+            title: 'Not In Catalog',
+            broadcast: { day_of_the_week: 'sunday', start_time: '23:00' },
+          },
+        },
+      ],
+    };
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => payload,
+    })) as any;
+
+    const { svc, prisma } = build();
+    prisma.anime.findMany.mockResolvedValue([
+      { malId: 100, anilistId: 9001, slug: 'cataloged-anime' },
+    ]);
+
+    const res = await svc.findMyAnimeListCalendar('WINTER', '2026');
+
+    expect(prisma.anime.findMany).toHaveBeenCalledTimes(1);
+    const query = prisma.anime.findMany.mock.calls[0][0];
+    expect(query.where.malId).toEqual({ in: [100, 200] });
+    expect(query.where.published).toBe(true);
+    expect(query.where.AND).toBeDefined();
+    expect(query.select).toEqual({ malId: true, anilistId: true, slug: true });
+
+    expect(res.byDay[0]!.animes[0]).toMatchObject({
+      id: 100,
+      slug: 'cataloged-anime',
+      anilistId: 9001,
+      url: 'https://myanimelist.net/anime/100',
+    });
+    expect(res.byDay[0]!.animes[1]).toMatchObject({
+      id: 200,
+      slug: null,
+      anilistId: null,
+      url: 'https://myanimelist.net/anime/200',
+    });
+  });
+
+  it('omits adult filter when SITE_MODE is hentai', async () => {
+    process.env.MAL_CLIENT_ID = 'id';
+    process.env.SITE_MODE = 'hentai';
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        data: [
+          {
+            node: {
+              id: 300,
+              title: 'Entry',
+              broadcast: { day_of_the_week: 'friday', start_time: '20:00' },
+            },
+          },
+        ],
+      }),
+    })) as any;
+
+    const { svc, prisma } = build();
+    await svc.findMyAnimeListCalendar('SPRING', '2026');
+
+    const query = prisma.anime.findMany.mock.calls[0][0];
+    expect(query.where).toEqual({
+      malId: { in: [300] },
+      published: true,
+    });
+  });
+
+  it('matches by optional node.anilist_id when malId is absent from catalog', async () => {
+    process.env.MAL_CLIENT_ID = 'id';
+    delete process.env.SITE_MODE;
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({
+        data: [
+          {
+            node: {
+              id: 400,
+              anilist_id: 77777,
+              title: 'Anilist Fallback',
+              broadcast: { day_of_the_week: 'wednesday', start_time: '18:00' },
+            },
+          },
+        ],
+      }),
+    })) as any;
+
+    const { svc, prisma } = build();
+    prisma.anime.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ anilistId: 77777, slug: 'anilist-fallback' }]);
+
+    const res = await svc.findMyAnimeListCalendar('SUMMER', '2026');
+
+    expect(prisma.anime.findMany).toHaveBeenCalledTimes(2);
+    expect(prisma.anime.findMany.mock.calls[1][0].where.anilistId).toEqual({
+      in: [77777],
+    });
+    expect(res.byDay[3]!.animes[0]).toMatchObject({
+      id: 400,
+      slug: 'anilist-fallback',
+      anilistId: 77777,
+    });
+  });
+
+  it('does not query prisma.anime.findMany when calendar list is empty', async () => {
+    process.env.MAL_CLIENT_ID = 'id';
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({ data: [] }),
+    })) as any;
+
+    const { svc, prisma } = build();
+    await svc.findMyAnimeListCalendar('FALL', '2026');
+
+    expect(prisma.anime.findMany).not.toHaveBeenCalled();
   });
 });
 
