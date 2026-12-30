@@ -1,7 +1,6 @@
 import { type ReactNode } from "react";
 import Link from "@/runtime/link";
 import { AnimeCard } from "@/components/common/AnimeCard";
-import { BroadcastCard } from "@/components/common/BroadcastCard";
 import { DeferredHomeHero } from "@/components/common/DeferredHomeHero";
 import { EpisodeCard } from "@/components/common/EpisodeCard";
 import { SectionLabel } from "@/components/common/SectionLabel";
@@ -78,52 +77,48 @@ export function TrendingHeroSection({
   return <DeferredHomeHero animes={trending.slice(0, 6)} belowFold={belowFold} />;
 }
 
-export function CatalogSections({ animes }: { animes: Anime[] }) {
-
+export function OnAirSection({ animes }: { animes: Anime[] }) {
   const onAir = [...new Map(animes.filter((a) => isOnAir(a.status)).map((a) => [a.slug, a])).values()];
+  if (onAir.length === 0) return null;
 
   return (
+    <Shelf id="rail-onair" label="No ar agora" data={plural(onAir.length, "série", "séries")} className="mb-10">
+      <Rail label="Séries no ar agora">
+        <ul className="flex gap-3">
+          {onAir.map((anime) => (
+            <li key={anime.id} className="w-[148px] shrink-0 snap-start sm:w-[164px]">
+              <AnimeCard anime={anime} variant="poster" />
+            </li>
+          ))}
+        </ul>
+      </Rail>
+    </Shelf>
+  );
+}
+
+export function TopRatedSection({ animes }: { animes: Anime[] }) {
+  return (
+    <Shelf id="shelf-top-rated" label="Melhores avaliados" data={animes.length > 0 ? "ranking" : undefined}>
+      {animes.length ? (
+        <RevealStagger className={GRID_6}>
+          {animes.map((anime, i) => (
+            <AnimeCard key={anime.id} anime={anime} rank={i + 1} spotlight={false} variant="poster" />
+          ))}
+        </RevealStagger>
+      ) : (
+        <Empty>O catálogo está sendo preparado. Volte daqui a pouco para encontrar novos títulos.</Empty>
+      )}
+    </Shelf>
+  );
+}
+
+export function CatalogSections({ animes }: { animes: Anime[] }) {
+  // "Escolhas da semana" (BroadcastCard) foi removido até existir uma lista
+  // editorial separada — antes repetia os primeiros 6 itens de `animes`.
+  return (
     <>
-      {onAir.length > 0 && (
-        <Shelf id="rail-onair" label="No ar agora" data={plural(onAir.length, "série", "séries")} className="mb-10">
-          <Rail label="Séries no ar agora">
-            <ul className="flex gap-3">
-              {onAir.map((anime) => (
-                <li key={anime.id} className="w-[148px] shrink-0 snap-start sm:w-[164px]">
-                  <AnimeCard anime={anime} variant="poster" />
-                </li>
-              ))}
-            </ul>
-          </Rail>
-        </Shelf>
-      )}
-
-      <Shelf id="shelf-top-rated" label="Melhores avaliados" data={animes.length > 0 ? "ranking" : undefined}>
-        {animes.length ? (
-          <RevealStagger className={GRID_6}>
-            {animes.map((anime, i) => (
-              <AnimeCard key={anime.id} anime={anime} rank={i + 1} spotlight={false} variant="poster" />
-            ))}
-          </RevealStagger>
-        ) : (
-          <Empty>O catálogo está sendo preparado. Volte daqui a pouco para encontrar novos títulos.</Empty>
-        )}
-      </Shelf>
-
-      {animes.length > 0 && (
-        <Shelf id="shelf-highlights" label={<>Escolhas da semana</>} data={undefined}>
-          <Rail label="Escolhas da semana" className="md:mx-0 md:overflow-visible md:px-0">
-            <RevealStagger className="flex gap-3 md:grid md:grid-cols-3">
-              {animes.slice(0, 6).map((anime, i) => (
-                <div key={anime.id} className="w-[84vw] max-w-[430px] shrink-0 snap-start md:w-auto md:max-w-none">
-                  <BroadcastCard anime={anime} priority={i === 0} />
-                </div>
-              ))}
-            </RevealStagger>
-          </Rail>
-          <span className="sr-only">curadoria da casa</span>
-        </Shelf>
-      )}
+      <OnAirSection animes={animes} />
+      <TopRatedSection animes={animes} />
     </>
   );
 }
