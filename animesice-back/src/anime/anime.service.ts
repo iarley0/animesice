@@ -68,6 +68,8 @@ type MyAnimeListCalendarEntry = {
   coverImage: string | null;
   url: string;
   time: string | null;
+  slug: string | null;
+  anilistId?: number | null;
 };
 
 type CatalogSearchMode = 'off' | 'shadow' | 'primary';
@@ -1247,6 +1249,17 @@ export class AnimeService {
       animes: [] as MyAnimeListCalendarEntry[],
     }));
 
+    type RawMalCalendarEntry = {
+      id: number;
+      title: string;
+      coverImage: string | null;
+      time: string | null;
+      day: number;
+      nodeAnilistId: number | null;
+    };
+    const rawEntries: RawMalCalendarEntry[] = [];
+    const malIdSet = new Set<number>();
+
     for (const item of payload.data) {
       if (!isRecord(item) || !isRecord(item.node)) continue;
       const node = item.node;
@@ -1281,12 +1294,94 @@ export class AnimeService {
         /^\d{2}:\d{2}$/.test(broadcast.start_time)
           ? broadcast.start_time
           : null;
-      byDay[day]!.animes.push({
+      const nodeAnilistId =
+        typeof node.anilist_id === 'number' &&
+        Number.isSafeInteger(node.anilist_id) &&
+        node.anilist_id > 0
+          ? node.anilist_id
+          : null;
+
+      malIdSet.add(id);
+      rawEntries.push({
         id,
         title,
         coverImage,
-        url: `https://myanimelist.net/anime/${id}`,
         time,
+        day,
+        nodeAnilistId,
+      });
+    }
+
+    const visibilityFilter: Prisma.AnimeWhereInput = shouldExcludeAdult()
+      ? { published: true, AND: NON_ADULT_ANIME_FILTERS }
+      : { published: true };
+
+    const byMalId = new Map<
+      number,
+      { slug: string; anilistId: number | null }
+    >();
+    const malIds = [...malIdSet];
+    if (malIds.length > 0) {
+      const catalogMatches = await this.prisma.anime.findMany({
+        where: {
+          malId: { in: malIds },
+          ...visibilityFilter,
+        },
+        select: { malId: true, anilistId: true, slug: true },
+      });
+      for (const row of catalogMatches) {
+        if (row.malId !== null) {
+          byMalId.set(row.malId, {
+            slug: row.slug,
+            anilistId: row.anilistId,
+          });
+        }
+      }
+    }
+
+    const unmatchedAnilistIdSet = new Set<number>();
+    for (const entry of rawEntries) {
+      if (!byMalId.has(entry.id) && entry.nodeAnilistId !== null) {
+        unmatchedAnilistIdSet.add(entry.nodeAnilistId);
+      }
+    }
+    const byAnilistId = new Map<
+      number,
+      { slug: string; anilistId: number | null }
+    >();
+    const unmatchedAnilistIds = [...unmatchedAnilistIdSet];
+    if (unmatchedAnilistIds.length > 0) {
+      const anilistMatches = await this.prisma.anime.findMany({
+        where: {
+          anilistId: { in: unmatchedAnilistIds },
+          ...visibilityFilter,
+        },
+        select: { anilistId: true, slug: true },
+      });
+      for (const row of anilistMatches) {
+        if (row.anilistId !== null) {
+          byAnilistId.set(row.anilistId, {
+            slug: row.slug,
+            anilistId: row.anilistId,
+          });
+        }
+      }
+    }
+
+    for (const entry of rawEntries) {
+      const match =
+        byMalId.get(entry.id) ??
+        (entry.nodeAnilistId !== null
+          ? byAnilistId.get(entry.nodeAnilistId)
+          : undefined);
+      byDay[entry.day]!.animes.push({
+        id: entry.id,
+        title: entry.title,
+        coverImage: entry.coverImage,
+        url: `https://myanimelist.net/anime/${entry.id}`,
+        time: entry.time,
+        slug: match?.slug ?? null,
+        anilistId: match?.anilistId ?? entry.nodeAnilistId ?? null,
       });
     }
 
