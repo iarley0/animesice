@@ -173,14 +173,16 @@ pub async fn render(
             json!({ "trending": trending })
         }
         "/inicio" => {
-            let (trending, animes_res, latest, recent, mangas_res, latest_chapters) = tokio::join!(
-                backend.get("/anime/trending?limit=12", 60),
-                backend.get("/anime?page=1&limit=12", 60),
-                backend.get("/episode/latest?limit=12", 60),
-                backend.get("/anime/recently-added?limit=12", 60),
-                backend.get("/mangas?sort=popular&page=1", 60),
-                backend.get("/mangas/latest-chapters?limit=12", 60),
-            );
+            let (trending, animes_res, latest, recent, mangas_res, latest_chapters, calendar) =
+                tokio::join!(
+                    backend.get("/anime/trending?limit=12", 60),
+                    backend.get("/anime?page=1&limit=12", 60),
+                    backend.get("/episode/latest?limit=12", 60),
+                    backend.get("/anime/recently-added?limit=12", 60),
+                    backend.get("/mangas?sort=popular&page=1", 60),
+                    backend.get("/mangas/latest-chapters?limit=12", 60),
+                    backend.get("/anime/calendar/myanimelist", 300),
+                );
             if trending.is_some()
                 && animes_res.is_some()
                 && latest.is_some()
@@ -207,6 +209,7 @@ pub async fn render(
                 "recent": array_or_empty(recent),
                 "popularMangas": popular_mangas,
                 "latestChapters": latest_chapters,
+                "calendar": calendar,
             })
         }
         "/animes" => {

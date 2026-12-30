@@ -1,11 +1,21 @@
 import { Season } from "@/features/profile/components/Season";
 import Link from "@/runtime/link";
+import { AdSlot } from "@/components/ads/AdSlot";
+import { ContinueWatchingRail } from "@/components/common/ContinueWatchingRail";
 import { DeferredPersonalizedRails } from "@/components/common/DeferredPersonalizedRails";
-import { CatalogSections, LatestSection, RecentSection, TrendingHeroSection, TrendingSection } from "@/components/home/HomeSections";
-import { LatestChaptersSection } from "@/features/manga/LatestChaptersSection";
-import { MangaHero } from "@/features/manga/MangaHero";
-import { MangaTrendingRail } from "@/features/manga/MangaTrendingRail";
 import { SeasonalCampaignCard } from "@/components/common/SeasonalCampaignCard";
+import { AiringTodayStrip } from "@/components/home/AiringTodayStrip";
+import {
+  LatestSection,
+  OnAirSection,
+  RecentSection,
+  TopRatedSection,
+  TrendingHeroSection,
+  TrendingSection,
+} from "@/components/home/HomeSections";
+import { MangaCompactShowcase } from "@/components/home/MangaCompactShowcase";
+import type { SeasonCalendarData } from "@/lib/calendar";
+import { buildHomeShelves } from "@/lib/home-shelves";
 import type { PageProps } from "@/runtime/page";
 import type { Anime, Episode } from "@/types";
 import type { LatestChapter, Manga } from "@/features/manga/types";
@@ -17,9 +27,16 @@ type HomeData = {
   recent: Anime[];
   popularMangas: Manga[];
   latestChapters: LatestChapter[] | null;
+  calendar?: SeasonCalendarData | null;
 };
 
 export default function HomePage({ data }: PageProps<HomeData>) {
+  const shelves = buildHomeShelves({
+    trending: data.trending ?? [],
+    animes: data.animes,
+    recent: data.recent,
+  });
+
   return <>
     <div className="mx-auto max-w-shelf px-4 pb-6 pt-6 sm:pt-8">
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
@@ -32,7 +49,7 @@ export default function HomePage({ data }: PageProps<HomeData>) {
           Explorar catálogo <span aria-hidden="true">↗</span>
         </Link>
       </div>
-      <TrendingHeroSection trending={data.trending} />
+      <TrendingHeroSection trending={data.trending === null ? null : shelves.hero} />
       <nav aria-label="Descobrir animes" className="mt-4 flex flex-wrap items-center gap-2 border-b border-hairline pb-6">
         <span className="mr-3 w-full py-1 font-mono text-caption uppercase tracking-wider text-mist sm:w-auto">Por onde começar?</span>
         {[
@@ -48,14 +65,20 @@ export default function HomePage({ data }: PageProps<HomeData>) {
           </Link>
         ))}
       </nav>
-      <Season home />
     </div>
     <div className="mx-auto max-w-shelf px-4 pb-4">
-      <DeferredPersonalizedRails />
+      <ContinueWatchingRail />
+      <AiringTodayStrip calendar={data.calendar} />
       <LatestSection latest={data.latest} />
-      <MangaHero mangas={data.popularMangas} />
-      <MangaTrendingRail mangas={data.popularMangas} />
-      <LatestChaptersSection items={data.latestChapters} />
+      <OnAirSection animes={shelves.onAir} />
+      {/* Publicidade entre blocos abaixo da primeira dobra — nunca no topo,
+          para não empurrar o conteúdo principal; omitida para VIP ou sem slot. */}
+      <AdSlot className="mb-10" />
+      <DeferredPersonalizedRails />
+      <TrendingSection trending={shelves.trending} />
+      <TopRatedSection animes={shelves.topRated} />
+      <MangaCompactShowcase mangas={data.popularMangas} latestChapters={data.latestChapters} />
+      <Season home />
       <div className="mb-10 grid gap-3 md:grid-cols-2">
         <SeasonalCampaignCard />
         <Link
@@ -81,12 +104,7 @@ export default function HomePage({ data }: PageProps<HomeData>) {
           </span>
         </Link>
       </div>
-      <CatalogSections animes={data.animes} />
-      {/* Publicidade entre blocos de conteúdo — nunca no topo, para não
-          empurrar o catálogo para fora da primeira dobra. */}
-
-      <TrendingSection trending={data.trending ?? []} />
-      <RecentSection recent={data.recent} />
+      <RecentSection recent={shelves.recent} />
     </div>
     <noscript>
       <div className="mx-auto max-w-shelf px-4 py-8 text-center">
