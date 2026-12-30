@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { User, RegisterResponse } from "@/lib/api";
 import { ApiError } from "@/lib/api";
+import { syncLocalWatchHistoryToServer } from "@/lib/local-watch-history";
 
 const loadApi = () => import("@/lib/api").then((module) => module.api);
 
@@ -45,7 +46,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const api = await loadApi();
         for (let attempt = 0; ; attempt++) {
           try {
-            setUser(await api.me());
+            const me = await api.me();
+            setUser(me);
+            void syncLocalWatchHistoryToServer(api.updateProgress).catch(() => {});
             break;
           } catch (e) {
             const definitive =
@@ -82,6 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const api = await loadApi();
       const res = await api.login({ email, password, turnstileToken });
       setUser(res.user);
+      await syncLocalWatchHistoryToServer(api.updateProgress).catch(() => {});
     },
     [],
   );
@@ -89,6 +93,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = useCallback(
     async (name: string, email: string, password: string, turnstileToken?: string, userName?: string) => {
       const api = await loadApi();
+      // O cadastro exige verificação de e-mail (retorna apenas `{ message }`);
+      // o histórico local é sincronizado automaticamente no primeiro login ou
+      // quando uma sessão autenticada é carregada em `start()`.
       return await api.register({ name, email, password, turnstileToken, ...(userName ? { userName } : {}) });
     },
     [],

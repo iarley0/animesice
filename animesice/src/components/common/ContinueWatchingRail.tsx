@@ -6,6 +6,13 @@ import Link from "@/runtime/link";
 import { usePathname } from "@/runtime/navigation";
 import { useAuth } from "@/lib/auth-context";
 import { api, ApiError } from "@/lib/api";
+import {
+  LOCAL_WATCH_HISTORY_EVENT,
+  LOCAL_WATCH_HISTORY_KEY,
+  listLocalContinueWatching,
+  removeLocalWatchHistory,
+  toContinueWatchingItem,
+} from "@/lib/local-watch-history";
 import type { ContinueWatchingItem } from "@/types";
 import { safeImageSrc } from "@/lib/url";
 import { blur } from "@/lib/blur";
@@ -15,7 +22,7 @@ import { ClickSpark } from "@/components/core/ClickSpark";
 import { Modal } from "@/components/common/Modal";
 
 export function ContinueWatchingRail() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { toast } = useToast();
   const pathname = usePathname();
   const [items, setItems] = useState<ContinueWatchingItem[]>([]);
@@ -34,6 +41,11 @@ export function ContinueWatchingRail() {
       .finally(() => setLoading(false));
   }, []);
 
+  const loadLocalContinue = useCallback(() => {
+    setItems(listLocalContinueWatching().map(toContinueWatchingItem));
+    setLoading(false);
+  }, []);
+
   const handleConfirmDelete = async () => {
     if (!pendingDelete) return;
     const {
@@ -41,6 +53,15 @@ export function ContinueWatchingRail() {
       episode: { number },
       episodeId,
     } = pendingDelete;
+    if (!user) {
+      const updated = removeLocalWatchHistory(slug, number)
+        .filter((entry) => !entry.completed && entry.progress > 0)
+        .map(toContinueWatchingItem);
+      setItems(updated);
+      toast("Removido do histórico", "success");
+      setPendingDelete(null);
+      return;
+    }
     try {
       await api.deleteWatchHistory(slug, number);
       toast("Removido do histórico", "success");
@@ -56,15 +77,27 @@ export function ContinueWatchingRail() {
   };
 
   useEffect(() => {
+    if (authLoading) return;
     if (!user) {
-      setLoading(false);
-      return;
+      loadLocalContinue();
+      const onLocalChange = () => loadLocalContinue();
+      const onStorage = (event: StorageEvent) => {
+        if (event.key === LOCAL_WATCH_HISTORY_KEY || event.key === null) {
+          loadLocalContinue();
+        }
+      };
+      window.addEventListener(LOCAL_WATCH_HISTORY_EVENT, onLocalChange);
+      window.addEventListener("storage", onStorage);
+      return () => {
+        window.removeEventListener(LOCAL_WATCH_HISTORY_EVENT, onLocalChange);
+        window.removeEventListener("storage", onStorage);
+      };
     }
     const ac = new AbortController();
     setLoading(true);
     fetchContinue(ac.signal);
     return () => ac.abort();
-  }, [user, pathname, fetchContinue]);
+  }, [authLoading, user, pathname, fetchContinue, loadLocalContinue]);
 
   // Prefetch dos 3 primeiros itens — aquece o cache do backend para
   // que a próxima navegação já tenha o vídeo pronto.
@@ -79,7 +112,7 @@ export function ContinueWatchingRail() {
     }
   }, [items]);
 
-  if (!user || loading || items.length === 0) return null;
+  if (authLoading || loading || items.length === 0) return null;
 
   return (
     <section className="mb-8" aria-labelledby="rail-continue">
@@ -87,6 +120,19 @@ export function ContinueWatchingRail() {
         Continue assistindo{" "}
         <span className="shelf-label-data">{items.length}</span>
       </h2>
+      {!user && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-sm border border-hairline bg-panel px-3 py-2">
+          <p className="text-body-sm text-mist">
+            Salvo neste dispositivo — entre para sincronizar em qualquer lugar
+          </p>
+          <Link
+            href="/entrar"
+            className="inline-flex min-h-11 shrink-0 items-center rounded-sm border border-ice/40 px-3 font-mono text-caption font-medium text-ice transition-colors hover:border-ice hover:bg-ice/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice motion-reduce:transition-none"
+          >
+            Entrar
+          </Link>
+        </div>
+      )}
       <div className="-mx-4 overflow-x-auto px-4 pb-2 [scrollbar-width:thin]">
         <div className="flex gap-3 snap-x">
           {items.map((item, i) => {

@@ -17,6 +17,7 @@
     "check:trade-up": "node --experimental-strip-types scripts/check-trade-up-logic.mjs",
     "check:ampulheta": "node --experimental-strip-types scripts/check-ampulheta-eter.mjs",
     "check:skip-times": "node --experimental-strip-types scripts/check-skip-times.mjs",
+    "check:local-watch-history": "node --experimental-strip-types scripts/check-local-watch-history.mjs",
     "check:anime-aliases": "node --experimental-strip-types scripts/check-anime-aliases.mjs",
     "check:episode-grid": "node --experimental-strip-types scripts/check-episode-grid.mjs",
     "render:gacha": "node scripts/remotion/render-gacha.mjs",

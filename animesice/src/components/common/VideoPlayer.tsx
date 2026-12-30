@@ -7,6 +7,7 @@ import type Hls from "hls.js";
 import { safeImageSrc } from "@/lib/url";
 import { api, isProxyEmbed, API_URL } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { upsertLocalWatchHistory } from "@/lib/local-watch-history";
 import {
   findActiveSkipSegment,
   normalizeSkipSegments,
@@ -31,6 +32,8 @@ interface VideoPlayerProps {
   nextEpisode?: number | null;
   /** Título para acessibilidade do iframe */
   animeTitle?: string;
+  /** Capa do anime para histórico local de visitantes sem conta */
+  animeCoverImage?: string | null;
   /** Lê a posição a retomar quando a fonte carrega. */
   getStartAt?: () => number;
   /** Disparado apenas para erro fatal do elemento de vídeo. */
@@ -76,6 +79,7 @@ export function VideoPlayer({
   anilistId,
   nextEpisode,
   animeTitle,
+  animeCoverImage,
   getStartAt,
   onPlaybackError,
   onTimeUpdate,
@@ -130,6 +134,7 @@ export function VideoPlayer({
       anilistId={anilistId}
       nextEpisode={nextEpisode}
       animeTitle={animeTitle}
+      animeCoverImage={animeCoverImage}
       getStartAt={getStartAt}
       onPlaybackError={onPlaybackError}
       onTimeUpdate={onTimeUpdate}
@@ -279,6 +284,7 @@ function NativeVideoPlayer({
   anilistId,
   nextEpisode,
   animeTitle,
+  animeCoverImage,
   getStartAt,
   onPlaybackError,
   onTimeUpdate,
@@ -292,6 +298,7 @@ function NativeVideoPlayer({
   anilistId?: number | null;
   nextEpisode?: number | null;
   animeTitle?: string;
+  animeCoverImage?: string | null;
   getStartAt?: () => number;
   onPlaybackError?: (currentTime: number) => void;
   onTimeUpdate?: (currentTime: number) => void;
@@ -320,6 +327,24 @@ function NativeVideoPlayer({
   const nextEpisodeRef = useRef(nextEpisode);
   const onEpisodeCompletedRef = useRef(onEpisodeCompleted);
   const viewsSentKeyRef = useRef<string | null>(null);
+  const completedRef = useRef(false);
+  const guestMetaRef = useRef({
+    title: animeTitle,
+    coverImage: animeCoverImage,
+    posterUrl,
+  });
+
+  useEffect(() => {
+    guestMetaRef.current = {
+      title: animeTitle,
+      coverImage: animeCoverImage,
+      posterUrl,
+    };
+  }, [animeTitle, animeCoverImage, posterUrl]);
+
+  useEffect(() => {
+    completedRef.current = false;
+  }, [animeSlug, episodeNumber]);
 
   useEffect(() => {
     autoNextRef.current = autoNext;
@@ -652,23 +677,59 @@ function NativeVideoPlayer({
       }, 15000);
     };
 
-    const sendProgress = async (
+    const sendProgress = (
       progress: number,
       duration: number,
       completed?: boolean,
     ) => {
-      if (!user) return;
-      try {
-        const data = await api.updateProgress(
-          animeSlug,
+      if (!Number.isFinite(duration) || duration <= 0) return;
+      if (!user) {
+        if (!completed && (!Number.isFinite(progress) || progress <= 0)) return;
+        const meta = guestMetaRef.current;
+        upsertLocalWatchHistory({
+          slug: animeSlug,
+          title: meta.title ?? animeSlug,
+          coverImage: meta.coverImage ?? meta.posterUrl ?? null,
+          thumbnailUrl: meta.posterUrl ?? meta.coverImage ?? null,
           episodeNumber,
-          Math.floor(progress),
-          Math.floor(duration),
-          completed,
-        );
-        if (data?.watchCredited) setWatchToast(data.watchCredited);
-      } catch {
-        // silent
+          progress,
+          duration,
+          completed: Boolean(completed),
+        });
+        return;
+      }
+      void (async () => {
+        try {
+          const data = await api.updateProgress(
+            animeSlug,
+            episodeNumber,
+            Math.floor(progress),
+            Math.floor(duration),
+            completed,
+          );
+          if (data?.watchCredited) setWatchToast(data.watchCredited);
+        } catch {
+          // silent
+        }
+      })();
+    };
+
+    const flushGuestProgress = () => {
+      if (user || completedRef.current) return;
+      if (
+        video &&
+        Number.isFinite(video.duration) &&
+        video.duration > 0 &&
+        Number.isFinite(video.currentTime) &&
+        video.currentTime > 0
+      ) {
+        sendProgress(video.currentTime, video.duration);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") {
+        flushGuestProgress();
       }
     };
 
@@ -689,12 +750,13 @@ function NativeVideoPlayer({
         clearInterval(progressTimer);
         progressTimer = null;
       }
-      if (video && video.duration > 0) {
+      if (video && video.duration > 0 && !video.ended && !completedRef.current) {
         sendProgress(video.currentTime, video.duration);
       }
     }
 
     function onEnded() {
+      completedRef.current = true;
       if (episodeNumber != null) onEpisodeCompletedRef.current?.(episodeNumber);
       if (autoNextRef.current && nextEpisodeRef.current != null) {
         setNextEpisodeCountdown(5);
@@ -711,15 +773,20 @@ function NativeVideoPlayer({
     video.addEventListener("play", onPlay);
     video.addEventListener("pause", onPause);
     video.addEventListener("ended", onEnded);
+    window.addEventListener("pagehide", flushGuestProgress);
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     if (!video.paused && !video.ended) {
       startProgressTimer();
     }
 
     return () => {
+      flushGuestProgress();
       video.removeEventListener("play", onPlay);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("ended", onEnded);
+      window.removeEventListener("pagehide", flushGuestProgress);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       if (progressTimer) clearInterval(progressTimer);
     };
   }, [animeSlug, episodeNumber, user, retryAttempt, fatalError]);
