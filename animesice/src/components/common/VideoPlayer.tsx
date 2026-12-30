@@ -306,7 +306,7 @@ function NativeVideoPlayer({
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [fatalError, setFatalError] = useState(false);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [watchToast, setWatchToast] = useState(0);
@@ -683,6 +683,7 @@ function NativeVideoPlayer({
       completed?: boolean,
     ) => {
       if (!Number.isFinite(duration) || duration <= 0) return;
+      if (authLoading) return;
       if (!user) {
         if (!completed && (!Number.isFinite(progress) || progress <= 0)) return;
         const meta = guestMetaRef.current;
@@ -715,7 +716,7 @@ function NativeVideoPlayer({
     };
 
     const flushGuestProgress = () => {
-      if (user || completedRef.current) return;
+      if (authLoading || user || completedRef.current) return;
       if (
         video &&
         Number.isFinite(video.duration) &&
@@ -734,6 +735,9 @@ function NativeVideoPlayer({
     };
 
     function onPlay() {
+      if (video && !video.ended) {
+        completedRef.current = false;
+      }
       setNextEpisodeCountdown(null);
       if (viewsSentKeyRef.current !== viewsKey) {
         viewsSentKeyRef.current = viewsKey;
@@ -789,7 +793,7 @@ function NativeVideoPlayer({
       document.removeEventListener("visibilitychange", onVisibilityChange);
       if (progressTimer) clearInterval(progressTimer);
     };
-  }, [animeSlug, episodeNumber, user, retryAttempt, fatalError]);
+  }, [animeSlug, episodeNumber, user, authLoading, retryAttempt, fatalError]);
 
   const retry = useCallback(() => {
     setFatalError(false);

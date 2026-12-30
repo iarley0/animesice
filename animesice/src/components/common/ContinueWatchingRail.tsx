@@ -9,6 +9,7 @@ import { api, ApiError } from "@/lib/api";
 import {
   LOCAL_WATCH_HISTORY_EVENT,
   LOCAL_WATCH_HISTORY_KEY,
+  LOCAL_WATCH_HISTORY_SYNCED_EVENT,
   listLocalContinueWatching,
   removeLocalWatchHistory,
   toContinueWatchingItem,
@@ -96,7 +97,14 @@ export function ContinueWatchingRail() {
     const ac = new AbortController();
     setLoading(true);
     fetchContinue(ac.signal);
-    return () => ac.abort();
+    const onSynced = () => {
+      fetchContinue(ac.signal);
+    };
+    window.addEventListener(LOCAL_WATCH_HISTORY_SYNCED_EVENT, onSynced);
+    return () => {
+      ac.abort();
+      window.removeEventListener(LOCAL_WATCH_HISTORY_SYNCED_EVENT, onSynced);
+    };
   }, [authLoading, user, pathname, fetchContinue, loadLocalContinue]);
 
   // Prefetch dos 3 primeiros itens — aquece o cache do backend para

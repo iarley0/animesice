@@ -435,4 +435,115 @@ function createMemoryStorage() {
   assert.equal(storage.getItem(LOCAL_WATCH_HISTORY_KEY), null);
 }
 
+// 10. slug validation rejects path traversal and invalid characters
+{
+  const storage = createMemoryStorage();
+  const invalidSlugs = ["", "   ", "../evil", "a/b", "foo?bar=1", "foo#baz", "bad slug"];
+  for (const slug of invalidSlugs) {
+    upsertLocalWatchHistory(
+      {
+        slug,
+        title: "Invalid",
+        episodeNumber: 1,
+        progress: 10,
+        duration: 100,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+      storage,
+    );
+  }
+  assert.deepEqual(readLocalWatchHistory(storage), []);
+
+  // Raw poisoned JSON in localStorage must also be dropped on read
+  storage.setItem(
+    LOCAL_WATCH_HISTORY_KEY,
+    JSON.stringify([
+      {
+        slug: "../admin/delete",
+        title: "Evil",
+        coverImage: null,
+        thumbnailUrl: null,
+        episodeNumber: 1,
+        progress: 10,
+        duration: 100,
+        completed: false,
+        updatedAt: "2026-01-02T00:00:00.000Z",
+      },
+      {
+        slug: "valid-slug-1",
+        title: "Valid",
+        coverImage: null,
+        thumbnailUrl: null,
+        episodeNumber: 2,
+        progress: 30,
+        duration: 100,
+        completed: false,
+        updatedAt: "2026-01-01T00:00:00.000Z",
+      },
+    ]),
+  );
+  assert.deepEqual(
+    readLocalWatchHistory(storage).map((e) => e.slug),
+    ["valid-slug-1"],
+  );
+}
+
+// 11. syncLocalWatchHistoryToServer stops early on 401/403 preserving remaining entries
+{
+  const storage = createMemoryStorage();
+  upsertLocalWatchHistory(
+    {
+      slug: "first-ok",
+      title: "First",
+      episodeNumber: 1,
+      progress: 10,
+      duration: 100,
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    },
+    storage,
+  );
+  upsertLocalWatchHistory(
+    {
+      slug: "auth-fail",
+      title: "Auth",
+      episodeNumber: 1,
+      progress: 20,
+      duration: 100,
+      updatedAt: "2026-01-02T00:00:00.000Z",
+    },
+    storage,
+  );
+  upsertLocalWatchHistory(
+    {
+      slug: "never-sent",
+      title: "Never",
+      episodeNumber: 1,
+      progress: 30,
+      duration: 100,
+      updatedAt: "2026-01-03T00:00:00.000Z",
+    },
+    storage,
+  );
+
+  const calls = [];
+  const res = await syncLocalWatchHistoryToServer(async (slug, _ep, _p, _d, completed) => {
+    calls.push({ slug, completed });
+    if (slug === "auth-fail") {
+      const err = new Error("unauthorized");
+      err.statusCode = 401;
+      throw err;
+    }
+  }, storage);
+
+  assert.deepEqual(res, { synced: 1, failed: 1 });
+  assert.deepEqual(calls, [
+    { slug: "first-ok", completed: undefined },
+    { slug: "auth-fail", completed: undefined },
+  ]);
+  assert.deepEqual(
+    readLocalWatchHistory(storage).map((e) => e.slug),
+    ["never-sent", "auth-fail"],
+  );
+}
+
 console.log("check-local-watch-history: all assertions passed");

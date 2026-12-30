@@ -2,7 +2,15 @@ import type { ContinueWatchingItem } from "../types/index.ts";
 
 export const LOCAL_WATCH_HISTORY_KEY = "animesice:guest-watch-history:v1";
 export const LOCAL_WATCH_HISTORY_EVENT = "animesice:local-watch-history-changed";
+export const LOCAL_WATCH_HISTORY_SYNCED_EVENT =
+  "animesice:local-watch-history-synced";
 export const MAX_LOCAL_WATCH_HISTORY = 12;
+
+const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/i;
+
+function isValidSlug(value: string): boolean {
+  return SLUG_PATTERN.test(value);
+}
 
 export interface LocalWatchHistoryStorage {
   getItem(key: string): string | null;
@@ -65,7 +73,7 @@ function resolveStorage(
   }
 }
 
-function emitChangedEvent(storageWasInjected: boolean): void {
+function emitEvent(eventName: string, storageWasInjected: boolean): void {
   if (storageWasInjected) return;
   if (
     typeof window === "undefined" ||
@@ -74,10 +82,14 @@ function emitChangedEvent(storageWasInjected: boolean): void {
     return;
   }
   try {
-    window.dispatchEvent(new Event(LOCAL_WATCH_HISTORY_EVENT));
+    window.dispatchEvent(new Event(eventName));
   } catch {
     /* ignore event dispatch errors */
   }
+}
+
+function emitChangedEvent(storageWasInjected: boolean): void {
+  emitEvent(LOCAL_WATCH_HISTORY_EVENT, storageWasInjected);
 }
 
 function normalizeNullableString(value: unknown): string | null {
@@ -94,7 +106,7 @@ function parseEntry(raw: unknown): LocalWatchHistoryEntry | null {
 
   if (typeof candidate.slug !== "string") return null;
   const slug = candidate.slug.trim();
-  if (!slug) return null;
+  if (!isValidSlug(slug)) return null;
 
   if (
     typeof candidate.episodeNumber !== "number" ||
@@ -218,7 +230,7 @@ export function upsertLocalWatchHistory(
     : 0;
 
   if (
-    !slug ||
+    !isValidSlug(slug) ||
     !Number.isInteger(input.episodeNumber) ||
     input.episodeNumber < 1 ||
     duration <= 0
@@ -354,10 +366,14 @@ function getErrorStatusCode(error: unknown): number | undefined {
  * Sincroniza o histórico local de visitante com o servidor do item mais antigo
  * para o mais recente (preservando a ordem de `watchedAt`).
  *
- * - Erros transitórios/rede (sem `statusCode` ou `statusCode !== 404`) mantêm
- *   a entrada no armazenamento local para tentativa posterior.
+ * - Erros transitórios/rede (sem `statusCode` ou `statusCode` diferente de 404)
+ *   mantêm a entrada no armazenamento local para tentativa posterior.
+ * - Erros `401`/`403` interrompem o loop imediatamente preservando os itens
+ *   ainda não enviados.
  * - Erros `404` descartam a entrada localmente (anime/episódio removido do
  *   catálogo) para evitar retries infinitos, mas contabilizam em `failed`.
+ * - Envia `completed: true` apenas quando concluído explicitamente, permitindo
+ *   que o backend aplique seu threshold padrão de conclusão (>=90%).
  * - Uma promise singleton evita execuções concorrentes duplicadas.
  */
 export function syncLocalWatchHistoryToServer(
@@ -385,13 +401,17 @@ export function syncLocalWatchHistoryToServer(
           entry.episodeNumber,
           entry.progress,
           entry.duration,
-          entry.completed,
+          entry.completed ? true : undefined,
         );
         synced += 1;
         removableUpdatedAt.set(key, entry.updatedAt);
       } catch (error) {
         failed += 1;
-        if (getErrorStatusCode(error) === 404) {
+        const statusCode = getErrorStatusCode(error);
+        if (statusCode === 401 || statusCode === 403) {
+          break;
+        }
+        if (statusCode === 404) {
           removableUpdatedAt.set(key, entry.updatedAt);
         }
       }
@@ -413,6 +433,10 @@ export function syncLocalWatchHistoryToServer(
           writeEntries(remaining, target, storage !== undefined);
         }
       }
+    }
+
+    if (synced > 0) {
+      emitEvent(LOCAL_WATCH_HISTORY_SYNCED_EVENT, storage !== undefined);
     }
 
     return { synced, failed };
