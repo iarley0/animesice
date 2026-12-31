@@ -252,7 +252,10 @@ fn describe(route: &str, props: &Value, site: &str) -> (Metadata, &'static str) 
                     })
                     .map(String::from)
                     .unwrap_or_else(|| {
-                        format!("{site}/animes/{anime_slug}/opengraph-image")
+                        let encoded_slug: String = url::form_urlencoded::byte_serialize(anime_slug.as_bytes())
+                            .collect::<String>()
+                            .replace('+', "%20");
+                        format!("{site}/animes/{encoded_slug}/opengraph-image")
                     });
             } else {
                 title = "Sala Watch Party".to_owned();

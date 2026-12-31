@@ -58,10 +58,6 @@ export function CreateRoomButton({
     try {
       const updated = await api.updateRoomVisibility(room.slug, nextIsPublic);
       let nextInviteToken = nextIsPublic ? null : (room.inviteToken ?? null);
-      if (!nextIsPublic && !nextInviteToken) {
-        const invite = await api.createRoomInvite(room.slug, 24);
-        nextInviteToken = invite.token;
-      }
       setRoom((prev) =>
         prev
           ? {
@@ -71,6 +67,13 @@ export function CreateRoomButton({
             }
           : prev,
       );
+      if (!nextIsPublic && !nextInviteToken) {
+        const invite = await api.createRoomInvite(room.slug, 24);
+        nextInviteToken = invite.token;
+        setRoom((prev) =>
+          prev ? { ...prev, inviteToken: nextInviteToken } : prev,
+        );
+      }
     } catch (e) {
       setError(
         e instanceof ApiError
@@ -139,7 +142,7 @@ export function CreateRoomButton({
             onClick={handleToggleVisibility}
             disabled={togglingVisibility}
             aria-pressed={!room.isPublic}
-            className="min-h-9 rounded border border-hairline bg-carbon/60 px-2.5 font-mono text-caption text-snow transition-colors hover:border-ice/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice disabled:opacity-60"
+            className="min-h-11 rounded border border-hairline bg-carbon/60 px-2.5 font-mono text-caption text-snow transition-colors hover:border-ice/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice disabled:opacity-60"
           >
             {togglingVisibility
               ? "Salvando..."
