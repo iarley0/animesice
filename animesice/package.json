@@ -22,6 +22,7 @@
     "check:episode-grid": "node --experimental-strip-types scripts/check-episode-grid.mjs",
     "check:calendar": "node --experimental-strip-types scripts/check-calendar.mjs",
     "check:home-shelves": "node --experimental-strip-types scripts/check-home-shelves.mjs",
+    "check:buscar": "node --experimental-strip-types scripts/check-buscar-params.mjs",
     "check:nav": "node --experimental-strip-types scripts/check-nav-config.mjs",
     "check:search": "node --experimental-strip-types scripts/check-search-history.mjs",
     "render:gacha": "node scripts/remotion/render-gacha.mjs",
