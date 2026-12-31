@@ -1,9 +1,10 @@
-import type { InputHTMLAttributes } from "react";
+import type { InputHTMLAttributes, Ref } from "react";
 
 type SearchFieldProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & {
   /** Classes for the layout wrapper, separate from the input styling. */
   containerClassName?: string;
   icon?: boolean;
+  ref?: Ref<HTMLInputElement>;
 };
 
 /** Shared search input appearance; callers keep control of search behavior. */

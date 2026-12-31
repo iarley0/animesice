@@ -605,9 +605,10 @@ export const api = {
     }),
 
   // --- Catálogo (públicos) ---
-  listAnimes: (page = 1, limit = 12, search?: string) =>
+  listAnimes: (page = 1, limit = 12, search?: string, signal?: AbortSignal) =>
     request<Paginated<Anime>>(
       `/anime?page=${page}&limit=${limit}${search ? `&search=${encodeURIComponent(search)}` : ""}`,
+      signal ? { signal } : undefined,
     ),
 
   filterAnimes: (filters: AnimeFilters) => {
