@@ -18,6 +18,7 @@ export interface RoomParticipantPayload {
   name: string | null;
   avatar: string | null;
   isHost: boolean;
+  isGuest?: boolean;
   isVip?: boolean;
   vipTier?: string | null;
   vipMonths?: number;

@@ -41,6 +41,7 @@ interface Participant {
   name: string | null;
   avatar: string | null;
   isHost: boolean;
+  isGuest?: boolean;
   isVip?: boolean;
   vipTier?: string | null;
   vipMonths?: number;
@@ -111,6 +112,11 @@ export default function RoomPage({
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [unreadMessages, setUnreadMessages] = useState(0);
+  const [guestToken, setGuestToken] = useState<string | null>(null);
+  const [guestName, setGuestName] = useState<string | null>(null);
+  const [guestNickname, setGuestNickname] = useState("");
+  const [guestJoining, setGuestJoining] = useState(false);
+  const [guestError, setGuestError] = useState<string | null>(null);
   const [recentReactions, setRecentReactions] = useState<
     Array<{ id: string; emoji: string; userName: string | null }>
   >([]);
@@ -324,14 +330,46 @@ export default function RoomPage({
   }, [episodeTarget, sourceRetryKey]);
 
   const userId = user?.id ?? null;
+  const guestStorageKey = `animesice:room:guest:${slug}`;
+  const effectiveGuestToken = userId ? null : guestToken;
+  const canJoin = Boolean(userId || effectiveGuestToken);
 
   useEffect(() => {
-    if (!slug || !userId || !roomLoaded) return;
+    if (!slug || userId || typeof window === "undefined") return;
+    try {
+      const raw = window.sessionStorage.getItem(guestStorageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as {
+        guestToken?: string;
+        guestName?: string;
+        expiresAt?: number;
+      };
+      if (
+        typeof parsed.expiresAt === "number" &&
+        parsed.expiresAt <= Date.now()
+      ) {
+        window.sessionStorage.removeItem(guestStorageKey);
+        return;
+      }
+      if (typeof parsed.guestToken === "string" && parsed.guestToken) {
+        setGuestToken((prev) => prev ?? parsed.guestToken!);
+      }
+      if (typeof parsed.guestName === "string" && parsed.guestName) {
+        setGuestName((prev) => prev ?? parsed.guestName!);
+      }
+    } catch {
+      window.sessionStorage.removeItem(guestStorageKey);
+    }
+  }, [guestStorageKey, slug, userId]);
+
+  useEffect(() => {
+    if (!slug || !canJoin || !roomLoaded) return;
 
     const apiUrl = process.env.PUBLIC_API_URL || "http://localhost:3001";
     const origin = apiUrl.replace(/\/api\/?$/, "");
     const nextSocket = io(`${origin}/room`, {
-      withCredentials: true,
+      withCredentials: !effectiveGuestToken,
+      auth: effectiveGuestToken ? { guestToken: effectiveGuestToken } : undefined,
       reconnection: true,
       reconnectionAttempts: Infinity,
     });
@@ -433,16 +471,29 @@ export default function RoomPage({
     });
 
     nextSocket.on("removed", () => {
+      if (effectiveGuestToken && typeof window !== "undefined") {
+        window.sessionStorage.removeItem(guestStorageKey);
+        setGuestToken(null);
+        setGuestName(null);
+      }
       nextSocket.disconnect();
       setError("Você foi removido pelo host.");
     });
 
     nextSocket.on("inviteInvalid", (data: { message?: string }) => {
+      if (effectiveGuestToken && typeof window !== "undefined") {
+        window.sessionStorage.removeItem(guestStorageKey);
+        setGuestToken(null);
+        setGuestName(null);
+      }
       nextSocket.disconnect();
       setError(data?.message ?? "Convite inválido ou expirado.");
     });
 
     nextSocket.on("roomEnded", (data: { message?: string }) => {
+      if (effectiveGuestToken && typeof window !== "undefined") {
+        window.sessionStorage.removeItem(guestStorageKey);
+      }
       setRoomStatus("ENDED");
       setNotice(data?.message ?? "Esta sala foi encerrada.");
     });
@@ -585,7 +636,7 @@ export default function RoomPage({
       socketRef.current = null;
       setSocket(null);
     };
-  }, [slug, userId, roomLoaded]);
+  }, [slug, userId, effectiveGuestToken, guestStorageKey, canJoin, roomLoaded]);
 
   useEffect(() => {
     if (shouldStickToBottomRef.current) {
@@ -700,9 +751,39 @@ export default function RoomPage({
     socket.emit("hostAction", { slug, action: "reorder", orderedIds });
   }
 
+  async function handleGuestJoin(e: React.FormEvent) {
+    e.preventDefault();
+    const nick = guestNickname.trim();
+    if (!nick || nick.length < 2) {
+      setGuestError("Escolha um apelido com pelo menos 2 caracteres.");
+      return;
+    }
+    setGuestJoining(true);
+    setGuestError(null);
+    try {
+      const res = await api.createRoomGuestSession(slug, nick, inviteTokenRef.current ?? undefined);
+      setGuestToken(res.guestToken);
+      setGuestName(res.guest.name);
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem(
+          guestStorageKey,
+          JSON.stringify({
+            guestToken: res.guestToken,
+            guestName: res.guest.name,
+            expiresAt: Date.now() + res.expiresInMs,
+          }),
+        );
+      }
+    } catch (err) {
+      setGuestError(err instanceof ApiError ? err.message : "Não foi possível entrar como convidado.");
+    } finally {
+      setGuestJoining(false);
+    }
+  }
+
   const pendingCount = queueItems.filter((i) => i.status === "PENDING").length;
 
-  if (authLoading) {
+  if (authLoading && !guestToken) {
     return (
       <div className="mx-auto max-w-shelf px-4 py-6">
         <p className="text-body-sm text-mist">Carregando...</p>
@@ -710,17 +791,34 @@ export default function RoomPage({
     );
   }
 
-  if (!user) {
+  if (!user && !guestToken) {
     return (
-      <div className="mx-auto max-w-shelf px-4 py-6">
-        <p className="text-body-sm text-mist">
-          <Link
-            href="/entrar"
-            className="text-ice underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
-          >
-            Entre
-          </Link>{" "}
-          para participar da watch party.
+      <div className="mx-auto max-w-shelf px-4 py-6 space-y-4">
+        <p className="text-body text-snow">Entre na sala com um apelido temporário.</p>
+        <form onSubmit={handleGuestJoin} className="max-w-sm space-y-3">
+          <label className="block text-body-sm text-mist">
+            Seu apelido
+            <input
+              className="field mt-1 min-h-11 w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+              value={guestNickname}
+              onChange={(e) => setGuestNickname(e.target.value)}
+              maxLength={24}
+              minLength={2}
+              required
+              placeholder="ex.: ana"
+              aria-label="Apelido para entrar na sala"
+            />
+          </label>
+          {guestError && <p role="alert" className="text-body-sm text-signal">{guestError}</p>}
+          <button type="submit" disabled={guestJoining} className="btn-ice min-h-11 w-full">
+            {guestJoining ? "Entrando..." : "Entrar na sala"}
+          </button>
+        </form>
+        <p className="text-caption text-mist">
+          Prefere salvar histórico e avatar?{" "}
+          <Link href="/entrar" className="text-ice underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice">
+            Criar conta / entrar
+          </Link>
         </p>
       </div>
     );
@@ -769,6 +867,14 @@ export default function RoomPage({
           {isHost && (
             <span className="rounded border border-ice bg-ice/20 px-2 py-0.5 font-mono text-caption font-semibold text-ice">
               ★ Você é o Host
+            </span>
+          )}
+          {!user && guestName && (
+            <span className="rounded border border-hairline bg-carbon/40 px-2 py-0.5 font-mono text-caption text-mist">
+              Convidado: {guestName} ·{" "}
+              <Link href="/entrar" className="text-ice underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice">
+                criar conta
+              </Link>
             </span>
           )}
         </div>
@@ -996,7 +1102,7 @@ export default function RoomPage({
                 roomSlug={slug}
                 isHost={isHost}
                 currentUserId={userId ?? undefined}
-                controlLocked={controlLocked}
+                controlLocked={controlLocked || Boolean(effectiveGuestToken)}
                 resumeAtSec={resumeAtSec}
                 onPlaybackError={(t) => void handleRefreshSource(t)}
               />
@@ -1018,9 +1124,11 @@ export default function RoomPage({
 
           {!isHost && (
             <p className="text-caption text-mist">
-              {controlLocked
-                ? "Player travado pelo host. Toque no vídeo para ver os controles de áudio e tela cheia."
-                : "Player destravado pelo host · controles sincronizados com a sala."}
+              {effectiveGuestToken
+                ? "Modo convidado · controles sincronizados pelo host. Crie uma conta para recursos completos."
+                : controlLocked
+                  ? "Player travado pelo host. Toque no vídeo para ver os controles de áudio e tela cheia."
+                  : "Player destravado pelo host · controles sincronizados com a sala."}
             </p>
           )}
 
@@ -1278,19 +1386,21 @@ export default function RoomPage({
                           </>
                         ) : (
                           <>
-                            <button
-                              type="button"
-                              aria-label={`Transferir host para ${displayName}`}
-                              className="btn-ghost min-h-11 px-2 text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
-                              onClick={() =>
-                                setConfirmMemberAction({
-                                  type: "transferHost",
-                                  userId: p.userId,
-                                })
-                              }
-                            >
-                              Passar host
-                            </button>
+                            {!p.isGuest && (
+                              <button
+                                type="button"
+                                aria-label={`Transferir host para ${displayName}`}
+                                className="btn-ghost min-h-11 px-2 text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                                onClick={() =>
+                                  setConfirmMemberAction({
+                                    type: "transferHost",
+                                    userId: p.userId,
+                                  })
+                                }
+                              >
+                                Passar host
+                              </button>
+                            )}
                             <button
                               type="button"
                               aria-label={`Remover ${displayName} da sala`}
@@ -1331,12 +1441,21 @@ export default function RoomPage({
                   : "";
                 return (
                   <div key={msg.id} className="text-body-sm">
-                    <UserProfilePreview
-                      user={msg.user}
-                      className={`font-sans font-medium ${msgNameStyle || "text-ice"}`}
-                    >
-                      {msg.user.userName ?? msg.user.name ?? "Anônimo"}
-                    </UserProfilePreview>
+                    {msg.user?.isGuest ? (
+                      <span className="font-sans font-medium text-mist">
+                        {msg.user.name ?? "Convidado"}{" "}
+                        <span className="font-mono text-[10px] uppercase text-ice/70">
+                          convidado
+                        </span>
+                      </span>
+                    ) : (
+                      <UserProfilePreview
+                        user={msg.user}
+                        className={`font-sans font-medium ${msgNameStyle || "text-ice"}`}
+                      >
+                        {msg.user.userName ?? msg.user.name ?? "Anônimo"}
+                      </UserProfilePreview>
+                    )}
                     {msg.user?.isVip && (
                       <>
                         {" "}

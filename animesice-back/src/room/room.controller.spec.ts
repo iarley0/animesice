@@ -17,6 +17,7 @@ describe('RoomController', () => {
     toggleLock: jest.fn(),
     transferHost: jest.fn(),
     assertCanAccessRoom: jest.fn(),
+    getGuestSecret: jest.fn(),
     getQueueItems: jest.fn(),
     addQueueItem: jest.fn(),
     reorderQueue: jest.fn(),
@@ -131,6 +132,63 @@ describe('RoomController', () => {
       42,
       { inviteToken: 'inv-tok' },
     );
+  });
+
+  it('cria sessão de convidado para sala válida e retorna token', async () => {
+    mockRoomService.getRoomBySlug.mockResolvedValue({
+      id: 'r1',
+      slug: 'abc',
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    mockRoomService.assertCanAccessRoom.mockReturnValue(undefined);
+    mockRoomService.getGuestSecret.mockReturnValue('secret');
+    const result = await controller.joinAsGuest('abc', {
+      nickname: 'Ana',
+      inviteToken: 'inv',
+    });
+    expect(mockRoomService.getRoomBySlug).toHaveBeenCalledWith('abc', {
+      allowEnded: false,
+    });
+    expect(mockRoomService.assertCanAccessRoom).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'r1' }),
+      undefined,
+      'inv',
+    );
+    expect(result.guest.name).toBe('Ana');
+    expect(result.guest.id).toMatch(/^guest-/);
+    expect(result.guest.isGuest).toBe(true);
+    expect(typeof result.guestToken).toBe('string');
+    expect(result.expiresInMs).toBeGreaterThan(0);
+  });
+
+  it('bloqueia convidado quando sala privada sem convite válido', async () => {
+    mockRoomService.getRoomBySlug.mockResolvedValue({
+      id: 'r1',
+      slug: 'abc',
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    mockRoomService.assertCanAccessRoom.mockImplementationOnce(() => {
+      throw Object.assign(new Error('Convite obrigatório'), { status: 403 });
+    });
+    await expect(
+      controller.joinAsGuest('abc', { nickname: 'Ana' }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('aplica rate limit no ingresso de convidado (10/min)', () => {
+    const limits = Reflect.getMetadata(
+      'THROTTLER:LIMITdefault',
+      RoomController.prototype.joinAsGuest,
+    );
+    const ttl = Reflect.getMetadata(
+      'THROTTLER:TTLdefault',
+      RoomController.prototype.joinAsGuest,
+    );
+    // Nest Throttler v6 stores metadata as functions/values depending on version; accept configured numeric values.
+    const limitValue = typeof limits === 'function' ? limits() : limits;
+    const ttlValue = typeof ttl === 'function' ? ttl() : ttl;
+    expect(limitValue).toBe(10);
+    expect(ttlValue).toBe(60000);
   });
 
   it('deleta sala', async () => {
