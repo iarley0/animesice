@@ -29,10 +29,10 @@ export function Footer() {
     ...(isAdmin ? [{ href: "/admin", title: "Painel admin" }] : []),
   ];
   const conta: FooterLink[] = user
-    ? [{ href: "/settings", title: "Configurações" }]
+    ? [{ href: "/configuracoes", title: "Configurações" }]
     : [
-        { href: "/login", title: "Entrar" },
-        { href: "/register", title: "Registrar" },
+        { href: "/entrar", title: "Entrar" },
+        { href: "/cadastro", title: "Registrar" },
       ];
   const referencia: FooterLink[] = REFERENCIA_LINKS;
   const comunidade: FooterLink[] = [

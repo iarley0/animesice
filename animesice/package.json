@@ -22,6 +22,7 @@
     "check:episode-grid": "node --experimental-strip-types scripts/check-episode-grid.mjs",
     "check:calendar": "node --experimental-strip-types scripts/check-calendar.mjs",
     "check:home-shelves": "node --experimental-strip-types scripts/check-home-shelves.mjs",
+    "check:nav": "node --experimental-strip-types scripts/check-nav-config.mjs",
     "render:gacha": "node scripts/remotion/render-gacha.mjs",
     "predev": "bun run check:gacha-foils && bun run check:roll-anim-config && bun run check:roll-anim-source && bun run check:event-theme && bun run check:ampulheta",
     "start": "../target/release/animesice",
