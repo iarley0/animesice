@@ -1,3 +1,9 @@
+# [1.54.0](https://github.com/iarley0/animesice/compare/front-v1.53.0...front-v1.54.0) (2026-12-31)
+
+### Features
+
+* **room:** indicador de salas abertas no anime e reações rápidas no chat ([#58](https://github.com/iarley0/animesice/issues/58)) ([2f6e6d5](https://github.com/iarley0/animesice/commit/2f6e6d515225a0d5bc5594f1e102ac0f75761c64))
+
 # [1.53.0](https://github.com/iarley0/animesice/compare/front-v1.52.0...front-v1.53.0) (2026-12-31)
 
 ### Features
