@@ -43,6 +43,15 @@ describe('RoomController', () => {
     );
   });
 
+  it('filtra lobby por animeSlug quando informado', async () => {
+    mockRoomService.lobby.mockResolvedValue({ rooms: [], recent: [] });
+    await controller.lobby(req(), 'solo-leveling');
+    expect(mockRoomService.lobby).toHaveBeenCalledWith(
+      'user-1',
+      'solo-leveling',
+    );
+  });
+
   it('cria sala com sucesso', async () => {
     const dto = { animeSlug: 'solo', episodeNumber: 1 };
     mockRoomService.createRoom.mockResolvedValue({ id: 'r1', slug: 'abc' });
@@ -135,7 +144,7 @@ describe('RoomController', () => {
   it('retorna lobby e histórico com parse de limit', async () => {
     mockRoomService.lobby.mockResolvedValue({ rooms: [], recent: [] });
     await controller.lobby(req('u1'));
-    expect(mockRoomService.lobby).toHaveBeenCalledWith('u1');
+    expect(mockRoomService.lobby).toHaveBeenCalledWith('u1', undefined);
 
     mockRoomService.getUserHistory.mockResolvedValue([]);
     await controller.history(req('u1'), '5');
