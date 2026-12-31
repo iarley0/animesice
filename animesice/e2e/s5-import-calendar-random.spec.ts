@@ -129,9 +129,12 @@ test("/calendario exibe fuso, Hoje, e abre formulário pré-preenchido ao agenda
   });
 
   await page.goto("/calendario");
-  await expect(page.getByText("America/Sao_Paulo")).toBeVisible();
-  await expect(page.getByText("Hoje")).toBeVisible();
-  await expect(page.getByText("Frieren")).toBeVisible();
+  const personalAgenda = page.getByRole("region", {
+    name: "Minha agenda semanal",
+  });
+  await expect(personalAgenda.getByText("America/Sao_Paulo")).toBeVisible();
+  await expect(personalAgenda.getByText("Hoje", { exact: true })).toBeVisible();
+  await expect(personalAgenda.getByText("Frieren")).toBeVisible();
 
   await page.getByRole("button", { name: "Agendar sala para Frieren" }).click();
   expect(payloads).toHaveLength(0);
