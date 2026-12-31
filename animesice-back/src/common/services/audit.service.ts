@@ -88,15 +88,13 @@ export class AuditService {
       ipAddress,
       userAgent,
       status: 'FAILED',
-      errorMessage: error.message,
+      errorMessage: error.message.slice(0, 500),
     });
   }
 
   private getClientIp(req: Request): string {
-    const forwarded = req.get('x-forwarded-for');
-    if (forwarded) {
-      return (forwarded.split(',')[0] ?? '').trim();
-    }
+    // Alinha com o limitador: confia apenas no req.ip resolvido pelo Express
+    // segundo `trust proxy`, evitando spoofing direto via X-Forwarded-For.
     return req.ip ?? req.socket?.remoteAddress ?? 'unknown';
   }
 
@@ -133,7 +131,8 @@ export class AuditService {
           },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 500,
     });
   }
 
@@ -158,7 +157,8 @@ export class AuditService {
           },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 500,
     });
   }
 }

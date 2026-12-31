@@ -1,3 +1,4 @@
+import { LivePixWebhookGuard } from './livepix-webhook.guard';
 import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException } from '@nestjs/common';
 import {
@@ -20,7 +21,7 @@ describe('CrystalPurchaseController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [CrystalPurchaseController],
       providers: [{ provide: CrystalPurchaseService, useValue: mockPurchases }],
-    }).compile();
+    }).overrideGuard(LivePixWebhookGuard).useValue({canActivate:()=>true}).compile();
 
     controller = module.get(CrystalPurchaseController);
     jest.clearAllMocks();
@@ -48,6 +49,9 @@ describe('CrystalPurchaseController', () => {
   });
 
   describe('webhook', () => {
+    it('confirma com HTTP 200', () => {
+      expect(Reflect.getMetadata('__httpCode__', CrystalPurchaseController.prototype.webhook)).toBe(200);
+    });
     it('calls settle for payment.completed event', async () => {
       const body: LivePixCrystalWebhook = {
         event: 'payment.completed',
@@ -55,7 +59,7 @@ describe('CrystalPurchaseController', () => {
       };
       mockPurchases.settle.mockResolvedValue({ status: 'PAID' });
 
-      await controller.webhook('valid-secret', body);
+      await expect(controller.webhook('valid-secret', body)).resolves.toEqual({ok:true});
 
       expect(mockPurchases.assertWebhookSecret).toHaveBeenCalledWith(
         'valid-secret',
@@ -96,16 +100,15 @@ describe('CrystalPurchaseController', () => {
       );
     });
 
-    it('settle called for unknown event type', async () => {
+    it('rejects unknown event type', () => {
       const body: LivePixCrystalWebhook = {
         event: 'some.other.event',
         resource: { reference: 'ref-3' },
       };
       mockPurchases.settle.mockResolvedValue({ status: 'PENDING' });
 
-      await controller.webhook('secret', body);
-
-      expect(mockPurchases.settle).toHaveBeenCalledWith('ref-3');
+      expect(()=>controller.webhook('secret', body)).toThrow(BadRequestException);
+      expect(mockPurchases.settle).not.toHaveBeenCalled();
     });
   });
 });

@@ -1,3 +1,4 @@
+import { LivePixWebhookGuard } from '@/billing/livepix-webhook.guard';
 import {
   Body,
   Controller,
@@ -77,6 +78,7 @@ export class VipController {
   }
 
   @Public()
+  @UseGuards(LivePixWebhookGuard)
   @Post('webhook')
   @HttpCode(HttpStatus.OK)
   webhook(

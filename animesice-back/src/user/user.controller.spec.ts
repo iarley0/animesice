@@ -32,6 +32,9 @@ describe('UserController', () => {
     saveProfileCover: jest.fn(),
     deleteProfileCover: jest.fn(),
     isPaidVip: jest.fn(),
+    processStaticMedia: jest.fn((buffer: Buffer, _maxBytes: number) =>
+      Promise.resolve({ buffer, contentType: 'image/jpeg' }),
+    ),
     processVipAnimatedMedia: jest.fn(),
   };
 

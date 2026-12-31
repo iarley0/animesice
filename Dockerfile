@@ -11,6 +11,7 @@ COPY animesice-back/scripts/semantic-release-npm ./animesice-back/scripts/semant
 RUN bun install --frozen-lockfile
 
 FROM rust:1.88-bookworm AS web-builder
+COPY --from=oven/bun:1.4.5 /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
 COPY --from=web-deps /app/node_modules ./node_modules
 COPY --from=web-deps /app/animesice/node_modules ./animesice/node_modules
@@ -20,11 +21,7 @@ COPY animesice ./animesice
 COPY src/shared ./src/shared
 COPY Cargo.toml Cargo.lock ./
 COPY animesice-back/scraper-rust ./animesice-back/scraper-rust
-RUN cd animesice && apt-get update && apt-get install -y --no-install-recommends curl unzip && \
-    curl -fsSL https://bun.sh/install | bash && \
-    export PATH="/root/.bun/bin:$PATH" && \
-    bun run bundle && \
-    cargo build --release --locked -p animesice
+RUN cd animesice && bun run bundle && cargo build --release --locked -p animesice
 
 # --- Stage 2: Backend (NestJS + Prisma + Express) ---
 FROM node:22-bookworm-slim AS server-builder
@@ -64,16 +61,21 @@ COPY --from=web-builder /app/animesice/public ./public
 COPY --from=scraper-builder /app/animesice-back/scraper-rust/target/release/watchtower-worker ./bin/watchtower-worker
 COPY --from=scraper-builder /app/animesice-back/scraper-rust/target/release/anime-reconciler /usr/local/bin/anime-reconciler
 EXPOSE 3000 3001
-CMD ["node", "animesice-back/dist/animesice-back/src/main.js"]
+USER node
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/' + (process.env.API_PREFIX || 'api') + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+CMD ["node", "animesice-back/dist/main.js"]
 
 FROM debian:bookworm-slim AS web-runtime
 WORKDIR /app
 ENV BIND_ADDR=0.0.0.0
 ENV PORT=3000
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
-COPY --from=web-builder /app/target/release/animesice ./animesice
-COPY --from=web-builder /app/animesice/dist/chunks ./dist/chunks
-COPY --from=web-builder /app/animesice/public ./public
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/* && \
+    groupadd -r animesice && useradd -r -g animesice -d /app -s /sbin/nologin animesice
+COPY --from=web-builder --chown=animesice:animesice /app/target/release/animesice ./animesice
+COPY --from=web-builder --chown=animesice:animesice /app/animesice/dist/chunks ./dist/chunks
+COPY --from=web-builder --chown=animesice:animesice /app/animesice/public ./public
+USER animesice
 EXPOSE 3000
 CMD ["./animesice"]
 

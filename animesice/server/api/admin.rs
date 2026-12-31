@@ -15,10 +15,15 @@ const ENGINE: &str = "src/components/gacha/roll-stage-engine.js";
 const MAX_SOURCE_BYTES: usize = 400_000;
 static SAVING: Mutex<()> = Mutex::const_new(());
 
+enum Permission {
+    Revalidate,
+    EditSource,
+}
+
 async fn authorize(
     backend: &Backend,
     headers: &HeaderMap,
-    superadmin: bool,
+    permission: Permission,
 ) -> Result<(), Response> {
     let unauthorized = || error(StatusCode::UNAUTHORIZED, "Não autorizado.");
     let cookie = headers
@@ -28,22 +33,27 @@ async fn authorize(
     if cross_origin(headers, &backend.site) {
         return Err(error(StatusCode::FORBIDDEN, "Origem inválida."));
     }
+    let unavailable = || error(StatusCode::BAD_GATEWAY, "Falha ao verificar as permissões.");
     let response = backend
         .client
         .get(format!("{}/user/me", backend.api))
         .header(header::COOKIE, cookie)
         .send()
         .await
-        .ok()
-        .filter(|r| r.status().is_success())
-        .ok_or_else(unauthorized)?;
-    let user = read_json(response).await.ok_or_else(unauthorized)?;
+        .map_err(|_| unavailable())?;
+    match response.status() {
+        StatusCode::UNAUTHORIZED => return Err(unauthorized()),
+        StatusCode::FORBIDDEN => return Err(error(StatusCode::FORBIDDEN, "Sem permissão.")),
+        status if !status.is_success() => return Err(unavailable()),
+        _ => {}
+    }
+    let user = read_json(response).await.ok_or_else(unavailable)?;
     match user["role"].as_str() {
         Some("SUPERADMIN") => Ok(()),
-        Some("ADMIN") if !superadmin => Ok(()),
+        Some("ADMIN") if matches!(permission, Permission::Revalidate) => Ok(()),
         _ => Err(error(
             StatusCode::FORBIDDEN,
-            if superadmin {
+            if matches!(permission, Permission::EditSource) {
                 "Apenas SUPERADMIN edita o arquivo da animação."
             } else {
                 "Sem permissão."
@@ -66,7 +76,7 @@ pub async fn revalidate(
     uri: Uri,
     body: Bytes,
 ) -> Result<Response, Response> {
-    authorize(&backend, &headers, false).await?;
+    authorize(&backend, &headers, Permission::Revalidate).await?;
     let reply = if uri.path() == "/api/blog/revalidate" {
         json!({"revalidated": true})
     } else {
@@ -95,7 +105,7 @@ pub async fn read(
     Extension(backend): Extension<Backend>,
     headers: HeaderMap,
 ) -> Result<Response, Response> {
-    authorize(&backend, &headers, true).await?;
+    authorize(&backend, &headers, Permission::EditSource).await?;
     let source = fs::read_to_string(ENGINE)
         .await
         .map_err(|_| unavailable())?;
@@ -140,8 +150,11 @@ async fn save(source: &str) -> io::Result<()> {
         fs::rename(&temp, ENGINE).await
     }
     .await;
-    if result.is_err() {
-        let _ = fs::remove_file(temp).await;
+    if result.is_err()
+        && let Err(error) = fs::remove_file(temp).await
+        && error.kind() != io::ErrorKind::NotFound
+    {
+        tracing::warn!(kind = ?error.kind(), "Falha ao limpar temporário da animação");
     }
     result
 }
@@ -151,7 +164,7 @@ pub async fn write(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, Response> {
-    authorize(&backend, &headers, true).await?;
+    authorize(&backend, &headers, Permission::EditSource).await?;
     let input: Value = serde_json::from_slice(&body).unwrap_or_default();
     let source = input["source"].as_str().ok_or_else(|| {
         error(
@@ -187,4 +200,34 @@ pub async fn write(
         json!({"path":ENGINE, "bytes":source.len()}),
         "no-store",
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{Router, routing::get};
+
+    #[tokio::test]
+    async fn auth_outage_is_not_a_rejected_session() {
+        let app = Router::new().route(
+            "/api/user/me",
+            get(|| async { StatusCode::SERVICE_UNAVAILABLE }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let backend = Backend::new(
+            &format!("http://{}", listener.local_addr().unwrap()),
+            String::new(),
+        )
+        .unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        let mut headers = HeaderMap::new();
+        headers.insert(header::COOKIE, "session=mock".parse().unwrap());
+        assert_eq!(
+            authorize(&backend, &headers, Permission::EditSource)
+                .await
+                .unwrap_err()
+                .status(),
+            StatusCode::BAD_GATEWAY
+        );
+    }
 }

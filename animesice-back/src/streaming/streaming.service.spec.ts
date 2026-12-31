@@ -245,7 +245,8 @@ describe('StreamingService.generateToken', () => {
     expect(result.token).toBeDefined();
     expect(result.ip).toBe('10.0.0.1');
     expect(result.url).toContain('token=');
-    expect(result.url).toContain('ip=10.0.0.1');
+    expect(result.url).toContain('/stream/video?');
+    expect(result.url).not.toMatch(/cdn\.example|10\.0\.0\.1/);
     expect(prisma.streamingToken.create).toHaveBeenCalled();
   });
 

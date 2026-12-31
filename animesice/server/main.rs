@@ -131,6 +131,8 @@ struct Policy {
     site: String,
     asset_host: Option<String>,
     csp: HeaderValue,
+    admin_csp: HeaderValue,
+    editor_csp: HeaderValue,
 }
 
 impl Policy {
@@ -163,28 +165,29 @@ impl Policy {
         } else {
             ""
         };
-        // CSP intencionalmente ampla em script/style/img/connect/frame por compat com
-        // ad networks (Monetag/AdSense) de parceiros HTTPS dinâmicos; sem `https:` eles
-        // não renderizam. Vetores críticos permanecem fechados: object-src none,
-        // base-uri/form-action self, frame-ancestors self. O editor de animação do
-        // admin compila com Function (gated SUPERADMIN) => exige 'unsafe-eval'.
-        // Tradeoff de migração: antes (Next) havia allowlist explícita; aqui priorizamos
-        // paridade funcional de ads/embeds. Apertar para allowlist quando houver inventário.
-        let csp = format!(
-            "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; \
+        let hashes = include_str!("../dist/csp-hashes.txt");
+        let csp = |extra_scripts: &str| {
+            format!(
+            "default-src 'self'; script-src 'self' {hashes} https://challenges.cloudflare.com{extra_scripts}; \
+             script-src-attr 'none'; worker-src 'self' blob:; \
              style-src 'self' 'unsafe-inline' data: https:; img-src 'self' blob: data: https:{local}; \
              font-src 'self' data: https:; media-src 'self' blob: data: https://api.animesice.app \
              https://api.dev.animesice.app https://cdn-sv01.maximaimg.online https://*.maximaimg.online{local}; \
              connect-src 'self' https: wss://api.animesice.app{local}; frame-src 'self' https:{local}; \
              object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self';{upgrade}"
-        );
+        ).parse::<HeaderValue>()
+        };
         Ok(Self {
             site: site.origin().ascii_serialization(),
             asset_host: assets
                 .host_str()
                 .filter(|host| Some(*host) != site.host_str())
                 .map(str::to_owned),
-            csp: csp.parse()?,
+            csp: csp(
+                " https://abscloud.org https://bauval.org https://pagead2.googlesyndication.com https://fundingchoicesmessages.google.com",
+            )?,
+            admin_csp: csp("")?,
+            editor_csp: csp(" 'unsafe-eval'")?,
         })
     }
 
@@ -249,6 +252,8 @@ async fn policy(State(policy): State<Policy>, request: Request, next: Next) -> R
     let method = request.method().clone();
     let route = request.extensions().get::<MatchedPath>().cloned();
     let req_path = request.uri().path();
+    let admin = req_path == "/admin" || req_path.starts_with("/admin/");
+    let editor = req_path == "/admin/gacha/animacao";
     let is_manifest = req_path.ends_with(".webmanifest");
     let immutable = !is_manifest
         && ["/chunks/", "/icons/", "/images/", "/assets/", "/fonts/"]
@@ -260,7 +265,20 @@ async fn policy(State(policy): State<Policy>, request: Request, next: Next) -> R
     };
     let status = response.status();
     let headers = response.headers_mut();
-    headers.insert(header::CONTENT_SECURITY_POLICY, policy.csp);
+    let csp = if editor && status.is_success() {
+        policy.editor_csp
+    } else if admin {
+        policy.admin_csp
+    } else {
+        policy.csp
+    };
+    headers.insert(header::CONTENT_SECURITY_POLICY, csp);
+    if policy.site.starts_with("https://") {
+        headers.insert(
+            header::STRICT_TRANSPORT_SECURITY,
+            HeaderValue::from_static("max-age=31536000"),
+        );
+    }
     for (name, value) in [
         ("x-frame-options", "SAMEORIGIN"),
         ("x-content-type-options", "nosniff"),
@@ -795,7 +813,31 @@ mod tests {
                     "{uri}"
                 );
             }
-            assert!(res.headers().contains_key(header::CONTENT_SECURITY_POLICY));
+            assert_eq!(
+                res.headers()[header::STRICT_TRANSPORT_SECURITY],
+                "max-age=31536000"
+            );
+            let csp = res.headers()[header::CONTENT_SECURITY_POLICY]
+                .to_str()
+                .unwrap();
+            let scripts = csp
+                .split("script-src ")
+                .nth(1)
+                .unwrap()
+                .split(';')
+                .next()
+                .unwrap();
+            assert_eq!(scripts.matches("'sha256-").count(), 2);
+            assert!(!scripts.contains("'unsafe-inline'") && !scripts.contains("'unsafe-eval'"));
+            assert!(!scripts.split_whitespace().any(|source| source == "https:"));
+            for provider in [
+                "challenges.cloudflare.com",
+                "abscloud.org",
+                "bauval.org",
+                "pagead2.googlesyndication.com",
+            ] {
+                assert!(scripts.contains(provider));
+            }
             assert_eq!(res.headers()["x-frame-options"], "SAMEORIGIN");
             assert_eq!(res.headers()["x-content-type-options"], "nosniff");
             assert_eq!(
@@ -882,6 +924,16 @@ mod tests {
                 "expected 404 for {missing_uri}"
             );
             assert_eq!(res.headers()[header::CACHE_CONTROL], "no-store");
+            assert!(
+                res.headers()
+                    .contains_key(header::STRICT_TRANSPORT_SECURITY)
+            );
+            assert!(
+                !res.headers()[header::CONTENT_SECURITY_POLICY]
+                    .to_str()
+                    .unwrap()
+                    .contains("'unsafe-eval'")
+            );
         }
 
         // 4. Permanent 308 & temporary 307 redirects
@@ -932,6 +984,10 @@ mod tests {
                 res.headers()[header::LOCATION],
                 expected_loc,
                 "unexpected location for {from}"
+            );
+            assert!(
+                res.headers()
+                    .contains_key(header::STRICT_TRANSPORT_SECURITY)
             );
         }
 
@@ -1061,6 +1117,31 @@ mod tests {
         assert_eq!(ok_reval.status(), StatusCode::OK);
 
         // Ensure private/admin pages are never publicly cached
+        for path in [
+            "/admin/gacha/animacao?tab=codigo",
+            "/admin/gacha",
+            "/admin/gacha/animacao/extra",
+        ] {
+            let res = app
+                .clone()
+                .oneshot(
+                    axum::http::Request::builder()
+                        .uri(path)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let csp = res.headers()[header::CONTENT_SECURITY_POLICY]
+                .to_str()
+                .unwrap();
+            assert_eq!(
+                csp.contains("'unsafe-eval'"),
+                path.ends_with("?tab=codigo"),
+                "{path}"
+            );
+            assert!(!csp.contains("abscloud.org") && !csp.contains("googlesyndication.com"));
+        }
         let admin_res = app
             .oneshot(
                 axum::http::Request::builder()

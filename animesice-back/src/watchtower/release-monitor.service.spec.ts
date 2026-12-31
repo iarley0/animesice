@@ -21,8 +21,15 @@ function makeMocks(airingSchedule: AiringEntry[] = []) {
       },
       episode: {
         findMany: jest.fn(async (args: any) => {
-          const exist = existingEps.get(args.where.animeId) ?? [];
-          return exist.map((n: number) => ({ number: n }));
+          const animeIds: string[] = Array.isArray(args.where.animeId?.in)
+            ? args.where.animeId.in
+            : [args.where.animeId];
+          const rows: Array<{ animeId: string; number: number }> = [];
+          for (const animeId of animeIds) {
+            const exist = existingEps.get(animeId) ?? [];
+            for (const n of exist) rows.push({ animeId, number: n });
+          }
+          return rows;
         }),
       },
     },

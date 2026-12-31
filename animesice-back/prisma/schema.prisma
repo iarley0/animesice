@@ -161,6 +161,7 @@ model User {
   vipTier                   String?
   vipExpiresAt              DateTime?                   @db.Timestamptz(6)
   vipAccumulatedDays        Int                         @default(0)
+  vipReminderClaimedAt      DateTime?                   @db.Timestamptz(6)
   vipExpiryNotifiedFor      DateTime?                   @db.Timestamptz(6)
   vipNameStyle              String?
   vipAvatarFrame            String?
@@ -304,6 +305,8 @@ model User {
   following                 Follow[]                    @relation("Follower")
   followers                 Follow[]                    @relation("Followee")
   reconciliationReviews     ReconciliationReview[]      @relation("ReconciliationReviewer")
+
+  @@index([vipExpiresAt, id])
 }
 
 model Manga {
@@ -534,6 +537,7 @@ model RefreshToken {
 
   @@index([userId])
   @@index([family])
+  @@index([expiresAt])
 }
 
 model EmailChangeToken {
@@ -1008,7 +1012,7 @@ model StreamingToken {
   createdAt DateTime @default(now())
 
   @@index([episodeId])
-  @@index([token])
+  @@index([expiresAt])
 }
 
 model AnimeRequest {
@@ -1235,6 +1239,7 @@ model AdminAuditLog {
   @@index([adminId, createdAt])
   @@index([action, createdAt])
   @@index([resourceType])
+  @@index([createdAt, id])
 }
 
 model SiteFeedbackUpvote {
@@ -1661,8 +1666,16 @@ model GachaClaimLock {
 }
 
 /// Intenção de bypass via LivePix — uso único por reference.
+model LivePixReceipt {
+  resourceId String @id
+  reference  String @unique
+  createdAt  DateTime @default(now())
+
+}
+
 model GachaBypass {
   reference String    @id
+  checkoutUrl String?
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   amount    Int

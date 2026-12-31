@@ -12,12 +12,14 @@ function makeMocks() {
       isPaid: jest.fn(),
     },
     prisma: {
+      $queryRaw: jest.fn(),
       $transaction: jest.fn(),
       user: { findUnique: jest.fn() },
       gachaBypass: {
         findFirst: jest.fn(),
         findUnique: jest.fn(),
-        upsert: jest.fn(),
+        create: jest.fn(),
+        update: jest.fn(),
         updateMany: jest.fn(),
         delete: jest.fn(),
       },
@@ -86,9 +88,9 @@ describe('GachaBypassController', () => {
         299,
         'http://localhost:3000/gacha?bypass=pending',
       );
-      expect(m.prisma.gachaBypass.upsert).toHaveBeenCalledWith(
+      expect(m.prisma.gachaBypass.update).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { reference: 'ref1' },
+          data: expect.objectContaining({ reference: 'ref1' }),
         }),
       );
     });
@@ -107,9 +109,9 @@ describe('GachaBypassController', () => {
       await expect(controller.create(req('u1'))).resolves.toMatchObject({
         amountCents: 299,
       });
-      expect(m.prisma.gachaBypass.upsert).toHaveBeenCalledWith(
+      expect(m.prisma.gachaBypass.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          create: expect.objectContaining({ amount: 299 }),
+          data: expect.objectContaining({ amount: 299 }),
         }),
       );
     });
@@ -133,22 +135,21 @@ describe('GachaBypassController', () => {
       expect(m.gacha.unlockClaim).toHaveBeenCalledWith('u1', m.prisma);
     });
 
-    it('intenção pendente antiga é substituída', async () => {
-      m.gacha.status.mockResolvedValue({ canClaim: false });
-      m.prisma.gachaBypass.findFirst.mockResolvedValue({
-        reference: 'old',
-        amount: 299,
-      });
+    it('reutiliza checkout pendente no mesmo preço', async () => {
+      m.gacha.status.mockResolvedValue({canClaim:false});
+      const pending = {reference:'old', amount:299, checkoutUrl:'https://checkout.livepix.gg/old'};
+      m.prisma.gachaBypass.findFirst.mockResolvedValue(pending);
       m.livepix.isPaid.mockResolvedValue(false);
-      m.livepix.createBypassCharge.mockResolvedValue({
-        reference: 'new',
-        checkoutUrl: 'https://checkout.livepix.gg/new',
-      });
+      await expect(controller.create(req('u1'))).resolves.toEqual({reference:'old',amountCents:299,checkoutUrl:pending.checkoutUrl});
+      expect(m.livepix.createBypassCharge).not.toHaveBeenCalled();
+    });
 
-      const result = await controller.create(req('u1'));
-
-      expect(m.prisma.gachaBypass.delete).not.toHaveBeenCalled();
-      expect(result).toMatchObject({ reference: 'new' });
+    it.each(['CREATING','PENDING'])('não cobra de novo sem URL em %s', async (status) => {
+      m.gacha.status.mockResolvedValue({ canClaim:false });
+      m.prisma.gachaBypass.findFirst.mockResolvedValue({reference:'old',amount:299,status});
+      m.livepix.isPaid.mockResolvedValue(false);
+      await expect(controller.create(req('u1'))).rejects.toThrow();
+      expect(m.livepix.createBypassCharge).not.toHaveBeenCalled();
     });
   });
 
@@ -241,6 +242,9 @@ describe('GachaBypassController', () => {
   });
 
   describe('webhook', () => {
+    it('confirma com HTTP 200', () => {
+      expect(Reflect.getMetadata('__httpCode__', GachaBypassController.prototype.webhook)).toBe(200);
+    });
     it('ignora sem reference', async () => {
       await expect(controller.webhook({})).resolves.toEqual({ ok: true });
       expect(m.prisma.gachaBypass.findUnique).not.toHaveBeenCalled();

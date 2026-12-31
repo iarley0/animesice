@@ -75,7 +75,7 @@ describe('AuditService', () => {
   });
 
   describe('logRequest', () => {
-    it('usa o primeiro IP de x-forwarded-for e o user-agent', async () => {
+    it('usa req.ip (ignora x-forwarded-for não confiável) e o user-agent', async () => {
       const req = {
         get: jest.fn((h: string) =>
           h === 'x-forwarded-for'
@@ -91,7 +91,7 @@ describe('AuditService', () => {
       await service.logRequest('admin-1', 'VIEW_USER', 'User', req, 'res-1', 3);
 
       const data = prisma.adminAuditLog.create.mock.calls[0][0].data;
-      expect(data.ipAddress).toBe('203.0.113.1');
+      expect(data.ipAddress).toBe('127.0.0.1');
       expect(data.userAgent).toBe('curl/8');
       expect(data.resourceId).toBe('res-1');
       expect(data.dataAccessed).toBe(3);

@@ -37,6 +37,14 @@ beforeAll(async () => {
 
   prismaService = moduleRef.get<PrismaService>(PrismaService);
 
+  // Salvaguarda contra limpeza acidental em banco que não seja de teste.
+  const dbUrl = process.env.DATABASE_URL ?? '';
+  if (!/(test|localhost|127\.0\.0\.1)/i.test(dbUrl)) {
+    throw new Error(
+      'E2E setup recusou executar deleteMany fora de um banco de teste.',
+    );
+  }
+
   // Clean up any existing data
   await prismaService.refreshToken.deleteMany();
   await prismaService.user.deleteMany();

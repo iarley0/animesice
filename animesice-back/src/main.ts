@@ -66,6 +66,53 @@ async function bootstrap() {
     credentials: process.env.CORS_CREDENTIALS === 'true',
   });
 
+  // Proteção básica contra CSRF em mutações autenticadas por cookie:
+  // quando o navegador envia Origin em POST/PUT/PATCH/DELETE com cookie de sessão,
+  // exige que a origem esteja na allowlist (webhooks/clients sem Origin passam).
+  if (corsOrigins.length > 0) {
+    const allowedOrigins = new Set(corsOrigins);
+    const webhookPaths = new Set([
+      `/${apiPrefix}/vip/webhook`,
+      `/${apiPrefix}/donations/webhook`,
+      `/${apiPrefix}/billing/crystals/webhook`,
+      `/${apiPrefix}/billing/gacha-bypass/webhook`,
+      `/${apiPrefix}/gacha-bypass/webhook`,
+    ]);
+    app.use(
+      (
+        req: import('express').Request,
+        res: import('express').Response,
+        next: import('express').NextFunction,
+      ) => {
+        const method = req.method.toUpperCase();
+        const isMutation =
+          method === 'POST' ||
+          method === 'PUT' ||
+          method === 'PATCH' ||
+          method === 'DELETE';
+        const origin = req.get('origin');
+        const hasSessionCookie = Boolean(
+          (req.cookies as Record<string, unknown> | undefined)?.access_token ||
+          (req.cookies as Record<string, unknown> | undefined)?.refresh_token,
+        );
+        if (
+          isMutation &&
+          origin &&
+          hasSessionCookie &&
+          !webhookPaths.has(req.path) &&
+          !allowedOrigins.has(origin)
+        ) {
+          res.status(403).json({
+            statusCode: 403,
+            message: 'Origem não autorizada.',
+          });
+          return;
+        }
+        next();
+      },
+    );
+  }
+
   // Global filters
   app.useGlobalFilters(new HttpExceptionFilter());
 
@@ -144,9 +191,11 @@ async function bootstrap() {
   console.log(
     `\n🚀 Application is running on: http://localhost:${port}/${apiPrefix}`,
   );
-  console.log(
-    `📚 Swagger documentation: http://localhost:${port}/${swaggerPath}\n`,
-  );
+  if (enableSwagger) {
+    console.log(
+      `📚 Swagger documentation: http://localhost:${port}/${swaggerPath}\n`,
+    );
+  }
 }
 
 const PLACEHOLDER_SECRETS = new Set([

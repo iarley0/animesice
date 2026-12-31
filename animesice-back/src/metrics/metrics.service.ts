@@ -156,7 +156,18 @@ export class MetricsService {
 
   @Cron(CronExpression.EVERY_5_MINUTES)
   private logSnapshot(): void {
-    this.logger.log(`metrics ${JSON.stringify(this.snapshot())}`);
+    const snap = this.snapshot();
+    const hasActivity =
+      snap.cache.hitsFresh > 0 ||
+      snap.cache.hitsStale > 0 ||
+      snap.cache.misses > 0 ||
+      snap.extractions.total > 0 ||
+      snap.extractions.failures > 0 ||
+      snap.reextractions.success > 0 ||
+      snap.reextractions.failure > 0;
+    if (hasActivity) {
+      this.logger.log(`metrics ${JSON.stringify(snap)}`);
+    }
     this.reset();
   }
 

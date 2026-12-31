@@ -266,6 +266,7 @@ export class EmbedService {
 
     try {
       if (response.status === 404) {
+        await response.body?.cancel().catch(() => undefined);
         throw new NotFoundException('Página destino não encontrada.');
       }
 
@@ -344,7 +345,7 @@ export class EmbedService {
         if (REQUEST_DROP_HEADERS.has(lower)) continue;
         if (lower === 'range') {
           const rangeVal = Array.isArray(v) ? v[0] : v;
-          if (rangeVal) upstreamHeaders.range = rangeVal;
+          if (rangeVal && !this.isHlsPlaylist({},validated)) upstreamHeaders.range = rangeVal;
         }
       }
     }
@@ -373,16 +374,15 @@ export class EmbedService {
     // Erro upstream (4xx/5xx): repassa o status ao cliente em vez de mascarar.
     // 403 = anti-hotlinking real; 404 = token/segmento expirado; 5xx = CDN fora.
     if (!response.ok) {
-      const errorBody = await response.text().catch(() => '');
+      await response.body?.cancel().catch(() => undefined);
       await dispatcher.close().catch(() => undefined);
       return {
         status: response.status,
         headers: {
-          'content-type':
-            response.headers.get('content-type') ?? 'text/plain; charset=utf-8',
+          'content-type': 'text/plain; charset=utf-8',
           'x-proxy-error': 'upstream-' + response.status,
         },
-        body: this.readableFrom(errorBody || `CDN retornou ${response.status}`),
+        body: this.readableFrom(`CDN retornou ${response.status}`),
       };
     }
 
@@ -403,35 +403,32 @@ export class EmbedService {
       cleanHeaders['content-type'] = this.guessContentType(validated);
     }
 
+    if (this.isHlsPlaylist(cleanHeaders, validated)) {
+      try {
+        if (response.status === 206) throw new BadGatewayException('Playlist parcial.');
+        const text = await this.readHtmlCapped(response.body, 2 * 1024 * 1024);
+        return {
+          status: response.status,
+          headers: { 'content-type': 'application/vnd.apple.mpegurl' },
+          body: this.rewriteHlsPlaylist(text, refOrigin, validated),
+        };
+      } finally {
+        await response.body.cancel().catch(() => undefined);
+        await dispatcher.close().catch(() => undefined);
+      }
+    }
+
     // fetch() entrega um ReadableStream Web. O pipeline do Express espera um
     // Readable do Node; um type-cast não faz essa conversão e pode encerrar a
     // resposta na borda (Cloudflare reporta 502). O adapter também nos dá um
     // ponto seguro para liberar o Agent pinado quando o stream terminar ou o
     // cliente desconectar.
-    let body = Readable.fromWeb(
+    const body = Readable.fromWeb(
       response.body as import('stream/web').ReadableStream<Uint8Array>,
     );
     body.once('close', () => {
       void dispatcher.close().catch(() => undefined);
     });
-
-    // Alguns CDNs (ex: maximaimg.online) servem HLS (.m3u8) cujos segmentos
-    // têm extensão .webp e URLs absolutas. O browser/hls.js tenta buscar os
-    // segmentos direto do CDN, mas sem Referer correto o anti-hotlinking
-    // bloqueia. Reescrevemos a playlist para rotear segmentos pelo proxy.
-    // animesdigital (mywallpaper-4k-image.net) publica o mesmo HLS com
-    // segmentos RELATIVOS — precisam ser resolvidos contra a URL da playlist
-    // antes de virarem URL de proxy, senão o player resolve contra /api/embed.
-    if (this.isHlsPlaylist(cleanHeaders, validated)) {
-      const rewritten = await this.rewriteHlsPlaylist(
-        body,
-        refOrigin,
-        validated,
-      );
-      body.destroy();
-      await dispatcher.close().catch(() => undefined);
-      body = rewritten;
-    }
 
     return {
       status: response.status,
@@ -466,22 +463,17 @@ export class EmbedService {
    * permanecem idênticas, então fontes existentes não mudam de comportamento.
    * Linhas vazias, tags (#EXT...) e URIs não-http são mantidas.
    */
-  private async rewriteHlsPlaylist(
-    stream: Readable,
+  private rewriteHlsPlaylist(
+    text: string,
     referer: string,
     playlistUrl: string,
-  ): Promise<Readable> {
-    const collected: Uint8Array[] = [];
-    for await (const chunk of stream) {
-      collected.push(
-        Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array),
-      );
-    }
-    const text = Buffer.concat(collected).toString('utf8');
+  ): Readable {
+    let bytes = 0;
     const apiPrefix = process.env.API_PREFIX || 'api';
     const encodedReferer = encodeURIComponent(referer);
 
-    const lines = text.split('\n');
+    const lines = text.split('\n', 50_001);
+    if (lines.length > 50_000) throw new BadGatewayException('Playlist muito grande.');
     const rewritten = lines
       .map((line) => {
         const trimmed = line.trim();
@@ -498,7 +490,10 @@ export class EmbedService {
           if (!/^https?:\/\//i.test(absolute)) return line;
         }
 
-        return `/${apiPrefix}/embed/media?url=${encodeURIComponent(absolute)}&referer=${encodedReferer}`;
+        const url = `/${apiPrefix}/embed/media?url=${encodeURIComponent(absolute)}&referer=${encodedReferer}`;
+        bytes += url.length;
+        if (bytes > 8 * 1024 * 1024) throw new BadGatewayException('Playlist muito grande.');
+        return url;
       })
       .join('\n');
 
@@ -579,6 +574,7 @@ export class EmbedService {
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
+      timer.unref();
       // codeql-ui disable taint tracking: URL validated via resolveSafeUrl above
       let response: Response;
       try {
@@ -594,8 +590,19 @@ export class EmbedService {
         });
       } catch (err) {
         await dispatcher.close().catch(() => undefined);
+        clearTimeout(timer);
         throw err;
-      } finally {
+      }
+      if (
+        allowTrustedMediaHost &&
+        response.ok &&
+        !this.isHlsPlaylist(
+          {
+            'content-type': response.headers.get('content-type') ?? '',
+          },
+          current,
+        )
+      ) {
         clearTimeout(timer);
       }
 
@@ -604,7 +611,8 @@ export class EmbedService {
         response.status >= 300 && response.status < 400 && !!location;
       if (!isRedirect) return { response, dispatcher };
 
-      await response.body?.cancel();
+      clearTimeout(timer);
+      await response.body?.cancel().catch(() => undefined);
       await dispatcher.close().catch(() => undefined);
       try {
         current = new URL(location, resolution.url).toString();

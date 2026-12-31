@@ -1,13 +1,19 @@
+import { LivePixWebhookGuard } from '@/billing/livepix-webhook.guard';
 import {
   Body,
+  ForbiddenException,
+  ConflictException,
   Controller,
   Get,
   NotFoundException,
   Param,
   Post,
+  HttpCode,
+  HttpStatus,
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ConfigService } from '@nestjs/config';
 import { GachaService } from '@/gacha/gacha.service';
@@ -46,44 +52,41 @@ export class GachaBypassController {
     if (status.canClaim) {
       return { alreadyUnlocked: true as const };
     }
-    const active = await this.prisma.gachaBypass.findFirst({
-      where: {
-        userId: req.user.id,
-        status: 'PENDING',
-        expiresAt: { gt: new Date() },
-      },
-      orderBy: { createdAt: 'desc' },
+    const userId = req.user.id;
+    const amountCents = this.gachaConfig.bypassPriceCents;
+    // Reserva curta por titular. Nenhum I/O do provedor dentro da transação.
+    const intent = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
+      const active = await tx.gachaBypass.findFirst({
+        where: { userId, status: {in:['PENDING','CREATING']}, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (active?.status === 'CREATING') throw new ConflictException('Checkout em criação. Consulte novamente em instantes.');
+      if (active) return {active};
+      const reference = 'creating:' + randomUUID();
+      await tx.gachaBypass.create({data:{reference,userId,amount:amountCents,status:'CREATING',expiresAt:new Date(Date.now()+120_000)}});
+      return {reference};
     });
-    if (active !== null) {
-      const paid = await this.livepix.isPaid(active.reference, active.amount);
-      if (paid) {
-        await this.settle(active.reference, req.user.id);
+    if (intent.active) {
+      const {reference,amount,checkoutUrl} = intent.active;
+      if (await this.livepix.isPaid(reference, amount)) {
+        await this.settle(reference, userId);
         return { unlocked: true as const };
       }
+      if (!checkoutUrl) throw new ConflictException('Já existe uma cobrança pendente. Aguarde sua expiração.');
+      return { reference, amountCents: amount, checkoutUrl };
     }
     const frontend =
       this.config.get<string>('FRONTEND_URL') || 'http://localhost:3000';
     const name = await this.displayName(req.user.id);
-    const amountCents = this.gachaConfig.bypassPriceCents;
     const checkout = await this.livepix.createBypassCharge(
       name,
       amountCents,
       `${frontend.replace(/\/$/, '')}/gacha?bypass=pending`,
     );
-    await this.prisma.gachaBypass.upsert({
-      where: { reference: checkout.reference },
-      create: {
-        reference: checkout.reference,
-        userId: req.user.id,
-        amount: amountCents,
-        status: 'PENDING',
-        expiresAt: new Date(Date.now() + this.gachaConfig.bypassTtlMs),
-      },
-      update: {
-        userId: req.user.id,
-        status: 'PENDING',
-        expiresAt: new Date(Date.now() + this.gachaConfig.bypassTtlMs),
-      },
+    await this.prisma.gachaBypass.update({
+      where: { reference: intent.reference, userId, status: 'CREATING' },
+      data: { ...checkout, status: 'PENDING', expiresAt: new Date(Date.now() + this.gachaConfig.bypassTtlMs) },
     });
     return { ...checkout, amountCents };
   }
@@ -112,12 +115,15 @@ export class GachaBypassController {
     return { status: 'PENDING' as const };
   }
 
+  @UseGuards(LivePixWebhookGuard)
   @Post('webhook')
+  @HttpCode(HttpStatus.OK)
   @Public()
   @ApiOperation({
     summary: 'Webhook LivePix — confirma pagamento e libera claim',
   })
   async webhook(@Body() body: LivePixWebhookBody) {
+    if (body.event === 'payment.reversed') throw new ForbiddenException('Estorno requer conciliação manual.');
     const reference = body.resource?.reference;
     if (!reference) return { ok: true as const };
     // ponytail: valida contra a API antes de liberar; webhook é só gatilho.

@@ -3,6 +3,7 @@ import {
   NestInterceptor,
   ExecutionContext,
   CallHandler,
+  HttpException,
   Logger,
 } from '@nestjs/common';
 import { Observable } from 'rxjs';
@@ -19,21 +20,26 @@ export class LoggingInterceptor implements NestInterceptor {
     return next.handle().pipe(
       tap({
         next: () => {
-          this.log(context, now, false);
+          this.log(context, now, null);
         },
-        error: () => {
-          this.log(context, now, true);
+        error: (err: unknown) => {
+          this.log(context, now, err);
         },
       }),
     );
   }
 
-  private log(context: ExecutionContext, now: number, failed: boolean): void {
+  private log(context: ExecutionContext, now: number, err: unknown): void {
     const req = context.switchToHttp().getRequest<Request>();
     const safePath = (req.originalUrl ?? req.url).split('?')[0];
     const elapsed = Date.now() - now;
-    if (failed) {
-      this.logger.error(`${req.method} ${safePath} ${elapsed}ms ERROR`);
+    if (err !== null) {
+      const status = err instanceof HttpException ? err.getStatus() : 500;
+      if (status >= 400 && status < 500) {
+        this.logger.warn(`${req.method} ${safePath} ${status} ${elapsed}ms`);
+      } else {
+        this.logger.error(`${req.method} ${safePath} ${status} ${elapsed}ms`);
+      }
     } else {
       this.logger.log(`${req.method} ${safePath} ${elapsed}ms`);
     }

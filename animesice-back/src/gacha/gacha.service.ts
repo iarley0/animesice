@@ -2169,12 +2169,22 @@ export class GachaService {
 
   private sanitizeCardBackSvg(svg: string | null | undefined) {
     if (!svg) return '';
+    if (Buffer.byteLength(svg, 'utf8') > MAX_CARD_BACK_SVG_BYTES) {
+      throw new BadRequestException('SVG inválido ou pesado demais.');
+    }
     const clean = svg
-      .replace(/<script[\s\S]*?<\/script>/gi, '')
-      .replace(/\son\w+\s*=\s*(['"]).*?\1/gi, '')
-      .replace(/javascript:/gi, '');
+      .replace(/<\s*(script|foreignObject|iframe|object|embed|link|meta)[\s\S]*?(?:<\/\s*\1\s*>|\/>)/gi, '')
+      .replace(/<\s*(script|foreignObject|iframe|object|embed|link|meta)\b[^>]*>/gi, '')
+      .replace(/\son[a-z0-9_-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/\s(?:xlink:)?href\s*=\s*(?:"\s*(?:javascript|vbscript|data):[^"]*"|'\s*(?:javascript|vbscript|data):[^']*')/gi, '')
+      .replace(/javascript\s*:/gi, '');
     if (
       !/^\s*<svg[\s>]/i.test(clean) ||
+      /<\s*(script|foreignObject|iframe|object|embed)\b/i.test(clean) ||
+      /<\s*(?:animate|set|animateTransform)\b[^>]*\battributeName\s*=\s*(?:"\s*(?:xlink:)?href\s*"|'\s*(?:xlink:)?href\s*')/i.test(
+        clean,
+      ) ||
+      /\s(?:xlink:)?href\s*=\s*(?:"[^"]*&#[^"]*"|'[^']*&#[^']*')/i.test(clean) ||
       Buffer.byteLength(clean, 'utf8') > MAX_CARD_BACK_SVG_BYTES
     )
       throw new BadRequestException('SVG inválido ou pesado demais.');

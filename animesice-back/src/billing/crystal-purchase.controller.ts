@@ -1,9 +1,12 @@
+import { LivePixWebhookGuard } from '@/billing/livepix-webhook.guard';
 import {
   BadRequestException,
   Body,
   Controller,
   Headers,
   Post,
+  HttpCode,
+  HttpStatus,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -40,7 +43,9 @@ export class CrystalPurchaseController {
   }
 
   @Public()
+  @UseGuards(LivePixWebhookGuard)
   @Post('webhook')
+  @HttpCode(HttpStatus.OK)
   webhook(
     @Headers('x-livepix-webhook-secret') secret: string | undefined,
     @Body() body: LivePixCrystalWebhook,
@@ -48,8 +53,8 @@ export class CrystalPurchaseController {
     this.purchases.assertWebhookSecret(secret);
     const reference = body.resource?.reference;
     if (!reference) throw new BadRequestException('Webhook sem referência.');
-    return body.event === 'payment.reversed'
-      ? this.purchases.reverse(reference)
-      : this.purchases.settle(reference);
+    if (body.event === 'payment.reversed') return this.purchases.reverse(reference).then(()=>({ok:true}));
+    if(!['new','payment.paid','payment.completed'].includes(body.event ?? '')) throw new BadRequestException('Evento inválido.');
+    return this.purchases.settle(reference).then(()=>({ok:true}));
   }
 }

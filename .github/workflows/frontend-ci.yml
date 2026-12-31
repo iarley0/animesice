@@ -65,6 +65,8 @@ jobs:
           PUBLIC_SITE_URL: https://animesice.app
           INCLUDE_LOCAL_API: "0"
       - run: bun run check:chunk-recovery
+      - run: bun run check:gacha-foils
+      - run: bun run test:runtime
 
   e2e-sprint-5b:
     name: E2E (Sprint 5B)

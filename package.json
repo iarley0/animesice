@@ -7,6 +7,13 @@
     "animesice",
     "animesice-back"
   ],
+  "overrides": {
+    "@semantic-release/npm": "file:animesice-back/scripts/semantic-release-npm",
+    "effect": "^3.22.1",
+    "mysql2": "3.27.0",
+    "glob": "15.0.20",
+    "minimatch": "11.0.33"
+  },
   "scripts": {
     "dev:web": "cd animesice && bun run dev",
     "dev:server": "cd animesice-back && bun run start:dev",

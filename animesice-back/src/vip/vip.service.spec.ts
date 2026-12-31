@@ -1218,6 +1218,7 @@ describe('VipService & computeVipEntitlement', () => {
         vipExpiryNotifiedFor: null,
       },
     ]);
+    prisma.user.updateMany = jest.fn().mockResolvedValue({ count: 1 });
     prisma.user.update.mockResolvedValue({});
     configService.get.mockImplementation((key: string) =>
       key === 'FRONTEND_URL' ? 'https://animesice.app/' : undefined,
@@ -1264,6 +1265,7 @@ describe('VipService & computeVipEntitlement', () => {
         vipExpiryNotifiedFor: null,
       },
     ]);
+    prisma.user.updateMany = jest.fn().mockResolvedValue({ count: 1 });
     notifications.create.mockRejectedValue(new Error('notif down'));
     mail.send.mockRejectedValue(new Error('smtp down'));
     prisma.user.update.mockRejectedValue(new Error('db down'));
@@ -1271,7 +1273,8 @@ describe('VipService & computeVipEntitlement', () => {
     await withNodeEnv('production', () => service.sendExpiryReminders());
     expect(notifications.create).toHaveBeenCalledTimes(1);
     expect(mail.send).toHaveBeenCalledTimes(1);
-    expect(prisma.user.update).toHaveBeenCalledTimes(1);
+    // Não marca como notificado quando os dois canais falharam.
+    expect(prisma.user.update).not.toHaveBeenCalled();
   });
 
   // ── entitlement helpers exported from vip.entitlement ────────────────

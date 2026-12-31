@@ -416,6 +416,20 @@ describe('EmbedService (proxy HTML/mídia + anti-SSRF)', () => {
         headers: { 'content-type': 'application/vnd.apple.mpegurl' },
       });
 
+    it('descarta metadados do corpo original ao reescrever', async () => {
+      const response = playlist('#EXTM3U','seg.ts');
+      for (const key of ['content-length','content-range','etag','last-modified','accept-ranges']) response.headers.set(key,'14');
+      (global.fetch as jest.Mock).mockResolvedValue(response);
+      const result = await service.proxyMedia('https://cdn.animefire.io/ep.m3u8');
+      expect(await read(result)).toContain('/api/embed/media?url=');
+      expect(result.headers).toEqual({'content-type':'application/vnd.apple.mpegurl'});
+    });
+
+    it('limita a playlist mesmo sem tamanho declarado', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue(playlist('a'.repeat(2*1024*1024+1)));
+      await expect(service.proxyMedia('https://cdn.animefire.io/ep.m3u8')).rejects.toThrow(BadGatewayException);
+    });
+
     it('reescreve segmentos absolutos para o proxy', async () => {
       (global.fetch as jest.Mock).mockResolvedValue(
         playlist(

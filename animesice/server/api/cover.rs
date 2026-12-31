@@ -35,15 +35,25 @@ fn blog_cover(url: &Url) -> bool {
 }
 
 fn mal_cover(html: &str) -> Option<Url> {
-    static META: LazyLock<Regex> = LazyLock::new(|| Regex::new("(?i)<meta\\b[^>]*>").unwrap());
-    static IMAGE: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r#"(?i)\bproperty=["']og:image["']"#).unwrap());
-    static CONTENT: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r#"(?i)\bcontent=["']([^"']+)["']"#).unwrap());
-    let tag = META
+    static PATTERNS: LazyLock<Result<[Regex; 3], regex::Error>> = LazyLock::new(|| {
+        Ok([
+            Regex::new(r"(?i)<meta\b[^>]*>")?,
+            Regex::new(r#"(?i)\bproperty=["']og:image["']"#)?,
+            Regex::new(r#"(?i)\bcontent=["']([^"']+)["']"#)?,
+        ])
+    });
+    let [meta, image, content] = PATTERNS.as_ref().ok()?;
+    let tag = meta
         .find_iter(html)
-        .find(|tag| IMAGE.is_match(tag.as_str()))?;
-    let url = Url::parse(&CONTENT.captures(tag.as_str())?[1].replace("&amp;", "&")).ok()?;
+        .find(|tag| image.is_match(tag.as_str()))?;
+    let url = Url::parse(
+        &content
+            .captures(tag.as_str())?
+            .get(1)?
+            .as_str()
+            .replace("&amp;", "&"),
+    )
+    .ok()?;
     (safe_https(&url)
         && url.host_str() == Some("cdn.myanimelist.net")
         && url.path().starts_with("/images/anime/"))
@@ -140,9 +150,12 @@ async fn mal_id(client: &Client, anime: &Value) -> Option<u64> {
     if let Some(id) = anime["malId"].as_u64().filter(|n| *n > 0) {
         return Some(id);
     }
-    static AUDIO: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"(?i)\s+(dublado|legendado)$").unwrap());
-    let title = AUDIO.replace(anime["title"].as_str()?.trim(), "");
+    static AUDIO: LazyLock<Result<Regex, regex::Error>> =
+        LazyLock::new(|| Regex::new(r"(?i)\s+(dublado|legendado)$"));
+    let title = AUDIO
+        .as_ref()
+        .ok()?
+        .replace(anime["title"].as_str()?.trim(), "");
     if title.is_empty() {
         return None;
     }
@@ -172,7 +185,7 @@ async fn image(client: &Client, url: Url) -> Option<Response> {
     ) {
         return None;
     }
-    let body = read_body(response)
+    let body = read_body(response, 8 * 1024 * 1024)
         .await
         .filter(|bytes| !bytes.is_empty())?;
     Some(
@@ -191,22 +204,6 @@ async fn image(client: &Client, url: Url) -> Option<Response> {
     )
 }
 
-async fn record(backend: &Backend, path: &str) -> Result<Value, StatusCode> {
-    let res = backend
-        .client
-        .get(format!("{}{path}", backend.api))
-        .send()
-        .await
-        .map_err(|_| StatusCode::BAD_GATEWAY)?;
-    if res.status() == StatusCode::NOT_FOUND {
-        return Err(StatusCode::NOT_FOUND);
-    }
-    if !res.status().is_success() {
-        return Err(StatusCode::BAD_GATEWAY);
-    }
-    read_json(res).await.ok_or(StatusCode::BAD_GATEWAY)
-}
-
 async fn cover(
     backend: &Backend,
     slug: &str,
@@ -215,7 +212,7 @@ async fn cover(
     if !valid_slug(slug) {
         return Err(StatusCode::BAD_REQUEST);
     }
-    let anime = record(backend, &format!("/anime/{slug}")).await?;
+    let anime = backend.get_required(&format!("/anime/{slug}"), 0).await?;
     if let Some(source) = params.get("source") {
         let url = Url::parse(source)
             .ok()
@@ -229,7 +226,9 @@ async fn cover(
                     !v.is_empty() && !v.starts_with('0') && v.bytes().all(|b| b.is_ascii_digit())
                 })
                 .ok_or(StatusCode::BAD_REQUEST)?;
-            let data = record(backend, &format!("/episode/{slug}/{episode}")).await?;
+            let data = backend
+                .get_required(&format!("/episode/{slug}/{episode}"), 0)
+                .await?;
             if !known(&data["thumbnailUrl"]) {
                 return Err(StatusCode::BAD_REQUEST);
             }
@@ -246,7 +245,9 @@ async fn cover(
     let response = fetch(&backend.client, url, "text/html")
         .await
         .ok_or(StatusCode::BAD_GATEWAY)?;
-    let html = read_body(response).await.ok_or(StatusCode::BAD_GATEWAY)?;
+    let html = read_body(response, 2 * 1024 * 1024)
+        .await
+        .ok_or(StatusCode::BAD_GATEWAY)?;
     let url = mal_cover(&String::from_utf8_lossy(&html)).ok_or(StatusCode::BAD_GATEWAY)?;
     image(&backend.client, url)
         .await
@@ -264,7 +265,11 @@ pub async fn get(
         query(raw)
     };
     let result = match params {
-        Some(params) => cover(&backend, &slug, params).await,
+        Some(params) => {
+            tokio::time::timeout(Duration::from_secs(20), cover(&backend, &slug, params))
+                .await
+                .unwrap_or(Err(StatusCode::GATEWAY_TIMEOUT))
+        }
         None => Err(StatusCode::BAD_REQUEST),
     };
     result.unwrap_or_else(|status| (status, [(header::CACHE_CONTROL, "no-store")]).into_response())

@@ -29,15 +29,18 @@ export class HttpExceptionFilter implements ExceptionFilter {
       ? httpException.getStatus()
       : HttpStatus.INTERNAL_SERVER_ERROR;
 
-    // Diagnóstico: loga stack de erros não-HttpException (500 engolidos).
+    // Diagnóstico: loga resumo seguro de erros não-HttpException (500 engolidos).
     // Path sem query string — tokens em ?token= não vazam para logs.
     const safePath = (request.originalUrl ?? request.url).split('?')[0];
     if (!httpException) {
-      this.logger.error(
-        `UNCAUGHT on ${request.method} ${safePath}: ${
-          exception instanceof Error ? exception.stack : String(exception)
-        }`,
-      );
+      const name = exception instanceof Error ? exception.name : 'UnknownError';
+      const detail =
+        process.env.NODE_ENV === 'production'
+          ? name
+          : exception instanceof Error
+            ? `${name}: ${exception.message.split('\n')[0]?.slice(0, 240) ?? ''}`
+            : name;
+      this.logger.error(`UNCAUGHT on ${request.method} ${safePath}: ${detail}`);
     }
 
     const errorResponse = httpException

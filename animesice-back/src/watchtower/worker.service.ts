@@ -75,7 +75,7 @@ export class WorkerService {
           await this.handleRepair(job.payload as RepairPayload, signal);
           break;
         case JOB_TYPE.CHECK_RELEASES:
-          await this.release.checkAll();
+          await this.release.checkAll(signal);
           break;
         case JOB_TYPE.DISCOVER_SEASON:
           await this.season.discover();
@@ -95,7 +95,7 @@ export class WorkerService {
           break;
         }
         case JOB_TYPE.SYNC_AIRING:
-          await this.release.checkAll();
+          await this.release.checkAll(signal);
           break;
         case JOB_TYPE.BACKFILL_ANILIST:
           await this.handleBackfillAnilist(job);

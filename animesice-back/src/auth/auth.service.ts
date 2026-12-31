@@ -448,9 +448,12 @@ export class AuthService {
       confirmUrl,
     );
     if (!sent) {
-      this.logger.warn(
-        `change-confirm email não enviado p/ ${normalizedNewEmail}`,
-      );
+      const at = normalizedNewEmail.indexOf('@');
+      const masked =
+        at > 0
+          ? `${normalizedNewEmail[0]}***@${normalizedNewEmail.slice(at + 1)}`
+          : '***';
+      this.logger.warn(`change-confirm email não enviado p/ ${masked}`);
     }
 
     return {
@@ -922,9 +925,9 @@ export class AuthService {
     if (!AuthService.captchaMisconfiguredWarned) {
       AuthService.captchaMisconfiguredWarned = true;
       this.logger.warn(
-        '[turnstile] TURNSTILE_SECRET não segue o formato de chave de produção (esperado 0x4... com 40 chars) — verificação de captcha desativada até corrigir a chave.',
+        '[turnstile] TURNSTILE_SECRET não segue o formato de chave de produção (esperado 0x4... com 40 chars).',
       );
     }
-    return false;
+    return process.env.NODE_ENV === 'production';
   }
 }

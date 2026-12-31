@@ -470,13 +470,10 @@ export class StreamingService implements OnModuleDestroy {
 
     const expiresUnix = Math.floor(expiresAt.getTime() / 1000);
 
-    const tokenUrl = new URL(episode.videoUrl);
-    tokenUrl.searchParams.set('token', token);
-    tokenUrl.searchParams.set('expires', String(expiresUnix));
-    tokenUrl.searchParams.set('ip', clientIp);
-
+    const origin = (process.env.PUBLIC_BACKEND_URL ?? process.env.BACKEND_URL ?? '').replace(/\/+$/, '');
+    const params = new URLSearchParams({token,expires:String(expiresUnix)});
     return {
-      url: tokenUrl.toString(),
+      url: `${origin}/${process.env.API_PREFIX || 'api'}/stream/video?${params}`,
       token,
       expires: expiresUnix,
       ip: clientIp,

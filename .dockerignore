@@ -2,6 +2,10 @@
 .serena
 .env
 .env.*
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.local.example
 node_modules
 animesice/node_modules
 animesice-back/node_modules

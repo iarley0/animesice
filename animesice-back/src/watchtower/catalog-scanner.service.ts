@@ -340,7 +340,38 @@ export class CatalogScanner implements OnModuleInit {
     };
   }
 
-  /** GET de HTML com timeout; null quando a fonte não respondeu. */
+  /** Lê o corpo HTML em streaming com limite de bytes (anti-OOM). */
+  private async readBoundedText(
+    res: Response,
+    maxBytes = 4 * 1024 * 1024,
+  ): Promise<string | null> {
+    const contentLength = Number(res.headers?.get?.('content-length') ?? 0);
+    if (contentLength > maxBytes) return null;
+    if (!res.body) {
+      const text = await res.text();
+      return Buffer.byteLength(text, 'utf8') > maxBytes ? null : text;
+    }
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          return null;
+        }
+        chunks.push(value);
+      }
+      return Buffer.concat(chunks, total).toString('utf8');
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
+  /** GET de HTML com timeout e limite de bytes; null quando a fonte não respondeu. */
   private async fetchCatalogHtml(url: string): Promise<string | null> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 20_000);
@@ -355,11 +386,18 @@ export class CatalogScanner implements OnModuleInit {
         signal: controller.signal,
       });
       if (!res.ok) return null;
-      return await res.text();
+      return await this.readBoundedText(res);
     } catch (err) {
+      const host = (() => {
+        try {
+          return new URL(url).host;
+        } catch {
+          return 'invalid-url';
+        }
+      })();
       console.error(
-        `[CATALOG] fetch falhou p/ ${url}:`,
-        err instanceof Error ? err.message : String(err),
+        `[CATALOG] fetch falhou p/ ${host}:`,
+        err instanceof Error ? err.name : String(err),
       );
       return null;
     } finally {
@@ -538,9 +576,9 @@ export class CatalogScanner implements OnModuleInit {
 
   private async tryScan(animeSlug: string): Promise<CatalogResponse> {
     const url = `https://meusanimes.blog/a/${animeSlug}/`;
-    console.error(`[CATALOG] scanning ${url}`);
+    console.log(`[CATALOG] scanning slug=${animeSlug}`);
 
-    let html: string;
+    let html: string | null;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 20_000);
     try {
@@ -559,17 +597,18 @@ export class CatalogScanner implements OnModuleInit {
           definitiveMissing: res.status === 404 || res.status === 410,
         };
       }
-      html = await res.text();
+      html = await this.readBoundedText(res);
+      if (html === null) return EMPTY_RESPONSE;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[CATALOG] fetch falhou p/ ${url}:`, msg);
+      const msg = err instanceof Error ? err.name : String(err);
+      console.error(`[CATALOG] fetch falhou slug=${animeSlug}:`, msg);
       return EMPTY_RESPONSE;
     } finally {
       clearTimeout(timeout);
     }
 
     const entries = this.parseCatalog(html, animeSlug);
-    console.error(
+    console.log(
       `[CATALOG] ${animeSlug}: ${entries.length} episódios encontrados (${new Set(entries.map((e) => e.season)).size} temporadas)`,
     );
     return { entries, definitiveMissing: false };

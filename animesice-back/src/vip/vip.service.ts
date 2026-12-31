@@ -141,6 +141,7 @@ export class VipService {
         ) {
           throw error;
         }
+        await new Promise(resolve=>setTimeout(resolve, (20+Math.random()*30)*2**attempt));
       }
     }
     throw new Error('Serializable transaction retry exhausted.');
@@ -518,6 +519,10 @@ export class VipService {
     if (!order) return false;
 
     const reversedUserId = await this.runSerializableWithRetry(async (tx) => {
+      if (order.status === VipOrderStatus.PENDING) {
+        const cancelled = await tx.vipOrder.updateMany({where:{id:order.id,status:VipOrderStatus.PENDING},data:{status:VipOrderStatus.REVERSED,reversedAt:new Date()}});
+        if(cancelled.count) return null;
+      }
       const changed = await tx.vipOrder.updateMany({
         where: { id: order.id, status: VipOrderStatus.PAID },
         data: { status: VipOrderStatus.REVERSED, reversedAt: new Date() },
@@ -657,6 +662,10 @@ export class VipService {
     const candidates = await this.prisma.user.findMany({
       where: {
         vipExpiresAt: { gt: now, lte: threshold },
+        OR: [
+          { vipReminderClaimedAt: null },
+          { vipReminderClaimedAt: { lt: new Date(now.getTime() - 15 * 60_000) } },
+        ],
       },
       select: {
         id: true,
@@ -666,6 +675,7 @@ export class VipService {
         vipExpiresAt: true,
         vipExpiryNotifiedFor: true,
       },
+      orderBy: [{ vipExpiresAt: 'asc' }, { id: 'asc' }],
       take: 100,
     });
 
@@ -682,10 +692,24 @@ export class VipService {
         continue;
       }
 
+      const claimed = await this.prisma.user.updateMany({
+        where: {
+          id: user.id,
+          OR: [
+            { vipReminderClaimedAt: null },
+            {
+              vipReminderClaimedAt: { lt: new Date(now.getTime() - 15 * 60_000) },
+            },
+          ],
+        },
+        data: { vipReminderClaimedAt: now },
+      });
+      if (claimed.count === 0) continue;
+
       const dateLabel = user.vipExpiresAt.toLocaleDateString('pt-BR');
       const displayName = user.name?.trim() || user.userName || 'assinante';
 
-      await this.notifications
+      const notified = await this.notifications
         .create({
           userId: user.id,
           type: NotificationType.SYSTEM,
@@ -693,9 +717,10 @@ export class VipService {
           body: `Seu plano VIP fica ativo até ${dateLabel}. Renove em /vip para manter seus benefícios e seu cargo no Discord.`,
           linkUrl: '/vip',
         })
-        .catch(() => undefined);
+        .then(() => true)
+        .catch(() => false);
 
-      await this.mail
+      const emailed = await this.mail
         .send({
           to: user.email,
           subject: 'Seu AnimeSice VIP vence em breve',
@@ -714,14 +739,20 @@ export class VipService {
           `,
           text: `Seu AnimeSice VIP vence em ${dateLabel}. Renove em ${frontendUrl}/vip.`,
         })
-        .catch(() => undefined);
+        .catch(() => false);
 
-      await this.prisma.user
-        .update({
-          where: { id: user.id },
-          data: { vipExpiryNotifiedFor: user.vipExpiresAt },
-        })
-        .catch(() => undefined);
+      if (notified || emailed) {
+        await this.prisma.user
+          .update({
+            where: { id: user.id },
+            data: { vipExpiryNotifiedFor: user.vipExpiresAt },
+          })
+          .catch((err: unknown) => {
+            this.logger.warn(
+              `Falha ao gravar vipExpiryNotifiedFor para ${user.id}: ${err instanceof Error ? err.name : 'UnknownError'}`,
+            );
+          });
+      }
     }
   }
 

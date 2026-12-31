@@ -145,7 +145,7 @@ export class EmbedController {
 
     // Streaming: pipe do body (Readable) p/ a resposta Express.
     const { pipeline } = await import('stream/promises');
-    res.setHeader('Accept-Ranges', 'bytes');
+    if (result.status === 206) res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('X-Content-Type-Options', 'nosniff');
 
     // Em erro de stream (cliente desconecta), apenas finaliza sem crashar.
