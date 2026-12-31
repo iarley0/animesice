@@ -622,6 +622,26 @@ pub async fn render(
             };
             json!({ "manga": manga })
         }
+        "/sala/{slug}" => {
+            let Some(slug) = params.get("slug").and_then(|s| safe_segment(s)) else {
+                return page.not_found().await;
+            };
+            let room = backend
+                .get(&format!("/room/{}", encode_segment(slug)), 0)
+                .await;
+            let anime = if let Some(anime_slug) = room
+                .as_ref()
+                .and_then(|r| r["animeSlug"].as_str())
+                .and_then(safe_segment)
+            {
+                backend
+                    .get(&format!("/anime/{}", encode_segment(anime_slug)), 300)
+                    .await
+            } else {
+                None
+            };
+            json!({ "room": room, "anime": anime })
+        }
         "/sobre" | "/dmca" | "/privacidade" | "/comunidade/regras" => {
             page = page.session_independent();
             public_cache = Some("public, s-maxage=3600, stale-while-revalidate=86400");
