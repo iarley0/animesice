@@ -165,6 +165,16 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (userId) {
       this.messageTimestamps.delete(userId);
       this.lastMessage.delete(userId);
+      const reactions = this.reactionTimestamps.get(userId);
+      if (reactions) {
+        const now = Date.now();
+        const recent = reactions.filter((t) => now - t < 60_000);
+        if (recent.length === 0) {
+          this.reactionTimestamps.delete(userId);
+        } else {
+          this.reactionTimestamps.set(userId, recent);
+        }
+      }
     }
     for (const [roomId, participants] of this.roomParticipants) {
       const participant = participants.get(client.id);

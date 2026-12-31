@@ -579,6 +579,7 @@ export default function RoomPage({
       clearTimeout(fallbackTimer);
       reactionTimers.forEach((timerId) => window.clearTimeout(timerId));
       reactionTimers.clear();
+      setRecentReactions([]);
       nextSocket.emit("leaveRoom", { slug });
       nextSocket.disconnect();
       socketRef.current = null;
@@ -1387,7 +1388,7 @@ export default function RoomPage({
                 </span>
               ))}
             </div>
-            <div className="mb-1.5 flex items-center gap-1">
+            <div className="mb-1.5 flex items-center gap-1.5">
               {["🔥", "😂", "👏", "😭", "❤️", "😮"].map((emoji) => (
                 <button
                   key={emoji}
@@ -1397,7 +1398,7 @@ export default function RoomPage({
                   onClick={() =>
                     socketRef.current?.emit("chatReaction", { slug, emoji })
                   }
-                  className="inline-flex min-h-8 min-w-8 items-center justify-center rounded border border-hairline bg-carbon/40 text-sm transition-colors hover:border-ice/50 hover:bg-ice/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice disabled:opacity-40"
+                  className="inline-flex min-h-9 min-w-9 items-center justify-center rounded border border-hairline bg-carbon/40 text-sm transition-colors hover:border-ice/50 hover:bg-ice/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice disabled:opacity-40"
                 >
                   {emoji}
                 </button>
