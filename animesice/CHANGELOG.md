@@ -1,3 +1,10 @@
+# [1.55.0](https://github.com/iarley0/animesice/compare/front-v1.54.0...front-v1.55.0) (2026-12-31)
+
+### Features
+
+* **room:** entrada de convidados sem cadastro obrigatório ([#56](https://github.com/iarley0/animesice/issues/56)) ([c32f11e](https://github.com/iarley0/animesice/commit/c32f11ec46b08d8418563e1225c641b4079f7952))
+* **room:** fluxo de 1 clique Assistir com amigos e Open Graph em /sala/[slug] ([#57](https://github.com/iarley0/animesice/issues/57)) ([efdc470](https://github.com/iarley0/animesice/commit/efdc470a57b0a5c56ffd039376f90c1e916a0c91))
+
 # [1.54.0](https://github.com/iarley0/animesice/compare/front-v1.53.0...front-v1.54.0) (2026-12-31)
 
 ### Features
