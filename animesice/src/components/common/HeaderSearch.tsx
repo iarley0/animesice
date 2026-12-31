@@ -95,9 +95,11 @@ export function HeaderSearch({
   const hasQuery = trimmed.length > 0;
   const showDropdown = isOpen && (hasQuery || recentSearches.length > 0);
 
+  const visibleResults = !loading && !error ? results : [];
+
   const options: ActiveOption[] = hasQuery
     ? [
-        ...results.map((anime) => ({
+        ...visibleResults.map((anime) => ({
           kind: "anime" as const,
           href: `/animes/${encodeURIComponent(anime.slug)}`,
           term: trimmed,
@@ -420,9 +422,9 @@ export function HeaderSearch({
                 </div>
               )}
 
-              {!loading && !error && results.length > 0 && (
+              {visibleResults.length > 0 && (
                 <div role="presentation" className="divide-y divide-hairline/70">
-                  {results.map((anime, index) => {
+                  {visibleResults.map((anime, index) => {
                     const isActive = activeIndex === index;
                     const coverSrc = safeImageSrc(anime.coverImage, anime.slug);
                     const meta = buildMetaLine(anime);
@@ -483,19 +485,19 @@ export function HeaderSearch({
               )}
 
               <Link
-                id={`${id}-option-${results.length}`}
+                id={`${id}-option-${visibleResults.length}`}
                 role="option"
-                aria-selected={activeIndex === results.length}
+                aria-selected={activeIndex === visibleResults.length}
                 tabIndex={-1}
                 href={`/buscar?q=${encodeURIComponent(trimmed)}`}
-                onMouseEnter={() => setActiveIndex(results.length)}
+                onMouseEnter={() => setActiveIndex(visibleResults.length)}
                 onClick={() => {
                   setRecentSearches(addRecentSearch(trimmed));
                   closeDropdown();
                   onNavigate?.();
                 }}
                 className={`flex min-h-11 items-center justify-between gap-2 border-t border-hairline px-3 py-2 text-body-sm font-medium transition-colors motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ice ${
-                  activeIndex === results.length
+                  activeIndex === visibleResults.length
                     ? "bg-ice/15 text-ice"
                     : "text-ice hover:bg-hairline/50"
                 }`}
