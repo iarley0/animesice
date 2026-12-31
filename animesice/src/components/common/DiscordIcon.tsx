@@ -1,4 +1,4 @@
-export const DISCORD_INVITE_URL = "https://discord.gg/jnwvQhtABa";
+export { DISCORD_INVITE_URL } from "@/lib/nav-config";
 
 export function DiscordIcon({ size = 20 }: { size?: number }) {
   return (

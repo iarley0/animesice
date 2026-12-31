@@ -1,3 +1,14 @@
+# [1.51.0](https://github.com/iarley0/animesice/compare/front-v1.50.3...front-v1.51.0) (2026-12-31)
+
+### Bug Fixes
+
+* **history:** corrigir race de authLoading, validação de slug e evento pós-sync ([f3ea674](https://github.com/iarley0/animesice/commit/f3ea674cd062e113e4c407eaf65e096f8687545c))
+
+### Features
+
+* **calendar:** fuso horário local (BRT), destaque de Hoje e links internos do catálogo ([3d0bf87](https://github.com/iarley0/animesice/commit/3d0bf87fa9bbf4bece3b466c7a849c12bf4a036e))
+* **history:** continuar assistindo local para visitantes sem conta com sincronização no login ([f761022](https://github.com/iarley0/animesice/commit/f761022e05f52b1dd7a750840bb163e310c90465))
+
 ## [1.50.3](https://github.com/iarley0/animesice/compare/front-v1.50.2...front-v1.50.3) (2026-12-29)
 
 ## [1.50.2](https://github.com/iarley0/animesice/compare/front-v1.50.1...front-v1.50.2) (2026-12-29)

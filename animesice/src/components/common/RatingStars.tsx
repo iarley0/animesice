@@ -179,7 +179,7 @@ export function RatingStars({ slug }: RatingStarsProps) {
         )}
         {!user && (
           <span className="font-mono text-caption text-mist">
-            <Link href="/login" className="text-ice underline">Entre</Link> para avaliar
+            <Link href="/entrar" className="text-ice underline">Entre</Link> para avaliar
           </span>
         )}
       </div>

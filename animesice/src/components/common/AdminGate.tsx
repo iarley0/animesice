@@ -26,7 +26,7 @@ export function AdminGate({ children }: { children: ReactNode }) {
           ) : (
             <>
               Acesso negado. Apenas administradores.{" "}
-              <Link href="/login" className="text-ice">
+              <Link href="/entrar" className="text-ice">
                 Entrar
               </Link>
               .

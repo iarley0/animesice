@@ -1,6 +1,6 @@
 {
   "name": "animesice",
-  "version": "1.50.3",
+  "version": "1.51.0",
   "private": true,
   "packageManager": "bun@1.4.5",
   "scripts": {
@@ -23,6 +23,8 @@
     "check:calendar": "node --experimental-strip-types scripts/check-calendar.mjs",
     "check:home-shelves": "node --experimental-strip-types scripts/check-home-shelves.mjs",
     "check:buscar": "node --experimental-strip-types scripts/check-buscar-params.mjs",
+    "check:nav": "node --experimental-strip-types scripts/check-nav-config.mjs",
+    "check:search": "node --experimental-strip-types scripts/check-search-history.mjs",
     "render:gacha": "node scripts/remotion/render-gacha.mjs",
     "predev": "bun run check:gacha-foils && bun run check:roll-anim-config && bun run check:roll-anim-source && bun run check:event-theme && bun run check:ampulheta",
     "start": "../target/release/animesice",

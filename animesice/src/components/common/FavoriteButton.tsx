@@ -46,7 +46,7 @@ export function FavoriteButton({ slug }: FavoriteButtonProps) {
   if (!user) {
     return (
       <ClickSpark className="min-w-0">
-        <Link href="/login" className="btn-ghost w-full px-2 sm:px-4 lg:w-auto">
+        <Link href="/entrar" className="btn-ghost w-full px-2 sm:px-4 lg:w-auto">
           <HeartIcon filled={false} />
           Favoritar
         </Link>

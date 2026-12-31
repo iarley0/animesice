@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useEffect, useRef, type FormEvent } from "react";
-import { useRouter, usePathname } from "@/runtime/navigation";
+import { useState, useEffect, useRef } from "react";
+import { usePathname } from "@/runtime/navigation";
 import { Wordmark } from "@/components/common/Wordmark";
 import { AuthButtons } from "@/components/common/AuthButtons";
 import { NotificationBell } from "@/components/common/NotificationBell";
 import { SupportLink } from "@/components/common/SupportLink";
-import { DiscordIcon, DISCORD_INVITE_URL } from "@/components/common/DiscordIcon";
-import { SearchField } from "@/components/ui/SearchField";
+import { HeaderSearch } from "@/components/common/HeaderSearch";
+import { isEditableTarget } from "@/lib/search-history";
 
 /**
  * Cabeçalho da prateleira: wordmark à esquerda, busca ao centro,
@@ -15,19 +15,20 @@ import { SearchField } from "@/components/ui/SearchField";
  * recolhe ao rolar para baixo e reaparece ao rolar para cima.
  */
 export function Header() {
-  const router = useRouter();
   const pathname = usePathname();
-  const [q, setQ] = useState("");
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [isVisible, setIsVisible] = useState(true);
   const [isScrolled, setIsScrolled] = useState(false);
   const lastScrollY = useRef(0);
   const headerRef = useRef<HTMLElement | null>(null);
+  const desktopSearchRef = useRef<HTMLInputElement | null>(null);
+  const mobileSearchRef = useRef<HTMLInputElement | null>(null);
 
   // Garante que o header esteja visível ao trocar de rota
   useEffect(() => {
     setIsVisible(true);
     setIsScrolled(false);
+    setMobileSearchOpen(false);
     lastScrollY.current = 0;
   }, [pathname]);
 
@@ -99,32 +100,48 @@ export function Header() {
     };
   }, [mobileSearchOpen]);
 
-  // Close mobile search drawer on Escape key
+  // Atalhos globais de busca (Ctrl+K / Cmd+K e "/") e Escape para fechar busca mobile
   useEffect(() => {
+    function focusSearch() {
+      setIsVisible(true);
+      const isMobile = window.matchMedia("(max-width: 639px)").matches;
+      if (isMobile) {
+        if (mobileSearchOpen) {
+          mobileSearchRef.current?.focus();
+        } else {
+          setMobileSearchOpen(true);
+        }
+        return;
+      }
+      desktopSearchRef.current?.focus();
+    }
+
     function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        focusSearch();
+        return;
+      }
+
+      if (
+        e.key === "/" &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !isEditableTarget(e.target)
+      ) {
+        e.preventDefault();
+        focusSearch();
+        return;
+      }
+
+      if (e.key === "Escape" && !e.defaultPrevented) {
         setMobileSearchOpen(false);
       }
     }
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [mobileSearchOpen]);
-
-  function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    const term = q.trim();
-    if (!term) return;
-    router.push(`/buscar?q=${encodeURIComponent(term)}`);
-  }
-
-  function onMobileSubmit(e: FormEvent) {
-    e.preventDefault();
-    const term = q.trim();
-    if (!term) return;
-    router.push(`/buscar?q=${encodeURIComponent(term)}`);
-    setMobileSearchOpen(false);
-    setQ("");
-  }
 
   return (
     <header
@@ -138,22 +155,13 @@ export function Header() {
         <Wordmark href="/inicio" className="text-xl" />
 
         {/* Desktop search */}
-        <form
-          onSubmit={onSubmit}
-          role="search"
+        <HeaderSearch
+          id="header-search"
+          inputRef={desktopSearchRef}
+          showShortcutHint
+          placeholder="Buscar título..."
           className="hidden min-w-0 flex-1 max-w-md sm:block"
-        >
-          <label htmlFor="header-search" className="sr-only">
-            Buscar animes
-          </label>
-          <SearchField
-            id="header-search"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar título..."
-            aria-label="Buscar animes"
-          />
-        </form>
+        />
 
         <div className="flex items-center gap-1 sm:gap-3">
           {/* Mobile search toggle */}
@@ -169,17 +177,6 @@ export function Header() {
               <path d="M14 14l4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
             </svg>
           </button>
-          <a
-            href={DISCORD_INVITE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Entrar no Discord AnimeSice (abre em uma nova aba)"
-            title="Entrar no Discord AnimeSice (abre em uma nova aba)"
-            className="inline-flex h-11 min-w-11 items-center justify-center gap-2 rounded-sm px-1.5 font-mono text-body-sm text-mist transition-colors duration-200 hover:text-ice focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice"
-          >
-            <DiscordIcon size={18} />
-            <span className="hidden md:inline" translate="no">Discord</span>
-          </a>
           {/* LivePix: só desktop no header — no mobile fica no footer */}
           <div className="hidden lg:block">
             <SupportLink variant="header" />
@@ -203,22 +200,15 @@ export function Header() {
             tabIndex={-1}
             onClick={() => setMobileSearchOpen(false)}
           />
-          <form
-            onSubmit={onMobileSubmit}
-            className="relative z-[90] border-t border-hairline bg-ink px-4 py-3 sm:hidden"
-          >
-            <label htmlFor="header-search-mobile" className="sr-only">
-              Buscar animes
-            </label>
-            <SearchField
+          <div className="relative z-[90] border-t border-hairline bg-ink px-4 py-3 sm:hidden">
+            <HeaderSearch
               id="header-search-mobile"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Buscar título..."
+              inputRef={mobileSearchRef}
               autoFocus
-              aria-label="Buscar animes"
+              placeholder="Buscar título..."
+              onNavigate={() => setMobileSearchOpen(false)}
             />
-          </form>
+          </div>
         </>
       )}
     </header>

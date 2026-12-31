@@ -93,7 +93,7 @@ export function AnimeListButton({ slug, className }: AnimeListButtonProps) {
 
   if (!user) {
     return (
-      <Link href="/login" className={className ?? "btn-ghost px-2"}>
+      <Link href="/entrar" className={className ?? "btn-ghost px-2"}>
         Lista pessoal
       </Link>
     );
