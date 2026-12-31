@@ -270,8 +270,10 @@ export class RoomService {
     return RoomStatus.LIVE;
   }
 
-  async lobby(userId?: string) {
+  async lobby(userId?: string, animeSlug?: string) {
     const now = new Date();
+    const trimmedAnimeSlug =
+      typeof animeSlug === 'string' ? animeSlug.trim() || undefined : undefined;
     const activeWhere = {
       expiresAt: { gt: now },
       status: { in: [RoomStatus.SCHEDULED, RoomStatus.LIVE] },
@@ -294,7 +296,11 @@ export class RoomService {
 
     const [rooms, recent] = await Promise.all([
       this.prisma.room.findMany({
-        where: { ...activeWhere, isPublic: true },
+        where: {
+          ...activeWhere,
+          isPublic: true,
+          ...(trimmedAnimeSlug ? { animeSlug: trimmedAnimeSlug } : {}),
+        },
         select,
         orderBy: [{ status: 'desc' }, { lastActivityAt: 'desc' }],
         take: 100,

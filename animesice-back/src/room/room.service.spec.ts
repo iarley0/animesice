@@ -661,6 +661,31 @@ describe('RoomService', () => {
       expect(lobbyRes.recent[0]!.isHost).toBe(true);
 
       prisma.room.findMany.mockResolvedValueOnce([]);
+      await service.lobby(undefined, '  solo-leveling  ');
+      expect(prisma.room.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            isPublic: true,
+            animeSlug: 'solo-leveling',
+          }),
+        }),
+      );
+
+      prisma.room.findMany.mockResolvedValueOnce([]);
+      await service.lobby(undefined, '   ');
+      const lastCallWhere =
+        prisma.room.findMany.mock.calls.at(-1)?.[0]?.where ?? {};
+      expect(lastCallWhere.isPublic).toBe(true);
+      expect(lastCallWhere.animeSlug).toBeUndefined();
+
+      prisma.room.findMany.mockResolvedValueOnce([]);
+      await service.lobby(undefined, ['a', 'b'] as unknown as string);
+      const repeatedParamWhere =
+        prisma.room.findMany.mock.calls.at(-1)?.[0]?.where ?? {};
+      expect(repeatedParamWhere.isPublic).toBe(true);
+      expect(repeatedParamWhere.animeSlug).toBeUndefined();
+
+      prisma.room.findMany.mockResolvedValueOnce([]);
       const emptyPromoted = await service.promoteDueScheduledRooms();
       expect(emptyPromoted).toEqual([]);
 

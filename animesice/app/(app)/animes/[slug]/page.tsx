@@ -16,6 +16,7 @@ import { RelatedSimilarSections } from "@/components/common/RelatedSimilarSectio
 import { PageTitle } from "@/components/ui/PageTitle";
 import { ShareButtons } from "@/components/common/ShareButtons";
 import { AnimeWatchCta } from "@/components/common/AnimeWatchCta";
+import { AnimeOpenRoomsBadge } from "@/components/common/AnimeOpenRoomsBadge";
 import { EpisodeGrid } from "@/components/common/EpisodeGrid";
 import Image from "@/runtime/image";
 import { SITE_URL } from "@/lib/site";
@@ -326,6 +327,8 @@ export default function AnimeDetailPage({
               <AnimeStatsDisplay slug={slug} />
             </div>
           </div>
+
+          <AnimeOpenRoomsBadge animeSlug={slug} />
 
           <div className="mt-4">
             <ShareButtons
