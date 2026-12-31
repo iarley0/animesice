@@ -1,3 +1,10 @@
+# [1.102.0](https://github.com/iarley0/animesice/compare/back-v1.101.0...back-v1.102.0) (2026-12-31)
+
+
+### Features
+
+* **buscar:** filtros em bottom sheet no mobile, chips removíveis e aplicação imediata no desktop ([#51](https://github.com/iarley0/animesice/issues/51)) ([81909ae](https://github.com/iarley0/animesice/commit/81909aeaa34018539fa7d446100e3951dc4abc4c))
+
 # [1.101.0](https://github.com/iarley0/animesice/compare/back-v1.100.0...back-v1.101.0) (2026-12-31)
 
 
