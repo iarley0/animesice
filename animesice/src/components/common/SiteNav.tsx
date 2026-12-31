@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -37,19 +38,22 @@ export function SiteNav() {
   const pendingFocusRef = useRef<"first" | "last" | null>(null);
   const prevPathnameRef = useRef(pathname);
 
-  function getMenuItems(): HTMLElement[] {
+  const getMenuItems = useCallback((): HTMLElement[] => {
     if (!menuRef.current) return [];
     return Array.from(
       menuRef.current.querySelectorAll<HTMLElement>('[role="menuitem"]'),
     );
-  }
+  }, []);
 
-  function focusMenuItem(position: "first" | "last") {
-    const items = getMenuItems();
-    if (items.length === 0) return;
-    const target = position === "first" ? items[0] : items[items.length - 1];
-    target?.focus();
-  }
+  const focusMenuItem = useCallback(
+    (position: "first" | "last") => {
+      const items = getMenuItems();
+      if (items.length === 0) return;
+      const target = position === "first" ? items[0] : items[items.length - 1];
+      target?.focus();
+    },
+    [getMenuItems],
+  );
 
   // Foca o primeiro/último item quando o menu foi aberto por teclado.
   useEffect(() => {
@@ -58,14 +62,17 @@ export function SiteNav() {
     pendingFocusRef.current = null;
     const rafId = requestAnimationFrame(() => focusMenuItem(target));
     return () => cancelAnimationFrame(rafId);
-  }, [communityOpen]);
+  }, [communityOpen, focusMenuItem]);
 
   // Fecha dropdown ao clicar fora ou pressionar Escape.
   useEffect(() => {
     if (!communityOpen) return;
 
     function onMouseDown(e: MouseEvent) {
-      if (navRef.current && !navRef.current.contains(e.target as Node)) {
+      if (
+        communityWrapperRef.current &&
+        !communityWrapperRef.current.contains(e.target as Node)
+      ) {
         setCommunityOpen(false);
       }
     }
@@ -326,10 +333,12 @@ export function SiteNav() {
             </Link>
           )}
 
-          {user && (
+          {user ? (
             <Link
               href="/configuracoes"
               aria-current={profileActive ? "page" : undefined}
+              aria-label={`Perfil e configurações de ${displayName(user)}`}
+              title={displayName(user)}
               className={`flex min-h-11 min-w-11 items-center justify-center gap-2 border-b-2 px-2 py-2.5 font-mono text-caption tracking-wider transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ice motion-reduce:transition-none lg:px-3 lg:text-body-sm ${
                 profileActive
                   ? "border-ice text-ice"
@@ -340,6 +349,13 @@ export function SiteNav() {
               <span className="hidden max-w-36 truncate normal-case lg:inline">
                 {displayName(user)}
               </span>
+            </Link>
+          ) : (
+            <Link
+              href="/entrar"
+              className="flex min-h-11 items-center justify-center border-b-2 border-transparent px-2 py-2.5 font-mono text-caption uppercase tracking-wider text-mist transition-colors hover:text-ice focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ice motion-reduce:transition-none md:hidden"
+            >
+              Entrar
             </Link>
           )}
         </div>
