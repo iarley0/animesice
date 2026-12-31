@@ -41,6 +41,7 @@ interface Participant {
   name: string | null;
   avatar: string | null;
   isHost: boolean;
+  isGuest?: boolean;
   isVip?: boolean;
   vipTier?: string | null;
   vipMonths?: number;
@@ -182,7 +183,7 @@ export default function RoomPage({
   }, [slug]);
 
   useEffect(() => {
-    if (!slug) return;
+    if (!slug || authLoading) return;
     const sp =
       typeof window !== "undefined"
         ? new URLSearchParams(window.location.search)
@@ -335,7 +336,18 @@ export default function RoomPage({
     try {
       const raw = window.sessionStorage.getItem(guestStorageKey);
       if (!raw) return;
-      const parsed = JSON.parse(raw) as { guestToken?: string; guestName?: string };
+      const parsed = JSON.parse(raw) as {
+        guestToken?: string;
+        guestName?: string;
+        expiresAt?: number;
+      };
+      if (
+        typeof parsed.expiresAt === "number" &&
+        parsed.expiresAt <= Date.now()
+      ) {
+        window.sessionStorage.removeItem(guestStorageKey);
+        return;
+      }
       if (typeof parsed.guestToken === "string" && parsed.guestToken) {
         setGuestToken((prev) => prev ?? parsed.guestToken!);
       }
@@ -343,7 +355,7 @@ export default function RoomPage({
         setGuestName((prev) => prev ?? parsed.guestName!);
       }
     } catch {
-      // ignore malformed guest session
+      window.sessionStorage.removeItem(guestStorageKey);
     }
   }, [guestStorageKey, slug, userId]);
 
@@ -370,7 +382,6 @@ export default function RoomPage({
       nextSocket.emit("joinRoom", {
         slug,
         ...(token ? { inviteToken: token } : {}),
-        ...(effectiveGuestToken ? { guestToken: effectiveGuestToken } : {}),
       });
     });
 
@@ -435,16 +446,29 @@ export default function RoomPage({
     });
 
     nextSocket.on("removed", () => {
+      if (effectiveGuestToken && typeof window !== "undefined") {
+        window.sessionStorage.removeItem(guestStorageKey);
+        setGuestToken(null);
+        setGuestName(null);
+      }
       nextSocket.disconnect();
       setError("Você foi removido pelo host.");
     });
 
     nextSocket.on("inviteInvalid", (data: { message?: string }) => {
+      if (effectiveGuestToken && typeof window !== "undefined") {
+        window.sessionStorage.removeItem(guestStorageKey);
+        setGuestToken(null);
+        setGuestName(null);
+      }
       nextSocket.disconnect();
       setError(data?.message ?? "Convite inválido ou expirado.");
     });
 
     nextSocket.on("roomEnded", (data: { message?: string }) => {
+      if (effectiveGuestToken && typeof window !== "undefined") {
+        window.sessionStorage.removeItem(guestStorageKey);
+      }
       setRoomStatus("ENDED");
       setNotice(data?.message ?? "Esta sala foi encerrada.");
     });
@@ -584,7 +608,7 @@ export default function RoomPage({
       socketRef.current = null;
       setSocket(null);
     };
-  }, [slug, userId, effectiveGuestToken, canJoin, roomLoaded]);
+  }, [slug, userId, effectiveGuestToken, guestStorageKey, canJoin, roomLoaded]);
 
   useEffect(() => {
     if (shouldStickToBottomRef.current) {
@@ -715,7 +739,11 @@ export default function RoomPage({
       if (typeof window !== "undefined") {
         window.sessionStorage.setItem(
           guestStorageKey,
-          JSON.stringify({ guestToken: res.guestToken, guestName: res.guest.name }),
+          JSON.stringify({
+            guestToken: res.guestToken,
+            guestName: res.guest.name,
+            expiresAt: Date.now() + res.expiresInMs,
+          }),
         );
       }
     } catch (err) {
@@ -1046,7 +1074,7 @@ export default function RoomPage({
                 roomSlug={slug}
                 isHost={isHost}
                 currentUserId={userId ?? undefined}
-                controlLocked={controlLocked}
+                controlLocked={controlLocked || Boolean(effectiveGuestToken)}
                 resumeAtSec={resumeAtSec}
                 onPlaybackError={(t) => void handleRefreshSource(t)}
               />
@@ -1068,9 +1096,11 @@ export default function RoomPage({
 
           {!isHost && (
             <p className="text-caption text-mist">
-              {controlLocked
-                ? "Player travado pelo host. Toque no vídeo para ver os controles de áudio e tela cheia."
-                : "Player destravado pelo host · controles sincronizados com a sala."}
+              {effectiveGuestToken
+                ? "Modo convidado · controles sincronizados pelo host. Crie uma conta para recursos completos."
+                : controlLocked
+                  ? "Player travado pelo host. Toque no vídeo para ver os controles de áudio e tela cheia."
+                  : "Player destravado pelo host · controles sincronizados com a sala."}
             </p>
           )}
 
@@ -1328,19 +1358,21 @@ export default function RoomPage({
                           </>
                         ) : (
                           <>
-                            <button
-                              type="button"
-                              aria-label={`Transferir host para ${displayName}`}
-                              className="btn-ghost min-h-11 px-2 text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
-                              onClick={() =>
-                                setConfirmMemberAction({
-                                  type: "transferHost",
-                                  userId: p.userId,
-                                })
-                              }
-                            >
-                              Passar host
-                            </button>
+                            {!p.isGuest && (
+                              <button
+                                type="button"
+                                aria-label={`Transferir host para ${displayName}`}
+                                className="btn-ghost min-h-11 px-2 text-caption focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+                                onClick={() =>
+                                  setConfirmMemberAction({
+                                    type: "transferHost",
+                                    userId: p.userId,
+                                  })
+                                }
+                              >
+                                Passar host
+                              </button>
+                            )}
                             <button
                               type="button"
                               aria-label={`Remover ${displayName} da sala`}
@@ -1381,12 +1413,21 @@ export default function RoomPage({
                   : "";
                 return (
                   <div key={msg.id} className="text-body-sm">
-                    <UserProfilePreview
-                      user={msg.user}
-                      className={`font-sans font-medium ${msgNameStyle || "text-ice"}`}
-                    >
-                      {msg.user.userName ?? msg.user.name ?? "Anônimo"}
-                    </UserProfilePreview>
+                    {msg.user?.isGuest ? (
+                      <span className="font-sans font-medium text-mist">
+                        {msg.user.name ?? "Convidado"}{" "}
+                        <span className="font-mono text-[10px] uppercase text-ice/70">
+                          convidado
+                        </span>
+                      </span>
+                    ) : (
+                      <UserProfilePreview
+                        user={msg.user}
+                        className={`font-sans font-medium ${msgNameStyle || "text-ice"}`}
+                      >
+                        {msg.user.userName ?? msg.user.name ?? "Anônimo"}
+                      </UserProfilePreview>
+                    )}
                     {msg.user?.isVip && (
                       <>
                         {" "}

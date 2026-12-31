@@ -639,6 +639,69 @@ describe('RoomGateway', () => {
       }
     });
 
+    it('kick em convidado não chama roomBan.upsert e bloqueia reentrada em memória', async () => {
+      const secret = 'guest-secret';
+      mocks.roomService.getGuestSecret.mockReturnValue(secret);
+      const guestToken = signGuestToken(
+        {
+          kind: 'room-guest',
+          gid: 'guest-kicked',
+          name: 'Ana',
+          roomId: 'r1',
+          slug: 'abc',
+          exp: Date.now() + 60_000,
+        },
+        secret,
+      );
+      const hostSocket = makeSocket({
+        id: 'hsock-kick',
+        rooms: new Set(['room:r1']),
+      });
+      (gateway as any).userMap.set('hsock-kick', 'user-1');
+      addParticipant('r1', {
+        roomSlug: 'abc',
+        userId: 'user-1',
+        socketId: 'hsock-kick',
+        userName: 'host',
+        name: 'Host',
+        avatar: null,
+        isHost: true,
+      });
+      addParticipant('r1', {
+        roomSlug: 'abc',
+        userId: 'guest-kicked',
+        socketId: 'gsock-kicked',
+        userName: null,
+        name: 'Ana',
+        avatar: null,
+        isHost: false,
+        isGuest: true,
+      });
+      const disconnectSockets = jest.fn();
+      (server as any).in = jest.fn().mockReturnValue({ disconnectSockets });
+      mocks.roomService.getRoomBySlug.mockResolvedValue(makeRoom());
+
+      await gateway.hostAction(hostSocket, {
+        slug: 'abc',
+        action: 'kick',
+        userId: 'guest-kicked',
+      });
+
+      expect(mocks.prisma.roomBan.upsert).not.toHaveBeenCalled();
+      expect(server.to).toHaveBeenCalledWith('gsock-kicked');
+      expect(server.emit).toHaveBeenCalledWith('removed');
+      expect(disconnectSockets).toHaveBeenCalledWith(true);
+
+      const guestSocket = makeSocket({
+        id: 'gsock-rejoin',
+        handshake: { auth: { guestToken }, headers: {} },
+      });
+      await gateway.handleConnection(guestSocket);
+      await gateway.handleJoinRoom(guestSocket, { slug: 'abc' });
+      expect(guestSocket.join).not.toHaveBeenCalled();
+      expect(guestSocket.emit).toHaveBeenCalledWith('removed');
+    });
+
     it('ignora quando usuário não está autenticado', async () => {
       const socket = makeSocket();
       await gateway.handleJoinRoom(socket, { slug: 'abc' });

@@ -92,6 +92,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private messageTimestamps = new Map<string, number[]>();
   private lastMessage = new Map<string, { content: string; time: number }>();
   private roomParticipants = new Map<string, Map<string, RoomParticipant>>();
+  private guestBans = new Map<string, Map<string, number>>();
   private roomControlLocked = new Map<string, boolean>();
   private readonly lastRoomLeave = new WeakMap<Socket, symbol>();
   private playerState = new Map<string, PlayerSyncState>();
@@ -239,7 +240,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
   async handleJoinRoom(
     @ConnectedSocket() client: Socket,
     @MessageBody()
-    data: { slug: string; inviteToken?: string; guestToken?: string },
+    data: { slug: string; inviteToken?: string },
   ) {
     if (typeof data?.slug !== 'string') return;
     const lastLeave = this.lastRoomLeave.get(client);
@@ -294,6 +295,11 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         client.emit('error', {
           message: 'Sessão de convidado inválida para esta sala.',
         });
+        return;
+      }
+
+      if (guest && this.isGuestBanned(room.id, guest.gid)) {
+        client.emit('removed');
         return;
       }
 
@@ -650,8 +656,15 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         const targetIsGuest = Array.from(
           this.roomParticipants.get(roomId)?.values() ?? [],
         ).some((p) => p.userId === data.userId && p.isGuest);
-        if (!targetIsGuest) {
-          const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+        const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+        if (targetIsGuest) {
+          let bans = this.guestBans.get(roomId);
+          if (!bans) {
+            bans = new Map();
+            this.guestBans.set(roomId, bans);
+          }
+          bans.set(data.userId, expiresAt.getTime());
+        } else {
           await this.prisma.roomBan?.upsert({
             where: { roomId_userId: { roomId, userId: data.userId } },
             create: { roomId, userId: data.userId, expiresAt },
@@ -947,6 +960,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
           name: p.name,
           avatar: p.avatar,
           isHost: p.isHost,
+          ...(p.isGuest ? { isGuest: true } : {}),
           isVip: p.isVip,
           vipTier: p.vipTier,
           vipMonths: p.vipMonths,
@@ -993,6 +1007,19 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (hostStillConnected) return;
 
     this.pauseRoomPlayer(roomId, 'host-left');
+  }
+
+  private isGuestBanned(roomId: string, gid: string): boolean {
+    const bans = this.guestBans.get(roomId);
+    if (!bans) return false;
+    const expiresAt = bans.get(gid);
+    if (!expiresAt) return false;
+    if (expiresAt <= Date.now()) {
+      bans.delete(gid);
+      if (bans.size === 0) this.guestBans.delete(roomId);
+      return false;
+    }
+    return true;
   }
 
   private extractGuestToken(client: Socket): string | null {

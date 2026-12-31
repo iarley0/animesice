@@ -1,4 +1,4 @@
-import { IsOptional, IsString, Length } from 'class-validator';
+import { IsOptional, IsString, Length, Matches } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class JoinRoomDto {
@@ -15,6 +15,9 @@ export class JoinRoomGuestDto {
   })
   @IsString()
   @Length(2, 24)
+  @Matches(/^\s*\S.*\S\s*$|^\s*\S{2}\s*$/, {
+    message: 'Escolha um apelido com pelo menos 2 caracteres.',
+  })
   nickname!: string;
 
   @ApiPropertyOptional({ description: 'Token de convite para salas privadas' })
