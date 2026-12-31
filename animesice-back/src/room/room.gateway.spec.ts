@@ -413,7 +413,7 @@ describe('RoomGateway', () => {
       mocks.roomService.touchActivity.mockResolvedValue(undefined);
       mocks.roomService.getQueueItems.mockResolvedValue([]);
 
-      await gateway.handleJoinRoom(socket, { slug: 'abc', guestToken });
+      await gateway.handleJoinRoom(socket, { slug: 'abc' });
 
       expect(socket.join).toHaveBeenCalledWith('room:r1');
       expect(mocks.prisma.roomVisit.upsert).not.toHaveBeenCalled();
@@ -451,7 +451,7 @@ describe('RoomGateway', () => {
       await gateway.handleConnection(socket);
       mocks.roomService.getRoomBySlug.mockResolvedValue(makeRoom());
 
-      await gateway.handleJoinRoom(socket, { slug: 'abc', guestToken });
+      await gateway.handleJoinRoom(socket, { slug: 'abc' });
 
       expect(socket.join).not.toHaveBeenCalled();
       expect(socket.emit).toHaveBeenCalledWith(
