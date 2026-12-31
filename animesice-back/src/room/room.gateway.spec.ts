@@ -5,6 +5,7 @@ import { ModerationService } from '@/moderation/moderation.service';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '@/prisma/prisma.service';
+import { signGuestToken } from './room.utils';
 
 function makeSocket(overrides: Record<string, any> = {}) {
   return {
@@ -72,6 +73,8 @@ describe('RoomGateway', () => {
       startRoom: jest.fn(),
       endRoom: jest.fn(),
       saveProgress: jest.fn().mockResolvedValue({}),
+      getGuestSecret: jest.fn().mockReturnValue('guest-secret'),
+      assertRoomAcceptsChat: jest.fn().mockResolvedValue(undefined),
     },
     moderationService: {
       isUserSuspended: jest.fn(),
@@ -385,6 +388,256 @@ describe('RoomGateway', () => {
       (gateway as any).userMap.set(socket.id, 'user-1');
       return socket;
     }
+
+    it('permite convidado com token válido entrar sem RoomVisit e sem histórico persistido', async () => {
+      const secret = 'guest-secret';
+      mocks.roomService.getGuestSecret.mockReturnValue(secret);
+      const guestToken = signGuestToken(
+        {
+          kind: 'room-guest',
+          gid: 'guest-1',
+          name: 'Ana',
+          roomId: 'r1',
+          slug: 'abc',
+          exp: Date.now() + 60_000,
+        },
+        secret,
+      );
+      const socket = makeSocket({
+        id: 'gsock',
+        handshake: { auth: { guestToken }, headers: {} },
+      });
+      await gateway.handleConnection(socket);
+
+      mocks.roomService.getRoomBySlug.mockResolvedValue(makeRoom());
+      mocks.roomService.touchActivity.mockResolvedValue(undefined);
+      mocks.roomService.getQueueItems.mockResolvedValue([]);
+
+      await gateway.handleJoinRoom(socket, { slug: 'abc', guestToken });
+
+      expect(socket.join).toHaveBeenCalledWith('room:r1');
+      expect(mocks.prisma.roomVisit.upsert).not.toHaveBeenCalled();
+      expect(mocks.prisma.user.findUnique).not.toHaveBeenCalled();
+      expect(socket.emit).toHaveBeenCalledWith(
+        'joinedRoom',
+        expect.objectContaining({
+          slug: 'abc',
+          isHost: false,
+          isGuest: true,
+          guestName: 'Ana',
+          resumeAtSec: 0,
+        }),
+      );
+    });
+
+    it('rejeita convidado com token válido para outra sala', async () => {
+      const secret = 'guest-secret';
+      mocks.roomService.getGuestSecret.mockReturnValue(secret);
+      const guestToken = signGuestToken(
+        {
+          kind: 'room-guest',
+          gid: 'guest-1',
+          name: 'Ana',
+          roomId: 'other',
+          slug: 'outra',
+          exp: Date.now() + 60_000,
+        },
+        secret,
+      );
+      const socket = makeSocket({
+        id: 'gsock2',
+        handshake: { auth: { guestToken }, headers: {} },
+      });
+      await gateway.handleConnection(socket);
+      mocks.roomService.getRoomBySlug.mockResolvedValue(makeRoom());
+
+      await gateway.handleJoinRoom(socket, { slug: 'abc', guestToken });
+
+      expect(socket.join).not.toHaveBeenCalled();
+      expect(socket.emit).toHaveBeenCalledWith(
+        'error',
+        expect.objectContaining({
+          message: 'Sessão de convidado inválida para esta sala.',
+        }),
+      );
+    });
+
+    it('rejeita conexão de convidado com token expirado ou adulterado', async () => {
+      const secret = 'guest-secret';
+      mocks.roomService.getGuestSecret.mockReturnValue(secret);
+      const expiredToken = signGuestToken(
+        {
+          kind: 'room-guest',
+          gid: 'guest-1',
+          name: 'Ana',
+          roomId: 'r1',
+          slug: 'abc',
+          exp: Date.now() - 1000,
+        },
+        secret,
+      );
+      const s1 = makeSocket({
+        id: 'gsock-exp',
+        handshake: { auth: { guestToken: expiredToken }, headers: {} },
+      });
+      await gateway.handleConnection(s1);
+      expect(s1.disconnect).toHaveBeenCalled();
+
+      const validToken = signGuestToken(
+        {
+          kind: 'room-guest',
+          gid: 'guest-1',
+          name: 'Ana',
+          roomId: 'r1',
+          slug: 'abc',
+          exp: Date.now() + 60_000,
+        },
+        secret,
+      );
+      const s2 = makeSocket({
+        id: 'gsock-tampered',
+        handshake: { auth: { guestToken: `${validToken}x` }, headers: {} },
+      });
+      await gateway.handleConnection(s2);
+      expect(s2.disconnect).toHaveBeenCalled();
+    });
+
+    it('guest envia chat efêmero sem persistir nem checar suspensão, respeitando membership e rate limit', async () => {
+      const secret = 'guest-secret';
+      mocks.roomService.getGuestSecret.mockReturnValue(secret);
+      mocks.roomService.assertRoomAcceptsChat.mockResolvedValue(undefined);
+      const guestToken = signGuestToken(
+        {
+          kind: 'room-guest',
+          gid: 'guest-chat-1',
+          name: 'Ana',
+          roomId: 'r1',
+          slug: 'abc',
+          exp: Date.now() + 60_000,
+        },
+        secret,
+      );
+      const socket = makeSocket({
+        id: 'gsock-chat',
+        handshake: { auth: { guestToken }, headers: {} },
+        rooms: new Set(),
+      });
+      await gateway.handleConnection(socket);
+      mocks.roomService.getRoomBySlug.mockResolvedValue(makeRoom());
+
+      // Sem membership na sala: não faz broadcast
+      await gateway.handleMessage(socket, {
+        slug: 'abc',
+        content: 'oi sem sala',
+      });
+      expect(server.emit).not.toHaveBeenCalledWith(
+        'newMessage',
+        expect.anything(),
+      );
+
+      // Com membership: broadcast efêmero, sem DB/suspensão
+      socket.rooms.add('room:r1');
+      await gateway.handleMessage(socket, {
+        slug: 'abc',
+        content: 'oi galera',
+      });
+      expect(mocks.moderationService.isUserSuspended).not.toHaveBeenCalled();
+      expect(mocks.roomService.createMessage).not.toHaveBeenCalled();
+      expect(server.to).toHaveBeenCalledWith('room:r1');
+      expect(server.emit).toHaveBeenCalledWith(
+        'newMessage',
+        expect.objectContaining({
+          roomId: 'r1',
+          userId: 'guest-chat-1',
+          content: 'oi galera',
+          user: expect.objectContaining({ name: 'Ana', isGuest: true }),
+        }),
+      );
+
+      // Rate limit (15/min): simula limite atingido
+      const now = Date.now();
+      (gateway as any).messageTimestamps.set(
+        'guest-chat-1',
+        Array.from({ length: 15 }, () => now),
+      );
+      server.emit.mockClear();
+      await gateway.handleMessage(socket, { slug: 'abc', content: 'spam' });
+      expect(server.emit).not.toHaveBeenCalledWith(
+        'newMessage',
+        expect.anything(),
+      );
+      expect(socket.emit).toHaveBeenCalledWith(
+        'rateLimited',
+        expect.objectContaining({
+          message: 'Muitas mensagens. Aguarde um momento.',
+        }),
+      );
+    });
+
+    it('guest não executa ações de host (hostAction / playerSync / episodeEnded / saveProgress)', async () => {
+      const secret = 'guest-secret';
+      mocks.roomService.getGuestSecret.mockReturnValue(secret);
+      const guestToken = signGuestToken(
+        {
+          kind: 'room-guest',
+          gid: 'guest-nohost',
+          name: 'Ana',
+          roomId: 'r1',
+          slug: 'abc',
+          exp: Date.now() + 60_000,
+        },
+        secret,
+      );
+      const socket = makeSocket({
+        id: 'gsock-nohost',
+        handshake: { auth: { guestToken }, headers: {} },
+        rooms: new Set(['room:r1']),
+      });
+      await gateway.handleConnection(socket);
+      addParticipant('r1', {
+        roomSlug: 'abc',
+        userId: 'guest-nohost',
+        socketId: 'gsock-nohost',
+        userName: null,
+        name: 'Ana',
+        avatar: null,
+        isHost: false,
+        isGuest: true,
+      });
+      // Mesmo com sala destravada, guest não pode controlar reprodução nem avançar episódio
+      (gateway as any).roomControlLocked.set('r1', false);
+
+      try {
+        await gateway.hostAction(socket, { slug: 'abc', action: 'next' });
+        expect(mocks.roomService.advanceQueue).not.toHaveBeenCalled();
+
+        gateway.handlePlayerSync(socket, {
+          slug: 'abc',
+          currentTime: 50,
+          isPlaying: true,
+          action: 'play',
+        });
+        expect(server.emit).not.toHaveBeenCalledWith(
+          'playerSync',
+          expect.anything(),
+        );
+
+        await gateway.handleEpisodeEnded(socket, {
+          slug: 'abc',
+          episodeNumber: 1,
+        });
+        expect(mocks.roomService.advanceQueue).not.toHaveBeenCalled();
+
+        await gateway.handleSaveProgress(socket, {
+          slug: 'abc',
+          episodeNumber: 1,
+          progressSec: 50,
+        });
+        expect(mocks.roomService.saveProgress).not.toHaveBeenCalled();
+      } finally {
+        (gateway as any).roomControlLocked.delete('r1');
+      }
+    });
 
     it('ignora quando usuário não está autenticado', async () => {
       const socket = makeSocket();

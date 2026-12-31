@@ -23,6 +23,7 @@ import { VerifiedGuard } from '@/auth/verified.guard';
 import { RoomService } from '@/room/room.service';
 import { RoomGateway } from '@/room/room.gateway';
 import { CreateRoomDto } from '@/room/dto/create-room.dto';
+import { JoinRoomGuestDto } from '@/room/dto/join-room.dto';
 import {
   AddQueueItemDto,
   AdvanceQueueDto,
@@ -35,6 +36,11 @@ import {
   UpdateVisibilityDto,
 } from '@/room/dto/room-actions.dto';
 import type { AuthenticatedRequest } from '@/common/interfaces/request.interface';
+import { randomUUID } from 'crypto';
+import { normalizeGuestName, signGuestToken } from '@/room/room.utils';
+import { Throttle } from '@nestjs/throttler';
+
+const GUEST_TTL_MS = 24 * 60 * 60 * 1000;
 
 @ApiTags('room')
 @Controller('room')
@@ -94,6 +100,41 @@ export class RoomController {
     @Query('invite') invite?: string,
   ) {
     return this.roomService.getRoomDetails(slug, req.user?.id, invite);
+  }
+
+  @Post(':slug/guest')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @ApiOperation({
+    summary: 'Criar sessão de convidado para entrar na sala sem cadastro',
+  })
+  @ApiResponse({ status: 201, description: 'Sessão de convidado criada' })
+  async joinAsGuest(
+    @Param('slug') slug: string,
+    @Body() dto: JoinRoomGuestDto,
+  ) {
+    const room = await this.roomService.getRoomBySlug(slug, {
+      allowEnded: false,
+    });
+    this.roomService.assertCanAccessRoom(room, undefined, dto.inviteToken);
+    const exp = Math.min(Date.now() + GUEST_TTL_MS, room.expiresAt.getTime());
+    const guestId = `guest-${randomUUID()}`;
+    const guestName = normalizeGuestName(dto.nickname);
+    const guestToken = signGuestToken(
+      {
+        kind: 'room-guest',
+        gid: guestId,
+        name: guestName,
+        roomId: room.id,
+        slug: room.slug,
+        exp,
+      },
+      this.roomService.getGuestSecret(),
+    );
+    return {
+      guestToken,
+      guest: { id: guestId, name: guestName, isGuest: true as const },
+      expiresInMs: Math.max(0, exp - Date.now()),
+    };
   }
 
   @Patch(':slug/schedule')

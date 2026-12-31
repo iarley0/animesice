@@ -148,6 +148,10 @@ export class RoomService {
     return secret;
   }
 
+  getGuestSecret(): string {
+    return this.requireInviteSecret();
+  }
+
   private assertNotEnded(room: {
     status?: RoomStatus;
     endedAt?: Date | null;
@@ -1223,18 +1227,21 @@ export class RoomService {
     }));
   }
 
-  async createMessage(roomId: string, userId: string, content: string) {
-    const trimmed = content.trim().slice(0, 500);
-    if (!trimmed) return null;
-
+  async assertRoomAcceptsChat(roomId: string): Promise<void> {
     const room = await this.prisma.room.findUnique({
       where: { id: roomId },
-      select: { id: true, expiresAt: true },
+      select: { id: true, expiresAt: true, status: true, endedAt: true },
     });
-
     if (!room || room.expiresAt < new Date()) {
       throw new BadRequestException('Sala não encontrada ou expirada.');
     }
+    this.assertNotEnded(room);
+  }
+
+  async createMessage(roomId: string, userId: string, content: string) {
+    const trimmed = content.trim().slice(0, 500);
+    if (!trimmed) return null;
+    await this.assertRoomAcceptsChat(roomId);
 
     const message = await this.prisma.roomMessage.create({
       data: {

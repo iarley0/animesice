@@ -1766,6 +1766,12 @@ export const api = {
       `/room/${encodeURIComponent(slug)}/messages${invite ? `?invite=${encodeURIComponent(invite)}` : ""}`,
     ),
 
+  createRoomGuestSession: (slug: string, nickname: string, inviteToken?: string) =>
+    request<{ guestToken: string; guest: { id: string; name: string; isGuest: true }; expiresInMs: number }>(
+      `/room/${encodeURIComponent(slug)}/guest`,
+      { method: "POST", body: JSON.stringify({ nickname, ...(inviteToken ? { inviteToken } : {}) }) },
+    ),
+
   deleteRoom: (slug: string) =>
     request<{ message: string }>(`/room/${encodeURIComponent(slug)}`, {
       method: "DELETE",
@@ -3088,6 +3094,7 @@ export interface RoomMessageItem {
     vipMonths?: number;
     vipNameStyle?: string | null;
     vipAvatarFrame?: string | null;
+    isGuest?: boolean;
   };
 }
 

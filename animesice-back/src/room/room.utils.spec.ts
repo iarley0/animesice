@@ -1,7 +1,10 @@
 import {
   buildInviteUrl,
   generateRoomSlug,
+  normalizeGuestName,
+  signGuestToken,
   signInviteToken,
+  verifyGuestToken,
   verifyInviteToken,
 } from './room.utils';
 
@@ -63,6 +66,70 @@ describe('room.utils', () => {
 
     it('monta inviteUrl relativa segura com query param', () => {
       expect(buildInviteUrl('abc', 'tok.sig')).toBe('/sala/abc?invite=tok.sig');
+    });
+  });
+
+  describe('guest tokens', () => {
+    const secret = 'super-secret-room-invite-key-for-tests';
+
+    it('assina e valida token de convidado vigente', () => {
+      const now = Date.now();
+      const token = signGuestToken(
+        {
+          kind: 'room-guest',
+          gid: 'g1',
+          name: 'Ana',
+          roomId: 'r1',
+          slug: 'sala-1',
+          exp: now + 60_000,
+        },
+        secret,
+      );
+      expect(verifyGuestToken(token, secret, now)).toEqual({
+        kind: 'room-guest',
+        gid: 'g1',
+        name: 'Ana',
+        roomId: 'r1',
+        slug: 'sala-1',
+        exp: now + 60_000,
+      });
+    });
+
+    it('rejeita token de convidado expirado, adulterado ou de outro segredo', () => {
+      const now = Date.now();
+      const expired = signGuestToken(
+        {
+          kind: 'room-guest',
+          gid: 'g1',
+          name: 'Ana',
+          roomId: 'r1',
+          slug: 'sala-1',
+          exp: now - 1,
+        },
+        secret,
+      );
+      expect(verifyGuestToken(expired, secret, now)).toBeNull();
+
+      const valid = signGuestToken(
+        {
+          kind: 'room-guest',
+          gid: 'g1',
+          name: 'Ana',
+          roomId: 'r1',
+          slug: 'sala-1',
+          exp: now + 60_000,
+        },
+        secret,
+      );
+      expect(verifyGuestToken(valid, 'wrong-secret', now)).toBeNull();
+      expect(verifyGuestToken(`${valid}x`, secret, now)).toBeNull();
+      expect(verifyGuestToken('malformed', secret, now)).toBeNull();
+    });
+
+    it('normaliza apelido de convidado', () => {
+      expect(normalizeGuestName('  Ana   Silva  ')).toBe('Ana Silva');
+      expect(normalizeGuestName('')).toBe('Convidado');
+      expect(normalizeGuestName('a'.repeat(50))).toHaveLength(24);
     });
   });
 });

@@ -10,6 +10,7 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { RoomQueueItemStatus, RoomStatus } from '@prisma/client';
+import { randomUUID } from 'crypto';
 import { RoomService, getEffectiveHostId } from '@/room/room.service';
 import type {
   HostChangedEvent,
@@ -28,6 +29,7 @@ import {
   PublicVipFields,
   serializePublicVipFields,
 } from '@/vip/vip.entitlement';
+import { verifyGuestToken, type RoomGuestPayload } from '@/room/room.utils';
 
 const MAX_MESSAGES_PER_MINUTE = 15;
 const MAX_MESSAGE_LENGTH = 500;
@@ -41,6 +43,7 @@ interface RoomParticipant extends PublicVipFields {
   name: string | null;
   avatar: string | null;
   isHost: boolean;
+  isGuest?: boolean;
 }
 
 interface PlayerSyncState {
@@ -109,6 +112,21 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private async authenticate(client: Socket) {
     try {
+      const guestToken = this.extractGuestToken(client);
+      if (guestToken) {
+        const guest = verifyGuestToken(
+          guestToken,
+          this.roomService.getGuestSecret(),
+        );
+        if (!guest) {
+          client.disconnect();
+          return;
+        }
+        (client.data as { guest?: RoomGuestPayload }).guest = guest;
+        this.userMap.set(client.id, guest.gid);
+        return;
+      }
+
       const token = this.extractToken(client);
       if (!token) {
         client.disconnect();
@@ -220,12 +238,14 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('joinRoom')
   async handleJoinRoom(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { slug: string; inviteToken?: string },
+    @MessageBody()
+    data: { slug: string; inviteToken?: string; guestToken?: string },
   ) {
     if (typeof data?.slug !== 'string') return;
     const lastLeave = this.lastRoomLeave.get(client);
     await this.pendingAuth.get(client);
     const userId = this.userMap.get(client.id);
+    const guest = (client.data as { guest?: RoomGuestPayload }).guest ?? null;
     if (
       !userId ||
       !client.connected ||
@@ -254,7 +274,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       const inviteCheck = this.roomService.validateInviteAccess(
         room,
-        userId,
+        guest ? undefined : userId,
         data.inviteToken,
       );
       if (!inviteCheck.allowed) {
@@ -270,25 +290,36 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return;
       }
 
-      const ban = await this.prisma.roomBan?.findUnique({
-        where: { roomId_userId: { roomId: room.id, userId } },
-        select: { expiresAt: true },
-      });
-      if (ban && ban.expiresAt > new Date()) {
-        client.emit('removed');
+      if (guest && (guest.roomId !== room.id || guest.slug !== room.slug)) {
+        client.emit('error', {
+          message: 'Sessão de convidado inválida para esta sala.',
+        });
         return;
       }
 
-      const user = await this.prisma.user.findUnique({
-        where: { id: userId },
-        select: {
-          id: true,
-          name: true,
-          userName: true,
-          avatar: true,
-          ...PUBLIC_VIP_USER_SELECT,
-        },
-      });
+      if (!guest) {
+        const ban = await this.prisma.roomBan?.findUnique({
+          where: { roomId_userId: { roomId: room.id, userId } },
+          select: { expiresAt: true },
+        });
+        if (ban && ban.expiresAt > new Date()) {
+          client.emit('removed');
+          return;
+        }
+      }
+
+      const user = guest
+        ? null
+        : await this.prisma.user.findUnique({
+            where: { id: userId },
+            select: {
+              id: true,
+              name: true,
+              userName: true,
+              avatar: true,
+              ...PUBLIC_VIP_USER_SELECT,
+            },
+          });
       if (!client.connected || this.lastRoomLeave.get(client) !== lastLeave)
         return;
 
@@ -308,16 +339,17 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
       }
 
       const effectiveHostId = getEffectiveHostId(room);
-      const isHost = effectiveHostId === userId;
+      const isHost = !guest && effectiveHostId === userId;
       const participant: RoomParticipant = {
         roomSlug: room.slug,
         userId,
         socketId: client.id,
-        userName: user?.userName ?? null,
-        name: user?.name ?? null,
-        avatar: user?.avatar ?? null,
+        userName: guest ? null : (user?.userName ?? null),
+        name: guest ? guest.name : (user?.name ?? null),
+        avatar: guest ? null : (user?.avatar ?? null),
         isHost,
-        ...serializePublicVipFields(user),
+        isGuest: Boolean(guest),
+        ...serializePublicVipFields(guest ? null : user),
       };
       this.addParticipant(room.id, participant);
 
@@ -338,17 +370,19 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (this.roomParticipants.get(room.id)?.get(client.id) !== participant)
         return;
 
-      const visit = await this.prisma.roomVisit.upsert({
-        where: { roomId_userId: { roomId: room.id, userId } },
-        create: {
-          roomId: room.id,
-          userId,
-          episodeNumber: room.episodeNumber,
-          progressSec: 0,
-        },
-        update: { updatedAt: new Date() },
-        select: { episodeNumber: true, progressSec: true },
-      });
+      const visit = guest
+        ? null
+        : await this.prisma.roomVisit.upsert({
+            where: { roomId_userId: { roomId: room.id, userId } },
+            create: {
+              roomId: room.id,
+              userId,
+              episodeNumber: room.episodeNumber,
+              progressSec: 0,
+            },
+            update: { updatedAt: new Date() },
+            select: { episodeNumber: true, progressSec: true },
+          });
 
       const queueItems = await this.roomService.getQueueItems(room.id);
       const controlLocked = room.controlLocked ?? true;
@@ -370,6 +404,8 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         controlLocked,
         queueItems,
         resumeAtSec,
+        isGuest: Boolean(guest),
+        guestName: guest?.name ?? null,
       });
 
       const player = this.playerState.get(room.id);
@@ -407,15 +443,18 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @MessageBody() data: { slug: string; content: string },
   ) {
     const userId = this.userMap.get(client.id);
+    const guest = (client.data as { guest?: RoomGuestPayload }).guest ?? null;
     if (!userId || typeof data?.content !== 'string') return;
     if (typeof data?.slug !== 'string') return;
 
-    const isSuspended = await this.moderationService.isUserSuspended(userId);
-    if (isSuspended) {
-      client.emit('error', {
-        message: 'Sua conta está suspensa.',
-      });
-      return;
+    if (!guest) {
+      const isSuspended = await this.moderationService.isUserSuspended(userId);
+      if (isSuspended) {
+        client.emit('error', {
+          message: 'Sua conta está suspensa.',
+        });
+        return;
+      }
     }
 
     if (!this.checkRateLimit(userId)) {
@@ -446,6 +485,29 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return;
       }
       if (!client.rooms.has(`room:${room.id}`)) return;
+
+      if (guest) {
+        await this.roomService.assertRoomAcceptsChat(room.id);
+        const message = {
+          id: `guest-${randomUUID()}`,
+          roomId: room.id,
+          userId: guest.gid,
+          content: trimmed,
+          createdAt: new Date().toISOString(),
+          user: {
+            id: guest.gid,
+            name: guest.name,
+            userName: null,
+            avatar: null,
+            isVip: false,
+            isGuest: true,
+          },
+        };
+        await this.roomService.touchActivity(room.id);
+        this.server.to(`room:${room.id}`).emit('newMessage', message);
+        return;
+      }
+
       const message = await this.roomService.createMessage(
         room.id,
         userId,
@@ -484,7 +546,8 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     data: { slug: string; episodeNumber: number; progressSec: number },
   ) {
     const userId = this.userMap.get(client.id);
-    if (!userId || typeof data?.slug !== 'string') return;
+    const guest = (client.data as { guest?: RoomGuestPayload }).guest ?? null;
+    if (!userId || guest || typeof data?.slug !== 'string') return;
     if (
       !Number.isFinite(data.episodeNumber) ||
       data.episodeNumber < 1 ||
@@ -518,7 +581,10 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const member = this.findMembership(client.id, data.slug);
     if (!member || !client.rooms.has(`room:${member.roomId}`)) return;
     const isLocked = this.roomControlLocked.get(member.roomId) !== false;
-    if (!member.participant.isHost && isLocked) {
+    if (
+      member.participant.isGuest ||
+      (!member.participant.isHost && isLocked)
+    ) {
       this.emitPermissionDenied(
         client,
         'episodeEnded',
@@ -581,12 +647,17 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
           this.emitPermissionDenied(client, 'kick');
           return;
         }
-        const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-        await this.prisma.roomBan?.upsert({
-          where: { roomId_userId: { roomId, userId: data.userId } },
-          create: { roomId, userId: data.userId, expiresAt },
-          update: { expiresAt },
-        });
+        const targetIsGuest = Array.from(
+          this.roomParticipants.get(roomId)?.values() ?? [],
+        ).some((p) => p.userId === data.userId && p.isGuest);
+        if (!targetIsGuest) {
+          const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+          await this.prisma.roomBan?.upsert({
+            where: { roomId_userId: { roomId, userId: data.userId } },
+            create: { roomId, userId: data.userId, expiresAt },
+            update: { expiresAt },
+          });
+        }
         for (const p of this.roomParticipants.get(roomId)?.values() ?? []) {
           if (!p.isHost && p.userId === data.userId) {
             this.server.to(p.socketId).emit('removed');
@@ -759,7 +830,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (!client.rooms.has(channel)) return;
 
     const isLocked = this.roomControlLocked.get(roomId) !== false;
-    if (!participant.isHost && isLocked) {
+    if (participant.isGuest || (!participant.isHost && isLocked)) {
       this.emitPermissionDenied(
         client,
         data.action ?? 'playerSync',
@@ -922,6 +993,14 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (hostStillConnected) return;
 
     this.pauseRoomPlayer(roomId, 'host-left');
+  }
+
+  private extractGuestToken(client: Socket): string | null {
+    const auth = client.handshake.auth as Record<string, unknown> | undefined;
+    if (auth && typeof auth.guestToken === 'string' && auth.guestToken) {
+      return auth.guestToken;
+    }
+    return null;
   }
 
   private extractToken(client: Socket): string | null {

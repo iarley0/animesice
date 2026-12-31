@@ -111,6 +111,11 @@ export default function RoomPage({
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [unreadMessages, setUnreadMessages] = useState(0);
+  const [guestToken, setGuestToken] = useState<string | null>(null);
+  const [guestName, setGuestName] = useState<string | null>(null);
+  const [guestNickname, setGuestNickname] = useState("");
+  const [guestJoining, setGuestJoining] = useState(false);
+  const [guestError, setGuestError] = useState<string | null>(null);
   const [episodeTarget, setEpisodeTarget] = useState<{
     animeSlug: string;
     episodeNumber: number;
@@ -177,7 +182,7 @@ export default function RoomPage({
   }, [slug]);
 
   useEffect(() => {
-    if (!slug || authLoading) return;
+    if (!slug) return;
     const sp =
       typeof window !== "undefined"
         ? new URLSearchParams(window.location.search)
@@ -321,14 +326,35 @@ export default function RoomPage({
   }, [episodeTarget, sourceRetryKey]);
 
   const userId = user?.id ?? null;
+  const guestStorageKey = `animesice:room:guest:${slug}`;
+  const effectiveGuestToken = userId ? null : guestToken;
+  const canJoin = Boolean(userId || effectiveGuestToken);
 
   useEffect(() => {
-    if (!slug || !userId || !roomLoaded) return;
+    if (!slug || userId || typeof window === "undefined") return;
+    try {
+      const raw = window.sessionStorage.getItem(guestStorageKey);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { guestToken?: string; guestName?: string };
+      if (typeof parsed.guestToken === "string" && parsed.guestToken) {
+        setGuestToken((prev) => prev ?? parsed.guestToken!);
+      }
+      if (typeof parsed.guestName === "string" && parsed.guestName) {
+        setGuestName((prev) => prev ?? parsed.guestName!);
+      }
+    } catch {
+      // ignore malformed guest session
+    }
+  }, [guestStorageKey, slug, userId]);
+
+  useEffect(() => {
+    if (!slug || !canJoin || !roomLoaded) return;
 
     const apiUrl = process.env.PUBLIC_API_URL || "http://localhost:3001";
     const origin = apiUrl.replace(/\/api\/?$/, "");
     const nextSocket = io(`${origin}/room`, {
-      withCredentials: true,
+      withCredentials: !effectiveGuestToken,
+      auth: effectiveGuestToken ? { guestToken: effectiveGuestToken } : undefined,
       reconnection: true,
       reconnectionAttempts: Infinity,
     });
@@ -344,6 +370,7 @@ export default function RoomPage({
       nextSocket.emit("joinRoom", {
         slug,
         ...(token ? { inviteToken: token } : {}),
+        ...(effectiveGuestToken ? { guestToken: effectiveGuestToken } : {}),
       });
     });
 
@@ -557,7 +584,7 @@ export default function RoomPage({
       socketRef.current = null;
       setSocket(null);
     };
-  }, [slug, userId, roomLoaded]);
+  }, [slug, userId, effectiveGuestToken, canJoin, roomLoaded]);
 
   useEffect(() => {
     if (shouldStickToBottomRef.current) {
@@ -672,9 +699,35 @@ export default function RoomPage({
     socket.emit("hostAction", { slug, action: "reorder", orderedIds });
   }
 
+  async function handleGuestJoin(e: React.FormEvent) {
+    e.preventDefault();
+    const nick = guestNickname.trim();
+    if (!nick || nick.length < 2) {
+      setGuestError("Escolha um apelido com pelo menos 2 caracteres.");
+      return;
+    }
+    setGuestJoining(true);
+    setGuestError(null);
+    try {
+      const res = await api.createRoomGuestSession(slug, nick, inviteTokenRef.current ?? undefined);
+      setGuestToken(res.guestToken);
+      setGuestName(res.guest.name);
+      if (typeof window !== "undefined") {
+        window.sessionStorage.setItem(
+          guestStorageKey,
+          JSON.stringify({ guestToken: res.guestToken, guestName: res.guest.name }),
+        );
+      }
+    } catch (err) {
+      setGuestError(err instanceof ApiError ? err.message : "Não foi possível entrar como convidado.");
+    } finally {
+      setGuestJoining(false);
+    }
+  }
+
   const pendingCount = queueItems.filter((i) => i.status === "PENDING").length;
 
-  if (authLoading) {
+  if (authLoading && !guestToken) {
     return (
       <div className="mx-auto max-w-shelf px-4 py-6">
         <p className="text-body-sm text-mist">Carregando...</p>
@@ -682,17 +735,34 @@ export default function RoomPage({
     );
   }
 
-  if (!user) {
+  if (!user && !guestToken) {
     return (
-      <div className="mx-auto max-w-shelf px-4 py-6">
-        <p className="text-body-sm text-mist">
-          <Link
-            href="/entrar"
-            className="text-ice underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
-          >
-            Entre
-          </Link>{" "}
-          para participar da watch party.
+      <div className="mx-auto max-w-shelf px-4 py-6 space-y-4">
+        <p className="text-body text-snow">Entre na sala com um apelido temporário.</p>
+        <form onSubmit={handleGuestJoin} className="max-w-sm space-y-3">
+          <label className="block text-body-sm text-mist">
+            Seu apelido
+            <input
+              className="field mt-1 min-h-11 w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice"
+              value={guestNickname}
+              onChange={(e) => setGuestNickname(e.target.value)}
+              maxLength={24}
+              minLength={2}
+              required
+              placeholder="ex.: ana"
+              aria-label="Apelido para entrar na sala"
+            />
+          </label>
+          {guestError && <p role="alert" className="text-body-sm text-signal">{guestError}</p>}
+          <button type="submit" disabled={guestJoining} className="btn-ice min-h-11 w-full">
+            {guestJoining ? "Entrando..." : "Entrar na sala"}
+          </button>
+        </form>
+        <p className="text-caption text-mist">
+          Prefere salvar histórico e avatar?{" "}
+          <Link href="/entrar" className="text-ice underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice">
+            Criar conta / entrar
+          </Link>
         </p>
       </div>
     );
@@ -741,6 +811,14 @@ export default function RoomPage({
           {isHost && (
             <span className="rounded border border-ice bg-ice/20 px-2 py-0.5 font-mono text-caption font-semibold text-ice">
               ★ Você é o Host
+            </span>
+          )}
+          {!user && guestName && (
+            <span className="rounded border border-hairline bg-carbon/40 px-2 py-0.5 font-mono text-caption text-mist">
+              Convidado: {guestName} ·{" "}
+              <Link href="/entrar" className="text-ice underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice">
+                criar conta
+              </Link>
             </span>
           )}
         </div>
