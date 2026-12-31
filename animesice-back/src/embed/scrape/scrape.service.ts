@@ -25,6 +25,7 @@ import { AnimyScrapeSource } from './animy.source';
 import { NeotoonsScrapeSource } from './neotoons.source';
 import { AnimesbrasilScrapeSource } from './animesbrasil.source';
 import { KairouScrapeSource } from './kairou.source';
+import { NoedenScrapeSource } from './noeden.source';
 import { AnimesdigitalScrapeSource } from './animesdigital.source';
 import { youtubeEmbedUrl } from './extract';
 import {
@@ -186,6 +187,7 @@ export class ScrapeService implements OnModuleInit {
     @Optional() private readonly neotoons?: NeotoonsScrapeSource,
     @Optional() private readonly animesbrasil?: AnimesbrasilScrapeSource,
     @Optional() private readonly kairou?: KairouScrapeSource,
+    @Optional() private readonly noeden?: NoedenScrapeSource,
   ) {
     this.sources = [
       meusanimes,
@@ -195,6 +197,7 @@ export class ScrapeService implements OnModuleInit {
       ...(neotoons ? [neotoons] : []),
       ...(animesbrasil ? [animesbrasil] : []),
       ...(kairou ? [kairou] : []),
+      ...(noeden ? [noeden] : []),
     ];
     const ttl = Number(process.env.SCRAPE_CACHE_TTL_MS ?? 10 * 60_000);
     const stale = Number(process.env.SCRAPE_CACHE_STALE_MS ?? 60 * 60_000);
