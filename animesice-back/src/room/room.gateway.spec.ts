@@ -386,6 +386,43 @@ describe('RoomGateway', () => {
       return socket;
     }
 
+    it('emite chatReaction para emoji permitido e ignora emoji inválido ou fora da sala', () => {
+      const socket = makeSocket({
+        id: 'rsock-1',
+        rooms: new Set(['room:r1']),
+      });
+      (gateway as any).userMap.set('rsock-1', 'user-1');
+      addParticipant('r1', {
+        roomSlug: 'abc',
+        userId: 'user-1',
+        socketId: 'rsock-1',
+        userName: 'alice',
+        name: 'Alice',
+        avatar: null,
+        isHost: false,
+      });
+
+      gateway.handleChatReaction(socket, { slug: 'abc', emoji: '🔥' });
+      expect(server.to).toHaveBeenCalledWith('room:r1');
+      expect(server.emit).toHaveBeenCalledWith(
+        'chatReaction',
+        expect.objectContaining({
+          emoji: '🔥',
+          userId: 'user-1',
+          userName: 'alice',
+        }),
+      );
+
+      server.emit.mockClear();
+      gateway.handleChatReaction(socket, { slug: 'abc', emoji: '💣' });
+      expect(server.emit).not.toHaveBeenCalled();
+
+      const outsider = makeSocket({ id: 'rsock-out', rooms: new Set() });
+      (gateway as any).userMap.set('rsock-out', 'user-2');
+      gateway.handleChatReaction(outsider, { slug: 'abc', emoji: '🔥' });
+      expect(server.emit).not.toHaveBeenCalled();
+    });
+
     it('ignora quando usuário não está autenticado', async () => {
       const socket = makeSocket();
       await gateway.handleJoinRoom(socket, { slug: 'abc' });

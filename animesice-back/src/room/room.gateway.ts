@@ -32,6 +32,7 @@ import {
 const MAX_MESSAGES_PER_MINUTE = 15;
 const MAX_MESSAGE_LENGTH = 500;
 const DUPLICATE_WINDOW_MS = 3000;
+const ALLOWED_CHAT_REACTIONS = new Set(['🔥', '😂', '👏', '😭', '❤️', '😮']);
 
 interface RoomParticipant extends PublicVipFields {
   roomSlug: string;
@@ -807,6 +808,35 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (membership && client.rooms.has(`room:${membership.roomId}`)) {
       this.broadcastParticipantList(membership.roomId, client);
     }
+  }
+
+  @SubscribeMessage('chatReaction')
+  handleChatReaction(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { slug: string; emoji: string },
+  ) {
+    const userId = this.userMap.get(client.id);
+    if (!userId || typeof data?.slug !== 'string') return;
+    if (
+      typeof data.emoji !== 'string' ||
+      !ALLOWED_CHAT_REACTIONS.has(data.emoji)
+    ) {
+      return;
+    }
+    const membership = this.findMembership(client.id, data.slug);
+    if (!membership || !client.rooms.has(`room:${membership.roomId}`)) return;
+    if (!this.checkRateLimit(userId)) {
+      client.emit('rateLimited', {
+        message: 'Muitas mensagens. Aguarde um momento.',
+      });
+      return;
+    }
+    this.server.to(`room:${membership.roomId}`).emit('chatReaction', {
+      emoji: data.emoji,
+      userId,
+      userName: membership.participant.userName ?? membership.participant.name,
+      createdAt: new Date().toISOString(),
+    });
   }
 
   private checkRateLimit(clientId: string): boolean {

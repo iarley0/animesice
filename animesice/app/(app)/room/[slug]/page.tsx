@@ -111,6 +111,9 @@ export default function RoomPage({
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [unreadMessages, setUnreadMessages] = useState(0);
+  const [recentReactions, setRecentReactions] = useState<
+    Array<{ id: string; emoji: string; userName: string | null }>
+  >([]);
   const [episodeTarget, setEpisodeTarget] = useState<{
     animeSlug: string;
     episodeNumber: number;
@@ -401,6 +404,25 @@ export default function RoomPage({
         setUnreadMessages((count) => count + 1);
       }
     });
+
+    nextSocket.on(
+      "chatReaction",
+      (reaction: {
+        emoji: string;
+        userId: string;
+        userName?: string | null;
+        createdAt: string;
+      }) => {
+        const id = `${reaction.userId}-${reaction.createdAt}-${Math.random()}`;
+        setRecentReactions((prev) => [
+          ...prev.slice(-4),
+          { id, emoji: reaction.emoji, userName: reaction.userName ?? null },
+        ]);
+        window.setTimeout(() => {
+          setRecentReactions((prev) => prev.filter((item) => item.id !== id));
+        }, 3500);
+      },
+    );
 
     nextSocket.on("messageHistory", (msgs: RoomMessageItem[]) => {
       historyReceived = true;
@@ -1338,6 +1360,42 @@ export default function RoomPage({
           </div>
 
           <form onSubmit={sendMessage} className="border-t border-hairline p-2">
+            {recentReactions.length > 0 && (
+              <div
+                aria-live="polite"
+                className="mb-1.5 flex flex-wrap gap-1.5"
+              >
+                {recentReactions.map((reaction) => (
+                  <span
+                    key={reaction.id}
+                    className="inline-flex items-center gap-1 rounded-full border border-ice/30 bg-ice/10 px-2 py-0.5 text-caption text-snow"
+                  >
+                    <span>{reaction.emoji}</span>
+                    {reaction.userName && (
+                      <span className="max-w-20 truncate text-mist">
+                        {reaction.userName}
+                      </span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="mb-1.5 flex items-center gap-1">
+              {["🔥", "😂", "👏", "😭", "❤️", "😮"].map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  aria-label={`Reagir com ${emoji}`}
+                  disabled={!connected || roomStatus === "ENDED"}
+                  onClick={() =>
+                    socketRef.current?.emit("chatReaction", { slug, emoji })
+                  }
+                  className="inline-flex min-h-8 min-w-8 items-center justify-center rounded border border-hairline bg-carbon/40 text-sm transition-colors hover:border-ice/50 hover:bg-ice/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ice disabled:opacity-40"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
             <div className="flex gap-2">
               <input
                 type="text"

@@ -47,8 +47,11 @@ export class RoomController {
   @Get()
   @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Lobby de salas públicas e histórico do usuário' })
-  lobby(@Req() req: AuthenticatedRequest) {
-    return this.roomService.lobby(req.user?.id);
+  lobby(
+    @Req() req: AuthenticatedRequest,
+    @Query('animeSlug') animeSlug?: string,
+  ) {
+    return this.roomService.lobby(req.user?.id, animeSlug);
   }
 
   @Get('history')
