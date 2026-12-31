@@ -1,3 +1,12 @@
+# [1.103.0](https://github.com/iarley0/animesice/compare/back-v1.102.0...back-v1.103.0) (2026-12-31)
+
+
+### Features
+
+* **room:** entrada de convidados sem cadastro obrigatório ([#56](https://github.com/iarley0/animesice/issues/56)) ([c32f11e](https://github.com/iarley0/animesice/commit/c32f11ec46b08d8418563e1225c641b4079f7952))
+* **room:** fluxo de 1 clique Assistir com amigos e Open Graph em /sala/[slug] ([#57](https://github.com/iarley0/animesice/issues/57)) ([efdc470](https://github.com/iarley0/animesice/commit/efdc470a57b0a5c56ffd039376f90c1e916a0c91))
+* **room:** indicador de salas abertas no anime e reações rápidas no chat ([#58](https://github.com/iarley0/animesice/issues/58)) ([2f6e6d5](https://github.com/iarley0/animesice/commit/2f6e6d515225a0d5bc5594f1e102ac0f75761c64))
+
 # [1.102.0](https://github.com/iarley0/animesice/compare/back-v1.101.0...back-v1.102.0) (2026-12-31)
 
 
