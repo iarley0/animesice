@@ -41,13 +41,14 @@ export function AnimeOpenRoomsBadge({ animeSlug }: AnimeOpenRoomsBadgeProps) {
     };
   }, [animeSlug]);
 
-  if (rooms.length === 0) return null;
+  const matchingRooms = rooms.filter((r) => r.animeSlug === animeSlug);
+  if (matchingRooms.length === 0) return null;
 
-  const firstRoom = rooms[0];
+  const firstRoom = matchingRooms[0];
   const label =
-    rooms.length === 1
+    matchingRooms.length === 1
       ? "1 sala aberta agora"
-      : `${rooms.length} salas abertas agora`;
+      : `${matchingRooms.length} salas abertas agora`;
 
   return (
     <Link

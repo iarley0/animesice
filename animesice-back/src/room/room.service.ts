@@ -268,7 +268,8 @@ export class RoomService {
 
   async lobby(userId?: string, animeSlug?: string) {
     const now = new Date();
-    const trimmedAnimeSlug = animeSlug?.trim() || undefined;
+    const trimmedAnimeSlug =
+      typeof animeSlug === 'string' ? animeSlug.trim() || undefined : undefined;
     const activeWhere = {
       expiresAt: { gt: now },
       status: { in: [RoomStatus.SCHEDULED, RoomStatus.LIVE] },
