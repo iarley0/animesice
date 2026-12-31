@@ -961,7 +961,14 @@ export function WatchClient({
       )}
 
       <div className={cinemaMode ? "mx-auto max-w-shelf" : ""}>
-        <CreateRoomButton animeSlug={slug} episodeNumber={episode.number} />
+        <div className="mt-4">
+          <CreateRoomButton
+            animeSlug={slug}
+            animeTitle={episode.anime.title}
+            episodeNumber={episode.number}
+            variant="ice"
+          />
+        </div>
 
         <CommentSection episodeId={episode.id} title="Discussão do episódio" />
       </div>

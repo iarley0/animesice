@@ -220,6 +220,45 @@ fn describe(route: &str, props: &Value, site: &str) -> (Metadata, &'static str) 
             title = text(&manga["title"]).to_owned();
             description = text(&manga["synopsis"]).to_owned();
         }
+        "/sala/{slug}" => {
+            let room = &data["room"];
+            let anime = &data["anime"];
+            let anime_slug = text(&room["animeSlug"]);
+            let ep = &room["episodeNumber"];
+            let ep_label = ep
+                .as_u64()
+                .map(|n| n.to_string())
+                .or_else(|| ep.as_str().map(str::to_owned));
+            if !anime_slug.is_empty() {
+                let anime_title = {
+                    let t = text(&anime["title"]);
+                    if t.is_empty() { anime_slug } else { t }
+                };
+                if let Some(ep_num) = ep_label {
+                    title = format!("Assistindo {anime_title} — EP {ep_num}");
+                    description = format!(
+                        "Entre na sala Watch Party para assistir {anime_title} EP {ep_num} sincronizado no AnimesIce."
+                    );
+                } else {
+                    title = format!("Assistindo {anime_title} — Watch Party");
+                    description = format!(
+                        "Entre na sala Watch Party para assistir {anime_title} sincronizado no AnimesIce."
+                    );
+                }
+                image = Url::parse(text(&anime["coverImage"]))
+                    .ok()
+                    .filter(|u| {
+                        u.scheme() == "https" && u.username().is_empty() && u.password().is_none()
+                    })
+                    .map(String::from)
+                    .unwrap_or_else(|| {
+                        format!("{site}/animes/{anime_slug}/opengraph-image")
+                    });
+            } else {
+                title = "Sala Watch Party".to_owned();
+                description = "Entre na sala para assistir anime sincronizado com amigos no AnimesIce.".to_owned();
+            }
+        }
         _ => {}
     }
     let robots = if route == "/buscar" {
@@ -320,5 +359,34 @@ mod tests {
             Some("https://animesice.app/animes/teste/opengraph-image")
         );
         assert_eq!(kind, "video.episode");
+    }
+
+    #[test]
+    fn room_share_preview_includes_anime_episode_and_safe_cover() {
+        let props = json!({
+            "path": "/sala/abc123",
+            "data": {
+                "room": { "slug": "abc123", "animeSlug": "solo-leveling", "episodeNumber": 5 },
+                "anime": { "title": "Solo Leveling", "coverImage": "https://cdn.example.com/solo.jpg" }
+            }
+        });
+        let (meta, _) = describe("/sala/{slug}", &props, "https://animesice.app");
+        assert_eq!(meta.og_title.as_deref(), Some("Assistindo Solo Leveling — EP 5"));
+        assert!(meta.description.as_deref().unwrap().contains("Solo Leveling EP 5"));
+        assert_eq!(meta.og_image.as_deref(), Some("https://cdn.example.com/solo.jpg"));
+        assert_eq!(meta.robots.as_deref(), Some("noindex, nofollow"));
+
+        let unsafe_props = json!({
+            "path": "/sala/abc123",
+            "data": {
+                "room": { "slug": "abc123", "animeSlug": "solo-leveling", "episodeNumber": 5 },
+                "anime": { "title": "Solo Leveling", "coverImage": "javascript:alert(1)" }
+            }
+        });
+        let (unsafe_meta, _) = describe("/sala/{slug}", &unsafe_props, "https://animesice.app");
+        assert_eq!(
+            unsafe_meta.og_image.as_deref(),
+            Some("https://animesice.app/animes/solo-leveling/opengraph-image")
+        );
     }
 }
