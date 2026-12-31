@@ -13,11 +13,13 @@ export function AnimeOpenRoomsBadge({ animeSlug }: AnimeOpenRoomsBadgeProps) {
 
   useEffect(() => {
     let active = true;
+    let requestId = 0;
 
     async function load() {
+      const id = ++requestId;
       try {
         const res = await api.getRoomLobby(animeSlug);
-        if (!active) return;
+        if (!active || id !== requestId) return;
         setRooms(res.rooms.filter((r) => r.animeSlug === animeSlug));
       } catch {
         // non-blocking badge

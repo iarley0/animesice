@@ -421,6 +421,19 @@ describe('RoomGateway', () => {
       (gateway as any).userMap.set('rsock-out', 'user-2');
       gateway.handleChatReaction(outsider, { slug: 'abc', emoji: '🔥' });
       expect(server.emit).not.toHaveBeenCalled();
+
+      const now = Date.now();
+      (gateway as any).reactionTimestamps.set(
+        'user-1',
+        Array.from({ length: 30 }, () => now),
+      );
+      gateway.handleChatReaction(socket, { slug: 'abc', emoji: '🔥' });
+      expect(socket.emit).toHaveBeenCalledWith(
+        'rateLimited',
+        expect.objectContaining({
+          message: 'Muitas reações. Aguarde um momento.',
+        }),
+      );
     });
 
     it('ignora quando usuário não está autenticado', async () => {

@@ -405,6 +405,7 @@ export default function RoomPage({
       }
     });
 
+    const reactionTimers = new Set<number>();
     nextSocket.on(
       "chatReaction",
       (reaction: {
@@ -418,9 +419,11 @@ export default function RoomPage({
           ...prev.slice(-4),
           { id, emoji: reaction.emoji, userName: reaction.userName ?? null },
         ]);
-        window.setTimeout(() => {
+        const timerId = window.setTimeout(() => {
+          reactionTimers.delete(timerId);
           setRecentReactions((prev) => prev.filter((item) => item.id !== id));
         }, 3500);
+        reactionTimers.add(timerId);
       },
     );
 
@@ -574,6 +577,8 @@ export default function RoomPage({
 
     return () => {
       clearTimeout(fallbackTimer);
+      reactionTimers.forEach((timerId) => window.clearTimeout(timerId));
+      reactionTimers.clear();
       nextSocket.emit("leaveRoom", { slug });
       nextSocket.disconnect();
       socketRef.current = null;
@@ -1360,26 +1365,28 @@ export default function RoomPage({
           </div>
 
           <form onSubmit={sendMessage} className="border-t border-hairline p-2">
-            {recentReactions.length > 0 && (
-              <div
-                aria-live="polite"
-                className="mb-1.5 flex flex-wrap gap-1.5"
-              >
-                {recentReactions.map((reaction) => (
-                  <span
-                    key={reaction.id}
-                    className="inline-flex items-center gap-1 rounded-full border border-ice/30 bg-ice/10 px-2 py-0.5 text-caption text-snow"
-                  >
-                    <span>{reaction.emoji}</span>
-                    {reaction.userName && (
-                      <span className="max-w-20 truncate text-mist">
-                        {reaction.userName}
-                      </span>
-                    )}
-                  </span>
-                ))}
-              </div>
-            )}
+            <div
+              aria-live="polite"
+              className={
+                recentReactions.length > 0
+                  ? "mb-1.5 flex flex-wrap gap-1.5"
+                  : "sr-only"
+              }
+            >
+              {recentReactions.map((reaction) => (
+                <span
+                  key={reaction.id}
+                  className="inline-flex items-center gap-1 rounded-full border border-ice/30 bg-ice/10 px-2 py-0.5 text-caption text-snow"
+                >
+                  <span>{reaction.emoji}</span>
+                  {reaction.userName && (
+                    <span className="max-w-20 truncate text-mist">
+                      {reaction.userName}
+                    </span>
+                  )}
+                </span>
+              ))}
+            </div>
             <div className="mb-1.5 flex items-center gap-1">
               {["🔥", "😂", "👏", "😭", "❤️", "😮"].map((emoji) => (
                 <button

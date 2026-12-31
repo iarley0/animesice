@@ -30,6 +30,7 @@ import {
 } from '@/vip/vip.entitlement';
 
 const MAX_MESSAGES_PER_MINUTE = 15;
+const MAX_REACTIONS_PER_MINUTE = 30;
 const MAX_MESSAGE_LENGTH = 500;
 const DUPLICATE_WINDOW_MS = 3000;
 const ALLOWED_CHAT_REACTIONS = new Set(['🔥', '😂', '👏', '😭', '❤️', '😮']);
@@ -88,6 +89,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private userMap = new Map<string, string>();
   private readonly pendingAuth = new WeakMap<Socket, Promise<void>>();
   private messageTimestamps = new Map<string, number[]>();
+  private reactionTimestamps = new Map<string, number[]>();
   private lastMessage = new Map<string, { content: string; time: number }>();
   private roomParticipants = new Map<string, Map<string, RoomParticipant>>();
   private roomControlLocked = new Map<string, boolean>();
@@ -825,9 +827,9 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
     const membership = this.findMembership(client.id, data.slug);
     if (!membership || !client.rooms.has(`room:${membership.roomId}`)) return;
-    if (!this.checkRateLimit(userId)) {
+    if (!this.checkReactionRateLimit(userId)) {
       client.emit('rateLimited', {
-        message: 'Muitas mensagens. Aguarde um momento.',
+        message: 'Muitas reações. Aguarde um momento.',
       });
       return;
     }
@@ -837,6 +839,18 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
       userName: membership.participant.userName ?? membership.participant.name,
       createdAt: new Date().toISOString(),
     });
+  }
+
+  private checkReactionRateLimit(clientId: string): boolean {
+    const now = Date.now();
+    const timestamps = this.reactionTimestamps.get(clientId) ?? [];
+    const recent = timestamps.filter((t) => now - t < 60_000);
+    if (recent.length >= MAX_REACTIONS_PER_MINUTE) {
+      return false;
+    }
+    recent.push(now);
+    this.reactionTimestamps.set(clientId, recent);
+    return true;
   }
 
   private checkRateLimit(clientId: string): boolean {
