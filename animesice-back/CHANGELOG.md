@@ -1,3 +1,16 @@
+# [1.100.0](https://github.com/iarley0/animesice/compare/back-v1.99.1...back-v1.100.0) (2026-12-30)
+
+
+### Bug Fixes
+
+* **history:** corrigir race de authLoading, validação de slug e evento pós-sync ([f3ea674](https://github.com/iarley0/animesice/commit/f3ea674cd062e113e4c407eaf65e096f8687545c))
+
+
+### Features
+
+* **calendar:** fuso horário local (BRT), destaque de Hoje e links internos do catálogo ([3d0bf87](https://github.com/iarley0/animesice/commit/3d0bf87fa9bbf4bece3b466c7a849c12bf4a036e))
+* **history:** continuar assistindo local para visitantes sem conta com sincronização no login ([f761022](https://github.com/iarley0/animesice/commit/f761022e05f52b1dd7a750840bb163e310c90465))
+
 ## [1.99.1](https://github.com/iarley0/animesice/compare/back-v1.99.0...back-v1.99.1) (2026-12-29)
 
 
