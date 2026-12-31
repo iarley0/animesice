@@ -1,3 +1,16 @@
+# [1.101.0](https://github.com/iarley0/animesice/compare/back-v1.100.0...back-v1.101.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* **nav:** acessibilidade do perfil, Entrar em sm e warning de exhaustive-deps ([b422b9d](https://github.com/iarley0/animesice/commit/b422b9d8d63316241a9a3405d167328bb2d103a3))
+* **search:** sincronizar options e aria-activedescendant com visibleResults ([de35685](https://github.com/iarley0/animesice/commit/de356858057fc266f37ca553e0fc4d38915d8c3d))
+
+
+### Features
+
+* **search:** autocomplete instantâneo no Header com Ctrl+K, histórico local e cancelamento ([31b527b](https://github.com/iarley0/animesice/commit/31b527ba3543713250655aac546fbbed35e664bd))
+
 # [1.100.0](https://github.com/iarley0/animesice/compare/back-v1.99.1...back-v1.100.0) (2026-12-30)
 
 
