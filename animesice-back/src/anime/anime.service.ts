@@ -143,10 +143,11 @@ const CARD_SELECT = {
   },
 } satisfies Prisma.AnimeSelect;
 
-/** findAll: cards + BroadcastCard (`bannerImage`) + sitemap (`updatedAt`). */
+/** findAll: cards + BroadcastCard (`bannerImage`) + autocomplete (`year`) + sitemap (`updatedAt`). */
 const LIST_SELECT = {
   ...CARD_SELECT,
   bannerImage: true,
+  year: true,
   updatedAt: true,
 } satisfies Prisma.AnimeSelect;
 
