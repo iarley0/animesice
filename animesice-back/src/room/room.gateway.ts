@@ -30,8 +30,10 @@ import {
 } from '@/vip/vip.entitlement';
 
 const MAX_MESSAGES_PER_MINUTE = 15;
+const MAX_REACTIONS_PER_MINUTE = 30;
 const MAX_MESSAGE_LENGTH = 500;
 const DUPLICATE_WINDOW_MS = 3000;
+const ALLOWED_CHAT_REACTIONS = new Set(['🔥', '😂', '👏', '😭', '❤️', '😮']);
 
 interface RoomParticipant extends PublicVipFields {
   roomSlug: string;
@@ -87,6 +89,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private userMap = new Map<string, string>();
   private readonly pendingAuth = new WeakMap<Socket, Promise<void>>();
   private messageTimestamps = new Map<string, number[]>();
+  private reactionTimestamps = new Map<string, number[]>();
   private lastMessage = new Map<string, { content: string; time: number }>();
   private roomParticipants = new Map<string, Map<string, RoomParticipant>>();
   private roomControlLocked = new Map<string, boolean>();
@@ -162,6 +165,16 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (userId) {
       this.messageTimestamps.delete(userId);
       this.lastMessage.delete(userId);
+      const reactions = this.reactionTimestamps.get(userId);
+      if (reactions) {
+        const now = Date.now();
+        const recent = reactions.filter((t) => now - t < 60_000);
+        if (recent.length === 0) {
+          this.reactionTimestamps.delete(userId);
+        } else {
+          this.reactionTimestamps.set(userId, recent);
+        }
+      }
     }
     for (const [roomId, participants] of this.roomParticipants) {
       const participant = participants.get(client.id);
@@ -807,6 +820,47 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (membership && client.rooms.has(`room:${membership.roomId}`)) {
       this.broadcastParticipantList(membership.roomId, client);
     }
+  }
+
+  @SubscribeMessage('chatReaction')
+  handleChatReaction(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { slug: string; emoji: string },
+  ) {
+    const userId = this.userMap.get(client.id);
+    if (!userId || typeof data?.slug !== 'string') return;
+    if (
+      typeof data.emoji !== 'string' ||
+      !ALLOWED_CHAT_REACTIONS.has(data.emoji)
+    ) {
+      return;
+    }
+    const membership = this.findMembership(client.id, data.slug);
+    if (!membership || !client.rooms.has(`room:${membership.roomId}`)) return;
+    if (!this.checkReactionRateLimit(userId)) {
+      client.emit('rateLimited', {
+        message: 'Muitas reações. Aguarde um momento.',
+      });
+      return;
+    }
+    this.server.to(`room:${membership.roomId}`).emit('chatReaction', {
+      emoji: data.emoji,
+      userId,
+      userName: membership.participant.userName ?? membership.participant.name,
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  private checkReactionRateLimit(clientId: string): boolean {
+    const now = Date.now();
+    const timestamps = this.reactionTimestamps.get(clientId) ?? [];
+    const recent = timestamps.filter((t) => now - t < 60_000);
+    if (recent.length >= MAX_REACTIONS_PER_MINUTE) {
+      return false;
+    }
+    recent.push(now);
+    this.reactionTimestamps.set(clientId, recent);
+    return true;
   }
 
   private checkRateLimit(clientId: string): boolean {

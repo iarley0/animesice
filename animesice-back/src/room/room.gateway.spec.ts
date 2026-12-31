@@ -386,6 +386,91 @@ describe('RoomGateway', () => {
       return socket;
     }
 
+    it('emite chatReaction para emoji permitido e ignora emoji inválido ou fora da sala', () => {
+      const socket = makeSocket({
+        id: 'rsock-1',
+        rooms: new Set(['room:r1']),
+      });
+      (gateway as any).userMap.set('rsock-1', 'user-1');
+      addParticipant('r1', {
+        roomSlug: 'abc',
+        userId: 'user-1',
+        socketId: 'rsock-1',
+        userName: 'alice',
+        name: 'Alice',
+        avatar: null,
+        isHost: false,
+      });
+
+      gateway.handleChatReaction(socket, { slug: 'abc', emoji: '🔥' });
+      expect(server.to).toHaveBeenCalledWith('room:r1');
+      expect(server.emit).toHaveBeenCalledWith(
+        'chatReaction',
+        expect.objectContaining({
+          emoji: '🔥',
+          userId: 'user-1',
+          userName: 'alice',
+        }),
+      );
+
+      server.emit.mockClear();
+      gateway.handleChatReaction(socket, { slug: 'abc', emoji: '💣' });
+      expect(server.emit).not.toHaveBeenCalled();
+
+      const outsider = makeSocket({ id: 'rsock-out', rooms: new Set() });
+      (gateway as any).userMap.set('rsock-out', 'user-2');
+      gateway.handleChatReaction(outsider, { slug: 'abc', emoji: '🔥' });
+      expect(server.emit).not.toHaveBeenCalled();
+
+      const now = Date.now();
+      (gateway as any).reactionTimestamps.set(
+        'user-1',
+        Array.from({ length: 30 }, () => now),
+      );
+      gateway.handleChatReaction(socket, { slug: 'abc', emoji: '🔥' });
+      expect(socket.emit).toHaveBeenCalledWith(
+        'rateLimited',
+        expect.objectContaining({
+          message: 'Muitas reações. Aguarde um momento.',
+        }),
+      );
+
+      // Bucket isolado: reação não bloqueia se messageTimestamps estiver livre,
+      // e messageTimestamps cheio não bloqueia chatReaction.
+      (gateway as any).reactionTimestamps.clear();
+      (gateway as any).messageTimestamps.set(
+        'user-1',
+        Array.from({ length: 15 }, () => now),
+      );
+      server.emit.mockClear();
+      gateway.handleChatReaction(socket, { slug: 'abc', emoji: '👏' });
+      expect(server.emit).toHaveBeenCalledWith(
+        'chatReaction',
+        expect.objectContaining({ emoji: '👏', userId: 'user-1' }),
+      );
+
+      // Socket não autenticado ou payload inválido são ignorados
+      server.emit.mockClear();
+      const unauth = makeSocket({
+        id: 'rsock-unauth',
+        rooms: new Set(['room:r1']),
+      });
+      gateway.handleChatReaction(unauth, { slug: 'abc', emoji: '🔥' });
+      gateway.handleChatReaction(socket, { slug: null as any, emoji: '🔥' });
+      gateway.handleChatReaction(socket, { slug: 'abc', emoji: 123 as any });
+      expect(server.emit).not.toHaveBeenCalled();
+
+      // Reconexão não zera rate limit de reações ainda dentro da janela de 60s
+      (gateway as any).reactionTimestamps.set(
+        'user-1',
+        Array.from({ length: 30 }, () => now),
+      );
+      gateway.handleDisconnect(socket);
+      expect((gateway as any).reactionTimestamps.get('user-1')).toHaveLength(
+        30,
+      );
+    });
+
     it('ignora quando usuário não está autenticado', async () => {
       const socket = makeSocket();
       await gateway.handleJoinRoom(socket, { slug: 'abc' });

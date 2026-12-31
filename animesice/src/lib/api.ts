@@ -1679,7 +1679,12 @@ export const api = {
     }),
 
   // --- Rooms (watch party) ---
-  getRoomLobby: () => request<RoomLobbyResponse>(`/room`),
+  getRoomLobby: (animeSlug?: string) =>
+    request<RoomLobbyResponse>(
+      animeSlug
+        ? `/room?animeSlug=${encodeURIComponent(animeSlug)}`
+        : `/room`,
+    ),
 
   getRoomHistory: (limit = 10) =>
     request<RoomSummary[]>(`/room/history?limit=${limit}`),
