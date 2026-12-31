@@ -11,13 +11,14 @@ ALTER TABLE "GachaBypass" ADD COLUMN IF NOT EXISTS "checkoutUrl" TEXT;
 
 -- CreateTable: LivePixReceipt
 CREATE TABLE IF NOT EXISTS "LivePixReceipt" (
+    "eventKind" TEXT NOT NULL DEFAULT 'payment',
     "resourceId" TEXT NOT NULL,
     "reference" TEXT NOT NULL,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-    CONSTRAINT "LivePixReceipt_pkey" PRIMARY KEY ("resourceId")
+    CONSTRAINT "LivePixReceipt_pkey" PRIMARY KEY ("eventKind", "resourceId")
 );
-CREATE UNIQUE INDEX IF NOT EXISTS "LivePixReceipt_reference_key" ON "LivePixReceipt"("reference");
+CREATE UNIQUE INDEX IF NOT EXISTS "LivePixReceipt_eventKind_reference_key" ON "LivePixReceipt"("eventKind", "reference");
 
 -- CreateIndex: RefreshToken
 CREATE INDEX IF NOT EXISTS "RefreshToken_expiresAt_idx" ON "RefreshToken"("expiresAt");

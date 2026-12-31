@@ -87,7 +87,9 @@ export class DonationsController {
     return this.service.getTransactionStatus(req.user!.id, id);
   }
   @UseGuards(LivePixWebhookGuard)
-  @Post('webhook') @HttpCode(HttpStatus.OK) webhook(
+  @Post('webhook')
+  @HttpCode(HttpStatus.OK)
+  webhook(
     @Headers('x-livepix-webhook-secret') secret: string | undefined,
     @Body() body: { reference?: string; event?: string },
   ) {

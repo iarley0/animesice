@@ -1665,14 +1665,19 @@ model GachaClaimLock {
   lockedUntil DateTime @db.Timestamptz(6)
 }
 
-/// Intenção de bypass via LivePix — uso único por reference.
+/// Recibo durável de webhook LivePix — garante idempotência por tipo de evento
+/// (pagamento vs. estorno) e impede reutilização cruzada de resourceId ou reference.
 model LivePixReceipt {
-  resourceId String @id
-  reference  String @unique
+  eventKind  String   @default("payment")
+  resourceId String
+  reference  String
   createdAt  DateTime @default(now())
 
+  @@id([eventKind, resourceId])
+  @@unique([eventKind, reference])
 }
 
+/// Intenção de bypass via LivePix — uso único por reference.
 model GachaBypass {
   reference String    @id
   checkoutUrl String?

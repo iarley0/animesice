@@ -67,9 +67,7 @@ export class MailService {
       });
 
       if (error) {
-        this.logger.error(
-          `Resend error sending to ${maskedTo}: ${error.name}`,
-        );
+        this.logger.error(`Resend error sending to ${maskedTo}: ${error.name}`);
         return false;
       }
 

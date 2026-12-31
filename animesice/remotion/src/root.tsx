@@ -31,7 +31,7 @@ function renderComposition(
         fps={def.fps}
         width={def.width}
         height={def.height}
-        schema={entry.schema as z.AnyZodObject}
+        schema={entry.schema as z.ZodObject}
         defaultProps={defaultProps}
       />
     );

@@ -53,6 +53,7 @@ describe('VipService & computeVipEntitlement', () => {
       findFirst: jest.fn(),
       findMany: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
       count: jest.fn(),
     },
     $transaction: jest.fn(),
@@ -1275,6 +1276,49 @@ describe('VipService & computeVipEntitlement', () => {
     expect(mail.send).toHaveBeenCalledTimes(1);
     // Não marca como notificado quando os dois canais falharam.
     expect(prisma.user.update).not.toHaveBeenCalled();
+  });
+
+  it('sendExpiryReminders pagina via cursor além dos 100 primeiros já notificados sem starvation', async () => {
+    const dueAt = new Date(Date.now() + DAY_MS);
+    prisma.siteSetting.findUnique.mockResolvedValue({
+      value: JSON.stringify({ expiryReminderDays: 3 }),
+    });
+    const firstPage = Array.from({ length: 100 }, (_, i) => ({
+      id: `notified-${String(i).padStart(3, '0')}`,
+      email: `n${i}@example.com`,
+      name: `User ${i}`,
+      userName: `u${i}`,
+      vipExpiresAt: dueAt,
+      vipExpiryNotifiedFor: dueAt,
+    }));
+    const eligibleDueAt = new Date(dueAt.getTime() + 1000);
+    const secondPage = [
+      {
+        id: 'eligible-101',
+        email: 'u101@example.com',
+        name: 'User 101',
+        userName: 'u101',
+        vipExpiresAt: eligibleDueAt,
+        vipExpiryNotifiedFor: null,
+      },
+    ];
+    prisma.user.findMany
+      .mockResolvedValueOnce(firstPage)
+      .mockResolvedValueOnce(secondPage);
+    prisma.user.updateMany.mockResolvedValue({ count: 1 });
+    prisma.user.update.mockResolvedValue({});
+
+    await withNodeEnv('production', () => service.sendExpiryReminders());
+
+    expect(prisma.user.findMany).toHaveBeenCalledTimes(2);
+    expect(notifications.create).toHaveBeenCalledTimes(1);
+    expect(notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'eligible-101' }),
+    );
+    expect(prisma.user.update).toHaveBeenCalledWith({
+      where: { id: 'eligible-101' },
+      data: { vipExpiryNotifiedFor: eligibleDueAt },
+    });
   });
 
   // ── entitlement helpers exported from vip.entitlement ────────────────

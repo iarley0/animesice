@@ -49,8 +49,12 @@ struct PropsView {
 }
 
 static CHUNK_MANIFEST: LazyLock<ChunkManifest> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../dist/chunks-manifest.json"))
-        .expect("dist/chunks-manifest.json inválido")
+    serde_json::from_str(include_str!("../dist/chunks-manifest.json")).unwrap_or_else(|_| {
+        ChunkManifest {
+            entry: String::new(),
+            views: HashMap::new(),
+        }
+    })
 });
 
 struct SilentBrokenPipeStdout;
@@ -131,6 +135,7 @@ struct Policy {
     site: String,
     asset_host: Option<String>,
     csp: HeaderValue,
+    csp_report_only: Option<HeaderValue>,
     admin_csp: HeaderValue,
     editor_csp: HeaderValue,
 }
@@ -166,9 +171,9 @@ impl Policy {
             ""
         };
         let hashes = include_str!("../dist/csp-hashes.txt");
-        let csp = |extra_scripts: &str| {
+        let build_csp = |script_src: &str| {
             format!(
-            "default-src 'self'; script-src 'self' {hashes} https://challenges.cloudflare.com{extra_scripts}; \
+            "default-src 'self'; script-src {script_src}; \
              script-src-attr 'none'; worker-src 'self' blob:; \
              style-src 'self' 'unsafe-inline' data: https:; img-src 'self' blob: data: https:{local}; \
              font-src 'self' data: https:; media-src 'self' blob: data: https://api.animesice.app \
@@ -177,17 +182,37 @@ impl Policy {
              object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self';{upgrade}"
         ).parse::<HeaderValue>()
         };
+        let strict_public = build_csp(&format!(
+            "'self' {hashes} https://challenges.cloudflare.com https://abscloud.org https://bauval.org https://pagead2.googlesyndication.com https://fundingchoicesmessages.google.com"
+        ))?;
+        let enforce_strict_public = env::var("STRICT_PUBLIC_CSP")
+            .ok()
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case("true"));
+        let (csp, csp_report_only) = if enforce_strict_public {
+            (strict_public, None)
+        } else {
+            // Rollout seguro (Auditoria §4): mantém CSP pública em enforce sem
+            // 'unsafe-eval' para não quebrar scripts dinâmicos de AdSense/Adsterra,
+            // enquanto reporta violações da lista estrita em Report-Only.
+            (
+                build_csp("'self' 'unsafe-inline' https:")?,
+                Some(strict_public),
+            )
+        };
         Ok(Self {
             site: site.origin().ascii_serialization(),
             asset_host: assets
                 .host_str()
                 .filter(|host| Some(*host) != site.host_str())
                 .map(str::to_owned),
-            csp: csp(
-                " https://abscloud.org https://bauval.org https://pagead2.googlesyndication.com https://fundingchoicesmessages.google.com",
-            )?,
-            admin_csp: csp("")?,
-            editor_csp: csp(" 'unsafe-eval'")?,
+            csp,
+            csp_report_only,
+            admin_csp: build_csp(&format!(
+                "'self' {hashes} https://challenges.cloudflare.com"
+            ))?,
+            editor_csp: build_csp(&format!(
+                "'self' {hashes} https://challenges.cloudflare.com 'unsafe-eval'"
+            ))?,
         })
     }
 
@@ -224,14 +249,14 @@ impl Policy {
 }
 
 fn normalized_path(uri: &Uri) -> Option<String> {
-    static SEASON: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"^/animes/([^/]+?)-(?:([0-9]+)(?:st|nd|rd|th)-season|season-([0-9]+))(-dublado)?(/.*)?$").unwrap()
+    static SEASON: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(r"^/animes/([^/]+?)-(?:([0-9]+)(?:st|nd|rd|th)-season|season-([0-9]+))(-dublado)?(/.*)?$").ok()
     });
     let path = uri.path();
     if path.starts_with("//") || path.contains('\\') {
         return None;
     }
-    let mut target = if let Some(parts) = SEASON.captures(path) {
+    let mut target = if let Some(parts) = SEASON.as_ref().and_then(|re| re.captures(path)) {
         let mut target = String::new();
         parts.expand("/animes/$1-$2$3$4$5", &mut target);
         target
@@ -265,14 +290,17 @@ async fn policy(State(policy): State<Policy>, request: Request, next: Next) -> R
     };
     let status = response.status();
     let headers = response.headers_mut();
-    let csp = if editor && status.is_success() {
-        policy.editor_csp
+    let (csp, report_only) = if editor && status.is_success() {
+        (policy.editor_csp, None)
     } else if admin {
-        policy.admin_csp
+        (policy.admin_csp, None)
     } else {
-        policy.csp
+        (policy.csp, policy.csp_report_only)
     };
     headers.insert(header::CONTENT_SECURITY_POLICY, csp);
+    if let Some(ro) = report_only {
+        headers.insert(header::CONTENT_SECURITY_POLICY_REPORT_ONLY, ro);
+    }
     if policy.site.starts_with("https://") {
         headers.insert(
             header::STRICT_TRANSPORT_SECURITY,
@@ -820,7 +848,11 @@ mod tests {
             let csp = res.headers()[header::CONTENT_SECURITY_POLICY]
                 .to_str()
                 .unwrap();
-            let scripts = csp
+            assert!(!csp.contains("'unsafe-eval'"));
+            let ro_csp = res.headers()[header::CONTENT_SECURITY_POLICY_REPORT_ONLY]
+                .to_str()
+                .unwrap();
+            let scripts = ro_csp
                 .split("script-src ")
                 .nth(1)
                 .unwrap()

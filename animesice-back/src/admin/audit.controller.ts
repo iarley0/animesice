@@ -5,7 +5,9 @@ import {
   Query,
   HttpCode,
   HttpStatus,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   ApiTags,
   ApiBearerAuth,
@@ -60,9 +62,30 @@ export class AuditController {
   async getSensitiveDataAccess(
     @Query('resourceType') resourceType: string = 'User',
     @Query('days') days: string = '7',
+    @Query('limit') limit?: string,
+    @Query('cursor') cursor?: string,
+    @Res({ passthrough: true }) res?: Response,
   ) {
     const daysNum = Math.min(parseInt(days) || 7, 90);
-    return this.auditService.getSensitiveDataAccess(resourceType, daysNum);
+    const parsedLimit = limit ? parseInt(limit, 10) : undefined;
+    const effectiveLimit =
+      parsedLimit && Number.isFinite(parsedLimit)
+        ? Math.min(Math.max(parsedLimit, 1), 500)
+        : 500;
+    const logs =
+      parsedLimit || cursor
+        ? await this.auditService.getSensitiveDataAccess(
+            resourceType,
+            daysNum,
+            { limit: effectiveLimit, cursor },
+          )
+        : await this.auditService.getSensitiveDataAccess(resourceType, daysNum);
+    if (res && logs.length >= effectiveLimit) {
+      const last = logs[logs.length - 1];
+      res.setHeader('X-Audit-Truncated', 'true');
+      if (last?.id) res.setHeader('X-Next-Cursor', last.id);
+    }
+    return logs;
   }
 
   @Get('mutations')
@@ -77,8 +100,30 @@ export class AuditController {
     status: 200,
     description: 'Logs de mutações retornados',
   })
-  async getMutationLogs(@Query('days') days: string = '7') {
+  async getMutationLogs(
+    @Query('days') days: string = '7',
+    @Query('limit') limit?: string,
+    @Query('cursor') cursor?: string,
+    @Res({ passthrough: true }) res?: Response,
+  ) {
     const daysNum = Math.min(parseInt(days) || 7, 90);
-    return this.auditService.getMutationLogs(daysNum);
+    const parsedLimit = limit ? parseInt(limit, 10) : undefined;
+    const effectiveLimit =
+      parsedLimit && Number.isFinite(parsedLimit)
+        ? Math.min(Math.max(parsedLimit, 1), 500)
+        : 500;
+    const logs =
+      parsedLimit || cursor
+        ? await this.auditService.getMutationLogs(daysNum, {
+            limit: effectiveLimit,
+            cursor,
+          })
+        : await this.auditService.getMutationLogs(daysNum);
+    if (res && logs.length >= effectiveLimit) {
+      const last = logs[logs.length - 1];
+      res.setHeader('X-Audit-Truncated', 'true');
+      if (last?.id) res.setHeader('X-Next-Cursor', last.id);
+    }
+    return logs;
   }
 }

@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  PayloadTooLargeException,
+} from '@nestjs/common';
 import sharp from 'sharp';
 import { PrismaService } from '@/prisma/prisma.service';
 import { isUserPaidVipActive } from '@/vip/vip.entitlement';
@@ -53,13 +57,27 @@ export class AvatarService {
       }
 
       const pipeline = sharp(buffer, inputOptions).rotate();
-      const output =
-        metadata.format === 'png'
-          ? await pipeline.png({ compressionLevel: 9 }).toBuffer()
-          : await pipeline.jpeg({ quality: 88, mozjpeg: true }).toBuffer();
+      let output: Buffer;
+      if (metadata.format === 'png') {
+        output = await pipeline.png({ compressionLevel: 9 }).toBuffer();
+      } else {
+        output = await pipeline
+          .clone()
+          .jpeg({ quality: 88, mozjpeg: true })
+          .toBuffer();
+        for (const fallbackQuality of [80, 70]) {
+          if (output.byteLength <= maxBytes) break;
+          output = await pipeline
+            .clone()
+            .jpeg({ quality: fallbackQuality, mozjpeg: true })
+            .toBuffer();
+        }
+      }
 
       if (output.byteLength > maxBytes) {
-        throw new BadRequestException('Imagem excede o tamanho máximo permitido.');
+        throw new PayloadTooLargeException(
+          'Imagem excede o tamanho máximo permitido.',
+        );
       }
 
       return {
@@ -67,7 +85,10 @@ export class AvatarService {
         contentType: metadata.format === 'png' ? 'image/png' : 'image/jpeg',
       };
     } catch (error) {
-      if (error instanceof BadRequestException) {
+      if (
+        error instanceof BadRequestException ||
+        error instanceof PayloadTooLargeException
+      ) {
         throw error;
       }
       throw new BadRequestException(

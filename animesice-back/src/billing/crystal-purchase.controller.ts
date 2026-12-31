@@ -53,8 +53,12 @@ export class CrystalPurchaseController {
     this.purchases.assertWebhookSecret(secret);
     const reference = body.resource?.reference;
     if (!reference) throw new BadRequestException('Webhook sem referência.');
-    if (body.event === 'payment.reversed') return this.purchases.reverse(reference).then(()=>({ok:true}));
-    if(!['new','payment.paid','payment.completed'].includes(body.event ?? '')) throw new BadRequestException('Evento inválido.');
-    return this.purchases.settle(reference).then(()=>({ok:true}));
+    if (body.event === 'payment.reversed')
+      return this.purchases.reverse(reference).then(() => ({ ok: true }));
+    if (
+      !['new', 'payment.paid', 'payment.completed'].includes(body.event ?? '')
+    )
+      throw new BadRequestException('Evento inválido.');
+    return this.purchases.settle(reference).then(() => ({ ok: true }));
   }
 }

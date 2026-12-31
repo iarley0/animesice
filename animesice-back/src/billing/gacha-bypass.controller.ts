@@ -1,15 +1,15 @@
 import { LivePixWebhookGuard } from '@/billing/livepix-webhook.guard';
 import {
   Body,
-  ForbiddenException,
   ConflictException,
   Controller,
   Get,
+  HttpCode,
+  HttpStatus,
+  Logger,
   NotFoundException,
   Param,
   Post,
-  HttpCode,
-  HttpStatus,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -33,6 +33,8 @@ interface LivePixWebhookBody {
 @ApiTags('gacha-bypass')
 @Controller('gacha/bypass')
 export class GachaBypassController {
+  private readonly logger = new Logger(GachaBypassController.name);
+
   constructor(
     private readonly gacha: GachaService,
     private readonly livepix: LivePixService,
@@ -58,36 +60,70 @@ export class GachaBypassController {
     const intent = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
       const active = await tx.gachaBypass.findFirst({
-        where: { userId, status: {in:['PENDING','CREATING']}, expiresAt: { gt: new Date() } },
+        where: {
+          userId,
+          status: { in: ['PENDING', 'CREATING'] },
+          expiresAt: { gt: new Date() },
+        },
         orderBy: { createdAt: 'desc' },
       });
-      if (active?.status === 'CREATING') throw new ConflictException('Checkout em criação. Consulte novamente em instantes.');
-      if (active) return {active};
+      if (active?.status === 'CREATING') {
+        throw new ConflictException(
+          'Checkout em criação. Consulte novamente em instantes.',
+        );
+      }
+      if (active) return { active };
       const reference = 'creating:' + randomUUID();
-      await tx.gachaBypass.create({data:{reference,userId,amount:amountCents,status:'CREATING',expiresAt:new Date(Date.now()+120_000)}});
-      return {reference};
+      await tx.gachaBypass.create({
+        data: {
+          reference,
+          userId,
+          amount: amountCents,
+          status: 'CREATING',
+          expiresAt: new Date(Date.now() + 120_000),
+        },
+      });
+      return { reference };
     });
     if (intent.active) {
-      const {reference,amount,checkoutUrl} = intent.active;
+      const { reference, amount, checkoutUrl } = intent.active;
       if (await this.livepix.isPaid(reference, amount)) {
         await this.settle(reference, userId);
         return { unlocked: true as const };
       }
-      if (!checkoutUrl) throw new ConflictException('Já existe uma cobrança pendente. Aguarde sua expiração.');
+      if (!checkoutUrl) {
+        throw new ConflictException(
+          'Já existe uma cobrança pendente. Aguarde sua expiração.',
+        );
+      }
       return { reference, amountCents: amount, checkoutUrl };
     }
     const frontend =
       this.config.get<string>('FRONTEND_URL') || 'http://localhost:3000';
-    const name = await this.displayName(req.user.id);
-    const checkout = await this.livepix.createBypassCharge(
-      name,
-      amountCents,
-      `${frontend.replace(/\/$/, '')}/gacha?bypass=pending`,
-    );
-    await this.prisma.gachaBypass.update({
-      where: { reference: intent.reference, userId, status: 'CREATING' },
-      data: { ...checkout, status: 'PENDING', expiresAt: new Date(Date.now() + this.gachaConfig.bypassTtlMs) },
-    });
+    let checkout: { reference: string; checkoutUrl: string };
+    try {
+      const name = await this.displayName(req.user.id);
+      checkout = await this.livepix.createBypassCharge(
+        name,
+        amountCents,
+        `${frontend.replace(/\/$/, '')}/gacha?bypass=pending`,
+      );
+      await this.prisma.gachaBypass.update({
+        where: { reference: intent.reference, userId, status: 'CREATING' },
+        data: {
+          ...checkout,
+          status: 'PENDING',
+          expiresAt: new Date(Date.now() + this.gachaConfig.bypassTtlMs),
+        },
+      });
+    } catch (err) {
+      await this.prisma.gachaBypass
+        .deleteMany({
+          where: { reference: intent.reference, userId, status: 'CREATING' },
+        })
+        .catch(() => undefined);
+      throw err;
+    }
     return { ...checkout, amountCents };
   }
 
@@ -123,8 +159,19 @@ export class GachaBypassController {
     summary: 'Webhook LivePix — confirma pagamento e libera claim',
   })
   async webhook(@Body() body: LivePixWebhookBody) {
-    if (body.event === 'payment.reversed') throw new ForbiddenException('Estorno requer conciliação manual.');
     const reference = body.resource?.reference;
+    if (body.event === 'payment.reversed') {
+      if (reference) {
+        await this.prisma.gachaBypass.updateMany({
+          where: { reference, status: 'PENDING' },
+          data: { status: 'REVERSED' },
+        });
+        this.logger.warn(
+          `[gacha-bypass] payment.reversed recebido para conciliação manual (ref=${reference})`,
+        );
+      }
+      return { ok: true as const };
+    }
     if (!reference) return { ok: true as const };
     // ponytail: valida contra a API antes de liberar; webhook é só gatilho.
     const intent = await this.prisma.gachaBypass.findUnique({

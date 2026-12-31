@@ -3841,4 +3841,54 @@ describe('gacha constants', () => {
     expect(isEpicTier('LENDARIA')).toBe(true);
     expect(isEpicTier('RARA')).toBe(false);
   });
+
+  describe('sanitizeCardBackSvg', () => {
+    it('remove payloads XSS estruturais (barra antes de onload, SMIL, href externo/data, script) e preserva SVG seguro', () => {
+      const mockService = new GachaService(
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+      const sanitize = (svg: string) =>
+        (
+          mockService as unknown as {
+            sanitizeCardBackSvg: (s: string) => string;
+          }
+        ).sanitizeCardBackSvg(svg);
+
+      const malicious =
+        '<svg viewBox="0 0 100 100"><defs><linearGradient id="g"><stop offset="0%" stop-color="#fff"/></linearGradient></defs>' +
+        '<g/onload=alert(1)><rect width="100" height="100" fill="url(#g)" style="background:url(https://evil.test/x)"/></g>' +
+        '<script>alert(1)</script><foreignObject><div>x</div></foreignObject>' +
+        '<animate attributeName="&#104;ref" to="javascript:alert(1)"/>' +
+        '<use href="#g"/><use xlink:href=data:text/html,<script>alert(1)</script>></use></svg>';
+
+      const clean = sanitize(malicious);
+      expect(clean).toContain('<svg');
+      expect(clean).toContain('viewBox="0 0 100 100"');
+      expect(clean).toContain('href="#g"');
+      expect(clean).not.toMatch(
+        /onload|script|foreignObject|animate|evil\.test|data:text/i,
+      );
+    });
+
+    it('rejeita documento que não começa com <svg>', () => {
+      const mockService = new GachaService(
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+      const sanitize = (svg: string) =>
+        (
+          mockService as unknown as {
+            sanitizeCardBackSvg: (s: string) => string;
+          }
+        ).sanitizeCardBackSvg(svg);
+      expect(() => sanitize('<div>nope</div>')).toThrow(BadRequestException);
+    });
+  });
 });

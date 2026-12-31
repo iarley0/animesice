@@ -233,12 +233,14 @@ export class ImportService {
     try {
       const res = await fetch(url, { ...init, signal: controller.signal });
       if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined);
         throw new BadRequestException(
           `Falha ao consultar lista pública ${provider} (${res.status}).`,
         );
       }
       const declared = Number(res.headers?.get?.('content-length') ?? 0);
       if (declared > maxBytes) {
+        await res.body?.cancel().catch(() => undefined);
         throw new BadRequestException(
           `Resposta da lista pública ${provider} excedeu o limite permitido.`,
         );
@@ -252,7 +254,7 @@ export class ImportService {
         }
         return json;
       }
-      const reader = res.body.getReader();
+      const reader = (res.body as ReadableStream<Uint8Array>).getReader();
       const chunks: Uint8Array[] = [];
       let total = 0;
       try {
@@ -271,7 +273,9 @@ export class ImportService {
       } finally {
         reader.releaseLock();
       }
-      return JSON.parse(Buffer.concat(chunks, total).toString('utf8')) as unknown;
+      return JSON.parse(
+        Buffer.concat(chunks, total).toString('utf8'),
+      ) as unknown;
     } catch (err) {
       if (err instanceof BadRequestException) throw err;
       throw new BadRequestException(
@@ -456,41 +460,44 @@ export class ImportService {
           }
         }
       } else {
-        const existing = await this.prisma.communityListItem.findMany({
-          where: { listId: targetListId!, animeId: { in: animeIds } },
-          select: { animeId: true },
+        await this.prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "CommunityList" WHERE id = ${targetListId!} FOR UPDATE`;
+          const existing = await tx.communityListItem.findMany({
+            where: { listId: targetListId!, animeId: { in: animeIds } },
+            select: { animeId: true },
+          });
+          const existingSet = new Set(existing.map((e) => e.animeId));
+          const toCreate: ImportSummaryItem[] = [];
+          for (const item of matchedItems) {
+            if (existingSet.has(item.animeId)) {
+              alreadyExistingItems.push(item);
+            } else {
+              toCreate.push(item);
+            }
+          }
+          if (toCreate.length > 0) {
+            const last = await tx.communityListItem.findFirst({
+              where: { listId: targetListId! },
+              orderBy: { order: 'desc' },
+              select: { order: true },
+            });
+            const startOrder = (last?.order ?? -1) + 1;
+            const created = await tx.communityListItem.createMany({
+              data: toCreate.map((item, idx) => ({
+                listId: targetListId!,
+                animeId: item.animeId,
+                addedById: userId,
+                order: startOrder + idx,
+              })),
+              skipDuplicates: true,
+            });
+            const insertedCount = Math.min(created.count, toCreate.length);
+            importedItems.push(...toCreate.slice(0, insertedCount));
+            if (insertedCount < toCreate.length) {
+              alreadyExistingItems.push(...toCreate.slice(insertedCount));
+            }
+          }
         });
-        const existingSet = new Set(existing.map((e) => e.animeId));
-        const toCreate: ImportSummaryItem[] = [];
-        for (const item of matchedItems) {
-          if (existingSet.has(item.animeId)) {
-            alreadyExistingItems.push(item);
-          } else {
-            toCreate.push(item);
-          }
-        }
-        if (toCreate.length > 0) {
-          const last = await this.prisma.communityListItem.findFirst({
-            where: { listId: targetListId! },
-            orderBy: { order: 'desc' },
-            select: { order: true },
-          });
-          const startOrder = (last?.order ?? -1) + 1;
-          const created = await this.prisma.communityListItem.createMany({
-            data: toCreate.map((item, idx) => ({
-              listId: targetListId!,
-              animeId: item.animeId,
-              addedById: userId,
-              order: startOrder + idx,
-            })),
-            skipDuplicates: true,
-          });
-          const insertedCount = Math.min(created.count, toCreate.length);
-          importedItems.push(...toCreate.slice(0, insertedCount));
-          if (insertedCount < toCreate.length) {
-            alreadyExistingItems.push(...toCreate.slice(insertedCount));
-          }
-        }
       }
     }
 

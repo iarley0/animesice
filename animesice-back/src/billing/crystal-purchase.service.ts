@@ -199,11 +199,24 @@ export class CrystalPurchaseService {
     });
     if (!purchase) throw new NotFoundException('Compra não encontrada.');
     if (purchase.status === 'REVERSED') return purchase;
-    if (purchase.status !== 'PAID') {
-      throw new ConflictException('Somente compra paga pode ser revertida.');
+    if (purchase.status !== 'PAID' && purchase.status !== 'PENDING') {
+      throw new ConflictException(
+        'Somente compra pendente ou paga pode ser revertida.',
+      );
     }
     return this.prisma.$transaction(
       async (tx) => {
+        if (purchase.status === 'PENDING') {
+          const cancelled = await tx.crystalPurchase.updateMany({
+            where: { id: purchase.id, status: 'PENDING' },
+            data: { status: 'REVERSED', reversedAt: new Date() },
+          });
+          if (cancelled.count === 1) {
+            return tx.crystalPurchase.findUniqueOrThrow({
+              where: { id: purchase.id },
+            });
+          }
+        }
         const reversed = await tx.crystalPurchase.updateMany({
           where: { id: purchase.id, status: 'PAID' },
           data: { status: 'REVERSED', reversedAt: new Date() },

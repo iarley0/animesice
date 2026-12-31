@@ -22,6 +22,7 @@ function makeMocks() {
         update: jest.fn(),
         updateMany: jest.fn(),
         delete: jest.fn(),
+        deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
     },
     config: {
@@ -136,20 +137,54 @@ describe('GachaBypassController', () => {
     });
 
     it('reutiliza checkout pendente no mesmo preço', async () => {
-      m.gacha.status.mockResolvedValue({canClaim:false});
-      const pending = {reference:'old', amount:299, checkoutUrl:'https://checkout.livepix.gg/old'};
+      m.gacha.status.mockResolvedValue({ canClaim: false });
+      const pending = {
+        reference: 'old',
+        amount: 299,
+        checkoutUrl: 'https://checkout.livepix.gg/old',
+      };
       m.prisma.gachaBypass.findFirst.mockResolvedValue(pending);
       m.livepix.isPaid.mockResolvedValue(false);
-      await expect(controller.create(req('u1'))).resolves.toEqual({reference:'old',amountCents:299,checkoutUrl:pending.checkoutUrl});
+      await expect(controller.create(req('u1'))).resolves.toEqual({
+        reference: 'old',
+        amountCents: 299,
+        checkoutUrl: pending.checkoutUrl,
+      });
       expect(m.livepix.createBypassCharge).not.toHaveBeenCalled();
     });
 
-    it.each(['CREATING','PENDING'])('não cobra de novo sem URL em %s', async (status) => {
-      m.gacha.status.mockResolvedValue({ canClaim:false });
-      m.prisma.gachaBypass.findFirst.mockResolvedValue({reference:'old',amount:299,status});
-      m.livepix.isPaid.mockResolvedValue(false);
-      await expect(controller.create(req('u1'))).rejects.toThrow();
-      expect(m.livepix.createBypassCharge).not.toHaveBeenCalled();
+    it.each(['CREATING', 'PENDING'])(
+      'não cobra de novo sem URL em %s',
+      async (status) => {
+        m.gacha.status.mockResolvedValue({ canClaim: false });
+        m.prisma.gachaBypass.findFirst.mockResolvedValue({
+          reference: 'old',
+          amount: 299,
+          status,
+        });
+        m.livepix.isPaid.mockResolvedValue(false);
+        await expect(controller.create(req('u1'))).rejects.toThrow();
+        expect(m.livepix.createBypassCharge).not.toHaveBeenCalled();
+      },
+    );
+
+    it('remove reserva CREATING quando a chamada ao LivePix falha', async () => {
+      m.gacha.status.mockResolvedValue({ canClaim: false });
+      m.prisma.gachaBypass.findFirst.mockResolvedValue(null);
+      m.livepix.createBypassCharge.mockRejectedValue(
+        new Error('livepix timeout'),
+      );
+
+      await expect(controller.create(req('u1'))).rejects.toThrow(
+        'livepix timeout',
+      );
+      expect(m.prisma.gachaBypass.deleteMany).toHaveBeenCalledWith({
+        where: {
+          reference: expect.stringMatching(/^creating:/),
+          userId: 'u1',
+          status: 'CREATING',
+        },
+      });
     });
   });
 
@@ -243,7 +278,12 @@ describe('GachaBypassController', () => {
 
   describe('webhook', () => {
     it('confirma com HTTP 200', () => {
-      expect(Reflect.getMetadata('__httpCode__', GachaBypassController.prototype.webhook)).toBe(200);
+      expect(
+        Reflect.getMetadata(
+          '__httpCode__',
+          GachaBypassController.prototype.webhook,
+        ),
+      ).toBe(200);
     });
     it('ignora sem reference', async () => {
       await expect(controller.webhook({})).resolves.toEqual({ ok: true });
@@ -309,6 +349,20 @@ describe('GachaBypassController', () => {
       ).rejects.toThrow('unlock failed');
       expect(m.prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(m.gacha.unlockClaim).toHaveBeenCalledWith('u1', m.prisma);
+    });
+
+    it('trata payment.reversed cancelando PENDING e respondendo 200 ok', async () => {
+      await expect(
+        controller.webhook({
+          event: 'payment.reversed',
+          resource: { reference: 'r' },
+        }),
+      ).resolves.toEqual({ ok: true });
+      expect(m.prisma.gachaBypass.updateMany).toHaveBeenCalledWith({
+        where: { reference: 'r', status: 'PENDING' },
+        data: { status: 'REVERSED' },
+      });
+      expect(m.gacha.unlockClaim).not.toHaveBeenCalled();
     });
 
     it('não libera quando API não confirma', async () => {

@@ -252,14 +252,17 @@ fn describe(route: &str, props: &Value, site: &str) -> (Metadata, &'static str) 
                     })
                     .map(String::from)
                     .unwrap_or_else(|| {
-                        let encoded_slug: String = url::form_urlencoded::byte_serialize(anime_slug.as_bytes())
-                            .collect::<String>()
-                            .replace('+', "%20");
+                        let encoded_slug: String =
+                            url::form_urlencoded::byte_serialize(anime_slug.as_bytes())
+                                .collect::<String>()
+                                .replace('+', "%20");
                         format!("{site}/animes/{encoded_slug}/opengraph-image")
                     });
             } else {
                 title = "Sala Watch Party".to_owned();
-                description = "Entre na sala para assistir anime sincronizado com amigos no AnimesIce.".to_owned();
+                description =
+                    "Entre na sala para assistir anime sincronizado com amigos no AnimesIce."
+                        .to_owned();
             }
         }
         _ => {}
@@ -374,9 +377,20 @@ mod tests {
             }
         });
         let (meta, _) = describe("/sala/{slug}", &props, "https://animesice.app");
-        assert_eq!(meta.og_title.as_deref(), Some("Assistindo Solo Leveling — EP 5"));
-        assert!(meta.description.as_deref().unwrap().contains("Solo Leveling EP 5"));
-        assert_eq!(meta.og_image.as_deref(), Some("https://cdn.example.com/solo.jpg"));
+        assert_eq!(
+            meta.og_title.as_deref(),
+            Some("Assistindo Solo Leveling — EP 5")
+        );
+        assert!(
+            meta.description
+                .as_deref()
+                .unwrap()
+                .contains("Solo Leveling EP 5")
+        );
+        assert_eq!(
+            meta.og_image.as_deref(),
+            Some("https://cdn.example.com/solo.jpg")
+        );
         assert_eq!(meta.robots.as_deref(), Some("noindex, nofollow"));
 
         let unsafe_props = json!({

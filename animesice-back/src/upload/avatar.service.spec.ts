@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, PayloadTooLargeException } from '@nestjs/common';
 import sharp from 'sharp';
 import { AvatarService } from '@/upload/avatar.service';
 import type { PrismaService } from '@/prisma/prisma.service';
@@ -188,6 +188,86 @@ describe('AvatarService', () => {
       await expect(
         svc.processVipAnimatedMedia(Buffer.from('not-an-image'), 256, 256),
       ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('processStaticMedia', () => {
+    it('recodifica JPEG estático e retorna image/jpeg', async () => {
+      const jpeg = await sharp({
+        create: {
+          width: 32,
+          height: 32,
+          channels: 3,
+          background: { r: 20, g: 120, b: 220 },
+        },
+      })
+        .jpeg()
+        .toBuffer();
+      const { svc } = build([]);
+
+      const result = await svc.processStaticMedia(jpeg, 1024 * 1024);
+      expect(result.contentType).toBe('image/jpeg');
+      const meta = await sharp(result.buffer).metadata();
+      expect(meta.format).toBe('jpeg');
+      expect(meta.width).toBe(32);
+    });
+
+    it('recodifica PNG estático e retorna image/png', async () => {
+      const png = await sharp({
+        create: {
+          width: 24,
+          height: 24,
+          channels: 4,
+          background: { r: 10, g: 200, b: 100, alpha: 1 },
+        },
+      })
+        .png()
+        .toBuffer();
+      const { svc } = build([]);
+
+      const result = await svc.processStaticMedia(png, 1024 * 1024);
+      expect(result.contentType).toBe('image/png');
+      const meta = await sharp(result.buffer).metadata();
+      expect(meta.format).toBe('png');
+    });
+
+    it('rejeita formato não suportado (WebP) e buffer corrompido com BadRequestException', async () => {
+      const webp = await sharp({
+        create: {
+          width: 16,
+          height: 16,
+          channels: 3,
+          background: { r: 0, g: 0, b: 0 },
+        },
+      })
+        .webp()
+        .toBuffer();
+      const { svc } = build([]);
+
+      await expect(svc.processStaticMedia(webp, 1024 * 1024)).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(
+        svc.processStaticMedia(Buffer.from([0xff, 0xd8, 0xff, 0xd9]), 1024),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('lança PayloadTooLargeException quando a imagem recodificada excede maxBytes', async () => {
+      const png = await sharp({
+        create: {
+          width: 64,
+          height: 64,
+          channels: 4,
+          background: { r: 100, g: 50, b: 200, alpha: 1 },
+        },
+      })
+        .png()
+        .toBuffer();
+      const { svc } = build([]);
+
+      await expect(svc.processStaticMedia(png, 10)).rejects.toThrow(
+        PayloadTooLargeException,
+      );
     });
   });
 });

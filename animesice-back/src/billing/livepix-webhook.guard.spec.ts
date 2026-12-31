@@ -12,7 +12,10 @@ const CLIENT_ID = 'client-123';
 const SECRET = 'webhook-secret-with-enough-length';
 const REVERSAL_KEY = 'r'.repeat(40);
 
-function makeCtx(body: Record<string, unknown>, headers: Record<string, string> = {}) {
+function makeCtx(
+  body: Record<string, unknown>,
+  headers: Record<string, string> = {},
+) {
   const normalized = Object.fromEntries(
     Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]),
   );
@@ -41,6 +44,7 @@ describe('LivePixWebhookGuard', () => {
   const prisma = {
     livePixReceipt: {
       upsert: jest.fn(),
+      findUnique: jest.fn(),
     },
   } as unknown as PrismaService;
 
@@ -49,9 +53,11 @@ describe('LivePixWebhookGuard', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (prisma.livePixReceipt.upsert as jest.Mock).mockResolvedValue({
+      eventKind: 'payment',
       resourceId: 'pay-1',
       reference: 'ref-1',
     });
+    (prisma.livePixReceipt.findUnique as jest.Mock).mockResolvedValue(null);
   });
 
   const validBody = {
@@ -62,11 +68,19 @@ describe('LivePixWebhookGuard', () => {
 
   it('aceita evento de pagamento válido e persiste recibo', async () => {
     await expect(
-      guard.canActivate(makeCtx(validBody, { 'x-livepix-webhook-secret': SECRET })),
+      guard.canActivate(
+        makeCtx(validBody, { 'x-livepix-webhook-secret': SECRET }),
+      ),
     ).resolves.toBe(true);
     expect(prisma.livePixReceipt.upsert).toHaveBeenCalledWith({
-      where: { resourceId: 'pay-1' },
-      create: { resourceId: 'pay-1', reference: 'ref-1' },
+      where: {
+        eventKind_resourceId: { eventKind: 'payment', resourceId: 'pay-1' },
+      },
+      create: {
+        eventKind: 'payment',
+        resourceId: 'pay-1',
+        reference: 'ref-1',
+      },
       update: {},
     });
   });
@@ -74,21 +88,29 @@ describe('LivePixWebhookGuard', () => {
   it('rejeita clientId divergente', async () => {
     await expect(
       guard.canActivate(
-        makeCtx({ ...validBody, clientId: 'other' }, { 'x-livepix-webhook-secret': SECRET }),
+        makeCtx(
+          { ...validBody, clientId: 'other' },
+          { 'x-livepix-webhook-secret': SECRET },
+        ),
       ),
     ).rejects.toThrow(ForbiddenException);
   });
 
   it('rejeita segredo de webhook inválido', async () => {
     await expect(
-      guard.canActivate(makeCtx(validBody, { 'x-livepix-webhook-secret': 'wrong' })),
+      guard.canActivate(
+        makeCtx(validBody, { 'x-livepix-webhook-secret': 'wrong' }),
+      ),
     ).rejects.toThrow(ForbiddenException);
   });
 
   it('rejeita evento desconhecido ou payload inválido', async () => {
     await expect(
       guard.canActivate(
-        makeCtx({ ...validBody, event: 'unknown.event' }, { 'x-livepix-webhook-secret': SECRET }),
+        makeCtx(
+          { ...validBody, event: 'unknown.event' },
+          { 'x-livepix-webhook-secret': SECRET },
+        ),
       ),
     ).rejects.toThrow(BadRequestException);
   });
@@ -96,7 +118,9 @@ describe('LivePixWebhookGuard', () => {
   it('bloqueia estorno sem assinatura HMAC válida', async () => {
     const reversalBody = { ...validBody, event: 'payment.reversed' };
     await expect(
-      guard.canActivate(makeCtx(reversalBody, { 'x-livepix-webhook-secret': SECRET })),
+      guard.canActivate(
+        makeCtx(reversalBody, { 'x-livepix-webhook-secret': SECRET }),
+      ),
     ).rejects.toThrow(ForbiddenException);
   });
 
@@ -133,7 +157,9 @@ describe('LivePixWebhookGuard', () => {
       reference: 'other-ref',
     });
     await expect(
-      guard.canActivate(makeCtx(validBody, { 'x-livepix-webhook-secret': SECRET })),
+      guard.canActivate(
+        makeCtx(validBody, { 'x-livepix-webhook-secret': SECRET }),
+      ),
     ).rejects.toThrow(ForbiddenException);
   });
 
@@ -141,9 +167,70 @@ describe('LivePixWebhookGuard', () => {
     (prisma.livePixReceipt.upsert as jest.Mock).mockRejectedValue({
       code: 'P2002',
     });
+    (prisma.livePixReceipt.findUnique as jest.Mock).mockResolvedValue(null);
     await expect(
-      guard.canActivate(makeCtx(validBody, { 'x-livepix-webhook-secret': SECRET })),
+      guard.canActivate(
+        makeCtx(validBody, { 'x-livepix-webhook-secret': SECRET }),
+      ),
     ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('aceita entrega concorrente legítima (P2002 com mesmo eventKind/resourceId/reference)', async () => {
+    (prisma.livePixReceipt.upsert as jest.Mock).mockRejectedValue({
+      code: 'P2002',
+    });
+    (prisma.livePixReceipt.findUnique as jest.Mock).mockResolvedValue({
+      eventKind: 'payment',
+      resourceId: 'pay-1',
+      reference: 'ref-1',
+    });
+    await expect(
+      guard.canActivate(
+        makeCtx(validBody, { 'x-livepix-webhook-secret': SECRET }),
+      ),
+    ).resolves.toBe(true);
+  });
+
+  it('aceita estorno com resource.id distinto usando eventKind=reversal sem colidir com pagamento', async () => {
+    const reversalBody = {
+      clientId: CLIENT_ID,
+      event: 'payment.reversed',
+      resource: { id: 'rev-99', type: 'payment', reference: 'ref-1' },
+    };
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = createHmac('sha256', REVERSAL_KEY)
+      .update(
+        JSON.stringify([
+          timestamp,
+          '/api/vip/webhook',
+          CLIENT_ID,
+          'payment.reversed',
+          'rev-99',
+          'ref-1',
+        ]),
+      )
+      .digest('hex');
+
+    await expect(
+      guard.canActivate(
+        makeCtx(reversalBody, {
+          'x-livepix-webhook-secret': SECRET,
+          'x-animesice-timestamp': timestamp,
+          'x-animesice-signature': signature,
+        }),
+      ),
+    ).resolves.toBe(true);
+    expect(prisma.livePixReceipt.upsert).toHaveBeenCalledWith({
+      where: {
+        eventKind_resourceId: { eventKind: 'reversal', resourceId: 'rev-99' },
+      },
+      create: {
+        eventKind: 'reversal',
+        resourceId: 'rev-99',
+        reference: 'ref-1',
+      },
+      update: {},
+    });
   });
 
   it('rejeita estorno com timestamp expirado', async () => {

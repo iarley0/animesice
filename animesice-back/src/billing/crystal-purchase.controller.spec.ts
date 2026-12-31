@@ -21,7 +21,10 @@ describe('CrystalPurchaseController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [CrystalPurchaseController],
       providers: [{ provide: CrystalPurchaseService, useValue: mockPurchases }],
-    }).overrideGuard(LivePixWebhookGuard).useValue({canActivate:()=>true}).compile();
+    })
+      .overrideGuard(LivePixWebhookGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     controller = module.get(CrystalPurchaseController);
     jest.clearAllMocks();
@@ -50,7 +53,12 @@ describe('CrystalPurchaseController', () => {
 
   describe('webhook', () => {
     it('confirma com HTTP 200', () => {
-      expect(Reflect.getMetadata('__httpCode__', CrystalPurchaseController.prototype.webhook)).toBe(200);
+      expect(
+        Reflect.getMetadata(
+          '__httpCode__',
+          CrystalPurchaseController.prototype.webhook,
+        ),
+      ).toBe(200);
     });
     it('calls settle for payment.completed event', async () => {
       const body: LivePixCrystalWebhook = {
@@ -59,7 +67,9 @@ describe('CrystalPurchaseController', () => {
       };
       mockPurchases.settle.mockResolvedValue({ status: 'PAID' });
 
-      await expect(controller.webhook('valid-secret', body)).resolves.toEqual({ok:true});
+      await expect(controller.webhook('valid-secret', body)).resolves.toEqual({
+        ok: true,
+      });
 
       expect(mockPurchases.assertWebhookSecret).toHaveBeenCalledWith(
         'valid-secret',
@@ -107,7 +117,9 @@ describe('CrystalPurchaseController', () => {
       };
       mockPurchases.settle.mockResolvedValue({ status: 'PENDING' });
 
-      expect(()=>controller.webhook('secret', body)).toThrow(BadRequestException);
+      expect(() => controller.webhook('secret', body)).toThrow(
+        BadRequestException,
+      );
       expect(mockPurchases.settle).not.toHaveBeenCalled();
     });
   });

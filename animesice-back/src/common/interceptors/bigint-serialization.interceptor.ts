@@ -9,7 +9,7 @@ import { map, Observable } from 'rxjs';
 function containsBigInt(value: unknown, seen: WeakSet<object>): boolean {
   if (typeof value === 'bigint') return true;
   if (value === null || typeof value !== 'object') return false;
-  if (value instanceof Date || Buffer.isBuffer(value)) return false;
+  if (value instanceof Date || ArrayBuffer.isView(value)) return false;
   if (seen.has(value)) return false;
   seen.add(value);
   if (Array.isArray(value)) {

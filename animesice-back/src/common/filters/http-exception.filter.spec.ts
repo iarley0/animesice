@@ -114,6 +114,46 @@ describe('HttpExceptionFilter', () => {
       );
     });
 
+    it('loga o resumo seguro com requestId e frames sem vazar mensagem em produção', () => {
+      const prevEnv = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'production';
+      try {
+        const response = {
+          status: jest.fn().mockReturnThis(),
+          json: jest.fn(),
+          setHeader: jest.fn(),
+        };
+        const host = makeHost(
+          {
+            method: 'POST',
+            originalUrl: '/z?token=secret',
+            url: '/z',
+            get: (h: string) =>
+              h.toLowerCase() === 'x-request-id' ? 'req-123' : undefined,
+          },
+          response,
+        );
+        const err = Object.assign(new TypeError('sensitive message'), {
+          code: 'ECONNRESET',
+        });
+
+        filter.catch(err, host);
+
+        expect(response.setHeader).toHaveBeenCalledWith(
+          'X-Request-Id',
+          'req-123',
+        );
+        expect(errorSpy).toHaveBeenCalledWith(
+          expect.stringContaining(
+            'UNCAUGHT [req=req-123] on POST /z: TypeError code=ECONNRESET',
+          ),
+        );
+        expect(errorSpy.mock.calls[0][0]).not.toContain('sensitive message');
+      } finally {
+        process.env.NODE_ENV = prevEnv;
+      }
+    });
+
     it('loga o stack do erro não-HttpException', () => {
       const host = makeHost(
         { method: 'GET', originalUrl: '/z', url: '/z' },
@@ -123,7 +163,7 @@ describe('HttpExceptionFilter', () => {
       filter.catch(new Error('fatal'), host);
 
       expect(errorSpy).toHaveBeenCalledWith(
-        expect.stringContaining('UNCAUGHT on GET /z'),
+        expect.stringMatching(/UNCAUGHT \[req=.*\] on GET \/z/),
       );
     });
 

@@ -28,5 +28,10 @@ unicode-normalization = "0.1"
 url = "2"
 v8 = "158.0.0"
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

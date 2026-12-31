@@ -11,8 +11,11 @@ on:
       - 'bun.lock'
       - 'Cargo.toml'
       - 'Cargo.lock'
+      - 'Dockerfile'
+      - '.dockerignore'
       - '.github/actions/node-setup/**'
       - '.github/workflows/frontend-ci.yml'
+      - '.github/workflows/frontend-docker.yml'
   pull_request:
     paths:
       - 'animesice/**'
@@ -22,6 +25,8 @@ on:
       - 'bun.lock'
       - 'Cargo.toml'
       - 'Cargo.lock'
+      - 'Dockerfile'
+      - '.dockerignore'
       - '.github/actions/node-setup/**'
       - '.github/workflows/frontend-ci.yml'
 

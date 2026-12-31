@@ -20,8 +20,8 @@ const WIDTH: u32 = 1200;
 const HEIGHT: u32 = 630;
 const MAX_BG_BYTES: usize = 4 * 1024 * 1024;
 const FONT_BYTES: &[u8] = include_bytes!("IBMPlexSans-SemiBold.ttf");
-static FONT: LazyLock<FontRef<'static>> =
-    LazyLock::new(|| FontRef::try_from_slice(FONT_BYTES).expect("fonte OpenGraph válida"));
+static FONT: LazyLock<Option<FontRef<'static>>> =
+    LazyLock::new(|| FontRef::try_from_slice(FONT_BYTES).ok());
 
 fn blend_channel(bg: u8, fg: u8, alpha: f32) -> u8 {
     let a = alpha.clamp(0.0, 1.0);
@@ -41,7 +41,9 @@ fn blend_pixel(img: &mut RgbImage, x: i32, y: i32, color: [u8; 3], alpha: f32) {
 }
 
 fn measure_width(text: &str, px: f32, tracking: f32) -> f32 {
-    let font = &*FONT;
+    let Some(font) = FONT.as_ref() else {
+        return 0.0;
+    };
     let scaled = font.as_scaled(PxScale::from(px));
     let mut width = 0.0_f32;
     let mut prev = None;
@@ -65,7 +67,9 @@ fn draw_text(
     tracking: f32,
     color: [u8; 3],
 ) {
-    let font = &*FONT;
+    let Some(font) = FONT.as_ref() else {
+        return;
+    };
     let scaled = font.as_scaled(PxScale::from(px));
     let mut pen_x = x;
     let mut prev = None;

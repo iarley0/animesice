@@ -346,12 +346,15 @@ export class CatalogScanner implements OnModuleInit {
     maxBytes = 4 * 1024 * 1024,
   ): Promise<string | null> {
     const contentLength = Number(res.headers?.get?.('content-length') ?? 0);
-    if (contentLength > maxBytes) return null;
+    if (contentLength > maxBytes) {
+      await res.body?.cancel().catch(() => undefined);
+      return null;
+    }
     if (!res.body) {
       const text = await res.text();
       return Buffer.byteLength(text, 'utf8') > maxBytes ? null : text;
     }
-    const reader = res.body.getReader();
+    const reader = (res.body as ReadableStream<Uint8Array>).getReader();
     const chunks: Uint8Array[] = [];
     let total = 0;
     try {
@@ -415,8 +418,12 @@ export class CatalogScanner implements OnModuleInit {
         headers: { 'user-agent': UA, accept: 'text/html' },
         signal: AbortSignal.timeout(20_000),
       });
-      if (!res.ok) return { slug: null, complete: false };
-      const html = await res.text();
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined);
+        return { slug: null, complete: false };
+      }
+      const html = await this.readBoundedText(res);
+      if (!html) return { slug: null, complete: false };
       const wantedDub = /\bdublado\b/i.test(query);
       const links = [
         ...html.matchAll(
@@ -472,8 +479,13 @@ export class CatalogScanner implements OnModuleInit {
         redirect: 'follow',
         signal: AbortSignal.timeout(20_000),
       });
-      if (!res.ok) return { slug: null, complete: false };
-      html = await res.text();
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined);
+        return { slug: null, complete: false };
+      }
+      const bounded = await this.readBoundedText(res);
+      if (!bounded) return { slug: null, complete: false };
+      html = bounded;
     } catch {
       return { slug: null, complete: false };
     }

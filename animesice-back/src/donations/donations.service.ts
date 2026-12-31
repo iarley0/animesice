@@ -66,7 +66,9 @@ export class DonationsService {
         ) {
           throw error;
         }
-        await new Promise(resolve=>setTimeout(resolve, (20+Math.random()*30)*2**attempt));
+        await new Promise((resolve) =>
+          setTimeout(resolve, (20 + Math.random() * 30) * 2 ** attempt),
+        );
       }
     }
     throw new Error('Serializable transaction retry exhausted.');
@@ -299,9 +301,12 @@ export class DonationsService {
     }
     if (body.event === 'payment.reversed') {
       await this.runSerializableWithRetry(async (tx) => {
-        if(d.status==='PENDING'){
-          const cancelled=await tx.donation.updateMany({where:{id:d.id,status:'PENDING'},data:{status:'REVERSED',reversedAt:new Date()}});
-          if(cancelled.count) return;
+        if (d.status === 'PENDING') {
+          const cancelled = await tx.donation.updateMany({
+            where: { id: d.id, status: 'PENDING' },
+            data: { status: 'REVERSED', reversedAt: new Date() },
+          });
+          if (cancelled.count) return;
         }
         const changed = await tx.donation.updateMany({
           where: { id: d.id, status: 'PAID' },
@@ -322,7 +327,10 @@ export class DonationsService {
           });
         }
       });
-    } else if (d.status==='PENDING' && await this.livepix.isPaid(d.reference!, d.amountCents))
+    } else if (
+      d.status === 'PENDING' &&
+      (await this.livepix.isPaid(d.reference!, d.amountCents))
+    )
       await this.settleDonation(d.id);
     return { ok: true };
   }

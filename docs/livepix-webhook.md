@@ -17,4 +17,4 @@ A LivePix não documenta assinatura nativa para estornos. Portanto, eventos `pay
 
 ## Idempotência
 
-O `resource.id` é persistido em `LivePixReceipt` vinculado a uma única `reference`. Reentregas com o mesmo par `(resource.id, reference)` são aceitas; tentativas de vincular um `resource.id` existente a outra referência são rejeitadas com HTTP 403.
+Os eventos são persistidos em `LivePixReceipt` com chave composta `(eventKind, resourceId)` e unicidade por `(eventKind, reference)` (`payment` para confirmações e `reversal` para `payment.reversed`). Reentregas — inclusive concorrentes — com a mesma tupla `(eventKind, resource.id, reference)` são aceitas; tentativas de vincular um `resource.id` ou `reference` já registrado a outro par dentro do mesmo tipo de evento são rejeitadas com HTTP 403. Estornos com `resource.id` distinto do pagamento original não colidem com o recibo de pagamento. No endpoint `gacha-bypass`, estornos verificados cancelam intenções `PENDING`, registram aviso para conciliação manual e respondem HTTP 200.

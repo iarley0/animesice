@@ -109,9 +109,11 @@ export class AuditService {
   async getSensitiveDataAccess(
     resourceType: string = 'User',
     days: number = 7,
+    options?: { limit?: number; cursor?: string },
   ) {
     const since = new Date();
     since.setDate(since.getDate() - days);
+    const take = Math.min(Math.max(options?.limit ?? 500, 1), 500);
 
     return this.prisma.adminAuditLog.findMany({
       where: {
@@ -132,13 +134,18 @@ export class AuditService {
         },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 500,
+      ...(options?.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}),
+      take,
     });
   }
 
-  async getMutationLogs(days: number = 7) {
+  async getMutationLogs(
+    days: number = 7,
+    options?: { limit?: number; cursor?: string },
+  ) {
     const since = new Date();
     since.setDate(since.getDate() - days);
+    const take = Math.min(Math.max(options?.limit ?? 500, 1), 500);
 
     return this.prisma.adminAuditLog.findMany({
       where: {
@@ -158,7 +165,8 @@ export class AuditService {
         },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: 500,
+      ...(options?.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}),
+      take,
     });
   }
 }

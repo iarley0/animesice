@@ -144,7 +144,10 @@ export async function resolveSafeUrl(
 
 /** Dispatcher por hop: ignora o dispatcher global/proxy e conecta no IP pinado. */
 export function pinnedDispatcher(resolution: SafeUrlResolution): Dispatcher {
-  return new Agent({ bodyTimeout: 30_000, connect: { lookup: resolution.lookup } });
+  return new Agent({
+    bodyTimeout: 30_000,
+    connect: { lookup: resolution.lookup },
+  });
 }
 
 /** Proxy residencial opcional para provedores que bloqueiam datacenters. */

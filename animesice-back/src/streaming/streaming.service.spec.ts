@@ -250,6 +250,29 @@ describe('StreamingService.generateToken', () => {
     expect(prisma.streamingToken.create).toHaveBeenCalled();
   });
 
+  it('não duplica o prefixo /api quando PUBLIC_BACKEND_URL já termina com /api', async () => {
+    const prev = process.env.PUBLIC_BACKEND_URL;
+    process.env.PUBLIC_BACKEND_URL = 'https://api.animesice.app/api/';
+    try {
+      const { prisma, svc } = makeMocks();
+      prisma.anime.findUnique.mockResolvedValue({ id: 'a1', slug: 'anime' });
+      prisma.episode.findUnique.mockResolvedValue({
+        id: 'ep-1',
+        number: 1,
+        videoUrl: 'https://cdn.example.com/video.mp4',
+      });
+
+      const result = await svc.generateToken('1', 'anime', '10.0.0.1', 3600);
+      expect(result.url).toMatch(
+        /^https:\/\/api\.animesice\.app\/api\/stream\/video\?token=/,
+      );
+      expect(result.url).not.toContain('/api/api/');
+    } finally {
+      if (prev === undefined) delete process.env.PUBLIC_BACKEND_URL;
+      else process.env.PUBLIC_BACKEND_URL = prev;
+    }
+  });
+
   it('trata episodeSlug não-numérico como NaN na busca', async () => {
     const { prisma, svc } = makeMocks();
     prisma.anime.findUnique.mockResolvedValue({ id: 'a1', slug: 'anime' });

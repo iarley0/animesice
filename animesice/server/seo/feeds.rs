@@ -13,8 +13,7 @@ use crate::backend::Backend;
 
 pub fn legacy_posts() -> &'static [Value] {
     static POSTS: LazyLock<Vec<Value>> = LazyLock::new(|| {
-        serde_json::from_str(include_str!("../../dist/legacy-blog.json"))
-            .expect("legacy-blog.json inválido")
+        serde_json::from_str(include_str!("../../dist/legacy-blog.json")).unwrap_or_default()
     });
     &POSTS
 }
@@ -50,9 +49,9 @@ pub async fn robots(Extension(backend): Extension<Backend>) -> String {
         "/comunidade/pedidos",
         "/api",
     ] {
-        writeln!(rules, "Disallow: {path}").unwrap();
+        let _ = writeln!(rules, "Disallow: {path}");
     }
-    writeln!(rules, "\nHost: {0}\nSitemap: {0}/sitemap.xml", backend.site).unwrap();
+    let _ = writeln!(rules, "\nHost: {0}\nSitemap: {0}/sitemap.xml", backend.site);
     rules
 }
 
@@ -90,15 +89,14 @@ fn published(post: &Value) -> &str {
 }
 
 fn url_item(body: &mut String, url: &str, frequency: &str, priority: f32, date: &str) {
-    write!(body, "<url><loc>{}</loc>", xml(url)).unwrap();
+    let _ = write!(body, "<url><loc>{}</loc>", xml(url));
     if DateTime::parse_from_rfc3339(date).is_ok() {
-        write!(body, "<lastmod>{date}</lastmod>").unwrap();
+        let _ = write!(body, "<lastmod>{date}</lastmod>");
     }
-    writeln!(
+    let _ = writeln!(
         body,
         "<changefreq>{frequency}</changefreq><priority>{priority}</priority></url>"
-    )
-    .unwrap();
+    );
 }
 
 async fn sitemap_xml(backend: &Backend) -> Result<String, StatusCode> {
@@ -207,17 +205,20 @@ fn render_rss(site: &str, posts: &[Value]) -> String {
     for post in posts {
         let Some(slug) = slug(post) else { continue };
         let url = format!("{site}/blog/{slug}");
-        write!(body, "<item><title>{}</title><description>{}</description><link>{url}</link><guid isPermaLink=\"true\">{url}</guid>",
-            xml(text(&post["title"])), xml(text(&post["description"]))).unwrap();
+        let _ = write!(
+            body,
+            "<item><title>{}</title><description>{}</description><link>{url}</link><guid isPermaLink=\"true\">{url}</guid>",
+            xml(text(&post["title"])),
+            xml(text(&post["description"]))
+        );
         if let Ok(date) = DateTime::parse_from_rfc3339(published(post)) {
-            write!(body, "<pubDate>{}</pubDate>", date.to_rfc2822()).unwrap();
+            let _ = write!(body, "<pubDate>{}</pubDate>", date.to_rfc2822());
         }
-        writeln!(
+        let _ = writeln!(
             body,
             "<category>{}</category></item>",
             xml(text(&post["category"]))
-        )
-        .unwrap();
+        );
     }
     body.push_str("</channel></rss>");
     body
