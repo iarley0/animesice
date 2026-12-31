@@ -678,7 +678,7 @@ describe('RoomGateway', () => {
         isGuest: true,
       });
       const disconnectSockets = jest.fn();
-      (server as any).in = jest.fn().mockReturnValue({ disconnectSockets });
+      server.in = jest.fn().mockReturnValue({ disconnectSockets });
       mocks.roomService.getRoomBySlug.mockResolvedValue(makeRoom());
 
       await gateway.hostAction(hostSocket, {
