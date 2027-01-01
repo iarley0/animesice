@@ -1230,16 +1230,20 @@ const server = http.createServer((req, res) => {
     return json(res, { config: { modalEnabled: false } });
   if (req.method === 'GET' && p === '/api/vip/adblock-config')
     return json(res, { mode: 'off' });
-  if (req.method === 'GET' && p === '/api/settings/public')
+  if (req.method === 'GET' && isApiRoute(p, '/settings/public'))
     return json(res, {
       siteName: 'AnimesIce',
       siteDescription: 'Catálogo de animes com streaming',
       registrationOpen: true,
       maintenanceMode: false,
-      monetagZone: '12367722',
-      monetagCooldownSeconds: 120,
-      monetagDelayMs: 1200,
-      monetagEnabledInStandalone: true,
+      exoclickPrerollEnabled: true,
+      exoclickPrerollMobileEnabled: true,
+      exoclickPrerollVastUrl: 'https://s.magsrv.com/v1/vast.php?idz=6157422',
+      exoclickPrerollSkipAfterSec: 5,
+      exoclickPrerollTimeoutMs: 2500,
+      exoclickPrerollCooldownMin: 30,
+      exoclickPopunderDesktopEnabled: true,
+      monetagEnabled: false,
     });
 
   // fallback

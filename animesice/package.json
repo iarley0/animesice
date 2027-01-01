@@ -66,6 +66,7 @@
     "test:runtime": "node --test scripts/runtime.test.mjs"
   },
   "dependencies": {
+    "@dailymotion/vast-client": "^6.5.0",
     "@gsap/react": "^2.1.2",
     "gsap": "^3.15.0",
     "hls.js": "^1.5.0",

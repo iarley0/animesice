@@ -174,14 +174,62 @@ export class SettingsService {
   } | null = null;
   private publicSettingsCacheVersion = 0;
 
+  private static readonly DEFAULT_EXOCLICK_VAST_URL =
+    'https://s.magsrv.com/v1/vast.php?idz=6157422';
+
   private static readonly SITE_SETTING_KEYS = [
     'SITE_NAME',
     'SITE_DESCRIPTION',
     'REGISTRATION_OPEN',
     'MAINTENANCE_MODE',
+    'EXOCLICK_PREROLL_ENABLED',
+    'EXOCLICK_PREROLL_MOBILE_ENABLED',
+    'EXOCLICK_PREROLL_VAST_URL',
+    'EXOCLICK_PREROLL_SKIP_AFTER_SEC',
+    'EXOCLICK_PREROLL_TIMEOUT_MS',
+    'EXOCLICK_PREROLL_COOLDOWN_MIN',
+    'EXOCLICK_POPUNDER_DESKTOP_ENABLED',
+    'MONETAG_ENABLED',
   ] as const;
 
   private static readonly PUBLIC_SETTINGS_TTL_MS = 60_000;
+
+  private static parseBooleanSetting(
+    raw: string | null | undefined,
+    fallback: boolean,
+  ): boolean {
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    return fallback;
+  }
+
+  private static parseIntSetting(
+    raw: string | null | undefined,
+    fallback: number,
+    min: number,
+    max: number,
+  ): number {
+    if (raw === null || raw === undefined || raw.trim() === '') return fallback;
+    const parsed = Number(raw.trim());
+    if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+      return fallback;
+    }
+    return parsed;
+  }
+
+  private static parseHttpsUrlSetting(
+    raw: string | null | undefined,
+    fallback: string,
+  ): string {
+    if (raw === null || raw === undefined || raw.trim() === '') return fallback;
+    const trimmed = raw.trim();
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'https:' ? trimmed : fallback;
+    } catch {
+      return fallback;
+    }
+  }
 
   async getPublicSiteSettings() {
     const now = Date.now();
@@ -219,6 +267,44 @@ export class SettingsService {
         stored.get('MAINTENANCE_MODE') !== undefined
           ? stored.get('MAINTENANCE_MODE') === 'true'
           : process.env.MAINTENANCE_MODE === 'true',
+      exoclickPrerollEnabled: SettingsService.parseBooleanSetting(
+        stored.get('EXOCLICK_PREROLL_ENABLED'),
+        true,
+      ),
+      exoclickPrerollMobileEnabled: SettingsService.parseBooleanSetting(
+        stored.get('EXOCLICK_PREROLL_MOBILE_ENABLED'),
+        true,
+      ),
+      exoclickPrerollVastUrl: SettingsService.parseHttpsUrlSetting(
+        stored.get('EXOCLICK_PREROLL_VAST_URL'),
+        SettingsService.DEFAULT_EXOCLICK_VAST_URL,
+      ),
+      exoclickPrerollSkipAfterSec: SettingsService.parseIntSetting(
+        stored.get('EXOCLICK_PREROLL_SKIP_AFTER_SEC'),
+        5,
+        0,
+        60,
+      ),
+      exoclickPrerollTimeoutMs: SettingsService.parseIntSetting(
+        stored.get('EXOCLICK_PREROLL_TIMEOUT_MS'),
+        2500,
+        500,
+        15000,
+      ),
+      exoclickPrerollCooldownMin: SettingsService.parseIntSetting(
+        stored.get('EXOCLICK_PREROLL_COOLDOWN_MIN'),
+        30,
+        0,
+        1440,
+      ),
+      exoclickPopunderDesktopEnabled: SettingsService.parseBooleanSetting(
+        stored.get('EXOCLICK_POPUNDER_DESKTOP_ENABLED'),
+        true,
+      ),
+      monetagEnabled: SettingsService.parseBooleanSetting(
+        stored.get('MONETAG_ENABLED'),
+        false,
+      ),
     };
   }
 
@@ -237,6 +323,40 @@ export class SettingsService {
         'MAINTENANCE_MODE',
         dto.maintenanceMode ? 'true' : 'false',
       ]);
+    if (dto.exoclickPrerollEnabled !== undefined)
+      entries.push([
+        'EXOCLICK_PREROLL_ENABLED',
+        dto.exoclickPrerollEnabled ? 'true' : 'false',
+      ]);
+    if (dto.exoclickPrerollMobileEnabled !== undefined)
+      entries.push([
+        'EXOCLICK_PREROLL_MOBILE_ENABLED',
+        dto.exoclickPrerollMobileEnabled ? 'true' : 'false',
+      ]);
+    if (dto.exoclickPrerollVastUrl !== undefined)
+      entries.push(['EXOCLICK_PREROLL_VAST_URL', dto.exoclickPrerollVastUrl]);
+    if (dto.exoclickPrerollSkipAfterSec !== undefined)
+      entries.push([
+        'EXOCLICK_PREROLL_SKIP_AFTER_SEC',
+        String(dto.exoclickPrerollSkipAfterSec),
+      ]);
+    if (dto.exoclickPrerollTimeoutMs !== undefined)
+      entries.push([
+        'EXOCLICK_PREROLL_TIMEOUT_MS',
+        String(dto.exoclickPrerollTimeoutMs),
+      ]);
+    if (dto.exoclickPrerollCooldownMin !== undefined)
+      entries.push([
+        'EXOCLICK_PREROLL_COOLDOWN_MIN',
+        String(dto.exoclickPrerollCooldownMin),
+      ]);
+    if (dto.exoclickPopunderDesktopEnabled !== undefined)
+      entries.push([
+        'EXOCLICK_POPUNDER_DESKTOP_ENABLED',
+        dto.exoclickPopunderDesktopEnabled ? 'true' : 'false',
+      ]);
+    if (dto.monetagEnabled !== undefined)
+      entries.push(['MONETAG_ENABLED', dto.monetagEnabled ? 'true' : 'false']);
 
     if (entries.length > 0) {
       const values = Prisma.join(

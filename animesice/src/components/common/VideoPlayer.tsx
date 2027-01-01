@@ -37,6 +37,9 @@ interface VideoPlayerProps {
   /** Lê a posição a retomar quando a fonte carrega. */
   getStartAt?: () => number;
   /** Disparado apenas para erro fatal do elemento de vídeo. */
+  /** Quando true, mantém o player mutado e pausado para pré-carregar buffer
+   *  por trás do pre-roll, iniciando reprodução com áudio ao liberar. */
+  preloadOnly?: boolean;
   onPlaybackError?: (currentTime: number) => void;
   onTimeUpdate?: (currentTime: number) => void;
   onEpisodeCompleted?: (episodeNumber: number) => void;
@@ -81,6 +84,7 @@ export function VideoPlayer({
   animeTitle,
   animeCoverImage,
   getStartAt,
+  preloadOnly = false,
   onPlaybackError,
   onTimeUpdate,
   onEpisodeCompleted,
@@ -136,6 +140,7 @@ export function VideoPlayer({
       animeTitle={animeTitle}
       animeCoverImage={animeCoverImage}
       getStartAt={getStartAt}
+      preloadOnly={preloadOnly}
       onPlaybackError={onPlaybackError}
       onTimeUpdate={onTimeUpdate}
       onEpisodeCompleted={onEpisodeCompleted}
@@ -286,6 +291,7 @@ function NativeVideoPlayer({
   animeTitle,
   animeCoverImage,
   getStartAt,
+  preloadOnly = false,
   onPlaybackError,
   onTimeUpdate,
   onEpisodeCompleted,
@@ -300,11 +306,14 @@ function NativeVideoPlayer({
   animeTitle?: string;
   animeCoverImage?: string | null;
   getStartAt?: () => number;
+  preloadOnly?: boolean;
   onPlaybackError?: (currentTime: number) => void;
   onTimeUpdate?: (currentTime: number) => void;
   onEpisodeCompleted?: (episodeNumber: number) => void;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const preloadOnlyRef = useRef(preloadOnly);
+  const wasPreloadOnlyRef = useRef(preloadOnly);
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [fatalError, setFatalError] = useState(false);
@@ -341,6 +350,26 @@ function NativeVideoPlayer({
       posterUrl,
     };
   }, [animeTitle, animeCoverImage, posterUrl]);
+
+  useEffect(() => {
+    preloadOnlyRef.current = preloadOnly;
+    const video = videoRef.current;
+    if (preloadOnly) {
+      wasPreloadOnlyRef.current = true;
+      if (video) {
+        video.muted = true;
+        if (!video.paused) video.pause();
+      }
+      return;
+    }
+    if (wasPreloadOnlyRef.current) {
+      wasPreloadOnlyRef.current = false;
+      if (video) {
+        video.muted = false;
+        void video.play().catch(() => {});
+      }
+    }
+  }, [preloadOnly]);
 
   useEffect(() => {
     completedRef.current = false;
@@ -735,6 +764,7 @@ function NativeVideoPlayer({
     };
 
     function onPlay() {
+      if (preloadOnlyRef.current) return;
       if (video && !video.ended) {
         completedRef.current = false;
       }
@@ -841,9 +871,10 @@ function NativeVideoPlayer({
         )}
         <video
           ref={videoRef}
-          controls
+          controls={!preloadOnly}
+          muted={preloadOnly}
           playsInline
-          preload="metadata"
+          preload={preloadOnly ? "auto" : "metadata"}
           poster={safePoster}
           aria-label={
             animeTitle && episodeNumber != null

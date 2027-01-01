@@ -38,6 +38,14 @@ export default function AdminConfigPage() {
         siteDescription: settings.siteDescription,
         registrationOpen: settings.registrationOpen,
         maintenanceMode: settings.maintenanceMode,
+        exoclickPrerollEnabled: settings.exoclickPrerollEnabled,
+        exoclickPrerollMobileEnabled: settings.exoclickPrerollMobileEnabled,
+        exoclickPrerollVastUrl: settings.exoclickPrerollVastUrl,
+        exoclickPrerollSkipAfterSec: settings.exoclickPrerollSkipAfterSec,
+        exoclickPrerollTimeoutMs: settings.exoclickPrerollTimeoutMs,
+        exoclickPrerollCooldownMin: settings.exoclickPrerollCooldownMin,
+        exoclickPopunderDesktopEnabled: settings.exoclickPopunderDesktopEnabled,
+        monetagEnabled: settings.monetagEnabled,
       });
       setSettings(updated);
       setSaved(true);
@@ -113,8 +121,9 @@ export default function AdminConfigPage() {
             <input
               type="checkbox"
               checked={settings.registrationOpen}
+              disabled={saving}
               onChange={(e) => setSettings({ ...settings, registrationOpen: e.target.checked })}
-              className="h-4 w-4 accent-ice"
+              className="h-4 w-4 accent-ice focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed disabled:opacity-60"
             />
             <div>
               <span className="text-body-sm text-snow">Registro aberto</span>
@@ -126,8 +135,9 @@ export default function AdminConfigPage() {
             <input
               type="checkbox"
               checked={settings.maintenanceMode}
+              disabled={saving}
               onChange={(e) => setSettings({ ...settings, maintenanceMode: e.target.checked })}
-              className="h-4 w-4 accent-signal"
+              className="h-4 w-4 accent-signal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal disabled:cursor-not-allowed disabled:opacity-60"
             />
             <div>
               <span className="text-body-sm text-snow">Modo de manutenção</span>
@@ -136,8 +146,192 @@ export default function AdminConfigPage() {
           </label>
         </div>
 
+        <section
+          aria-labelledby="config-monetization-heading"
+          className="space-y-4 border-t border-white/10 pt-6"
+        >
+          <div>
+            <h2
+              id="config-monetization-heading"
+              className="font-display text-lg text-snow"
+            >
+              Monetização (ExoClick &amp; Monetag)
+            </h2>
+            <p className="mt-0.5 text-caption text-mist">
+              Controle de pre-roll VAST, popunder desktop da ExoClick e toggle independente da Monetag.
+            </p>
+          </div>
+
+          <div className="space-y-3">
+            <label className="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.exoclickPrerollEnabled}
+                disabled={saving}
+                onChange={(e) =>
+                  setSettings({ ...settings, exoclickPrerollEnabled: e.target.checked })
+                }
+                className="h-4 w-4 accent-ice focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed disabled:opacity-60"
+              />
+              <div>
+                <span className="text-body-sm text-snow">Pre-roll VAST ExoClick (Desktop/geral)</span>
+                <p className="text-caption text-mist">Exibe anúncio em vídeo antes da reprodução</p>
+              </div>
+            </label>
+
+            <label className="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.exoclickPrerollMobileEnabled}
+                disabled={saving}
+                onChange={(e) =>
+                  setSettings({ ...settings, exoclickPrerollMobileEnabled: e.target.checked })
+                }
+                className="h-4 w-4 accent-ice focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed disabled:opacity-60"
+              />
+              <div>
+                <span className="text-body-sm text-snow">Pre-roll VAST no Mobile</span>
+                <p className="text-caption text-mist">Permite exibir pre-roll em dispositivos móveis</p>
+              </div>
+            </label>
+
+            <label className="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.exoclickPopunderDesktopEnabled}
+                disabled={saving}
+                onChange={(e) =>
+                  setSettings({ ...settings, exoclickPopunderDesktopEnabled: e.target.checked })
+                }
+                className="h-4 w-4 accent-ice focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed disabled:opacity-60"
+              />
+              <div>
+                <span className="text-body-sm text-snow">Popunder Desktop ExoClick</span>
+                <p className="text-caption text-mist">Ativa popunder apenas em navegadores desktop</p>
+              </div>
+            </label>
+
+            <label className="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={settings.monetagEnabled}
+                disabled={saving}
+                onChange={(e) =>
+                  setSettings({ ...settings, monetagEnabled: e.target.checked })
+                }
+                className="h-4 w-4 accent-ice focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed disabled:opacity-60"
+              />
+              <div>
+                <span className="text-body-sm text-snow">Monetag</span>
+                <p className="text-caption text-mist">Toggle independente para scripts Monetag</p>
+              </div>
+            </label>
+          </div>
+
+          <div>
+            <label
+              htmlFor="config-exoclick-vast-url"
+              className="mb-1.5 block font-sans text-caption uppercase tracking-wider text-mist"
+            >
+              URL VAST (HTTPS)
+            </label>
+            <input
+              id="config-exoclick-vast-url"
+              type="url"
+              disabled={saving}
+              value={settings.exoclickPrerollVastUrl}
+              onChange={(e) =>
+                setSettings({ ...settings, exoclickPrerollVastUrl: e.target.value })
+              }
+              placeholder="https://s.magsrv.com/v1/vast.php?idz=6157422"
+              className="field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed disabled:opacity-60"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label
+                htmlFor="config-exoclick-skip-after"
+                className="mb-1.5 block font-sans text-caption uppercase tracking-wider text-mist"
+              >
+                Pular após (seg)
+              </label>
+              <input
+                id="config-exoclick-skip-after"
+                type="number"
+                min={0}
+                max={60}
+                step={1}
+                disabled={saving}
+                value={settings.exoclickPrerollSkipAfterSec}
+                onChange={(e) => {
+                  const parsed = Number.parseInt(e.target.value, 10);
+                  if (!Number.isNaN(parsed)) {
+                    setSettings({ ...settings, exoclickPrerollSkipAfterSec: parsed });
+                  }
+                }}
+                className="field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="config-exoclick-timeout"
+                className="mb-1.5 block font-sans text-caption uppercase tracking-wider text-mist"
+              >
+                Timeout VAST (ms)
+              </label>
+              <input
+                id="config-exoclick-timeout"
+                type="number"
+                min={500}
+                max={15000}
+                step={100}
+                disabled={saving}
+                value={settings.exoclickPrerollTimeoutMs}
+                onChange={(e) => {
+                  const parsed = Number.parseInt(e.target.value, 10);
+                  if (!Number.isNaN(parsed)) {
+                    setSettings({ ...settings, exoclickPrerollTimeoutMs: parsed });
+                  }
+                }}
+                className="field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="config-exoclick-cooldown"
+                className="mb-1.5 block font-sans text-caption uppercase tracking-wider text-mist"
+              >
+                Cooldown (min)
+              </label>
+              <input
+                id="config-exoclick-cooldown"
+                type="number"
+                min={0}
+                max={1440}
+                step={1}
+                disabled={saving}
+                value={settings.exoclickPrerollCooldownMin}
+                onChange={(e) => {
+                  const parsed = Number.parseInt(e.target.value, 10);
+                  if (!Number.isNaN(parsed)) {
+                    setSettings({ ...settings, exoclickPrerollCooldownMin: parsed });
+                  }
+                }}
+                className="field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed disabled:opacity-60"
+              />
+            </div>
+          </div>
+        </section>
+
         <div className="flex gap-3">
-          <button onClick={save} disabled={saving} className="btn-ice">
+          <button
+            onClick={save}
+            disabled={saving}
+            className="btn-ice cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ice disabled:cursor-not-allowed disabled:opacity-60"
+          >
             {saving ? "Salvando..." : "Salvar configurações"}
           </button>
         </div>

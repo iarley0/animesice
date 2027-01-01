@@ -173,8 +173,7 @@ impl Policy {
         let csp = format!(
             "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; \
              style-src 'self' 'unsafe-inline' data: https:; img-src 'self' blob: data: https:{local}; \
-             font-src 'self' data: https:; media-src 'self' blob: data: https://api.animesice.app \
-             https://api.dev.animesice.app https://cdn-sv01.maximaimg.online https://*.maximaimg.online{local}; \
+             font-src 'self' data: https:; media-src 'self' blob: data: https:{local}; \
              connect-src 'self' https: wss://api.animesice.app{local}; frame-src 'self' https:{local}; \
              object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self';{upgrade}"
         );

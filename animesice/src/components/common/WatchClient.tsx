@@ -6,9 +6,23 @@ import Image from "@/runtime/image";
 import dynamic from "@/runtime/dynamic";
 import { api, ApiError, type StreamSource } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useVipStatus } from "@/features/vip/useVipStatus";
 import { getLocalEpisodeProgress } from "@/lib/local-watch-history";
 import { safeImageSrc } from "@/lib/url";
 import { resolveAsyncSource } from "@/lib/resolve-async-source";
+import {
+  fetchPublicMonetizationSettings,
+  isMobileDevice,
+} from "@/lib/monetization";
+import {
+  DEFAULT_COOLDOWN_MIN,
+  DEFAULT_SKIP_AFTER_SEC,
+  DEFAULT_TIMEOUT_MS,
+  DEFAULT_VAST_URL,
+  addPreconnectHint,
+  isIframeSource,
+  shouldRunPreroll,
+} from "@/lib/vast-preroll";
 import type { Episode, Anime } from "@/types";
 import { CommentSection } from "@/features/social/comments";
 import { CreateRoomButton } from "@/components/common/CreateRoomButton";
@@ -25,6 +39,11 @@ const MAX_SOURCE_CHIPS = 5;
 
 const VideoPlayer = dynamic(
   () => import("@/components/common/VideoPlayer").then((m) => m.VideoPlayer),
+  { ssr: false, loading: () => null },
+);
+
+const PreRollGate = dynamic(
+  () => import("@/components/common/PreRollGate").then((m) => m.PreRollGate),
   { ssr: false, loading: () => null },
 );
 
@@ -77,6 +96,7 @@ export function WatchClient({
   initialSource: initialSourceProp,
 }: WatchClientProps) {
   const { user } = useAuth();
+  const { hasAdFree } = useVipStatus();
   const { toast } = useToast();
   const episode = initialEpisode;
   const [episodes, setEpisodes] = useState<Episode[]>([]);
@@ -113,6 +133,17 @@ export function WatchClient({
   // Episódios já aquecidos nesta visita — evita repetir a requisição.
   const warmedEpisodes = useRef(new Set<number>());
   const [playbackStarted, setPlaybackStarted] = useState(false);
+  const episodeKey = `${slug}:${number}`;
+  const [prerollState, setPrerollState] = useState<
+    "checking" | "active" | "done"
+  >("checking");
+  const [prerollConfig, setPrerollConfig] = useState<{
+    vastUrl: string;
+    skipAfterSec: number;
+    timeoutMs: number;
+    cooldownMin: number;
+    isMobile: boolean;
+  } | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportSubmitting, setReportSubmitting] = useState(false);
   const [reportSubmitted, setReportSubmitted] = useState(false);
@@ -504,6 +535,10 @@ export function WatchClient({
     setSelectedSourceId(initialSourceProp?.selectedSourceId ?? null);
   }, [slug, number, initialSourceProp]);
 
+  const handlePrerollDone = useCallback(() => {
+    setPrerollState("done");
+  }, []);
+
   useEffect(() => {
     recoveryAttempts.current = 0;
     resumeAt.current = 0;
@@ -516,6 +551,57 @@ export function WatchClient({
       asyncAbortRef.current?.abort();
     };
   }, [loadSourceAsync, slug, number]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPrerollState("checking");
+    setPrerollConfig(null);
+
+    const pathname =
+      typeof window !== "undefined"
+        ? window.location.pathname
+        : `/animes/${slug}/${number}`;
+
+    void fetchPublicMonetizationSettings().then((settings) => {
+      if (cancelled) return;
+      if (!settings || !shouldRunPreroll({ pathname, hasAdFree, settings })) {
+        setPrerollState("done");
+        return;
+      }
+      setPrerollConfig({
+        vastUrl: settings.exoclickPrerollVastUrl || DEFAULT_VAST_URL,
+        skipAfterSec:
+          typeof settings.exoclickPrerollSkipAfterSec === "number"
+            ? settings.exoclickPrerollSkipAfterSec
+            : DEFAULT_SKIP_AFTER_SEC,
+        timeoutMs:
+          typeof settings.exoclickPrerollTimeoutMs === "number"
+            ? settings.exoclickPrerollTimeoutMs
+            : DEFAULT_TIMEOUT_MS,
+        cooldownMin:
+          typeof settings.exoclickPrerollCooldownMin === "number"
+            ? settings.exoclickPrerollCooldownMin
+            : DEFAULT_COOLDOWN_MIN,
+        isMobile: isMobileDevice(),
+      });
+      setPrerollState("active");
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, number, hasAdFree]);
+
+  const sourceIsIframe = isIframeSource(source);
+  const prerollBlocking = prerollState !== "done";
+
+  useEffect(() => {
+    if (!prerollBlocking || !source || !sourceIsIframe) return;
+    const iframeUrl = source.embedUrl ?? source.src;
+    if (iframeUrl) {
+      addPreconnectHint(iframeUrl);
+    }
+  }, [prerollBlocking, source, sourceIsIframe]);
 
   useEffect(() => {
     const hasRoleCookie =
@@ -789,40 +875,62 @@ export function WatchClient({
                 Tentar novamente
               </button>
             </div>
-          ) : loadingSource ? (
-            <EpisodePlayerShell
-              posterUrl={
-                episode.thumbnailUrl
-                  ? safeImageSrc(
-                      episode.thumbnailUrl,
-                      episode.anime.slug,
-                      episode.number,
-                    )
-                  : safeImageSrc(episode.anime.coverImage, episode.anime.slug)
-              }
-              title={episode.anime.title}
-            />
-          ) : source ? (
-            <VideoPlayer
-              src={source.src}
-              embedUrl={source.embedUrl}
-              posterUrl={source.thumbnailUrl ?? episode.thumbnailUrl ?? undefined}
-              animeSlug={slug}
-              episodeNumber={episode.number}
-              malId={episode.anime.malId}
-              anilistId={episode.anime.anilistId}
-              nextEpisode={adjacent?.next}
-              animeTitle={episode.anime.title}
-              animeCoverImage={episode.anime.coverImage}
-              getStartAt={getStartAt}
-              onPlaybackError={recoverPlayback}
-              onEpisodeCompleted={handleEpisodeCompleted}
-              onTimeUpdate={handleTimeUpdate}
-            />
           ) : (
-            <p className="text-body-sm text-mist">
-              Vídeo não disponível para este episódio.
-            </p>
+            <div className="relative">
+              {loadingSource || (source && sourceIsIframe && prerollBlocking) ? (
+                <EpisodePlayerShell
+                  posterUrl={
+                    episode.thumbnailUrl
+                      ? safeImageSrc(
+                          episode.thumbnailUrl,
+                          episode.anime.slug,
+                          episode.number,
+                        )
+                      : safeImageSrc(
+                          episode.anime.coverImage,
+                          episode.anime.slug,
+                        )
+                  }
+                  title={episode.anime.title}
+                />
+              ) : source ? (
+                <VideoPlayer
+                  src={source.src}
+                  embedUrl={source.embedUrl}
+                  posterUrl={
+                    source.thumbnailUrl ?? episode.thumbnailUrl ?? undefined
+                  }
+                  animeSlug={slug}
+                  episodeNumber={episode.number}
+                  malId={episode.anime.malId}
+                  anilistId={episode.anime.anilistId}
+                  nextEpisode={adjacent?.next}
+                  animeTitle={episode.anime.title}
+                  animeCoverImage={episode.anime.coverImage}
+                  getStartAt={getStartAt}
+                  preloadOnly={prerollBlocking && !sourceIsIframe}
+                  onPlaybackError={recoverPlayback}
+                  onEpisodeCompleted={handleEpisodeCompleted}
+                  onTimeUpdate={handleTimeUpdate}
+                />
+              ) : (
+                <p className="text-body-sm text-mist">
+                  Vídeo não disponível para este episódio.
+                </p>
+              )}
+              {prerollState === "active" && prerollConfig && (
+                <PreRollGate
+                  key={episodeKey}
+                  episodeKey={episodeKey}
+                  vastUrl={prerollConfig.vastUrl}
+                  skipAfterSec={prerollConfig.skipAfterSec}
+                  timeoutMs={prerollConfig.timeoutMs}
+                  cooldownMin={prerollConfig.cooldownMin}
+                  isMobile={prerollConfig.isMobile}
+                  onAdDone={handlePrerollDone}
+                />
+              )}
+            </div>
           )}
 
           {/* Compact episode controls immediately below the player */}
