@@ -140,6 +140,8 @@ export class GachaBypassController {
     });
     if (!intent) throw new NotFoundException('Intenção não encontrada.');
     if (intent.status === 'PAID') return { status: 'PAID' as const };
+    if (intent.status === 'REVERSED') return { status: 'REVERSED' as const };
+    if (intent.status !== 'PENDING') return { status: 'PENDING' as const };
     const paid = await this.livepix.isPaid(intent.reference, intent.amount);
     if (paid) {
       await this.settle(intent.reference, intent.userId);
@@ -177,7 +179,7 @@ export class GachaBypassController {
     const intent = await this.prisma.gachaBypass.findUnique({
       where: { reference },
     });
-    if (!intent || intent.status === 'PAID') return { ok: true as const };
+    if (!intent || intent.status !== 'PENDING') return { ok: true as const };
     const paid = await this.livepix.isPaid(reference, intent.amount);
     if (paid) await this.settle(reference, intent.userId);
     return { ok: true as const };

@@ -1,6 +1,10 @@
 import { LivePixWebhookGuard } from './livepix-webhook.guard';
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import {
   CrystalPurchaseController,
   LivePixCrystalWebhook,
@@ -91,36 +95,80 @@ describe('CrystalPurchaseController', () => {
       expect(mockPurchases.settle).not.toHaveBeenCalled();
     });
 
-    it('throws BadRequestException if reference is missing', () => {
+    it('throws BadRequestException if reference is missing', async () => {
       const body: LivePixCrystalWebhook = {
         event: 'payment.completed',
         resource: {},
       };
 
-      expect(() => controller.webhook('secret', body)).toThrow(
+      await expect(controller.webhook('secret', body)).rejects.toThrow(
         BadRequestException,
       );
     });
 
-    it('throws BadRequestException if resource is undefined', () => {
+    it('throws BadRequestException if resource is undefined', async () => {
       const body: LivePixCrystalWebhook = { event: 'payment.completed' };
 
-      expect(() => controller.webhook('secret', body)).toThrow(
+      await expect(controller.webhook('secret', body)).rejects.toThrow(
         BadRequestException,
       );
     });
 
-    it('rejects unknown event type', () => {
+    it('rejects unknown event type', async () => {
       const body: LivePixCrystalWebhook = {
         event: 'some.other.event',
         resource: { reference: 'ref-3' },
       };
       mockPurchases.settle.mockResolvedValue({ status: 'PENDING' });
 
-      expect(() => controller.webhook('secret', body)).toThrow(
+      await expect(controller.webhook('secret', body)).rejects.toThrow(
         BadRequestException,
       );
       expect(mockPurchases.settle).not.toHaveBeenCalled();
+    });
+
+    it('returns HTTP 200 ok when reference is unknown or already reversed/expired', async () => {
+      mockPurchases.settle.mockRejectedValueOnce(
+        new NotFoundException('Compra não encontrada.'),
+      );
+      await expect(
+        controller.webhook('secret', {
+          event: 'payment.paid',
+          resource: { reference: 'unknown-ref' },
+        }),
+      ).resolves.toEqual({ ok: true });
+
+      mockPurchases.settle.mockRejectedValueOnce(
+        new ConflictException('Compra não está pendente.'),
+      );
+      await expect(
+        controller.webhook('secret', {
+          event: 'payment.paid',
+          resource: { reference: 'reversed-ref' },
+        }),
+      ).resolves.toEqual({ ok: true });
+
+      mockPurchases.reverse.mockRejectedValueOnce(
+        new NotFoundException('Compra não encontrada.'),
+      );
+      await expect(
+        controller.webhook('secret', {
+          event: 'payment.reversed',
+          resource: { reference: 'unknown-rev' },
+        }),
+      ).resolves.toEqual({ ok: true });
+    });
+
+    it('propagates BadRequestException when gateway has not confirmed payment yet', async () => {
+      mockPurchases.settle.mockRejectedValueOnce(
+        new BadRequestException('Pagamento ainda não confirmado.'),
+      );
+      await expect(
+        controller.webhook('secret', {
+          event: 'payment.paid',
+          resource: { reference: 'unconfirmed-ref' },
+        }),
+      ).rejects.toThrow(BadRequestException);
     });
   });
 });

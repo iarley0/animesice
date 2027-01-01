@@ -63,10 +63,12 @@ function emailSendAllowed(email: string): boolean {
     (t) => now - t < EMAIL_SEND_WINDOW_MS,
   );
   if (hits.length >= EMAIL_SEND_LIMIT) {
+    emailSendLog.delete(normalized);
     emailSendLog.set(normalized, hits);
     return false;
   }
   hits.push(now);
+  emailSendLog.delete(normalized);
   emailSendLog.set(normalized, hits);
   if (emailSendLog.size > EMAIL_SEND_MAX_KEYS) {
     pruneEmailSendLog(now);

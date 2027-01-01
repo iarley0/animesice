@@ -1528,5 +1528,35 @@ describe('CatalogScanner', () => {
       ).resolves.toBeNull();
       expect(streamOverflow.cancel).toHaveBeenCalled();
     });
+
+    it('cancela corpo de resposta quando fetchCatalogHtml ou tryScan recebem !res.ok', async () => {
+      const cancelHtml = jest.fn().mockResolvedValue(undefined);
+      const cancelScan = jest.fn().mockResolvedValue(undefined);
+      global.fetch = jest
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          body: { cancel: cancelHtml },
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 404,
+          body: { cancel: cancelScan },
+        });
+
+      await expect(
+        (scanner as any).fetchCatalogHtml(
+          'https://animesdigital.org/anime/a/x',
+        ),
+      ).resolves.toBeNull();
+      expect(cancelHtml).toHaveBeenCalledTimes(1);
+
+      await expect((scanner as any).tryScan('missing-slug')).resolves.toEqual({
+        entries: [],
+        definitiveMissing: true,
+      });
+      expect(cancelScan).toHaveBeenCalledTimes(1);
+    });
   });
 });

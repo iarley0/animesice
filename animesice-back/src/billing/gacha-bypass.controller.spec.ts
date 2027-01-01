@@ -212,6 +212,37 @@ describe('GachaBypassController', () => {
       expect(m.livepix.isPaid).not.toHaveBeenCalled();
     });
 
+    it('retorna REVERSED direto sem consultar LivePix nem desbloquear', async () => {
+      m.prisma.gachaBypass.findFirst.mockResolvedValue({
+        reference: 'r',
+        userId: 'u1',
+        amount: 299,
+        status: 'REVERSED',
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+
+      await expect(controller.poll(req('u1'), 'r')).resolves.toEqual({
+        status: 'REVERSED',
+      });
+      expect(m.livepix.isPaid).not.toHaveBeenCalled();
+      expect(m.gacha.unlockClaim).not.toHaveBeenCalled();
+    });
+
+    it('retorna PENDING sem consultar LivePix quando status é CREATING', async () => {
+      m.prisma.gachaBypass.findFirst.mockResolvedValue({
+        reference: 'creating:123',
+        userId: 'u1',
+        amount: 299,
+        status: 'CREATING',
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+
+      await expect(controller.poll(req('u1'), 'creating:123')).resolves.toEqual(
+        { status: 'PENDING' },
+      );
+      expect(m.livepix.isPaid).not.toHaveBeenCalled();
+    });
+
     it('expirada sem pagamento retorna EXPIRED após checar LivePix', async () => {
       m.prisma.gachaBypass.findFirst.mockResolvedValue({
         reference: 'r',
@@ -290,16 +321,18 @@ describe('GachaBypassController', () => {
       expect(m.prisma.gachaBypass.findUnique).not.toHaveBeenCalled();
     });
 
-    it('ignora intenção inexistente ou já paga', async () => {
+    it('ignora intenção inexistente ou não-PENDING (PAID, REVERSED, CREATING)', async () => {
       m.prisma.gachaBypass.findUnique.mockResolvedValue(null);
       await expect(
         controller.webhook({ resource: { reference: 'x' } }),
       ).resolves.toEqual({ ok: true });
 
-      m.prisma.gachaBypass.findUnique.mockResolvedValue({ status: 'PAID' });
-      await expect(
-        controller.webhook({ resource: { reference: 'x' } }),
-      ).resolves.toEqual({ ok: true });
+      for (const status of ['PAID', 'REVERSED', 'CREATING']) {
+        m.prisma.gachaBypass.findUnique.mockResolvedValue({ status });
+        await expect(
+          controller.webhook({ resource: { reference: 'x' } }),
+        ).resolves.toEqual({ ok: true });
+      }
       expect(m.livepix.isPaid).not.toHaveBeenCalled();
     });
 

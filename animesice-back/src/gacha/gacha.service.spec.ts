@@ -3874,6 +3874,36 @@ describe('gacha constants', () => {
       );
     });
 
+    it('bloqueia url() externo em atributos de pintura/efeito e escapes/comentários CSS em style', () => {
+      const mockService = new GachaService(
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+      const sanitize = (svg: string) =>
+        (
+          mockService as unknown as {
+            sanitizeCardBackSvg: (s: string) => string;
+          }
+        ).sanitizeCardBackSvg(svg);
+
+      const input =
+        '<svg viewBox="0 0 100 100">' +
+        '<rect fill="url(#safeGrad)" filter="url(#glow)" stroke="url(https://evil.test/s#a)" clip-path="url(https://evil.test/c)" mask="url(https://evil.test/m)"/>' +
+        '<path fill="url(https://evil.test/f)" filter="url(https://evil.test/flt)" style="background:\\75rl(https://evil.test/e)"/>' +
+        '<circle style="fill:url(/*x*/https://evil.test/c2)"/>' +
+        '</svg>';
+
+      const clean = sanitize(input);
+      expect(clean).toContain('fill="url(#safeGrad)"');
+      expect(clean).toContain('filter="url(#glow)"');
+      expect(clean).not.toContain('evil.test');
+      expect(clean).not.toContain('\\75rl');
+      expect(clean).not.toContain('/*x*/');
+    });
+
     it('rejeita documento que não começa com <svg>', () => {
       const mockService = new GachaService(
         {} as never,

@@ -143,6 +143,7 @@ impl RateLimiter {
 struct Inner {
     client: Option<Client>,
     trust_proxy: bool,
+    trust_cloudflare: bool,
     anilist_url: String,
     aniskip_url: String,
     mal_cache: Mutex<TimedCache<u64, MalLookup>>,
@@ -169,6 +170,7 @@ impl State {
         Self(Arc::new(Inner {
             client,
             trust_proxy: std::env::var("TRUST_PROXY").is_ok_and(|v| v == "true"),
+            trust_cloudflare: std::env::var("TRUST_CLOUDFLARE").is_ok_and(|v| v == "true"),
             anilist_url: anilist_url.trim_end_matches('/').to_owned(),
             aniskip_url: aniskip_url.trim_end_matches('/').to_owned(),
             mal_cache: Mutex::new(TimedCache::new(MAX_CACHE_ENTRIES)),
@@ -213,12 +215,22 @@ impl<S: Send + Sync> FromRequestParts<S> for OptionalClientAddr {
     }
 }
 
-fn client_key(trusted: Option<&HeaderMap>, addr: Option<SocketAddr>) -> String {
-    // TRUST_PROXY pressupõe que a borda sobrescreve os IPs de origem.
+fn client_key(
+    trusted: Option<&HeaderMap>,
+    trust_cloudflare: bool,
+    addr: Option<SocketAddr>,
+) -> String {
+    // TRUST_PROXY pressupõe que o proxy reverso sobrescreve x-real-ip / x-forwarded-for.
+    // cf-connecting-ip só é confiado quando TRUST_CLOUDFLARE=true está explícito.
     if let Some(headers) = trusted {
-        for name in ["cf-connecting-ip", "x-real-ip", "x-forwarded-for"] {
+        let names: &[&str] = if trust_cloudflare {
+            &["cf-connecting-ip", "x-real-ip", "x-forwarded-for"]
+        } else {
+            &["x-real-ip", "x-forwarded-for"]
+        };
+        for name in names {
             if let Some(ip) = headers
-                .get_all(name)
+                .get_all(*name)
                 .iter()
                 .next_back()
                 .and_then(|v| v.to_str().ok())
@@ -411,7 +423,11 @@ pub async fn get(
         return json_list(StatusCode::BAD_REQUEST, Vec::new(), NO_STORE_CACHE);
     };
 
-    let key = client_key(state.0.trust_proxy.then_some(&headers), addr);
+    let key = client_key(
+        state.0.trust_proxy.then_some(&headers),
+        state.0.trust_cloudflare,
+        addr,
+    );
     if !state.0.rate_limit.lock().await.allow(key, Instant::now()) {
         return json_list(StatusCode::TOO_MANY_REQUESTS, Vec::new(), NO_STORE_CACHE);
     }
@@ -526,13 +542,19 @@ mod tests {
             "x-forwarded-for",
             "198.51.100.2, ::ffff:203.0.113.4".parse().unwrap(),
         );
-        assert_eq!(client_key(None, peer), "192.0.2.15");
-        assert_eq!(client_key(Some(&headers), peer), "203.0.113.4");
+        headers.insert("cf-connecting-ip", "198.51.100.99".parse().unwrap());
+        assert_eq!(client_key(None, false, peer), "192.0.2.15");
+        assert_eq!(client_key(None, true, peer), "192.0.2.15");
+        // Sem TRUST_CLOUDFLARE=true, cf-connecting-ip spoofing é ignorado.
+        assert_eq!(client_key(Some(&headers), false, peer), "203.0.113.4");
+        // Com TRUST_CLOUDFLARE=true, cf-connecting-ip tem precedência.
+        assert_eq!(client_key(Some(&headers), true, peer), "198.51.100.99");
         headers.insert("x-real-ip", "2001:db8::10".parse().unwrap());
-        assert_eq!(client_key(Some(&headers), peer), "2001:db8::10");
+        assert_eq!(client_key(Some(&headers), false, peer), "2001:db8::10");
+        assert_eq!(client_key(Some(&headers), true, peer), "198.51.100.99");
         headers.insert("x-forwarded-for", "invalid".parse().unwrap());
         headers.remove("x-real-ip");
-        assert_eq!(client_key(Some(&headers), peer), "192.0.2.15");
+        assert_eq!(client_key(Some(&headers), false, peer), "192.0.2.15");
     }
 
     #[test]

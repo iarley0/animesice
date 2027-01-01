@@ -388,7 +388,10 @@ export class CatalogScanner implements OnModuleInit {
         redirect: 'follow',
         signal: controller.signal,
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined);
+        return null;
+      }
       return await this.readBoundedText(res);
     } catch (err) {
       const host = (() => {
@@ -604,6 +607,7 @@ export class CatalogScanner implements OnModuleInit {
         signal: controller.signal,
       });
       if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined);
         return {
           ...EMPTY_RESPONSE,
           definitiveMissing: res.status === 404 || res.status === 410,

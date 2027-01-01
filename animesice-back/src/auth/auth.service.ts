@@ -912,8 +912,10 @@ export class AuthService {
     if (!secret) return false;
 
     // Chaves de TESTE do Cloudflare começam com `1x0000...` (verificação
-    // simulada que sempre passa) — não há o que validar no siteverify.
-    if (secret.startsWith('1x')) return false;
+    // simulada que sempre passa) — só dispensa fora de produção.
+    if (secret.startsWith('1x') && process.env.NODE_ENV !== 'production') {
+      return false;
+    }
 
     // Chaves de PRODUÇÃO têm formato 0x4AAAAAAA... (40 chars). Fora desse
     // formato em produção, o captcha opera fail-closed (exige verificação)

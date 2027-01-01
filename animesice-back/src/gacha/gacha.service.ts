@@ -94,8 +94,17 @@ const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const MAX_CARD_BACK_SVG_BYTES = 2 * 1024 * 1024;
 const SAFE_SVG_FRAGMENT_RE = /^#[A-Za-z_][A-Za-z0-9_.:-]*$/;
+const SVG_PAINT_URL_ATTRS = new Set([
+  'fill',
+  'stroke',
+  'clip-path',
+  'mask',
+  'filter',
+]);
+const UNSAFE_SVG_URL_RE =
+  /\\|\/\*|url\s*\(\s*['"]?(?!#[A-Za-z_][A-Za-z0-9_.:-]*['"]?\s*\))/i;
 const UNSAFE_SVG_STYLE_RE =
-  /url\s*\(\s*['"]?(?!#)|expression\s*\(|javascript\s*:|vbscript\s*:|@import|behavior\s*:/i;
+  /\\|\/\*|url\s*\(\s*['"]?(?!#[A-Za-z_][A-Za-z0-9_.:-]*['"]?\s*\))|expression\s*\(|javascript\s*:|vbscript\s*:|@import|behavior\s*:/i;
 const CARD_BACK_SVG_ALLOWED_ATTRS = [
   'id',
   'class',
@@ -261,6 +270,12 @@ const CARD_BACK_SVG_OPTIONS: sanitizeHtml.IOptions = {
         }
         if (lowerKey === 'style') {
           if (!UNSAFE_SVG_STYLE_RE.test(rawVal)) {
+            next[key] = rawVal;
+          }
+          continue;
+        }
+        if (SVG_PAINT_URL_ATTRS.has(lowerKey)) {
+          if (!UNSAFE_SVG_URL_RE.test(rawVal)) {
             next[key] = rawVal;
           }
           continue;

@@ -236,11 +236,20 @@ function assertSecrets(): void {
   ] as const;
 
   for (const [name, value] of secrets) {
+    const isProdTestTurnstile =
+      name === 'TURNSTILE_SECRET' &&
+      process.env.NODE_ENV === 'production' &&
+      Boolean(value?.startsWith('1x'));
     const insecure =
-      !value || value.length < 32 || PLACEHOLDER_SECRETS.has(value);
+      !value ||
+      value.length < 32 ||
+      PLACEHOLDER_SECRETS.has(value) ||
+      isProdTestTurnstile;
     if (!insecure) continue;
 
-    const message = `[env] ${name} ausente, curto demais ou placeholder. Gere um secret forte (>= 32 chars).`;
+    const message = isProdTestTurnstile
+      ? '[env] TURNSTILE_SECRET usa chave de teste (1x...) em produção. Configure uma chave real (0x4...).'
+      : `[env] ${name} ausente, curto demais ou placeholder. Gere um secret forte (>= 32 chars).`;
     if (process.env.NODE_ENV === 'production') {
       throw new Error(message);
     }

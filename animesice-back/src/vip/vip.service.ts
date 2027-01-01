@@ -501,6 +501,7 @@ export class VipService {
           vipExpiresAt: nextExpiresAt,
           vipAccumulatedDays: { increment: order.durationDays },
           vipExpiryNotifiedFor: null,
+          vipReminderClaimedAt: null,
           ...(user.discordUserId
             ? { discordRoleSyncStatus: DiscordRoleSyncStatus.PENDING }
             : {}),
@@ -558,6 +559,7 @@ export class VipService {
             0,
             user.vipAccumulatedDays - order.durationDays,
           ),
+          vipReminderClaimedAt: null,
         },
       });
       return order.userId;
@@ -772,7 +774,10 @@ export class VipService {
           await this.prisma.user
             .update({
               where: { id: user.id },
-              data: { vipExpiryNotifiedFor: user.vipExpiresAt },
+              data: {
+                vipExpiryNotifiedFor: user.vipExpiresAt,
+                vipReminderClaimedAt: user.vipExpiresAt,
+              },
             })
             .catch((err: unknown) => {
               this.logger.warn(
@@ -1051,6 +1056,7 @@ export class VipService {
         vipExpiresAt: new Date(projectedMs),
         vipAccumulatedDays: { increment: addedDays },
         vipExpiryNotifiedFor: null,
+        vipReminderClaimedAt: null,
         ...(user.discordUserId
           ? { discordRoleSyncStatus: DiscordRoleSyncStatus.PENDING }
           : {}),
@@ -1094,6 +1100,7 @@ export class VipService {
         vipTier: null,
         vipExpiresAt: null,
         vipExpiryNotifiedFor: null,
+        vipReminderClaimedAt: null,
       },
       select: {
         id: true,

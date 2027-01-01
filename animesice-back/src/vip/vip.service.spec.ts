@@ -1248,7 +1248,7 @@ describe('VipService & computeVipEntitlement', () => {
     expect(prisma.user.update).toHaveBeenCalledTimes(3);
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 'u1' },
-      data: { vipExpiryNotifiedFor: dueAt },
+      data: { vipExpiryNotifiedFor: dueAt, vipReminderClaimedAt: dueAt },
     });
   });
 
@@ -1317,7 +1317,10 @@ describe('VipService & computeVipEntitlement', () => {
     );
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 'eligible-101' },
-      data: { vipExpiryNotifiedFor: eligibleDueAt },
+      data: {
+        vipExpiryNotifiedFor: eligibleDueAt,
+        vipReminderClaimedAt: eligibleDueAt,
+      },
     });
   });
 
@@ -1985,6 +1988,7 @@ describe('VipService & computeVipEntitlement', () => {
           vipTier: null,
           vipExpiresAt: null,
           vipExpiryNotifiedFor: null,
+          vipReminderClaimedAt: null,
         },
       }),
     );
