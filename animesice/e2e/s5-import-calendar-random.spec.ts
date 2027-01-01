@@ -20,6 +20,9 @@ function getTodayInTimeZone(timeZone: string): number {
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    document.cookie = "animesice_adfree=1; path=/; SameSite=Lax";
+  });
   await page.route("https://al5sm.com/**", (route) =>
     route.fulfill({ contentType: "application/javascript", body: "" }),
   );
