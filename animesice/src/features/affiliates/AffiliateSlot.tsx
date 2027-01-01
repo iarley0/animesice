@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { request } from "@/lib/api";
-import { isAdFreeCookiePresent } from "@/lib/adsterra";
+import { isAdFreeCookiePresent } from "@/lib/monetization";
 import { useVipStatus } from "@/features/vip/useVipStatus";
 import type {
   AffiliateOfferPublic,

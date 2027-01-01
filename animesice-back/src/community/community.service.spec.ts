@@ -90,7 +90,7 @@ describe('CommunityService', () => {
       const { svc, prisma } = build();
       prisma.animeRequest.findFirst.mockResolvedValue({ id: 'existing' });
       await expect(
-        svc.createRequest(userId, { title: 'Existente' } as any),
+        svc.createRequest(userId, { title: 'Existente' }),
       ).rejects.toThrow(BadRequestException);
     });
 

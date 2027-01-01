@@ -122,8 +122,8 @@ describe('CommunityController', () => {
 
   it('deve propagar erro ao criar pedido', async () => {
     mockCommunityService.createRequest.mockRejectedValue(new Error('boom'));
-    await expect(
-      controller.createRequest(req, { title: 'x' } as any),
-    ).rejects.toThrow('boom');
+    await expect(controller.createRequest(req, { title: 'x' })).rejects.toThrow(
+      'boom',
+    );
   });
 });

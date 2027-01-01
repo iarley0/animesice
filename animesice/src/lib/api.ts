@@ -1650,9 +1650,11 @@ export const api = {
     }),
 
   // --- Admin: site settings ---
+  getPublicSettings: () => request<PublicSettings>(`/settings/public`),
+
   adminGetSiteSettings: () => request<SiteSettings>(`/settings/site`),
 
-  adminUpdateSiteSettings: (body: Partial<SiteSettings>) =>
+  adminUpdateSiteSettings: (body: UpdateSiteSettings) =>
     request<SiteSettings>(`/settings/site`, {
       method: "PATCH",
       body: JSON.stringify(body),
@@ -3181,7 +3183,18 @@ export interface SiteSettings {
   siteDescription: string;
   registrationOpen: boolean;
   maintenanceMode: boolean;
+  exoclickPrerollEnabled: boolean;
+  exoclickPrerollMobileEnabled: boolean;
+  exoclickPrerollVastUrl: string;
+  exoclickPrerollSkipAfterSec: number;
+  exoclickPrerollTimeoutMs: number;
+  exoclickPrerollCooldownMin: number;
+  exoclickPopunderDesktopEnabled: boolean;
+  monetagEnabled: boolean;
 }
+
+export type PublicSettings = SiteSettings;
+export type UpdateSiteSettings = Partial<SiteSettings>;
 
 export interface AuditLogItem {
   id: string;

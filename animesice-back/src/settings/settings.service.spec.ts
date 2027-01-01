@@ -348,6 +348,72 @@ describe('SettingsService.getSiteSettings', () => {
     expect(result.siteDescription).toBe('Catálogo de animes com streaming');
     expect(result.registrationOpen).toBe(true);
     expect(result.maintenanceMode).toBe(false);
+    expect(result.exoclickPrerollEnabled).toBe(true);
+    expect(result.exoclickPrerollMobileEnabled).toBe(true);
+    expect(result.exoclickPrerollVastUrl).toBe(
+      'https://s.magsrv.com/v1/vast.php?idz=6157422',
+    );
+    expect(result.exoclickPrerollSkipAfterSec).toBe(5);
+    expect(result.exoclickPrerollTimeoutMs).toBe(2500);
+    expect(result.exoclickPrerollCooldownMin).toBe(30);
+    expect(result.exoclickPopunderDesktopEnabled).toBe(true);
+    expect(result.monetagEnabled).toBe(false);
+  });
+
+  it('usa fallback seguro para strings booleanas, numéricas e URL inválidas', async () => {
+    const { prisma, svc } = makeMocks();
+    prisma.siteSetting.findMany.mockResolvedValue([
+      { key: 'EXOCLICK_PREROLL_ENABLED', value: 'maybe' },
+      { key: 'EXOCLICK_PREROLL_MOBILE_ENABLED', value: '1' },
+      {
+        key: 'EXOCLICK_PREROLL_VAST_URL',
+        value: 'http://insecure.example/vast',
+      },
+      { key: 'EXOCLICK_PREROLL_SKIP_AFTER_SEC', value: 'abc' },
+      { key: 'EXOCLICK_PREROLL_TIMEOUT_MS', value: '999999' },
+      { key: 'EXOCLICK_PREROLL_COOLDOWN_MIN', value: '-5' },
+      { key: 'EXOCLICK_POPUNDER_DESKTOP_ENABLED', value: 'yes' },
+      { key: 'MONETAG_ENABLED', value: 'invalid' },
+    ]);
+    const result = await svc.getSiteSettings();
+    expect(result.exoclickPrerollEnabled).toBe(true);
+    expect(result.exoclickPrerollMobileEnabled).toBe(true);
+    expect(result.exoclickPrerollVastUrl).toBe(
+      'https://s.magsrv.com/v1/vast.php?idz=6157422',
+    );
+    expect(result.exoclickPrerollSkipAfterSec).toBe(5);
+    expect(result.exoclickPrerollTimeoutMs).toBe(2500);
+    expect(result.exoclickPrerollCooldownMin).toBe(30);
+    expect(result.exoclickPopunderDesktopEnabled).toBe(true);
+    expect(result.monetagEnabled).toBe(false);
+  });
+
+  it('retorna valores de monetização persistidos válidos', async () => {
+    const { prisma, svc } = makeMocks();
+    prisma.siteSetting.findMany.mockResolvedValue([
+      { key: 'EXOCLICK_PREROLL_ENABLED', value: 'false' },
+      { key: 'EXOCLICK_PREROLL_MOBILE_ENABLED', value: 'false' },
+      {
+        key: 'EXOCLICK_PREROLL_VAST_URL',
+        value: 'https://s.magsrv.com/v1/vast.php?idz=9999999',
+      },
+      { key: 'EXOCLICK_PREROLL_SKIP_AFTER_SEC', value: '10' },
+      { key: 'EXOCLICK_PREROLL_TIMEOUT_MS', value: '4000' },
+      { key: 'EXOCLICK_PREROLL_COOLDOWN_MIN', value: '45' },
+      { key: 'EXOCLICK_POPUNDER_DESKTOP_ENABLED', value: 'false' },
+      { key: 'MONETAG_ENABLED', value: 'true' },
+    ]);
+    const result = await svc.getSiteSettings();
+    expect(result.exoclickPrerollEnabled).toBe(false);
+    expect(result.exoclickPrerollMobileEnabled).toBe(false);
+    expect(result.exoclickPrerollVastUrl).toBe(
+      'https://s.magsrv.com/v1/vast.php?idz=9999999',
+    );
+    expect(result.exoclickPrerollSkipAfterSec).toBe(10);
+    expect(result.exoclickPrerollTimeoutMs).toBe(4000);
+    expect(result.exoclickPrerollCooldownMin).toBe(45);
+    expect(result.exoclickPopunderDesktopEnabled).toBe(false);
+    expect(result.monetagEnabled).toBe(true);
   });
 
   it('interpreta strings armazenadas para booleans', async () => {
@@ -414,6 +480,14 @@ describe('SettingsService.updateSiteSettings', () => {
       siteDescription: 'Nova Desc',
       registrationOpen: true,
       maintenanceMode: false,
+      exoclickPrerollEnabled: false,
+      exoclickPrerollMobileEnabled: true,
+      exoclickPrerollVastUrl: 'https://s.magsrv.com/v1/vast.php?idz=7777777',
+      exoclickPrerollSkipAfterSec: 8,
+      exoclickPrerollTimeoutMs: 3000,
+      exoclickPrerollCooldownMin: 15,
+      exoclickPopunderDesktopEnabled: false,
+      monetagEnabled: true,
     });
     expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
     const sqlArg = prisma.$executeRaw.mock.calls[0][1] as { values: unknown[] };
@@ -427,6 +501,22 @@ describe('SettingsService.updateSiteSettings', () => {
         'true',
         'MAINTENANCE_MODE',
         'false',
+        'EXOCLICK_PREROLL_ENABLED',
+        'false',
+        'EXOCLICK_PREROLL_MOBILE_ENABLED',
+        'true',
+        'EXOCLICK_PREROLL_VAST_URL',
+        'https://s.magsrv.com/v1/vast.php?idz=7777777',
+        'EXOCLICK_PREROLL_SKIP_AFTER_SEC',
+        '8',
+        'EXOCLICK_PREROLL_TIMEOUT_MS',
+        '3000',
+        'EXOCLICK_PREROLL_COOLDOWN_MIN',
+        '15',
+        'EXOCLICK_POPUNDER_DESKTOP_ENABLED',
+        'false',
+        'MONETAG_ENABLED',
+        'true',
       ]),
     );
   });

@@ -7,8 +7,9 @@
     },
     "animesice": {
       "name": "animesice",
-      "version": "1.41.0",
+      "version": "1.55.0",
       "dependencies": {
+        "@dailymotion/vast-client": "^6.5.0",
         "@gsap/react": "^2.1.2",
         "gsap": "^3.15.0",
         "hls.js": "^1.5.0",
@@ -46,7 +47,7 @@
     },
     "animesice-back": {
       "name": "animesice-back",
-      "version": "1.87.0",
+      "version": "1.103.0",
       "dependencies": {
         "@animesice/catalog-search-napi": "file:vendor/catalog-search-rs/packages/napi",
         "@libsql/client": "^0.18.0",
@@ -263,6 +264,8 @@
     "@conventional-changelog/template": ["@conventional-changelog/template@1.4.2", "", {}, "sha512-yi7WlxTPq/SzXDCAKAo5IaaacwUh7qiWyosGKbnBrSUIs3gh/ygQ4kV1AQ7OoVDQBF9qmwGxpfvyEosws9abKQ=="],
 
     "@cspotcode/source-map-support": ["@cspotcode/source-map-support@0.8.1", "", { "dependencies": { "@jridgewell/trace-mapping": "0.3.9" } }, "sha512-IchNf6dN4tHoMFIn/7OE8LWZ19Y6q/67Bmf6vnGREv8RSbBVb9LPJxEcnwrcwX6ixSvaiGoomAUvu4YSxXrVgw=="],
+
+    "@dailymotion/vast-client": ["@dailymotion/vast-client@6.5.0", "", { "dependencies": { "@xmldom/xmldom": "^0.8.3" } }, "sha512-vVt1DOUrbHAnDvxsuiuCSVWgHiESWCkEd6T+ASEhZDlCT3sTNZydjSBbzX+82HIqYiDTwbtIB0RwVdZhikdtdQ=="],
 
     "@dual-bundle/import-meta-resolve": ["@dual-bundle/import-meta-resolve@4.2.1", "", {}, "sha512-id+7YRUgoUX6CgV0DtuhirQWodeeA7Lf4i2x71JS/vtA5pRb/hIGWlw+G6MeXvsM+MXrz0VAydTGElX1rAfgPg=="],
 

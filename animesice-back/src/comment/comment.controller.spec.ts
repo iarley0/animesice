@@ -87,8 +87,8 @@ describe('CommentController', () => {
 
   it('deve propagar erro ao criar comentário', async () => {
     mockCommentService.create.mockRejectedValue(new Error('boom'));
-    await expect(
-      controller.create(req, { content: 'x' } as any),
-    ).rejects.toThrow('boom');
+    await expect(controller.create(req, { content: 'x' })).rejects.toThrow(
+      'boom',
+    );
   });
 });

@@ -169,7 +169,7 @@ describe('ModerationController', () => {
 
   it('deve propagar erro ao resolver denúncia', async () => {
     mockModerationService.resolveReport.mockRejectedValue(new Error('boom'));
-    await expect(controller.resolveReport(req, 'x', {} as any)).rejects.toThrow(
+    await expect(controller.resolveReport(req, 'x', {})).rejects.toThrow(
       'boom',
     );
   });
