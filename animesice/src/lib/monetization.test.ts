@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import {
   ADFREE_COOKIE_NAME,
   isEligibleForDesktopPopunder,
+  isEligibleForMonetag,
   isEligibleForPreroll,
 } from "./monetization";
 import {
@@ -381,5 +382,45 @@ describe("isPrerollCooldownActive", () => {
     mockBrowserEnv({ storage });
     storage.set(PREROLL_LAST_AT_KEY, String(Date.now()));
     expect(isPrerollCooldownActive(0)).toBe(false);
+  });
+});
+
+describe("isEligibleForMonetag", () => {
+  it("returns true only when monetagEnabled is explicitly true on eligible routes", () => {
+    mockBrowserEnv({ ua: DESKTOP_UA });
+    expect(isEligibleForMonetag({ pathname: "/inicio", enabled: true })).toBe(
+      true,
+    );
+    expect(isEligibleForMonetag({ pathname: "/inicio", enabled: false })).toBe(
+      false,
+    );
+    expect(isEligibleForMonetag({ pathname: "/inicio" })).toBe(false);
+  });
+
+  it("returns false for ad-free users and suppressed routes", () => {
+    mockBrowserEnv({ ua: DESKTOP_UA });
+    expect(
+      isEligibleForMonetag({
+        pathname: "/inicio",
+        enabled: true,
+        hasAdFree: true,
+      }),
+    ).toBe(false);
+
+    mockBrowserEnv({ ua: DESKTOP_UA, cookie: `${ADFREE_COOKIE_NAME}=1` });
+    expect(isEligibleForMonetag({ pathname: "/inicio", enabled: true })).toBe(
+      false,
+    );
+
+    mockBrowserEnv({ ua: DESKTOP_UA });
+    for (const pathname of [
+      "/admin",
+      "/admin/config",
+      "/entrar",
+      "/room/abc",
+      "/sala/xyz",
+    ]) {
+      expect(isEligibleForMonetag({ pathname, enabled: true })).toBe(false);
+    }
   });
 });

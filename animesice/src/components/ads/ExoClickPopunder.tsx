@@ -9,8 +9,11 @@ import {
   EXOCLICK_POPUNDER_ZONE_ID,
 } from "@/lib/exoclick-popmagic";
 import {
+  MONETAG_DEFAULT_ZONE,
+  MONETAG_SCRIPT_URL,
   fetchPublicMonetizationSettings,
   isEligibleForDesktopPopunder,
+  isEligibleForMonetag,
   isEligibleForPreroll,
   syncExoClickClientHints,
 } from "@/lib/monetization";
@@ -18,6 +21,7 @@ import {
 declare global {
   interface Window {
     __animesiceExoPopLoaded?: boolean;
+    __animesiceMonetagLoaded?: boolean;
   }
 }
 
@@ -65,6 +69,14 @@ export function ExoClickPopunder() {
         enabled: settings.exoclickPopunderDesktopEnabled,
       });
 
+    const canMonetag =
+      settings !== null &&
+      isEligibleForMonetag({
+        pathname,
+        hasAdFree,
+        enabled: settings.monetagEnabled,
+      });
+
     syncExoClickClientHints({
       magsrv: canPreroll,
       pemsrv: canPopunder,
@@ -79,6 +91,15 @@ export function ExoClickPopunder() {
         String(EXOCLICK_POPUNDER_ZONE_ID),
       );
       script.textContent = EXOCLICK_POPMAGIC_SCRIPT;
+      document.body.appendChild(script);
+    }
+
+    if (canMonetag && !window.__animesiceMonetagLoaded) {
+      window.__animesiceMonetagLoaded = true;
+      const script = document.createElement("script");
+      script.src = MONETAG_SCRIPT_URL;
+      script.async = true;
+      script.setAttribute("data-zone", MONETAG_DEFAULT_ZONE);
       document.body.appendChild(script);
     }
   }, [hydrated, settingsLoaded, settings, pathname, hasAdFree]);

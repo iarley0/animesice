@@ -5,6 +5,10 @@ import {
 } from "@/lib/exoclick-popmagic";
 
 export const ADFREE_COOKIE_NAME = "animesice_adfree";
+export const MONETAG_SCRIPT_URL = "https://al5sm.com/tag.min.js";
+export const MONETAG_DEFAULT_ZONE =
+  (typeof process !== "undefined" && process.env?.PUBLIC_MONETAG_ZONE) ||
+  "12367722";
 
 const SUPPRESSED_EXACT_ROUTES = new Set([
   "/admin",
@@ -161,6 +165,21 @@ export function isEligibleForPreroll(
 ): boolean {
   if (options.enabled === false) return false;
   if (isMobileDevice() && options.mobileEnabled === false) return false;
+  if (options.hasAdFree === true || isAdFreeCookiePresent()) return false;
+  if (isAdsRouteSuppressed(options.pathname)) return false;
+  return true;
+}
+
+export interface MonetagEligibilityOptions {
+  pathname: string | null | undefined;
+  hasAdFree?: boolean;
+  enabled?: boolean;
+}
+
+export function isEligibleForMonetag(
+  options: MonetagEligibilityOptions,
+): boolean {
+  if (options.enabled !== true) return false;
   if (options.hasAdFree === true || isAdFreeCookiePresent()) return false;
   if (isAdsRouteSuppressed(options.pathname)) return false;
   return true;

@@ -176,7 +176,7 @@ describe('AdminService', () => {
       prisma.anime.findUnique.mockResolvedValue({ id: 'a1', slug: 'naruto' });
 
       await expect(
-        service.createAnime({ slug: 'naruto', title: 'Naruto' } as any),
+        service.createAnime({ slug: 'naruto', title: 'Naruto' }),
       ).rejects.toBeInstanceOf(ConflictException);
     });
   });
@@ -223,7 +223,7 @@ describe('AdminService', () => {
       prisma.anime.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.updateAnime('inexistente', {} as any),
+        service.updateAnime('inexistente', {}),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
 
@@ -421,7 +421,7 @@ describe('AdminService', () => {
       prisma.anime.findMany.mockResolvedValue([]);
 
       await expect(
-        service.createEpisode('inexistente', { number: 1 } as any),
+        service.createEpisode('inexistente', { number: 1 }),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
@@ -519,7 +519,7 @@ describe('AdminService', () => {
       prisma.anime.findMany.mockResolvedValue([]);
 
       await expect(
-        service.updateEpisode('inexistente', 1, {} as any),
+        service.updateEpisode('inexistente', 1, {}),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
 
@@ -528,7 +528,7 @@ describe('AdminService', () => {
       prisma.episode.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.updateEpisode('naruto', 99, {} as any),
+        service.updateEpisode('naruto', 99, {}),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
@@ -585,7 +585,7 @@ describe('AdminService', () => {
       prisma.genre.findUnique.mockResolvedValue({ slug: 'acao' });
 
       await expect(
-        service.createGenre({ slug: 'acao', name: 'Ação' } as any),
+        service.createGenre({ slug: 'acao', name: 'Ação' }),
       ).rejects.toBeInstanceOf(ConflictException);
     });
   });
@@ -624,7 +624,7 @@ describe('AdminService', () => {
     };
 
     it('lança NotFoundException quando faltam anilistId e search', async () => {
-      await expect(service.importFromAniList({} as any)).rejects.toBeInstanceOf(
+      await expect(service.importFromAniList({})).rejects.toBeInstanceOf(
         NotFoundException,
       );
     });
@@ -741,7 +741,7 @@ describe('AdminService', () => {
       prisma.anime.findUnique.mockResolvedValue(null);
 
       await expect(
-        service.importFromAniList({ anilistId: 1 } as any),
+        service.importFromAniList({ anilistId: 1 }),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
 

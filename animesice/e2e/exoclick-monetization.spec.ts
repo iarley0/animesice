@@ -399,4 +399,64 @@ test.describe("ExoClick monetization (VAST pre-roll & desktop popunder)", () => 
 
     expect(exoRequests).toEqual([]);
   });
+
+  test("Monetag script (12367722) is governed by monetagEnabled and respects ad-free", async ({
+    page,
+    context,
+    baseURL,
+  }) => {
+    const appOrigin = baseURL || "http://localhost:3000";
+    let monetagEnabled = false;
+    await page.route("**/al5sm.com/**", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/javascript",
+        body: "/* mocked monetag */",
+      });
+    });
+    await setupExoClickStubs(page, {
+      settings: {
+        exoclickPrerollEnabled: false,
+        exoclickPopunderDesktopEnabled: false,
+        monetagEnabled: false,
+      },
+    });
+    await page.route("**/api/settings/public", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          siteName: "AnimesIce",
+          siteDescription: "Animes",
+          registrationOpen: true,
+          maintenanceMode: false,
+          exoclickPrerollEnabled: false,
+          exoclickPrerollMobileEnabled: false,
+          exoclickPrerollVastUrl: "https://s.magsrv.com/v1/vast.php?idz=6157422",
+          exoclickPrerollSkipAfterSec: 5,
+          exoclickPrerollTimeoutMs: 2500,
+          exoclickPrerollCooldownMin: 30,
+          exoclickPopunderDesktopEnabled: false,
+          monetagEnabled,
+        }),
+      });
+    });
+
+    await page.goto("/inicio", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(400);
+    await expect(page.locator('script[src="https://al5sm.com/tag.min.js"]')).toHaveCount(0);
+
+    monetagEnabled = true;
+    await page.goto("/inicio", { waitUntil: "domcontentloaded" });
+    await expect(
+      page.locator('script[src="https://al5sm.com/tag.min.js"][data-zone="12367722"]'),
+    ).toHaveCount(1);
+
+    await context.addCookies([
+      { name: "animesice_adfree", value: "1", url: appOrigin },
+    ]);
+    await page.goto("/inicio", { waitUntil: "domcontentloaded" });
+    await page.waitForTimeout(400);
+    await expect(page.locator('script[src="https://al5sm.com/tag.min.js"]')).toHaveCount(0);
+  });
 });

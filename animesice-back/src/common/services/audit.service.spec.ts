@@ -68,7 +68,7 @@ describe('AuditService', () => {
         .mockImplementation(() => {});
       prisma.adminAuditLog.create.mockRejectedValue(new Error('db down'));
 
-      await expect(service.log(baseInput as any)).resolves.toBeUndefined();
+      await expect(service.log(baseInput)).resolves.toBeUndefined();
       expect(errorSpy).toHaveBeenCalled();
       errorSpy.mockRestore();
     });
