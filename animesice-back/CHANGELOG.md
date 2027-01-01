@@ -1,3 +1,10 @@
+# [1.104.0](https://github.com/iarley0/animesice/compare/back-v1.103.0...back-v1.104.0) (2027-01-01)
+
+
+### Features
+
+* **ads:** migração Adsterra -> ExoClick (VAST Pre-Roll + Popunder Desktop) ([#60](https://github.com/iarley0/animesice/issues/60)) ([75ead8b](https://github.com/iarley0/animesice/commit/75ead8b3a70d471f0d555c5d90c949ccdb2f7e66))
+
 # [1.103.0](https://github.com/iarley0/animesice/compare/back-v1.102.0...back-v1.103.0) (2026-12-31)
 
 
