@@ -1,3 +1,9 @@
+# [1.56.0](https://github.com/iarley0/animesice/compare/front-v1.55.0...front-v1.56.0) (2027-01-01)
+
+### Features
+
+* **ads:** migração Adsterra -> ExoClick (VAST Pre-Roll + Popunder Desktop) ([#60](https://github.com/iarley0/animesice/issues/60)) ([75ead8b](https://github.com/iarley0/animesice/commit/75ead8b3a70d471f0d555c5d90c949ccdb2f7e66))
+
 # [1.55.0](https://github.com/iarley0/animesice/compare/front-v1.54.0...front-v1.55.0) (2026-12-31)
 
 ### Features
