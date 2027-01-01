@@ -6,6 +6,7 @@ import {
   HttpStatus,
   Logger,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { Request, Response } from 'express';
 
 @Catch()
@@ -29,14 +30,35 @@ export class HttpExceptionFilter implements ExceptionFilter {
       ? httpException.getStatus()
       : HttpStatus.INTERNAL_SERVER_ERROR;
 
-    // Diagnóstico: loga stack de erros não-HttpException (500 engolidos).
+    // Diagnóstico: loga resumo seguro de erros não-HttpException (500 engolidos).
     // Path sem query string — tokens em ?token= não vazam para logs.
     const safePath = (request.originalUrl ?? request.url).split('?')[0];
     if (!httpException) {
+      const requestId = extractCorrelationId(request);
+      response.setHeader?.('X-Request-Id', requestId);
+      const name = exception instanceof Error ? exception.name : 'UnknownError';
+      const code = extractErrorCode(exception);
+      const causeName =
+        exception instanceof Error && exception.cause instanceof Error
+          ? exception.cause.name
+          : undefined;
+      const frames =
+        exception instanceof Error ? extractSafeStackFrames(exception) : '';
+      const meta = [
+        code ? `code=${code}` : '',
+        causeName ? `cause=${causeName}` : '',
+        frames ? `at=${frames}` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      const detail =
+        process.env.NODE_ENV === 'production'
+          ? [name, meta].filter(Boolean).join(' ')
+          : exception instanceof Error
+            ? `${name}: ${exception.message.split('\n')[0]?.slice(0, 240) ?? ''}${meta ? ` (${meta})` : ''}`
+            : name;
       this.logger.error(
-        `UNCAUGHT on ${request.method} ${safePath}: ${
-          exception instanceof Error ? exception.stack : String(exception)
-        }`,
+        `UNCAUGHT [req=${requestId}] on ${request.method} ${safePath}: ${detail}`,
       );
     }
 
@@ -58,6 +80,47 @@ export class HttpExceptionFilter implements ExceptionFilter {
       message,
     });
   }
+}
+
+function extractCorrelationId(request: Request): string {
+  const header =
+    typeof request.get === 'function'
+      ? request.get('x-request-id')
+      : typeof request.headers?.['x-request-id'] === 'string'
+        ? request.headers['x-request-id']
+        : undefined;
+  const sanitized = header?.replace(/[^A-Za-z0-9._-]/g, '').slice(0, 64);
+  return sanitized || randomUUID();
+}
+
+function extractErrorCode(exception: unknown): string | undefined {
+  if (typeof exception !== 'object' || exception === null) return undefined;
+  const code = (exception as { code?: unknown }).code;
+  if (typeof code === 'string' || typeof code === 'number') {
+    return String(code).slice(0, 32);
+  }
+  return undefined;
+}
+
+function extractSafeStackFrames(error: Error): string {
+  if (!error.stack) return '';
+  return error.stack
+    .split('\n')
+    .slice(1)
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith('at '))
+    .map((line) => {
+      const match =
+        /([A-Za-z0-9_./-]+\/(?:dist|src)\/[A-Za-z0-9_./-]+:\d+:\d+)/.exec(line);
+      if (!match?.[1]) return null;
+      const idx = match[1].lastIndexOf('/src/');
+      const distIdx = match[1].lastIndexOf('/dist/');
+      const cut = Math.max(idx, distIdx);
+      return cut >= 0 ? match[1].slice(cut + 1) : match[1];
+    })
+    .filter((frame): frame is string => Boolean(frame))
+    .slice(0, 3)
+    .join(' <- ');
 }
 
 function prismaCode(exception: unknown): string | undefined {

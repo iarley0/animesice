@@ -28,6 +28,7 @@ const RATE_WINDOW: Duration = Duration::from_secs(60);
 const RATE_LIMIT_MAX: u32 = 60;
 const MAX_CACHE_ENTRIES: usize = 1_000;
 const MAX_RATE_ENTRIES: usize = 2_000;
+const MAX_RESPONSE: usize = 128 * 1024;
 
 const NO_STORE_CACHE: &str = "no-store";
 const HIT_CACHE: &str = "public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400";
@@ -111,27 +112,23 @@ impl RateLimiter {
     }
 
     fn allow(&mut self, key: String, now: Instant) -> bool {
-        if let Some(entry) = self.entries.get_mut(&key)
-            && now < entry.reset_at
+        while let Some(oldest) = self.order.front()
+            && self
+                .entries
+                .get(oldest)
+                .is_none_or(|entry| now >= entry.reset_at)
         {
+            self.entries.remove(oldest);
+            self.order.pop_front();
+        }
+        if let Some(entry) = self.entries.get_mut(&key) {
             entry.count = entry.count.saturating_add(1);
             return entry.count <= RATE_LIMIT_MAX;
         }
         if self.entries.len() >= MAX_RATE_ENTRIES {
-            self.entries.retain(|_, entry| now < entry.reset_at);
-            if self.entries.len() < self.order.len() {
-                self.order.retain(|k| self.entries.contains_key(k));
-            }
-            while self.entries.len() >= MAX_RATE_ENTRIES {
-                let Some(oldest) = self.order.pop_front() else {
-                    break;
-                };
-                self.entries.remove(&oldest);
-            }
+            return false;
         }
-        if !self.entries.contains_key(&key) {
-            self.order.push_back(key.clone());
-        }
+        self.order.push_back(key.clone());
         self.entries.insert(
             key,
             RateEntry {
@@ -144,7 +141,9 @@ impl RateLimiter {
 }
 
 struct Inner {
-    client: Client,
+    client: Option<Client>,
+    trust_proxy: bool,
+    trust_cloudflare: bool,
     anilist_url: String,
     aniskip_url: String,
     mal_cache: Mutex<TimedCache<u64, MalLookup>>,
@@ -166,9 +165,12 @@ impl State {
             .connect_timeout(UPSTREAM_TIMEOUT)
             .timeout(UPSTREAM_TIMEOUT)
             .build()
-            .expect("cliente reqwest válido para skip-times");
+            .map_err(|_| tracing::error!("Cliente HTTP de skip-times indisponível"))
+            .ok();
         Self(Arc::new(Inner {
             client,
+            trust_proxy: std::env::var("TRUST_PROXY").is_ok_and(|v| v == "true"),
+            trust_cloudflare: std::env::var("TRUST_CLOUDFLARE").is_ok_and(|v| v == "true"),
             anilist_url: anilist_url.trim_end_matches('/').to_owned(),
             aniskip_url: aniskip_url.trim_end_matches('/').to_owned(),
             mal_cache: Mutex::new(TimedCache::new(MAX_CACHE_ENTRIES)),
@@ -213,26 +215,36 @@ impl<S: Send + Sync> FromRequestParts<S> for OptionalClientAddr {
     }
 }
 
-fn client_key(headers: &HeaderMap, addr: Option<SocketAddr>) -> String {
-    // Prefer x-real-ip (definido pelo proxy confiável) e só então o primeiro IP de
-    // XFF. Valida como IP para evitar spoofing trivial por header arbitrário quando
-    // exposto direto; em deploy atrás de proxy (Caddy/Nginx) o proxy deve sobrescrever.
-    let header_ip = headers
-        .get("x-real-ip")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.split(',').next())
-        .or_else(|| {
-            headers
-                .get("x-forwarded-for")
+fn client_key(
+    trusted: Option<&HeaderMap>,
+    trust_cloudflare: bool,
+    addr: Option<SocketAddr>,
+) -> String {
+    // TRUST_PROXY pressupõe que o proxy reverso sobrescreve x-real-ip / x-forwarded-for.
+    // cf-connecting-ip só é confiado quando TRUST_CLOUDFLARE=true está explícito.
+    if let Some(headers) = trusted {
+        let names: &[&str] = if trust_cloudflare {
+            &["cf-connecting-ip", "x-real-ip", "x-forwarded-for"]
+        } else {
+            &["x-real-ip", "x-forwarded-for"]
+        };
+        for name in names {
+            if let Some(ip) = headers
+                .get_all(*name)
+                .iter()
+                .next_back()
                 .and_then(|v| v.to_str().ok())
-                .and_then(|s| s.split(',').next())
-        })
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && s.len() <= 64 && s.parse::<std::net::IpAddr>().is_ok());
-    if let Some(ip) = header_ip {
-        return ip.to_owned();
+                .and_then(|v| v.rsplit(',').next())
+                .and_then(|v| v.trim().parse::<std::net::IpAddr>().ok())
+            {
+                return ip.to_canonical().to_string();
+            }
+        }
     }
-    addr.map_or_else(|| "local".to_owned(), |info| info.ip().to_string())
+    addr.map_or_else(
+        || "local".to_owned(),
+        |info| info.ip().to_canonical().to_string(),
+    )
 }
 
 pub fn sanitize_results(raw: &[Value], duration: u64) -> Vec<SkipSegment> {
@@ -295,6 +307,10 @@ enum LookupOutcome {
     Error,
 }
 
+async fn read_payload(response: reqwest::Response) -> Option<Value> {
+    serde_json::from_slice(&crate::backend::read_body(response, MAX_RESPONSE).await?).ok()
+}
+
 async fn resolve_mal_id(state: &State, id: u64) -> LookupOutcome {
     let now = Instant::now();
     if let Some(hit) = state.0.mal_cache.lock().await.get(&id, now) {
@@ -308,13 +324,13 @@ async fn resolve_mal_id(state: &State, id: u64) -> LookupOutcome {
         "query": "query($id:Int!){Media(id:$id,type:ANIME){idMal}}",
         "variables": { "id": id }
     });
-    let Ok(res) = state
-        .0
-        .client
+    let Some(client) = &state.0.client else {
+        return LookupOutcome::Error;
+    };
+    let Ok(res) = client
         .post(&state.0.anilist_url)
         .header(header::CONTENT_TYPE, "application/json")
         .json(&body)
-        .timeout(UPSTREAM_TIMEOUT)
         .send()
         .await
     else {
@@ -323,7 +339,7 @@ async fn resolve_mal_id(state: &State, id: u64) -> LookupOutcome {
     if !res.status().is_success() {
         return LookupOutcome::Error;
     }
-    let Some(payload) = crate::backend::read_json(res).await else {
+    let Some(payload) = read_payload(res).await else {
         return LookupOutcome::Error;
     };
     if payload
@@ -407,7 +423,11 @@ pub async fn get(
         return json_list(StatusCode::BAD_REQUEST, Vec::new(), NO_STORE_CACHE);
     };
 
-    let key = client_key(&headers, addr);
+    let key = client_key(
+        state.0.trust_proxy.then_some(&headers),
+        state.0.trust_cloudflare,
+        addr,
+    );
     if !state.0.rate_limit.lock().await.allow(key, Instant::now()) {
         return json_list(StatusCode::TOO_MANY_REQUESTS, Vec::new(), NO_STORE_CACHE);
     }
@@ -442,14 +462,10 @@ pub async fn get(
         "{}/v2/skip-times/{mal_id}/{episode}?types=op&types=ed&episodeLength={duration}",
         state.0.aniskip_url
     );
-    let Ok(res) = state
-        .0
-        .client
-        .get(&url)
-        .timeout(UPSTREAM_TIMEOUT)
-        .send()
-        .await
-    else {
+    let Some(client) = &state.0.client else {
+        return json_list(StatusCode::OK, Vec::new(), NO_STORE_CACHE);
+    };
+    let Ok(res) = client.get(&url).send().await else {
         return json_list(StatusCode::OK, Vec::new(), NO_STORE_CACHE);
     };
 
@@ -465,7 +481,7 @@ pub async fn get(
     if !res.status().is_success() {
         return json_list(StatusCode::OK, Vec::new(), NO_STORE_CACHE);
     }
-    let Some(payload) = crate::backend::read_json(res).await else {
+    let Some(payload) = read_payload(res).await else {
         return json_list(StatusCode::OK, Vec::new(), NO_STORE_CACHE);
     };
     if payload.get("found") == Some(&Value::Bool(false)) {
@@ -519,6 +535,29 @@ mod tests {
     use tower::ServiceExt;
 
     #[test]
+    fn direct_and_proxied_client_keys() {
+        let peer = Some("192.0.2.15:80".parse().unwrap());
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            "x-forwarded-for",
+            "198.51.100.2, ::ffff:203.0.113.4".parse().unwrap(),
+        );
+        headers.insert("cf-connecting-ip", "198.51.100.99".parse().unwrap());
+        assert_eq!(client_key(None, false, peer), "192.0.2.15");
+        assert_eq!(client_key(None, true, peer), "192.0.2.15");
+        // Sem TRUST_CLOUDFLARE=true, cf-connecting-ip spoofing é ignorado.
+        assert_eq!(client_key(Some(&headers), false, peer), "203.0.113.4");
+        // Com TRUST_CLOUDFLARE=true, cf-connecting-ip tem precedência.
+        assert_eq!(client_key(Some(&headers), true, peer), "198.51.100.99");
+        headers.insert("x-real-ip", "2001:db8::10".parse().unwrap());
+        assert_eq!(client_key(Some(&headers), false, peer), "2001:db8::10");
+        assert_eq!(client_key(Some(&headers), true, peer), "198.51.100.99");
+        headers.insert("x-forwarded-for", "invalid".parse().unwrap());
+        headers.remove("x-real-ip");
+        assert_eq!(client_key(Some(&headers), false, peer), "192.0.2.15");
+    }
+
+    #[test]
     fn expired_skip_keys_do_not_evict_fresh_results() {
         let mut cache = TimedCache::new(2);
         let now = Instant::now();
@@ -542,6 +581,7 @@ mod tests {
                 assert!(limiter.allow(format!("{window}-{id}"), now + RATE_WINDOW * window));
             }
             assert_eq!(limiter.order.len(), MAX_RATE_ENTRIES);
+            assert!(!limiter.allow("extra".into(), now + RATE_WINDOW * window));
         }
     }
 

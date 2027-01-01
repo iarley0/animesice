@@ -448,9 +448,12 @@ export class AuthService {
       confirmUrl,
     );
     if (!sent) {
-      this.logger.warn(
-        `change-confirm email não enviado p/ ${normalizedNewEmail}`,
-      );
+      const at = normalizedNewEmail.indexOf('@');
+      const masked =
+        at > 0
+          ? `${normalizedNewEmail[0]}***@${normalizedNewEmail.slice(at + 1)}`
+          : '***';
+      this.logger.warn(`change-confirm email não enviado p/ ${masked}`);
     }
 
     return {
@@ -909,22 +912,22 @@ export class AuthService {
     if (!secret) return false;
 
     // Chaves de TESTE do Cloudflare começam com `1x0000...` (verificação
-    // simulada que sempre passa) — não há o que validar no siteverify.
-    if (secret.startsWith('1x')) return false;
+    // simulada que sempre passa) — só dispensa fora de produção.
+    if (secret.startsWith('1x') && process.env.NODE_ENV !== 'production') {
+      return false;
+    }
 
-    // Chaves de PRODUÇÃO têm formato 0x4AAAAAAA... (40 chars). Chaves fora
-    // desse formato são config quebrada: degrada para "sem captcha" com
-    // warning (evita derrubar login/registro inteiro) até a chave ser
-    // corrigida. Obs: o check anterior usava 0x4AAAAA como prefixo de teste,
-    // o que desligava o captcha até com chave real de produção.
+    // Chaves de PRODUÇÃO têm formato 0x4AAAAAAA... (40 chars). Fora desse
+    // formato em produção, o captcha opera fail-closed (exige verificação)
+    // emitindo warning até a chave ser corrigida; em dev/test, dispensa.
     if (/^0x4[A-Za-z0-9_-]{37}$/.test(secret)) return true;
 
     if (!AuthService.captchaMisconfiguredWarned) {
       AuthService.captchaMisconfiguredWarned = true;
       this.logger.warn(
-        '[turnstile] TURNSTILE_SECRET não segue o formato de chave de produção (esperado 0x4... com 40 chars) — verificação de captcha desativada até corrigir a chave.',
+        '[turnstile] TURNSTILE_SECRET não segue o formato de chave de produção (esperado 0x4... com 40 chars).',
       );
     }
-    return false;
+    return process.env.NODE_ENV === 'production';
   }
 }

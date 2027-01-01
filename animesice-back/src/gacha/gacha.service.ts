@@ -33,6 +33,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '@/prisma/prisma.service';
+import sanitizeHtml from 'sanitize-html';
 import { CrystalAccountingService } from '@/gacha/crystal-accounting.service';
 import {
   GACHA_FOILS,
@@ -92,6 +93,199 @@ export function normalizeLoadout(value: unknown): GachaLoadout {
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const MAX_CARD_BACK_SVG_BYTES = 2 * 1024 * 1024;
+const SAFE_SVG_FRAGMENT_RE = /^#[A-Za-z_][A-Za-z0-9_.:-]*$/;
+const SVG_PAINT_URL_ATTRS = new Set([
+  'fill',
+  'stroke',
+  'clip-path',
+  'mask',
+  'filter',
+]);
+const UNSAFE_SVG_URL_RE =
+  /\\|\/\*|url\s*\(\s*['"]?(?!#[A-Za-z_][A-Za-z0-9_.:-]*['"]?\s*\))/i;
+const UNSAFE_SVG_STYLE_RE =
+  /\\|\/\*|url\s*\(\s*['"]?(?!#[A-Za-z_][A-Za-z0-9_.:-]*['"]?\s*\))|expression\s*\(|javascript\s*:|vbscript\s*:|@import|behavior\s*:/i;
+const CARD_BACK_SVG_ALLOWED_ATTRS = [
+  'id',
+  'class',
+  'xmlns',
+  'xmlns:xlink',
+  'version',
+  'viewBox',
+  'preserveAspectRatio',
+  'x',
+  'y',
+  'x1',
+  'y1',
+  'x2',
+  'y2',
+  'cx',
+  'cy',
+  'r',
+  'rx',
+  'ry',
+  'fx',
+  'fy',
+  'fr',
+  'width',
+  'height',
+  'd',
+  'points',
+  'transform',
+  'offset',
+  'fill',
+  'fill-opacity',
+  'fill-rule',
+  'clip-rule',
+  'stroke',
+  'stroke-width',
+  'stroke-linecap',
+  'stroke-linejoin',
+  'stroke-dasharray',
+  'stroke-dashoffset',
+  'stroke-miterlimit',
+  'stroke-opacity',
+  'opacity',
+  'stop-color',
+  'stop-opacity',
+  'clip-path',
+  'mask',
+  'filter',
+  'gradientUnits',
+  'gradientTransform',
+  'spreadMethod',
+  'patternUnits',
+  'patternContentUnits',
+  'patternTransform',
+  'clipPathUnits',
+  'maskUnits',
+  'maskContentUnits',
+  'filterUnits',
+  'primitiveUnits',
+  'color-interpolation-filters',
+  'stdDeviation',
+  'dx',
+  'dy',
+  'in',
+  'in2',
+  'result',
+  'mode',
+  'type',
+  'values',
+  'operator',
+  'k1',
+  'k2',
+  'k3',
+  'k4',
+  'flood-color',
+  'flood-opacity',
+  'baseFrequency',
+  'numOctaves',
+  'seed',
+  'stitchTiles',
+  'scale',
+  'xChannelSelector',
+  'yChannelSelector',
+  'font-family',
+  'font-size',
+  'font-weight',
+  'font-style',
+  'text-anchor',
+  'dominant-baseline',
+  'letter-spacing',
+  'vector-effect',
+  'mix-blend-mode',
+  'isolation',
+  'paint-order',
+  'shape-rendering',
+  'href',
+  'xlink:href',
+  'style',
+];
+const CARD_BACK_SVG_OPTIONS: sanitizeHtml.IOptions = {
+  allowedTags: [
+    'svg',
+    'g',
+    'defs',
+    'title',
+    'desc',
+    'symbol',
+    'use',
+    'path',
+    'rect',
+    'circle',
+    'ellipse',
+    'line',
+    'polyline',
+    'polygon',
+    'text',
+    'tspan',
+    'textPath',
+    'linearGradient',
+    'radialGradient',
+    'stop',
+    'clipPath',
+    'mask',
+    'pattern',
+    'filter',
+    'feGaussianBlur',
+    'feColorMatrix',
+    'feDropShadow',
+    'feOffset',
+    'feBlend',
+    'feMerge',
+    'feMergeNode',
+    'feFlood',
+    'feComposite',
+    'feTurbulence',
+    'feDisplacementMap',
+    'feComponentTransfer',
+    'feFuncR',
+    'feFuncG',
+    'feFuncB',
+    'feFuncA',
+  ],
+  allowedAttributes: {
+    '*': CARD_BACK_SVG_ALLOWED_ATTRS,
+  },
+  allowedSchemes: [],
+  allowProtocolRelative: false,
+  disallowedTagsMode: 'discard',
+  parser: {
+    lowerCaseTags: false,
+    lowerCaseAttributeNames: false,
+    recognizeSelfClosing: true,
+  },
+  transformTags: {
+    '*': (tagName, attribs) => {
+      const next: Record<string, string> = {};
+      for (const [key, rawVal] of Object.entries(attribs)) {
+        const lowerKey = key.toLowerCase();
+        if (lowerKey.startsWith('on')) continue;
+        if (lowerKey === 'href' || lowerKey === 'xlink:href') {
+          if (SAFE_SVG_FRAGMENT_RE.test(rawVal.trim())) {
+            next[key] = rawVal.trim();
+          }
+          continue;
+        }
+        if (lowerKey === 'style') {
+          if (!UNSAFE_SVG_STYLE_RE.test(rawVal)) {
+            next[key] = rawVal;
+          }
+          continue;
+        }
+        if (SVG_PAINT_URL_ATTRS.has(lowerKey)) {
+          if (!UNSAFE_SVG_URL_RE.test(rawVal)) {
+            next[key] = rawVal;
+          }
+          continue;
+        }
+        next[key] = rawVal;
+      }
+      return { tagName, attribs: next };
+    },
+  },
+};
 const EPIC_RARITIES = ['EPICA', 'LENDARIA', 'MITICA', 'GALACTICA'];
 const FEATURED_REWARD_DENOMINATOR = BigInt(2 * HOUR_MS * 10_000);
 
@@ -2169,15 +2363,16 @@ export class GachaService {
 
   private sanitizeCardBackSvg(svg: string | null | undefined) {
     if (!svg) return '';
-    const clean = svg
-      .replace(/<script[\s\S]*?<\/script>/gi, '')
-      .replace(/\son\w+\s*=\s*(['"]).*?\1/gi, '')
-      .replace(/javascript:/gi, '');
-    if (
-      !/^\s*<svg[\s>]/i.test(clean) ||
-      Buffer.byteLength(clean, 'utf8') > MAX_CARD_BACK_SVG_BYTES
-    )
+    if (Buffer.byteLength(svg, 'utf8') > MAX_CARD_BACK_SVG_BYTES) {
       throw new BadRequestException('SVG inválido ou pesado demais.');
+    }
+    const clean = sanitizeHtml(svg, CARD_BACK_SVG_OPTIONS).trim();
+    if (
+      !/^<svg[\s>]/i.test(clean) ||
+      Buffer.byteLength(clean, 'utf8') > MAX_CARD_BACK_SVG_BYTES
+    ) {
+      throw new BadRequestException('SVG inválido ou pesado demais.');
+    }
     return clean;
   }
 

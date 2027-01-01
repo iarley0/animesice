@@ -209,18 +209,81 @@ export class ImportService {
         }
       }
     `;
-    const res = await fetch('https://graphql.anilist.co', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query, variables: { userName: username } }),
-    });
-    if (!res.ok) {
-      throw new BadRequestException(
-        `Falha ao consultar lista pública AniList (${res.status}).`,
-      );
-    }
-    const json: unknown = await res.json();
+    const json = await this.fetchBoundedJson(
+      'https://graphql.anilist.co',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query, variables: { userName: username } }),
+      },
+      'AniList',
+    );
     return parseAnilistJson(json);
+  }
+
+  private async fetchBoundedJson(
+    url: string,
+    init: RequestInit | undefined,
+    provider: string,
+    maxBytes = 8 * 1024 * 1024,
+    timeoutMs = 15_000,
+  ): Promise<unknown> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { ...init, signal: controller.signal });
+      if (!res.ok) {
+        await res.body?.cancel().catch(() => undefined);
+        throw new BadRequestException(
+          `Falha ao consultar lista pública ${provider} (${res.status}).`,
+        );
+      }
+      const declared = Number(res.headers?.get?.('content-length') ?? 0);
+      if (declared > maxBytes) {
+        await res.body?.cancel().catch(() => undefined);
+        throw new BadRequestException(
+          `Resposta da lista pública ${provider} excedeu o limite permitido.`,
+        );
+      }
+      if (!res.body) {
+        const json: unknown = await res.json();
+        if (Buffer.byteLength(JSON.stringify(json) ?? '', 'utf8') > maxBytes) {
+          throw new BadRequestException(
+            `Resposta da lista pública ${provider} excedeu o limite permitido.`,
+          );
+        }
+        return json;
+      }
+      const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > maxBytes) {
+            await reader.cancel().catch(() => undefined);
+            throw new BadRequestException(
+              `Resposta da lista pública ${provider} excedeu o limite permitido.`,
+            );
+          }
+          chunks.push(value);
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      return JSON.parse(
+        Buffer.concat(chunks, total).toString('utf8'),
+      ) as unknown;
+    } catch (err) {
+      if (err instanceof BadRequestException) throw err;
+      throw new BadRequestException(
+        `Falha ao consultar lista pública ${provider} (timeout ou erro de rede).`,
+      );
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private async fetchMalPublicList(username: string): Promise<{
@@ -237,15 +300,11 @@ export class ImportService {
       let nextUrl: string | null =
         `https://api.myanimelist.net/v2/users/${encodeURIComponent(username)}/animelist?fields=list_status,num_episodes,media_type&limit=1000`;
       for (let page = 0; page < MAX_MAL_PAGES && nextUrl; page++) {
-        const res = await fetch(nextUrl, {
-          headers: { 'X-MAL-CLIENT-ID': clientId },
-        });
-        if (!res.ok) {
-          throw new BadRequestException(
-            `Falha ao consultar lista pública MAL (${res.status}).`,
-          );
-        }
-        const json: unknown = await res.json();
+        const json = await this.fetchBoundedJson(
+          nextUrl,
+          { headers: { 'X-MAL-CLIENT-ID': clientId } },
+          'MAL',
+        );
         const parsed = parseMalPublicJson(json);
         allEntries.push(...parsed.entries);
         allInvalid.push(...parsed.invalid);
@@ -282,13 +341,7 @@ export class ImportService {
     for (let page = 0; page < MAX_MAL_PAGES; page++) {
       const offset = page * MAL_LOAD_PAGE_SIZE;
       const url = `https://myanimelist.net/animelist/${encodeURIComponent(username)}/load.json?status=7&offset=${offset}`;
-      const res = await fetch(url);
-      if (!res.ok) {
-        throw new BadRequestException(
-          `Falha ao consultar lista pública MAL (${res.status}).`,
-        );
-      }
-      const json: unknown = await res.json();
+      const json = await this.fetchBoundedJson(url, undefined, 'MAL');
       const rawCount = Array.isArray(json) ? json.length : 0;
       const parsed = parseMalPublicJson(json);
       allEntries.push(...parsed.entries);
@@ -386,47 +439,65 @@ export class ImportService {
           }
         }
         if (toCreate.length > 0) {
-          await this.prisma.favorite.createMany({
+          const created = await this.prisma.favorite.createMany({
             data: toCreate.map((item) => ({
               userId,
               animeId: item.animeId,
             })),
             skipDuplicates: true,
           });
-          importedItems.push(...toCreate);
-        }
-      } else {
-        const existing = await this.prisma.communityListItem.findMany({
-          where: { listId: targetListId!, animeId: { in: animeIds } },
-          select: { animeId: true },
-        });
-        const existingSet = new Set(existing.map((e) => e.animeId));
-        const toCreate: ImportSummaryItem[] = [];
-        for (const item of matchedItems) {
-          if (existingSet.has(item.animeId)) {
-            alreadyExistingItems.push(item);
+          if (created.count === toCreate.length) {
+            importedItems.push(...toCreate);
+          } else if (created.count === 0) {
+            alreadyExistingItems.push(...toCreate);
           } else {
-            toCreate.push(item);
+            // Sob corrida concorrente com skipDuplicates o banco só devolve o
+            // total inserido; preserva o total exato em vez de consultar e
+            // descartar uma lista parcial.
+            const insertedCount = Math.min(created.count, toCreate.length);
+            importedItems.push(...toCreate.slice(0, insertedCount));
+            alreadyExistingItems.push(...toCreate.slice(insertedCount));
           }
         }
-        if (toCreate.length > 0) {
-          const last = await this.prisma.communityListItem.findFirst({
-            where: { listId: targetListId! },
-            orderBy: { order: 'desc' },
-            select: { order: true },
+      } else {
+        await this.prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "CommunityList" WHERE id = ${targetListId!} FOR UPDATE`;
+          const existing = await tx.communityListItem.findMany({
+            where: { listId: targetListId!, animeId: { in: animeIds } },
+            select: { animeId: true },
           });
-          const startOrder = (last?.order ?? -1) + 1;
-          await this.prisma.communityListItem.createMany({
-            data: toCreate.map((item, idx) => ({
-              listId: targetListId!,
-              animeId: item.animeId,
-              addedById: userId,
-              order: startOrder + idx,
-            })),
-            skipDuplicates: true,
-          });
-          importedItems.push(...toCreate);
-        }
+          const existingSet = new Set(existing.map((e) => e.animeId));
+          const toCreate: ImportSummaryItem[] = [];
+          for (const item of matchedItems) {
+            if (existingSet.has(item.animeId)) {
+              alreadyExistingItems.push(item);
+            } else {
+              toCreate.push(item);
+            }
+          }
+          if (toCreate.length > 0) {
+            const last = await tx.communityListItem.findFirst({
+              where: { listId: targetListId! },
+              orderBy: { order: 'desc' },
+              select: { order: true },
+            });
+            const startOrder = (last?.order ?? -1) + 1;
+            const created = await tx.communityListItem.createMany({
+              data: toCreate.map((item, idx) => ({
+                listId: targetListId!,
+                animeId: item.animeId,
+                addedById: userId,
+                order: startOrder + idx,
+              })),
+              skipDuplicates: true,
+            });
+            const insertedCount = Math.min(created.count, toCreate.length);
+            importedItems.push(...toCreate.slice(0, insertedCount));
+            if (insertedCount < toCreate.length) {
+              alreadyExistingItems.push(...toCreate.slice(insertedCount));
+            }
+          }
+        });
       }
     }
 

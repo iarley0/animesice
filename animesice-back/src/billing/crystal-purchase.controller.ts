@@ -1,8 +1,14 @@
+import { LivePixWebhookGuard } from '@/billing/livepix-webhook.guard';
 import {
   BadRequestException,
   Body,
+  ConflictException,
   Controller,
   Headers,
+  HttpCode,
+  HttpStatus,
+  Logger,
+  NotFoundException,
   Post,
   Req,
   UseGuards,
@@ -23,6 +29,8 @@ export interface LivePixCrystalWebhook {
 @ApiTags('crystal-purchases')
 @Controller('billing/crystals')
 export class CrystalPurchaseController {
+  private readonly logger = new Logger(CrystalPurchaseController.name);
+
   constructor(private readonly purchases: CrystalPurchaseService) {}
 
   @Post('checkout')
@@ -40,16 +48,41 @@ export class CrystalPurchaseController {
   }
 
   @Public()
+  @UseGuards(LivePixWebhookGuard)
   @Post('webhook')
-  webhook(
+  @HttpCode(HttpStatus.OK)
+  async webhook(
     @Headers('x-livepix-webhook-secret') secret: string | undefined,
     @Body() body: LivePixCrystalWebhook,
   ) {
     this.purchases.assertWebhookSecret(secret);
     const reference = body.resource?.reference;
     if (!reference) throw new BadRequestException('Webhook sem referência.');
-    return body.event === 'payment.reversed'
-      ? this.purchases.reverse(reference)
-      : this.purchases.settle(reference);
+    const isReversal = body.event === 'payment.reversed';
+    if (
+      !isReversal &&
+      !['new', 'payment.paid', 'payment.completed'].includes(body.event ?? '')
+    ) {
+      throw new BadRequestException('Evento inválido.');
+    }
+    try {
+      if (isReversal) {
+        await this.purchases.reverse(reference);
+      } else {
+        await this.purchases.settle(reference);
+      }
+    } catch (err) {
+      if (
+        err instanceof NotFoundException ||
+        err instanceof ConflictException
+      ) {
+        this.logger.warn(
+          `[crystal-purchase] webhook ignorado (${body.event ?? 'unknown'}, ref=${reference}): ${err.message}`,
+        );
+        return { ok: true };
+      }
+      throw err;
+    }
+    return { ok: true };
   }
 }

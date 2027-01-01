@@ -141,6 +141,9 @@ export class VipService {
         ) {
           throw error;
         }
+        await new Promise((resolve) =>
+          setTimeout(resolve, (20 + Math.random() * 30) * 2 ** attempt),
+        );
       }
     }
     throw new Error('Serializable transaction retry exhausted.');
@@ -498,6 +501,7 @@ export class VipService {
           vipExpiresAt: nextExpiresAt,
           vipAccumulatedDays: { increment: order.durationDays },
           vipExpiryNotifiedFor: null,
+          vipReminderClaimedAt: null,
           ...(user.discordUserId
             ? { discordRoleSyncStatus: DiscordRoleSyncStatus.PENDING }
             : {}),
@@ -518,6 +522,13 @@ export class VipService {
     if (!order) return false;
 
     const reversedUserId = await this.runSerializableWithRetry(async (tx) => {
+      if (order.status === VipOrderStatus.PENDING) {
+        const cancelled = await tx.vipOrder.updateMany({
+          where: { id: order.id, status: VipOrderStatus.PENDING },
+          data: { status: VipOrderStatus.REVERSED, reversedAt: new Date() },
+        });
+        if (cancelled.count) return null;
+      }
       const changed = await tx.vipOrder.updateMany({
         where: { id: order.id, status: VipOrderStatus.PAID },
         data: { status: VipOrderStatus.REVERSED, reversedAt: new Date() },
@@ -548,6 +559,7 @@ export class VipService {
             0,
             user.vipAccumulatedDays - order.durationDays,
           ),
+          vipReminderClaimedAt: null,
         },
       });
       return order.userId;
@@ -653,53 +665,95 @@ export class VipService {
     const threshold = new Date(
       now.getTime() + cfg.expiryReminderDays * MS_PER_DAY,
     );
-
-    const candidates = await this.prisma.user.findMany({
-      where: {
-        vipExpiresAt: { gt: now, lte: threshold },
-      },
-      select: {
-        id: true,
-        email: true,
-        name: true,
-        userName: true,
-        vipExpiresAt: true,
-        vipExpiryNotifiedFor: true,
-      },
-      take: 100,
-    });
-
+    const claimCutoff = new Date(now.getTime() - 15 * 60_000);
     const frontendUrl = (
       this.configService.get<string>('FRONTEND_URL') ?? 'https://animesice.app'
     ).replace(/\/+$/, '');
 
-    for (const user of candidates) {
-      if (!user.vipExpiresAt) continue;
-      if (
-        user.vipExpiryNotifiedFor &&
-        user.vipExpiryNotifiedFor.getTime() >= user.vipExpiresAt.getTime()
-      ) {
-        continue;
-      }
+    const PAGE_SIZE = 100;
+    const MAX_PAGES = 50;
+    let cursor: { vipExpiresAt: Date; id: string } | undefined;
 
-      const dateLabel = user.vipExpiresAt.toLocaleDateString('pt-BR');
-      const displayName = user.name?.trim() || user.userName || 'assinante';
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const candidates = await this.prisma.user.findMany({
+        where: {
+          vipExpiresAt: { gt: now, lte: threshold },
+          OR: [
+            { vipReminderClaimedAt: null },
+            { vipReminderClaimedAt: { lt: claimCutoff } },
+          ],
+          ...(cursor
+            ? {
+                AND: [
+                  {
+                    OR: [
+                      { vipExpiresAt: { gt: cursor.vipExpiresAt } },
+                      {
+                        vipExpiresAt: cursor.vipExpiresAt,
+                        id: { gt: cursor.id },
+                      },
+                    ],
+                  },
+                ],
+              }
+            : {}),
+        },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          userName: true,
+          vipExpiresAt: true,
+          vipExpiryNotifiedFor: true,
+        },
+        orderBy: [{ vipExpiresAt: 'asc' }, { id: 'asc' }],
+        take: PAGE_SIZE,
+      });
 
-      await this.notifications
-        .create({
-          userId: user.id,
-          type: NotificationType.SYSTEM,
-          title: 'Seu AnimeSice VIP vence em breve',
-          body: `Seu plano VIP fica ativo até ${dateLabel}. Renove em /vip para manter seus benefícios e seu cargo no Discord.`,
-          linkUrl: '/vip',
-        })
-        .catch(() => undefined);
+      if (candidates.length === 0) break;
 
-      await this.mail
-        .send({
-          to: user.email,
-          subject: 'Seu AnimeSice VIP vence em breve',
-          html: `
+      for (const user of candidates) {
+        if (!user.vipExpiresAt) continue;
+        if (
+          user.vipExpiryNotifiedFor &&
+          user.vipExpiryNotifiedFor.getTime() >= user.vipExpiresAt.getTime()
+        ) {
+          continue;
+        }
+
+        const claimed = await this.prisma.user.updateMany({
+          where: {
+            id: user.id,
+            OR: [
+              { vipReminderClaimedAt: null },
+              {
+                vipReminderClaimedAt: { lt: claimCutoff },
+              },
+            ],
+          },
+          data: { vipReminderClaimedAt: now },
+        });
+        if (claimed.count === 0) continue;
+
+        const dateLabel = user.vipExpiresAt.toLocaleDateString('pt-BR');
+        const displayName = user.name?.trim() || user.userName || 'assinante';
+
+        const notified = await this.notifications
+          .create({
+            userId: user.id,
+            type: NotificationType.SYSTEM,
+            title: 'Seu AnimeSice VIP vence em breve',
+            body: `Seu plano VIP fica ativo até ${dateLabel}. Renove em /vip para manter seus benefícios e seu cargo no Discord.`,
+            linkUrl: '/vip',
+          })
+          .then(() => true)
+          .catch(() => false);
+
+        const emailed = await this.mail
+          .send({
+            to: user.email,
+            subject: 'Seu AnimeSice VIP vence em breve',
+            html: `
             <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 24px;">
               <h2>AnimesIce VIP</h2>
               <p>Olá, ${escapeHtml(displayName)}!</p>
@@ -712,16 +766,31 @@ export class VipService {
               </p>
             </div>
           `,
-          text: `Seu AnimeSice VIP vence em ${dateLabel}. Renove em ${frontendUrl}/vip.`,
-        })
-        .catch(() => undefined);
+            text: `Seu AnimeSice VIP vence em ${dateLabel}. Renove em ${frontendUrl}/vip.`,
+          })
+          .catch(() => false);
 
-      await this.prisma.user
-        .update({
-          where: { id: user.id },
-          data: { vipExpiryNotifiedFor: user.vipExpiresAt },
-        })
-        .catch(() => undefined);
+        if (notified || emailed) {
+          await this.prisma.user
+            .update({
+              where: { id: user.id },
+              data: {
+                vipExpiryNotifiedFor: user.vipExpiresAt,
+                vipReminderClaimedAt: user.vipExpiresAt,
+              },
+            })
+            .catch((err: unknown) => {
+              this.logger.warn(
+                `Falha ao gravar vipExpiryNotifiedFor para ${user.id}: ${err instanceof Error ? err.name : 'UnknownError'}`,
+              );
+            });
+        }
+      }
+
+      if (candidates.length < PAGE_SIZE) break;
+      const last = candidates[candidates.length - 1];
+      if (!last?.vipExpiresAt) break;
+      cursor = { vipExpiresAt: last.vipExpiresAt, id: last.id };
     }
   }
 
@@ -987,6 +1056,7 @@ export class VipService {
         vipExpiresAt: new Date(projectedMs),
         vipAccumulatedDays: { increment: addedDays },
         vipExpiryNotifiedFor: null,
+        vipReminderClaimedAt: null,
         ...(user.discordUserId
           ? { discordRoleSyncStatus: DiscordRoleSyncStatus.PENDING }
           : {}),
@@ -1030,6 +1100,7 @@ export class VipService {
         vipTier: null,
         vipExpiresAt: null,
         vipExpiryNotifiedFor: null,
+        vipReminderClaimedAt: null,
       },
       select: {
         id: true,

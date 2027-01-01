@@ -66,6 +66,78 @@ async function bootstrap() {
     credentials: process.env.CORS_CREDENTIALS === 'true',
   });
 
+  // Proteção contra CSRF em mutações autenticadas por cookie:
+  // valida Origin (com fallback em Referer e Sec-Fetch-Site) contra a allowlist
+  // e a própria origem da API (webhooks explícitos e clientes sem sessão passam).
+  const allowedOrigins = new Set(corsOrigins);
+  for (const envUrl of [
+    process.env.FRONTEND_URL,
+    process.env.PUBLIC_BACKEND_URL,
+  ]) {
+    if (!envUrl) continue;
+    try {
+      allowedOrigins.add(new URL(envUrl).origin);
+    } catch {
+      // ignora URL inválida na env
+    }
+  }
+  const webhookPaths = new Set([
+    `/${apiPrefix}/vip/webhook`,
+    `/${apiPrefix}/donations/webhook`,
+    `/${apiPrefix}/billing/crystals/webhook`,
+    `/${apiPrefix}/gacha/bypass/webhook`,
+  ]);
+  app.use(
+    (
+      req: import('express').Request,
+      res: import('express').Response,
+      next: import('express').NextFunction,
+    ) => {
+      const method = req.method.toUpperCase();
+      const isMutation =
+        method === 'POST' ||
+        method === 'PUT' ||
+        method === 'PATCH' ||
+        method === 'DELETE';
+      const hasSessionCookie = Boolean(
+        (req.cookies as Record<string, unknown> | undefined)?.access_token ||
+        (req.cookies as Record<string, unknown> | undefined)?.refresh_token,
+      );
+      if (isMutation && hasSessionCookie && !webhookPaths.has(req.path)) {
+        const host = req.get('host');
+        const ownOrigin = host ? `${req.protocol}://${host}` : undefined;
+        let sourceOrigin = req.get('origin');
+        if (!sourceOrigin) {
+          const referer = req.get('referer');
+          if (referer) {
+            try {
+              sourceOrigin = new URL(referer).origin;
+            } catch {
+              sourceOrigin = 'invalid';
+            }
+          }
+        }
+        const secFetchSite = req.get('sec-fetch-site')?.toLowerCase();
+        const isAllowedOrigin = (origin: string) =>
+          allowedOrigins.has(origin) ||
+          (ownOrigin !== undefined && origin === ownOrigin);
+
+        if (
+          (sourceOrigin && !isAllowedOrigin(sourceOrigin)) ||
+          (secFetchSite === 'cross-site' &&
+            (!sourceOrigin || !isAllowedOrigin(sourceOrigin)))
+        ) {
+          res.status(403).json({
+            statusCode: 403,
+            message: 'Origem não autorizada.',
+          });
+          return;
+        }
+      }
+      next();
+    },
+  );
+
   // Global filters
   app.useGlobalFilters(new HttpExceptionFilter());
 
@@ -144,9 +216,11 @@ async function bootstrap() {
   console.log(
     `\n🚀 Application is running on: http://localhost:${port}/${apiPrefix}`,
   );
-  console.log(
-    `📚 Swagger documentation: http://localhost:${port}/${swaggerPath}\n`,
-  );
+  if (enableSwagger) {
+    console.log(
+      `📚 Swagger documentation: http://localhost:${port}/${swaggerPath}\n`,
+    );
+  }
 }
 
 const PLACEHOLDER_SECRETS = new Set([
@@ -162,11 +236,20 @@ function assertSecrets(): void {
   ] as const;
 
   for (const [name, value] of secrets) {
+    const isProdTestTurnstile =
+      name === 'TURNSTILE_SECRET' &&
+      process.env.NODE_ENV === 'production' &&
+      Boolean(value?.startsWith('1x'));
     const insecure =
-      !value || value.length < 32 || PLACEHOLDER_SECRETS.has(value);
+      !value ||
+      value.length < 32 ||
+      PLACEHOLDER_SECRETS.has(value) ||
+      isProdTestTurnstile;
     if (!insecure) continue;
 
-    const message = `[env] ${name} ausente, curto demais ou placeholder. Gere um secret forte (>= 32 chars).`;
+    const message = isProdTestTurnstile
+      ? '[env] TURNSTILE_SECRET usa chave de teste (1x...) em produção. Configure uma chave real (0x4...).'
+      : `[env] ${name} ausente, curto demais ou placeholder. Gere um secret forte (>= 32 chars).`;
     if (process.env.NODE_ENV === 'production') {
       throw new Error(message);
     }

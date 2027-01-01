@@ -34,7 +34,7 @@ services:
     command:
       - sh
       - -c
-      - cd /app/animesice-back && ./node_modules/.bin/prisma migrate deploy && exec node dist/animesice-back/src/main.js
+      - cd /app/animesice-back && ./node_modules/.bin/prisma migrate deploy && exec node dist/main.js
 
   web:
     build:

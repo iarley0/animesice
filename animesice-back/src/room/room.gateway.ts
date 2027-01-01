@@ -194,6 +194,7 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
           this.reactionTimestamps.set(userId, recent);
         }
       }
+      this.pruneReactionTimestamps(Date.now());
     }
     for (const [roomId, participants] of this.roomParticipants) {
       const participant = participants.get(client.id);
@@ -943,8 +944,26 @@ export class RoomGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return false;
     }
     recent.push(now);
+    // Atualiza ordem de inserção para que eventual evicção remova os mais antigos.
+    this.reactionTimestamps.delete(clientId);
     this.reactionTimestamps.set(clientId, recent);
+    this.pruneReactionTimestamps(now);
     return true;
+  }
+
+  private pruneReactionTimestamps(now: number): void {
+    const MAX_ENTRIES = 5_000;
+    if (this.reactionTimestamps.size <= MAX_ENTRIES) return;
+    for (const [uid, times] of this.reactionTimestamps) {
+      if (times.every((t) => now - t >= 60_000)) {
+        this.reactionTimestamps.delete(uid);
+      }
+    }
+    while (this.reactionTimestamps.size > MAX_ENTRIES) {
+      const oldest = this.reactionTimestamps.keys().next().value;
+      if (oldest === undefined) break;
+      this.reactionTimestamps.delete(oldest);
+    }
   }
 
   private checkRateLimit(clientId: string): boolean {

@@ -71,17 +71,17 @@ export class WatchtowerScheduler implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     this.stopped = false;
     if (this.enabled()) {
-      console.error(
+      console.log(
         `[WATCHTOWER] iniciado — tick batch=${TICK_BATCH} concurrency=${TICK_CONCURRENCY} poll=${DISPATCH_POLL_MS}ms`,
       );
       void this.enqueueStartupJobs();
       this.scheduleNextDispatch(DISPATCH_POLL_MS);
     } else {
-      console.error(
+      console.log(
         '[WATCHTOWER] tarefas de anime desabilitadas (WATCHTOWER_ENABLED!=true)',
       );
     }
-    console.error(
+    console.log(
       `[MANGA_SYNC] ${this.mangaEnabled() ? 'ativo' : 'desativado'} no boot` +
         (process.env.WT_MANGA_ENABLED === 'false'
           ? ' (WT_MANGA_ENABLED=false)'

@@ -4,11 +4,15 @@ import { AuditService } from '@/common/services/audit.service';
 
 describe('AuditController', () => {
   let controller: AuditController;
-  const auditService = { getSensitiveDataAccess: jest.fn() };
+  const auditService = {
+    getSensitiveDataAccess: jest.fn(),
+    getMutationLogs: jest.fn(),
+  };
 
   beforeEach(async () => {
     jest.clearAllMocks();
     auditService.getSensitiveDataAccess.mockResolvedValue([]);
+    auditService.getMutationLogs.mockResolvedValue([]);
     const moduleRef = await Test.createTestingModule({
       controllers: [AuditController],
       providers: [{ provide: AuditService, useValue: auditService }],
@@ -53,5 +57,42 @@ describe('AuditController', () => {
     await expect(
       controller.getSensitiveDataAccess('User', '7'),
     ).resolves.toEqual(logs);
+  });
+
+  it('suporta limit/cursor e sinaliza truncamento via headers em sensitive-access e mutations', async () => {
+    const res = { setHeader: jest.fn() } as never;
+    const logs = [{ id: 'log-1' }, { id: 'log-2' }];
+    auditService.getSensitiveDataAccess.mockResolvedValue(logs);
+    auditService.getMutationLogs.mockResolvedValue(logs);
+
+    await controller.getSensitiveDataAccess(
+      'User',
+      '15',
+      '2',
+      'prev-cursor',
+      res,
+    );
+    expect(auditService.getSensitiveDataAccess).toHaveBeenCalledWith(
+      'User',
+      15,
+      { limit: 2, cursor: 'prev-cursor' },
+    );
+    expect((res as { setHeader: jest.Mock }).setHeader).toHaveBeenCalledWith(
+      'X-Audit-Truncated',
+      'true',
+    );
+    expect((res as { setHeader: jest.Mock }).setHeader).toHaveBeenCalledWith(
+      'X-Next-Cursor',
+      'log-2',
+    );
+
+    await controller.getMutationLogs('30');
+    expect(auditService.getMutationLogs).toHaveBeenCalledWith(30);
+
+    await controller.getMutationLogs('10', '2', 'mut-cursor', res);
+    expect(auditService.getMutationLogs).toHaveBeenCalledWith(10, {
+      limit: 2,
+      cursor: 'mut-cursor',
+    });
   });
 });

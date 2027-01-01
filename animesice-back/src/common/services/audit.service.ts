@@ -88,15 +88,13 @@ export class AuditService {
       ipAddress,
       userAgent,
       status: 'FAILED',
-      errorMessage: error.message,
+      errorMessage: error.message.slice(0, 500),
     });
   }
 
   private getClientIp(req: Request): string {
-    const forwarded = req.get('x-forwarded-for');
-    if (forwarded) {
-      return (forwarded.split(',')[0] ?? '').trim();
-    }
+    // Alinha com o limitador: confia apenas no req.ip resolvido pelo Express
+    // segundo `trust proxy`, evitando spoofing direto via X-Forwarded-For.
     return req.ip ?? req.socket?.remoteAddress ?? 'unknown';
   }
 
@@ -111,9 +109,11 @@ export class AuditService {
   async getSensitiveDataAccess(
     resourceType: string = 'User',
     days: number = 7,
+    options?: { limit?: number; cursor?: string },
   ) {
     const since = new Date();
     since.setDate(since.getDate() - days);
+    const take = Math.min(Math.max(options?.limit ?? 500, 1), 500);
 
     return this.prisma.adminAuditLog.findMany({
       where: {
@@ -133,13 +133,19 @@ export class AuditService {
           },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      ...(options?.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}),
+      take,
     });
   }
 
-  async getMutationLogs(days: number = 7) {
+  async getMutationLogs(
+    days: number = 7,
+    options?: { limit?: number; cursor?: string },
+  ) {
     const since = new Date();
     since.setDate(since.getDate() - days);
+    const take = Math.min(Math.max(options?.limit ?? 500, 1), 500);
 
     return this.prisma.adminAuditLog.findMany({
       where: {
@@ -158,7 +164,9 @@ export class AuditService {
           },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      ...(options?.cursor ? { cursor: { id: options.cursor }, skip: 1 } : {}),
+      take,
     });
   }
 }

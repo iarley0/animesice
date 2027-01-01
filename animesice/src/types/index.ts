@@ -1434,7 +1434,7 @@ export interface GachaBypassCheckout {
   amountCents: number;
 }
 
-export type GachaBypassStatus = "PENDING" | "PAID" | "EXPIRED";
+export type GachaBypassStatus = "PENDING" | "PAID" | "EXPIRED" | "REVERSED";
 
 /** Coleção de cartas com stats. */
 export interface GachaCollectionResponse {

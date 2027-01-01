@@ -37,6 +37,31 @@ beforeAll(async () => {
 
   prismaService = moduleRef.get<PrismaService>(PrismaService);
 
+  // Salvaguarda contra limpeza acidental em banco que não seja de teste:
+  // exige host local/descartável E nome de banco explicitamente de teste.
+  const dbUrl = process.env.DATABASE_URL ?? '';
+  let isSafeTestDb: boolean;
+  try {
+    const parsed = new URL(dbUrl);
+    const host = parsed.hostname.toLowerCase();
+    const dbName = parsed.pathname.replace(/^\/+/, '');
+    const isLocalHost =
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host === 'postgres' ||
+      host === 'db';
+    const isTestName = /^(?:.*[-_])?test$/i.test(dbName);
+    isSafeTestDb = isLocalHost && isTestName;
+  } catch {
+    isSafeTestDb = false;
+  }
+  if (!isSafeTestDb) {
+    throw new Error(
+      'E2E setup recusou executar deleteMany fora de um banco local de teste.',
+    );
+  }
+
   // Clean up any existing data
   await prismaService.refreshToken.deleteMany();
   await prismaService.user.deleteMany();

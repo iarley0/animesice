@@ -844,11 +844,11 @@ describe('MangaSeedService & Watchtower manga sync (e2e)', () => {
       process.env.NODE_ENV = 'development';
       process.env.WATCHTOWER_ENABLED = 'false';
       delete process.env.WT_MANGA_ENABLED;
-      const errSpy2 = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const logSpy2 = jest.spyOn(console, 'log').mockImplementation(() => {});
       const second = await createIsolatedWatchtower();
       try {
         await second.moduleRef.get(WatchtowerScheduler).mangaTick();
-        const logs = errSpy2.mock.calls.map((c) => c.map(String).join(' '));
+        const logs = logSpy2.mock.calls.map((c) => c.map(String).join(' '));
         expect(
           logs.some((l) =>
             l.includes(
@@ -858,7 +858,7 @@ describe('MangaSeedService & Watchtower manga sync (e2e)', () => {
         ).toBe(true);
         expect(await prisma().manga.findUnique({ where: { slug } })).toBeNull();
       } finally {
-        errSpy2.mockRestore();
+        logSpy2.mockRestore();
         await second.app.close();
       }
     });

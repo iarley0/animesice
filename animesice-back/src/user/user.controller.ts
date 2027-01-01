@@ -175,7 +175,11 @@ export class UserController {
       throw new PayloadTooLargeException('Arquivo excede o limite de 1MB.');
     }
 
-    return { buffer: file.buffer, mimetype: file.mimetype };
+    const processed = await this.avatars.processStaticMedia(
+      file.buffer,
+      maxStaticBytes,
+    );
+    return { buffer: processed.buffer, mimetype: processed.contentType };
   }
 
   @Get()

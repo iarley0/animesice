@@ -1470,5 +1470,93 @@ describe('CatalogScanner', () => {
       expect(m.prisma.anime.create).not.toHaveBeenCalled();
       expect(m.jobs.enqueue).not.toHaveBeenCalled();
     });
+
+    it('readBoundedText lê HTML em stream e bloqueia corpos acima do limite', async () => {
+      const makeStream = (chunks: string[]) => {
+        let i = 0;
+        const cancel = jest.fn().mockResolvedValue(undefined);
+        const body = {
+          cancel,
+          getReader: () => ({
+            read: jest.fn(() => {
+              const chunk = chunks[i++];
+              return Promise.resolve(
+                chunk !== undefined
+                  ? { done: false, value: new TextEncoder().encode(chunk) }
+                  : { done: true, value: undefined },
+              );
+            }),
+            cancel,
+            releaseLock: jest.fn(),
+          }),
+        };
+        return { body, cancel };
+      };
+
+      const okStream = makeStream(['<html>', 'ok</html>']);
+      await expect(
+        (scanner as any).readBoundedText(
+          {
+            headers: new Headers({ 'content-length': '15' }),
+            body: okStream.body,
+          },
+          64,
+        ),
+      ).resolves.toBe('<html>ok</html>');
+
+      const headerOverflow = makeStream(['x']);
+      await expect(
+        (scanner as any).readBoundedText(
+          {
+            headers: new Headers({ 'content-length': '500' }),
+            body: headerOverflow.body,
+          },
+          64,
+        ),
+      ).resolves.toBeNull();
+      expect(headerOverflow.cancel).toHaveBeenCalled();
+
+      const streamOverflow = makeStream(['a'.repeat(40), 'b'.repeat(40)]);
+      await expect(
+        (scanner as any).readBoundedText(
+          {
+            headers: new Headers(),
+            body: streamOverflow.body,
+          },
+          64,
+        ),
+      ).resolves.toBeNull();
+      expect(streamOverflow.cancel).toHaveBeenCalled();
+    });
+
+    it('cancela corpo de resposta quando fetchCatalogHtml ou tryScan recebem !res.ok', async () => {
+      const cancelHtml = jest.fn().mockResolvedValue(undefined);
+      const cancelScan = jest.fn().mockResolvedValue(undefined);
+      global.fetch = jest
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          body: { cancel: cancelHtml },
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 404,
+          body: { cancel: cancelScan },
+        });
+
+      await expect(
+        (scanner as any).fetchCatalogHtml(
+          'https://animesdigital.org/anime/a/x',
+        ),
+      ).resolves.toBeNull();
+      expect(cancelHtml).toHaveBeenCalledTimes(1);
+
+      await expect((scanner as any).tryScan('missing-slug')).resolves.toEqual({
+        entries: [],
+        definitiveMissing: true,
+      });
+      expect(cancelScan).toHaveBeenCalledTimes(1);
+    });
   });
 });

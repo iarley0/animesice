@@ -99,7 +99,7 @@ describe('MailService', () => {
         }),
       );
       expect(logSpy).toHaveBeenCalledWith(
-        'Email sent to a@b.com — Olá (id: em-1)',
+        'Email sent to a***@b.com (id: em-1)',
       );
     });
 
@@ -118,7 +118,7 @@ describe('MailService', () => {
       });
       expect(result).toBe(false);
       expect(errorSpy).toHaveBeenCalledWith(
-        'Resend error sending to a@b.com: E — fail',
+        'Resend error sending to a***@b.com: E',
       );
     });
 
@@ -134,7 +134,7 @@ describe('MailService', () => {
       });
       expect(result).toBe(false);
       expect(errorSpy).toHaveBeenCalledWith(
-        'Failed to send email to a@b.com: network',
+        'Failed to send email to a***@b.com: Error',
       );
     });
   });

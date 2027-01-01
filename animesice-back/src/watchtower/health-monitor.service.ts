@@ -231,13 +231,19 @@ export class HealthMonitor {
         ? EXTRACTION_DISABLE_COOLDOWN_MS
         : DISABLE_COOLDOWN_MS;
     if (!last || Date.now() - last < cooldownMs) return false;
-    this.consecutiveExtractionFailures.delete(sourceId);
-    await this.prisma.watchtowerSourceHealth
-      .update({
+    try {
+      await this.prisma.watchtowerSourceHealth.update({
         where: { sourceId },
         data: { disabled: false, consecutiveFailures: 0 },
-      })
-      .catch(() => undefined);
+      });
+    } catch (err) {
+      console.warn(
+        `[WATCHTOWER] falha ao persistir recuperação de ${sourceId}:`,
+        err instanceof Error ? err.message : String(err),
+      );
+      return false;
+    }
+    this.consecutiveExtractionFailures.delete(sourceId);
     return true;
   }
 

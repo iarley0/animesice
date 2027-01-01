@@ -145,7 +145,18 @@ export class EmbedController {
 
     // Streaming: pipe do body (Readable) p/ a resposta Express.
     const { pipeline } = await import('stream/promises');
-    res.setHeader('Accept-Ranges', 'bytes');
+    const contentType = String(
+      result.headers['content-type'] ?? result.headers['Content-Type'] ?? '',
+    ).toLowerCase();
+    const isHls = contentType.includes('mpegurl');
+    if (
+      (result.status === 200 || result.status === 206) &&
+      !isHls &&
+      !result.headers['accept-ranges'] &&
+      !result.headers['Accept-Ranges']
+    ) {
+      res.setHeader('Accept-Ranges', 'bytes');
+    }
     res.setHeader('X-Content-Type-Options', 'nosniff');
 
     // Em erro de stream (cliente desconecta), apenas finaliza sem crashar.

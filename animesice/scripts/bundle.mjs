@@ -1,4 +1,5 @@
 // Builds the RustJX server/client bundles, styles, route table and head for AnimesIce.
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix, relative, resolve } from "node:path";
@@ -472,6 +473,14 @@ if (!headHtml.includes("ANIMESICE_CHUNK_RECOVERY_EXHAUSTED")) {
   throw new Error("head.html não contém o script de recuperação de chunks");
 }
 writeFileSync(join(dist, "head.html"), headHtml);
+const bootScripts = [...headHtml.matchAll(/<script id="(intro-bootstrap|chunk-recovery)">([\s\S]*?)<\/script>/g)];
+if (bootScripts.length !== 2 || bootScripts[0][1] === bootScripts[1][1]) {
+  throw new Error("Scripts de inicialização ausentes ou duplicados");
+}
+const hashes = bootScripts.map(([, , code]) =>
+  `'sha256-${createHash("sha256").update(code.replace(/\r\n?/g, "\n")).digest("base64")}'`,
+);
+writeFileSync(join(dist, "csp-hashes.txt"), hashes.join(" "));
 
 // ---- runtime files --------------------------------------------------------
 

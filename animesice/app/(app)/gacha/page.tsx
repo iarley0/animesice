@@ -928,6 +928,12 @@ function GachaPageContent() {
       setError("O Pix expirou. Gere uma nova intenção.");
       return true;
     }
+    if (poll.status === "REVERSED") {
+      setCheckoutUrl(null);
+      setBypassReference(null);
+      setError("O Pix foi estornado. Gere uma nova intenção.");
+      return true;
+    }
     return false;
   }
 

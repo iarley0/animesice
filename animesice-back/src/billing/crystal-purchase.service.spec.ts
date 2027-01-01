@@ -436,10 +436,44 @@ describe('CrystalPurchaseService', () => {
       expect(result).toEqual(reversed);
     });
 
-    it('throws ConflictException if purchase is not paid', async () => {
-      mockPrisma.crystalPurchase.findUnique.mockResolvedValue({
+    it('transitions PENDING purchase to REVERSED on early reversal without debiting balance', async () => {
+      const purchase = {
         id: 'pur-1',
         status: 'PENDING',
+        userId: 'user-1',
+        crystals: 100,
+        reference: 'ref-1',
+      };
+      mockPrisma.crystalPurchase.findUnique.mockResolvedValue(purchase);
+
+      const mockTx = {
+        crystalPurchase: {
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+          findUniqueOrThrow: jest.fn().mockResolvedValue({
+            ...purchase,
+            status: 'REVERSED',
+          }),
+        },
+        user: { update: jest.fn() },
+        crystalEvent: { create: jest.fn() },
+      };
+      mockPrisma.$transaction.mockImplementation(async (fn: any) => fn(mockTx));
+
+      const result = await service.reverse('ref-1');
+
+      expect(result.status).toBe('REVERSED');
+      expect(mockTx.crystalPurchase.updateMany).toHaveBeenCalledWith({
+        where: { id: 'pur-1', status: 'PENDING' },
+        data: { status: 'REVERSED', reversedAt: expect.any(Date) },
+      });
+      expect(mockTx.user.update).not.toHaveBeenCalled();
+      expect(mockTx.crystalEvent.create).not.toHaveBeenCalled();
+    });
+
+    it('throws ConflictException if purchase is EXPIRED', async () => {
+      mockPrisma.crystalPurchase.findUnique.mockResolvedValue({
+        id: 'pur-1',
+        status: 'EXPIRED',
       });
 
       await expect(service.reverse('ref-1')).rejects.toThrow(ConflictException);

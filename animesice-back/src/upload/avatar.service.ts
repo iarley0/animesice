@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  PayloadTooLargeException,
+} from '@nestjs/common';
 import sharp from 'sharp';
 import { PrismaService } from '@/prisma/prisma.service';
 import { isUserPaidVipActive } from '@/vip/vip.entitlement';
@@ -20,6 +24,77 @@ export class AvatarService {
 
   isPaidVip(userId: string): Promise<boolean> {
     return isUserPaidVipActive(this.prisma, userId);
+  }
+
+  /**
+   * Valida, sanitiza e recodifica JPEG/PNG estático com Sharp: verifica magic
+   * bytes reais, limita pixels, remove metadados (EXIF/ICC) e define o MIME a
+   * partir da saída recodificada.
+   */
+  async processStaticMedia(
+    buffer: Buffer,
+    maxBytes: number,
+  ): Promise<{ buffer: Buffer; contentType: 'image/jpeg' | 'image/png' }> {
+    const inputOptions = {
+      animated: false,
+      limitInputPixels: MAX_VIP_INPUT_PIXELS,
+      failOn: 'error' as const,
+    };
+
+    try {
+      const metadata = await sharp(buffer, inputOptions).metadata();
+      const validFormat =
+        metadata.format === 'jpeg' || metadata.format === 'png';
+      const validDimensions =
+        typeof metadata.width === 'number' &&
+        metadata.width > 0 &&
+        typeof metadata.height === 'number' &&
+        metadata.height > 0;
+      if (!validFormat || !validDimensions) {
+        throw new BadRequestException(
+          'Arquivo de imagem inválido. Aceitos: JPG, PNG.',
+        );
+      }
+
+      const pipeline = sharp(buffer, inputOptions).rotate();
+      let output: Buffer;
+      if (metadata.format === 'png') {
+        output = await pipeline.png({ compressionLevel: 9 }).toBuffer();
+      } else {
+        output = await pipeline
+          .clone()
+          .jpeg({ quality: 88, mozjpeg: true })
+          .toBuffer();
+        for (const fallbackQuality of [80, 70]) {
+          if (output.byteLength <= maxBytes) break;
+          output = await pipeline
+            .clone()
+            .jpeg({ quality: fallbackQuality, mozjpeg: true })
+            .toBuffer();
+        }
+      }
+
+      if (output.byteLength > maxBytes) {
+        throw new PayloadTooLargeException(
+          'Imagem excede o tamanho máximo permitido.',
+        );
+      }
+
+      return {
+        buffer: output,
+        contentType: metadata.format === 'png' ? 'image/png' : 'image/jpeg',
+      };
+    } catch (error) {
+      if (
+        error instanceof BadRequestException ||
+        error instanceof PayloadTooLargeException
+      ) {
+        throw error;
+      }
+      throw new BadRequestException(
+        'Arquivo de imagem inválido. Aceitos: JPG, PNG.',
+      );
+    }
   }
 
   /**

@@ -37,19 +37,42 @@ const AUTH_THROTTLE_LIMIT = Number(process.env.AUTH_THROTTLE_LIMIT ?? 5);
  *  Em-memória (janela deslizante); suficiente p/ abuso de volume. */
 const EMAIL_SEND_LIMIT = Number(process.env.EMAIL_SEND_LIMIT ?? 3);
 const EMAIL_SEND_WINDOW_MS = 60 * 60_000;
+const EMAIL_SEND_MAX_KEYS = 10_000;
 const emailSendLog = new Map<string, number[]>();
+
+function pruneEmailSendLog(now: number): void {
+  for (const [key, timestamps] of emailSendLog) {
+    const active = timestamps.filter((t) => now - t < EMAIL_SEND_WINDOW_MS);
+    if (active.length === 0) {
+      emailSendLog.delete(key);
+    } else if (active.length !== timestamps.length) {
+      emailSendLog.set(key, active);
+    }
+  }
+  while (emailSendLog.size > EMAIL_SEND_MAX_KEYS) {
+    const oldest = emailSendLog.keys().next();
+    if (oldest.done) break;
+    emailSendLog.delete(oldest.value);
+  }
+}
 
 function emailSendAllowed(email: string): boolean {
   const now = Date.now();
-  const hits = (emailSendLog.get(email) ?? []).filter(
+  const normalized = email.trim().toLowerCase();
+  const hits = (emailSendLog.get(normalized) ?? []).filter(
     (t) => now - t < EMAIL_SEND_WINDOW_MS,
   );
   if (hits.length >= EMAIL_SEND_LIMIT) {
-    emailSendLog.set(email, hits);
+    emailSendLog.delete(normalized);
+    emailSendLog.set(normalized, hits);
     return false;
   }
   hits.push(now);
-  emailSendLog.set(email, hits);
+  emailSendLog.delete(normalized);
+  emailSendLog.set(normalized, hits);
+  if (emailSendLog.size > EMAIL_SEND_MAX_KEYS) {
+    pruneEmailSendLog(now);
+  }
   return true;
 }
 

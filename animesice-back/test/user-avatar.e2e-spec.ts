@@ -1,4 +1,5 @@
 import request from 'supertest';
+import sharp from 'sharp';
 import { createTestUser, getHttpServer } from '@test/setup/e2e.setup';
 
 describe('User avatar upload (e2e)', () => {
@@ -16,9 +17,20 @@ describe('User avatar upload (e2e)', () => {
       .send({ email: 'avatar@example.com', password: 'Password123!' })
       .expect(200);
 
+    const validJpeg = await sharp({
+      create: {
+        width: 16,
+        height: 16,
+        channels: 3,
+        background: { r: 30, g: 144, b: 255 },
+      },
+    })
+      .jpeg()
+      .toBuffer();
+
     await agent
       .post('/user/me/avatar')
-      .attach('file', Buffer.from([0xff, 0xd8, 0xff, 0xd9]), {
+      .attach('file', validJpeg, {
         filename: 'avatar.jpg',
         contentType: 'image/jpeg',
       })
@@ -26,6 +38,29 @@ describe('User avatar upload (e2e)', () => {
       .expect(({ body }) => {
         expect(body.avatar).toContain('/avatars/');
       });
+  });
+
+  it('rejects malformed image bytes masquerading as JPEG with 400', async () => {
+    const agent = request.agent(getHttpServer());
+    await createTestUser(
+      'bad-avatar@example.com',
+      'Password123!',
+      'Bad Avatar User',
+      undefined,
+      true,
+    );
+    await agent
+      .post('/auth/login')
+      .send({ email: 'bad-avatar@example.com', password: 'Password123!' })
+      .expect(200);
+
+    await agent
+      .post('/user/me/avatar')
+      .attach('file', Buffer.from([0xff, 0xd8, 0xff, 0xd9]), {
+        filename: 'avatar.jpg',
+        contentType: 'image/jpeg',
+      })
+      .expect(400);
   });
 
   it('rejects avatars larger than 1 MB', async () => {

@@ -3841,4 +3841,84 @@ describe('gacha constants', () => {
     expect(isEpicTier('LENDARIA')).toBe(true);
     expect(isEpicTier('RARA')).toBe(false);
   });
+
+  describe('sanitizeCardBackSvg', () => {
+    it('remove payloads XSS estruturais (barra antes de onload, SMIL, href externo/data, script) e preserva SVG seguro', () => {
+      const mockService = new GachaService(
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+      const sanitize = (svg: string) =>
+        (
+          mockService as unknown as {
+            sanitizeCardBackSvg: (s: string) => string;
+          }
+        ).sanitizeCardBackSvg(svg);
+
+      const malicious =
+        '<svg viewBox="0 0 100 100"><defs><linearGradient id="g"><stop offset="0%" stop-color="#fff"/></linearGradient></defs>' +
+        '<g/onload=alert(1)><rect width="100" height="100" fill="url(#g)" style="background:url(https://evil.test/x)"/></g>' +
+        '<script>alert(1)</script><foreignObject><div>x</div></foreignObject>' +
+        '<animate attributeName="&#104;ref" to="javascript:alert(1)"/>' +
+        '<use href="#g"/><use xlink:href=data:text/html,<script>alert(1)</script>></use></svg>';
+
+      const clean = sanitize(malicious);
+      expect(clean).toContain('<svg');
+      expect(clean).toContain('viewBox="0 0 100 100"');
+      expect(clean).toContain('href="#g"');
+      expect(clean).not.toMatch(
+        /onload|script|foreignObject|animate|evil\.test|data:text/i,
+      );
+    });
+
+    it('bloqueia url() externo em atributos de pintura/efeito e escapes/comentários CSS em style', () => {
+      const mockService = new GachaService(
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+      const sanitize = (svg: string) =>
+        (
+          mockService as unknown as {
+            sanitizeCardBackSvg: (s: string) => string;
+          }
+        ).sanitizeCardBackSvg(svg);
+
+      const input =
+        '<svg viewBox="0 0 100 100">' +
+        '<rect fill="url(#safeGrad)" filter="url(#glow)" stroke="url(https://evil.test/s#a)" clip-path="url(https://evil.test/c)" mask="url(https://evil.test/m)"/>' +
+        '<path fill="url(https://evil.test/f)" filter="url(https://evil.test/flt)" style="background:\\75rl(https://evil.test/e)"/>' +
+        '<circle style="fill:url(/*x*/https://evil.test/c2)"/>' +
+        '</svg>';
+
+      const clean = sanitize(input);
+      expect(clean).toContain('fill="url(#safeGrad)"');
+      expect(clean).toContain('filter="url(#glow)"');
+      expect(clean).not.toContain('evil.test');
+      expect(clean).not.toContain('\\75rl');
+      expect(clean).not.toContain('/*x*/');
+    });
+
+    it('rejeita documento que não começa com <svg>', () => {
+      const mockService = new GachaService(
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+      );
+      const sanitize = (svg: string) =>
+        (
+          mockService as unknown as {
+            sanitizeCardBackSvg: (s: string) => string;
+          }
+        ).sanitizeCardBackSvg(svg);
+      expect(() => sanitize('<div>nope</div>')).toThrow(BadRequestException);
+    });
+  });
 });

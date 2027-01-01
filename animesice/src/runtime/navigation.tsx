@@ -141,10 +141,17 @@ function readRecentLastRoute(): string | null {
   }
 }
 
+// A CSP só muda com o documento, inclusive ao voltar pelo histórico.
+function scriptPolicy(path: string) {
+  if (path === "/admin/gacha/animacao") return "editor";
+  return path === "/admin" || path.startsWith("/admin/") ? "admin" : "public";
+}
+
 export function startNavigation<P extends Page>(
   initial: P,
   render: (page: P, path: string, signal: AbortSignal) => Promise<void>,
 ) {
+  const policy = scriptPolicy(location.pathname);
   displayed = location.pathname + location.search;
   renderedSearch = location.search;
   if (location.pathname !== "/") {
@@ -208,7 +215,8 @@ export function startNavigation<P extends Page>(
       const page: P & { head: string } = await response.json();
       if (signal.aborted) return;
       const target = new URL(response.url);
-      if (target.origin !== location.origin || !initial.buildId || page.buildId !== initial.buildId ||
+      if (target.origin !== location.origin || scriptPolicy(target.pathname) !== policy ||
+          !initial.buildId || page.buildId !== initial.buildId ||
           typeof page.head !== "string" || typeof page.lang !== "string") {
         throw new Error("Documento incompatível");
       }

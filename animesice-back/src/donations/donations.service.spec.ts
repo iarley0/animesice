@@ -629,6 +629,30 @@ describe('DonationsService', () => {
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
+  it('cancels PENDING donation on early payment.reversed without touching VIP', async () => {
+    config.get.mockReturnValue('correct');
+    prisma.donation.findUnique.mockResolvedValue(
+      row({ id: 'd-pending', status: 'PENDING', reference: 'ref-rev' }),
+    );
+    const tx = txMock();
+    tx.donation.updateMany.mockResolvedValue({ count: 1 });
+    prisma.$transaction.mockImplementation(
+      async (callback: (t: typeof tx) => unknown) => callback(tx),
+    );
+
+    await expect(
+      service.handleWebhook('correct', {
+        event: 'payment.reversed',
+        reference: 'ref-rev',
+      }),
+    ).resolves.toEqual({ ok: true });
+    expect(tx.donation.updateMany).toHaveBeenCalledWith({
+      where: { id: 'd-pending', status: 'PENDING' },
+      data: { status: 'REVERSED', reversedAt: expect.any(Date) },
+    });
+    expect(tx.user.update).not.toHaveBeenCalled();
+  });
+
   it('settles only once and adds VIP cumulatively from a future expiry', async () => {
     const tx = txMock();
     const vip = new Date(Date.now() + 3 * 86400000);

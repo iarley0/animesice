@@ -161,10 +161,10 @@
       "@semantic-release/npm": "$@semantic-release/npm"
     },
     "effect": "^3.22.1",
-    "minimatch@^10.2.2": "11.0.10",
-    "glob": "14.0.8",
+    "minimatch@^10.2.2": "11.0.33",
+    "glob": "15.0.20",
     "@nestjs/cli": {
-      "minimatch": "11.0.10"
+      "minimatch": "11.0.33"
     }
   },
   "main": "commitlint.config.js",

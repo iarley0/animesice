@@ -12,6 +12,13 @@ function escapeHtml(v: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function maskEmail(email: string): string {
+  const at = email.indexOf('@');
+  if (at <= 0) return '***';
+  const domain = email.slice(at + 1);
+  return `${email[0]}***@${domain}`;
+}
+
 export interface MailPayload {
   to: string;
   subject: string;
@@ -42,9 +49,10 @@ export class MailService {
   }
 
   async send(payload: MailPayload): Promise<boolean> {
+    const maskedTo = maskEmail(payload.to);
     if (!this.resend) {
       this.logger.warn(
-        `RESEND_API_KEY not configured — skipping email to ${payload.to}`,
+        `RESEND_API_KEY not configured — skipping email to ${maskedTo}`,
       );
       return false;
     }
@@ -59,20 +67,15 @@ export class MailService {
       });
 
       if (error) {
-        this.logger.error(
-          `Resend error sending to ${payload.to}: ${error.name} — ${error.message}`,
-        );
+        this.logger.error(`Resend error sending to ${maskedTo}: ${error.name}`);
         return false;
       }
 
-      this.logger.log(
-        `Email sent to ${payload.to} — ${payload.subject} (id: ${data?.id})`,
-      );
+      this.logger.log(`Email sent to ${maskedTo} (id: ${data?.id})`);
       return true;
     } catch (err) {
-      this.logger.error(
-        `Failed to send email to ${payload.to}: ${err instanceof Error ? err.message : String(err)}`,
-      );
+      const code = err instanceof Error ? err.name : 'UnknownError';
+      this.logger.error(`Failed to send email to ${maskedTo}: ${code}`);
       return false;
     }
   }

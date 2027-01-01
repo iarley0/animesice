@@ -985,4 +985,57 @@ describe('AuthService', () => {
     });
     await expect(service.revokeSessions('u', '', 'all')).rejects.toThrow();
   });
+
+  describe('shouldVerifyCaptcha', () => {
+    const origNodeEnv = process.env.NODE_ENV;
+    const origTurnstileSecret = process.env.TURNSTILE_SECRET;
+    const origTurnstileEnabled = process.env.TURNSTILE_ENABLED;
+
+    const shouldVerify = () =>
+      (
+        service as unknown as { shouldVerifyCaptcha: () => boolean }
+      ).shouldVerifyCaptcha();
+
+    beforeEach(() => {
+      delete process.env.TURNSTILE_ENABLED;
+      delete process.env.TURNSTILE_SECRET;
+    });
+
+    afterAll(() => {
+      if (origNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = origNodeEnv;
+      if (origTurnstileSecret === undefined)
+        delete process.env.TURNSTILE_SECRET;
+      else process.env.TURNSTILE_SECRET = origTurnstileSecret;
+      if (origTurnstileEnabled === undefined)
+        delete process.env.TURNSTILE_ENABLED;
+      else process.env.TURNSTILE_ENABLED = origTurnstileEnabled;
+    });
+
+    it('dispensa chave de teste 1x... fora de produção', () => {
+      process.env.NODE_ENV = 'development';
+      process.env.TURNSTILE_SECRET = '1x0000000000000000000000000000000AA';
+      expect(shouldVerify()).toBe(false);
+    });
+
+    it('opera fail-closed com chave de teste 1x... em produção', () => {
+      process.env.NODE_ENV = 'production';
+      process.env.TURNSTILE_SECRET = '1x0000000000000000000000000000000AA';
+      expect(shouldVerify()).toBe(true);
+    });
+
+    it('exige verificação para chave de produção 0x4... válida', () => {
+      process.env.NODE_ENV = 'production';
+      process.env.TURNSTILE_SECRET = '0x4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+      expect(shouldVerify()).toBe(true);
+    });
+
+    it('respeita override explícito de TURNSTILE_ENABLED', () => {
+      process.env.NODE_ENV = 'production';
+      process.env.TURNSTILE_ENABLED = 'false';
+      expect(shouldVerify()).toBe(false);
+      process.env.TURNSTILE_ENABLED = 'true';
+      expect(shouldVerify()).toBe(true);
+    });
+  });
 });

@@ -117,7 +117,9 @@ describe('ImportService', () => {
   });
 
   function makePrisma() {
-    return {
+    const prisma = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
+      $transaction: jest.fn(),
       anime: { findMany: jest.fn() },
       favorite: {
         findMany: jest.fn().mockResolvedValue([]),
@@ -135,6 +137,10 @@ describe('ImportService', () => {
         createMany: jest.fn(),
       },
     };
+    prisma.$transaction.mockImplementation(
+      (fn: (tx: typeof prisma) => unknown) => fn(prisma),
+    );
+    return prisma;
   }
 
   it('reports imported, alreadyExisting, notFound, and invalid without AnimeSource writes', async () => {
@@ -671,6 +677,101 @@ describe('ImportService', () => {
       global.fetch = origFetch;
       if (origClientId === undefined) delete process.env.MAL_CLIENT_ID;
       else process.env.MAL_CLIENT_ID = origClientId;
+    }
+  });
+
+  it('fetchBoundedJson lê corpo em stream e rejeita payload acima do limite ou erro HTTP cancelando o stream', async () => {
+    const prisma = makePrisma();
+    const svc = new ImportService(prisma as unknown as PrismaService);
+    const origFetch = global.fetch;
+
+    const makeStream = (chunks: string[]) => {
+      let i = 0;
+      const cancel = jest.fn().mockResolvedValue(undefined);
+      const body = {
+        cancel,
+        getReader: () => ({
+          read: jest.fn(() => {
+            const chunk = chunks[i++];
+            return Promise.resolve(
+              chunk !== undefined
+                ? { done: false, value: new TextEncoder().encode(chunk) }
+                : { done: true, value: undefined },
+            );
+          }),
+          cancel,
+          releaseLock: jest.fn(),
+        }),
+      };
+      return { body, cancel };
+    };
+
+    try {
+      const okStream = makeStream(['{"ok":', 'true}']);
+      global.fetch = jest.fn().mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-length': '11' }),
+        body: okStream.body,
+      });
+      await expect(
+        (svc as any).fetchBoundedJson(
+          'https://example.test/ok',
+          undefined,
+          'MAL',
+          64,
+        ),
+      ).resolves.toEqual({ ok: true });
+
+      const errStream = makeStream(['err']);
+      global.fetch = jest.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        headers: new Headers(),
+        body: errStream.body,
+      });
+      await expect(
+        (svc as any).fetchBoundedJson(
+          'https://example.test/err',
+          undefined,
+          'MAL',
+          64,
+        ),
+      ).rejects.toThrow('Falha ao consultar lista pública MAL (503).');
+      expect(errStream.cancel).toHaveBeenCalled();
+
+      const hugeHeaderStream = makeStream(['x']);
+      global.fetch = jest.fn().mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers({ 'content-length': '1024' }),
+        body: hugeHeaderStream.body,
+      });
+      await expect(
+        (svc as any).fetchBoundedJson(
+          'https://example.test/big-hdr',
+          undefined,
+          'MAL',
+          64,
+        ),
+      ).rejects.toThrow('excedeu o limite permitido');
+      expect(hugeHeaderStream.cancel).toHaveBeenCalled();
+
+      const hugeBodyStream = makeStream(['a'.repeat(40), 'b'.repeat(40)]);
+      global.fetch = jest.fn().mockResolvedValueOnce({
+        ok: true,
+        headers: new Headers(),
+        body: hugeBodyStream.body,
+      });
+      await expect(
+        (svc as any).fetchBoundedJson(
+          'https://example.test/big-body',
+          undefined,
+          'MAL',
+          64,
+        ),
+      ).rejects.toThrow('excedeu o limite permitido');
+      expect(hugeBodyStream.cancel).toHaveBeenCalled();
+    } finally {
+      global.fetch = origFetch;
     }
   });
 });

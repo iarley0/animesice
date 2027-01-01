@@ -80,4 +80,24 @@ describe('MetricsService (contadores + snapshot)', () => {
     expect(snap2.cache.hitsFresh).toBe(1);
     expect(snap2.extractions.total).toBe(1);
   });
+
+  it('logSnapshot suprime janela vazia e registra + zera quando há atividade', () => {
+    const logSpy = jest
+      .spyOn((svc as any).logger, 'log')
+      .mockImplementation(() => undefined);
+
+    (svc as any).logSnapshot();
+    expect(logSpy).not.toHaveBeenCalled();
+
+    svc.recordCacheHit('fresh');
+    svc.recordExtraction('animefire', 120);
+    (svc as any).logSnapshot();
+
+    expect(logSpy).toHaveBeenCalledTimes(1);
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('metrics '));
+    const afterReset = svc.snapshot() as any;
+    expect(afterReset.cache.hitsFresh).toBe(0);
+    expect(afterReset.extractions.total).toBe(0);
+    logSpy.mockRestore();
+  });
 });
